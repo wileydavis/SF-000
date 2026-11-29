@@ -3424,10 +3424,16 @@ static Pattern patternFromVar (const var& v, int octave)
     return p;
 }
 
-static var setupToVar (const Engine::SetupState& st)
+static var setupToVar (const Engine::SetupState& st, const juce::String& module = {})
 {
+    // (the hundred and twenty-fourth build: with its module, a menu's choice and a MOTION's TARGET by name, Engine::namedOf)
     auto* o = new juce::DynamicObject();
-    for (auto& kv : st) o->setProperty (kv.first, kv.second);
+    for (auto& kv : st)
+    {
+        // (a TARGET named needs no `to` beside it: a place in the instrument goes stale as the instrument grows)
+        if (module.isNotEmpty() && kv.first.startsWith ("m") && kv.first.endsWith ("_to")) continue;
+        o->setProperty (kv.first, module.isEmpty() ? var (kv.second) : Engine::namedOf (module, kv.first, kv.second));
+    }
     return var (o);
 }
 
@@ -3462,12 +3468,15 @@ static std::vector<Engine::FileRef> refsFromVar (const var& v)
     return refs;
 }
 
-static Engine::SetupState setupFromVar (const var& v)
+// (a value written by name is read later, once its module is known: namesRead)
+using NamedValues = std::vector<std::pair<juce::String, juce::String>>;
+static Engine::SetupState setupFromVar (const var& v, NamedValues* named = nullptr)
 {
     Engine::SetupState st;
     if (auto* o = v.getDynamicObject())
         for (auto& p : o->getProperties())
         {
+            if (p.value.isString()) { if (named != nullptr) named->push_back ({ p.name.toString(), p.value.toString() }); continue; }
             // (every value is a place, 0 to 1, but one: which reverb SPACE's setup was read from, which is its number.
             // With two reverbs the number was 0 or 1 and nobody could tell; GALAXY is 2, the ninety-first build.)
             const bool model = p.name.toString() == "__model";
@@ -3532,7 +3541,8 @@ static var snapToVar (const Snapshot& s, const Engine& e)
     {
         juce::Array<var> ls, is, rs;
         // (each MOTION's TARGET goes with the parameter it means beside it: Engine::motionWrite)
-        auto written = [] (Engine::SetupState st, const juce::String& module) { Engine::motionWrite (st, module); return setupToVar (st); };
+        // (and, from the hundred and twenty-fourth build, each menu and TARGET by its name: setupToVar)
+        auto written = [] (Engine::SetupState st, const juce::String& module) { Engine::motionWrite (st, module); return setupToVar (st, module); };
         for (int l = 0; l < kLanes; ++l)
         {
             ls.add (written (s.setup[(size_t) l], lanes()[(size_t) l].module));
@@ -5066,19 +5076,38 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
         const juce::int64 taken = s.time.toMilliseconds();
         const int listsAll = (int) v.getProperty ("lists", 1);
         auto listsOf = [&] (int l) { if (auto* by = v.getProperty ("listsBy", var()).getArray()) if (l < by->size() && ((*by)[l].isInt() || (*by)[l].isInt64())) return (int) (*by)[l]; return listsAll; };
+        // (the hundred and twenty-fourth build) a setup read: its numbers, then what it names, by its module (a TARGET named
+        // goes with its `to`, so MOTION reads it exactly: Engine::motionRead), then MOTION
+        auto read = [&] (const var& sv, const std::function<juce::String (const Engine::SetupState&)>& moduleOf, int lists)
+        {
+            NamedValues named;
+            auto st = setupFromVar (sv, &named);
+            const juce::String module = moduleOf (st);
+            for (auto& nv : named)
+            {
+                float x = 0.0f;
+                if (! Engine::fromName (module, nv.first, nv.second, x)) continue;          // (no such choice now: as the control starts)
+                st.push_back ({ nv.first, x });
+                if (nv.first.startsWith ("m") && nv.first.endsWith ("_target"))
+                {
+                    const juce::String to = nv.first.replace ("_target", "_to");
+                    st.erase (std::remove_if (st.begin(), st.end(), [&to] (const auto& kv) { return kv.first == to; }), st.end());
+                    st.push_back ({ to, Engine::motionTo (module, x) });
+                }
+            }
+            Engine::motionRead (st, module, taken, lists);
+            return st;
+        };
         for (int l = 0; l < kLanes; ++l)
         {
-            if (l < ls.size()) { s.setup[(size_t) l] = setupFromVar (ls[l]); Engine::motionRead (s.setup[(size_t) l], lanes()[(size_t) l].module, taken, listsOf (l)); }
+            if (l < ls.size()) s.setup[(size_t) l] = read (ls[l], [l] (const Engine::SetupState&) { return juce::String (lanes()[(size_t) l].module); }, listsOf (l));
             for (int k = 0; k < kSlots; ++k)
                 if (l < is.size() && k < is[l].size())
-                {
-                    s.insSetup[(size_t) l][(size_t) k] = setupFromVar (is[l][k]);
-                    Engine::motionRead (s.insSetup[(size_t) l][(size_t) k], moduleOfInsert (s.inserts[(size_t) l][(size_t) k]), taken, listsAll);
-                }
+                    s.insSetup[(size_t) l][(size_t) k] = read (is[l][k], [&s, l, k] (const Engine::SetupState&) { return moduleOfInsert (s.inserts[(size_t) l][(size_t) k]); }, listsAll);
         }
-        for (int r = 0; r < 2; ++r) if (r < rs.size()) { s.retSetup[(size_t) r] = setupFromVar (rs[r]); Engine::motionRead (s.retSetup[(size_t) r], moduleOfReturn (r, s.retSetup[(size_t) r]), taken, listsAll); }
+        for (int r = 0; r < 2; ++r) if (r < rs.size()) s.retSetup[(size_t) r] = read (rs[r], [r] (const Engine::SetupState& st) { return moduleOfReturn (r, st); }, listsAll);
         s.hasSetup = true;
-        if (const var bs = su.getProperty ("bus", var()); bs.isObject()) { s.busSetup = setupFromVar (bs); Engine::motionRead (s.busSetup, drumBus().module, taken, listsAll); s.hasBus = true; }
+        if (const var bs = su.getProperty ("bus", var()); bs.isObject()) { s.busSetup = read (bs, [] (const Engine::SetupState&) { return juce::String (drumBus().module); }, listsAll); s.hasBus = true; }
     }
     if (const var insf = v.getProperty ("insertFiles", var()); insf.isArray())
     {

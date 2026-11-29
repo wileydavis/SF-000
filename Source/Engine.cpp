@@ -2234,6 +2234,71 @@ const std::vector<LaneList>* laneListsOf (const juce::String& module)
 }
 }
 
+namespace
+{
+struct ModuleNames { std::vector<sf::ParamSpec> specs; std::vector<int> targets; };
+const ModuleNames& namesOfModule (const juce::String& module)
+{
+    static std::mutex lock;
+    static std::map<juce::String, ModuleNames> known;
+    const std::lock_guard<std::mutex> g (lock);
+    if (const auto it = known.find (module); it != known.end()) return it->second;
+    SFProcessor p (sf::makeModule (module.toRawUTF8()));
+    return known[module] = { p.allSpecs(), p.motionTargetParams() };
+}
+const sf::ParamSpec* specIn (const ModuleNames& m, const juce::String& id)
+{
+    for (auto& s : m.specs) if (id == juce::String (s.id)) return &s;
+    return nullptr;
+}
+}
+
+juce::String Engine::aliasOf (const juce::String& module, const juce::String& id, const juce::String& name)
+{
+    // (the names of choices and controls once called otherwise. Add, never take away: a snapshot taken under the old
+    // name keeps it. The names check (Source/names.lock) says when one has gone without an entry here.)
+    struct Alias { const char* module; const char* id; const char* was; const char* now; };      // (module or id "": any)
+    static const Alias aliases[] = { { "RUMBLE", "", "pump", "pocket_depth" } };
+    for (auto& a : aliases)
+        if ((juce::String (a.module).isEmpty() || module == a.module) && (juce::String (a.id).isEmpty() || id == a.id) && name == a.was) return a.now;
+    return name;
+}
+
+juce::var Engine::namedOf (const juce::String& module, const juce::String& id, float v)
+{
+    if (module.isEmpty()) return v;
+    const auto& m = namesOfModule (module);
+    const auto* s = specIn (m, id);
+    if (s == nullptr) return v;
+    if (isMotionId (id) && id.endsWith ("_target"))
+    {
+        const int c = (int) std::lround (v * (float) m.targets.size());
+        return c <= 0 || c > (int) m.targets.size() ? juce::var ("OFF") : juce::var (juce::String (m.specs[(size_t) m.targets[(size_t) c - 1]].id));
+    }
+    if (s->type == sf::PType::Choice && s->choices.size() > 1)
+        return juce::String (s->choices[(size_t) juce::jlimit (0, (int) s->choices.size() - 1, (int) std::lround (v * (float) (s->choices.size() - 1)))]);
+    return v;
+}
+
+bool Engine::fromName (const juce::String& module, const juce::String& id, const juce::String& name, float& v)
+{
+    if (module.isEmpty()) return false;
+    const auto& m = namesOfModule (module);
+    const auto* s = specIn (m, id);
+    if (s == nullptr) return false;
+    if (isMotionId (id) && id.endsWith ("_target"))
+    {
+        if (name == "OFF") { v = 0.0f; return true; }
+        const juce::String now = aliasOf (module, "", name);
+        for (size_t c = 0; c < m.targets.size(); ++c) if (now == juce::String (m.specs[(size_t) m.targets[c]].id)) { v = (float) (c + 1) / (float) m.targets.size(); return true; }
+        return false;
+    }
+    if (s->type != sf::PType::Choice || s->choices.size() < 2) return false;
+    const juce::String now = aliasOf (module, id, name);
+    for (size_t c = 0; c < s->choices.size(); ++c) if (now == juce::String (s->choices[c])) { v = (float) c / (float) (s->choices.size() - 1); return true; }
+    return false;
+}
+
 void Engine::motionWrite (SetupState& st, const juce::String& module)
 {
     if (module.isEmpty()) return;

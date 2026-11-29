@@ -1,0 +1,10059 @@
+AIRCLIP	boost
+AIRCLIP	ceiling
+AIRCLIP	level
+AIRCLIP	m1_depth
+AIRCLIP	m1_rate
+AIRCLIP	m1_rate	1 BAR
+AIRCLIP	m1_rate	1/16
+AIRCLIP	m1_rate	1/2
+AIRCLIP	m1_rate	1/2D
+AIRCLIP	m1_rate	1/2T
+AIRCLIP	m1_rate	1/4
+AIRCLIP	m1_rate	1/4D
+AIRCLIP	m1_rate	1/4T
+AIRCLIP	m1_rate	1/8
+AIRCLIP	m1_rate	16 BAR
+AIRCLIP	m1_rate	2 BAR
+AIRCLIP	m1_rate	3 BAR
+AIRCLIP	m1_rate	3/16
+AIRCLIP	m1_rate	32 BAR
+AIRCLIP	m1_rate	4 BAR
+AIRCLIP	m1_rate	5 BAR
+AIRCLIP	m1_rate	5/16
+AIRCLIP	m1_rate	64 BAR
+AIRCLIP	m1_rate	7 BAR
+AIRCLIP	m1_rate	7/16
+AIRCLIP	m1_rate	8 BAR
+AIRCLIP	m1_src
+AIRCLIP	m1_src	DRIFT
+AIRCLIP	m1_src	ENVELOPE
+AIRCLIP	m1_src	INPUT
+AIRCLIP	m1_src	KICK
+AIRCLIP	m1_src	OFF
+AIRCLIP	m1_src	RAMP DOWN
+AIRCLIP	m1_src	RAMP UP
+AIRCLIP	m1_src	RANDOM
+AIRCLIP	m1_src	SINE
+AIRCLIP	m1_src	SQUARE
+AIRCLIP	m1_src	STEPS
+AIRCLIP	m1_src	TRIANGLE
+AIRCLIP	m1_target
+AIRCLIP	m2_depth
+AIRCLIP	m2_rate
+AIRCLIP	m2_rate	1 BAR
+AIRCLIP	m2_rate	1/16
+AIRCLIP	m2_rate	1/2
+AIRCLIP	m2_rate	1/2D
+AIRCLIP	m2_rate	1/2T
+AIRCLIP	m2_rate	1/4
+AIRCLIP	m2_rate	1/4D
+AIRCLIP	m2_rate	1/4T
+AIRCLIP	m2_rate	1/8
+AIRCLIP	m2_rate	16 BAR
+AIRCLIP	m2_rate	2 BAR
+AIRCLIP	m2_rate	3 BAR
+AIRCLIP	m2_rate	3/16
+AIRCLIP	m2_rate	32 BAR
+AIRCLIP	m2_rate	4 BAR
+AIRCLIP	m2_rate	5 BAR
+AIRCLIP	m2_rate	5/16
+AIRCLIP	m2_rate	64 BAR
+AIRCLIP	m2_rate	7 BAR
+AIRCLIP	m2_rate	7/16
+AIRCLIP	m2_rate	8 BAR
+AIRCLIP	m2_src
+AIRCLIP	m2_src	DRIFT
+AIRCLIP	m2_src	ENVELOPE
+AIRCLIP	m2_src	INPUT
+AIRCLIP	m2_src	KICK
+AIRCLIP	m2_src	OFF
+AIRCLIP	m2_src	RAMP DOWN
+AIRCLIP	m2_src	RAMP UP
+AIRCLIP	m2_src	RANDOM
+AIRCLIP	m2_src	SINE
+AIRCLIP	m2_src	SQUARE
+AIRCLIP	m2_src	STEPS
+AIRCLIP	m2_src	TRIANGLE
+AIRCLIP	m2_target
+AIRCLIP	macro_amt
+AIRCLIP	macro_src
+AIRCLIP	macro_src	MACRO 1
+AIRCLIP	macro_src	MACRO 2
+AIRCLIP	macro_src	MACRO 3
+AIRCLIP	macro_src	MACRO 4
+AIRCLIP	macro_src	MACRO 5
+AIRCLIP	macro_src	MACRO 6
+AIRCLIP	macro_src	OFF
+AIRCLIP	match
+AIRCLIP	mix
+AIRCLIP	mode
+AIRCLIP	mode	BOOST
+AIRCLIP	mode	CLIP ONLY
+AIRCLIP	mode	MATCH
+AIRCLIP	noise
+AIRCLIP	slow
+AIRCLIP	slow	1 BAR
+AIRCLIP	slow	128 BAR
+AIRCLIP	slow	16 BAR
+AIRCLIP	slow	2 BAR
+AIRCLIP	slow	32 BAR
+AIRCLIP	slow	4 BAR
+AIRCLIP	slow	64 BAR
+AIRCLIP	slow	8 BAR
+AIRCLIP	slow	CONTROL
+AIRCLIP	slow	OFF
+AIRDEREZ	bassis
+AIRDEREZ	bright
+AIRDEREZ	level
+AIRDEREZ	m1_depth
+AIRDEREZ	m1_rate
+AIRDEREZ	m1_rate	1 BAR
+AIRDEREZ	m1_rate	1/16
+AIRDEREZ	m1_rate	1/2
+AIRDEREZ	m1_rate	1/2D
+AIRDEREZ	m1_rate	1/2T
+AIRDEREZ	m1_rate	1/4
+AIRDEREZ	m1_rate	1/4D
+AIRDEREZ	m1_rate	1/4T
+AIRDEREZ	m1_rate	1/8
+AIRDEREZ	m1_rate	16 BAR
+AIRDEREZ	m1_rate	2 BAR
+AIRDEREZ	m1_rate	3 BAR
+AIRDEREZ	m1_rate	3/16
+AIRDEREZ	m1_rate	32 BAR
+AIRDEREZ	m1_rate	4 BAR
+AIRDEREZ	m1_rate	5 BAR
+AIRDEREZ	m1_rate	5/16
+AIRDEREZ	m1_rate	64 BAR
+AIRDEREZ	m1_rate	7 BAR
+AIRDEREZ	m1_rate	7/16
+AIRDEREZ	m1_rate	8 BAR
+AIRDEREZ	m1_src
+AIRDEREZ	m1_src	DRIFT
+AIRDEREZ	m1_src	ENVELOPE
+AIRDEREZ	m1_src	INPUT
+AIRDEREZ	m1_src	KICK
+AIRDEREZ	m1_src	OFF
+AIRDEREZ	m1_src	RAMP DOWN
+AIRDEREZ	m1_src	RAMP UP
+AIRDEREZ	m1_src	RANDOM
+AIRDEREZ	m1_src	SINE
+AIRDEREZ	m1_src	SQUARE
+AIRDEREZ	m1_src	STEPS
+AIRDEREZ	m1_src	TRIANGLE
+AIRDEREZ	m1_target
+AIRDEREZ	m2_depth
+AIRDEREZ	m2_rate
+AIRDEREZ	m2_rate	1 BAR
+AIRDEREZ	m2_rate	1/16
+AIRDEREZ	m2_rate	1/2
+AIRDEREZ	m2_rate	1/2D
+AIRDEREZ	m2_rate	1/2T
+AIRDEREZ	m2_rate	1/4
+AIRDEREZ	m2_rate	1/4D
+AIRDEREZ	m2_rate	1/4T
+AIRDEREZ	m2_rate	1/8
+AIRDEREZ	m2_rate	16 BAR
+AIRDEREZ	m2_rate	2 BAR
+AIRDEREZ	m2_rate	3 BAR
+AIRDEREZ	m2_rate	3/16
+AIRDEREZ	m2_rate	32 BAR
+AIRDEREZ	m2_rate	4 BAR
+AIRDEREZ	m2_rate	5 BAR
+AIRDEREZ	m2_rate	5/16
+AIRDEREZ	m2_rate	64 BAR
+AIRDEREZ	m2_rate	7 BAR
+AIRDEREZ	m2_rate	7/16
+AIRDEREZ	m2_rate	8 BAR
+AIRDEREZ	m2_src
+AIRDEREZ	m2_src	DRIFT
+AIRDEREZ	m2_src	ENVELOPE
+AIRDEREZ	m2_src	INPUT
+AIRDEREZ	m2_src	KICK
+AIRDEREZ	m2_src	OFF
+AIRDEREZ	m2_src	RAMP DOWN
+AIRDEREZ	m2_src	RAMP UP
+AIRDEREZ	m2_src	RANDOM
+AIRDEREZ	m2_src	SINE
+AIRDEREZ	m2_src	SQUARE
+AIRDEREZ	m2_src	STEPS
+AIRDEREZ	m2_src	TRIANGLE
+AIRDEREZ	m2_target
+AIRDEREZ	macro_amt
+AIRDEREZ	macro_src
+AIRDEREZ	macro_src	MACRO 1
+AIRDEREZ	macro_src	MACRO 2
+AIRDEREZ	macro_src	MACRO 3
+AIRDEREZ	macro_src	MACRO 4
+AIRDEREZ	macro_src	MACRO 5
+AIRDEREZ	macro_src	MACRO 6
+AIRDEREZ	macro_src	OFF
+AIRDEREZ	mix
+AIRDEREZ	output
+AIRDEREZ	rate
+AIRDEREZ	slow
+AIRDEREZ	slow	1 BAR
+AIRDEREZ	slow	128 BAR
+AIRDEREZ	slow	16 BAR
+AIRDEREZ	slow	2 BAR
+AIRDEREZ	slow	32 BAR
+AIRDEREZ	slow	4 BAR
+AIRDEREZ	slow	64 BAR
+AIRDEREZ	slow	8 BAR
+AIRDEREZ	slow	CONTROL
+AIRDEREZ	slow	OFF
+AIRDEREZ	square
+AIRDEREZ	trim
+AIRENSEMBLE	buffer
+AIRENSEMBLE	depth
+AIRENSEMBLE	derez
+AIRENSEMBLE	level
+AIRENSEMBLE	m1_depth
+AIRENSEMBLE	m1_rate
+AIRENSEMBLE	m1_rate	1 BAR
+AIRENSEMBLE	m1_rate	1/16
+AIRENSEMBLE	m1_rate	1/2
+AIRENSEMBLE	m1_rate	1/2D
+AIRENSEMBLE	m1_rate	1/2T
+AIRENSEMBLE	m1_rate	1/4
+AIRENSEMBLE	m1_rate	1/4D
+AIRENSEMBLE	m1_rate	1/4T
+AIRENSEMBLE	m1_rate	1/8
+AIRENSEMBLE	m1_rate	16 BAR
+AIRENSEMBLE	m1_rate	2 BAR
+AIRENSEMBLE	m1_rate	3 BAR
+AIRENSEMBLE	m1_rate	3/16
+AIRENSEMBLE	m1_rate	32 BAR
+AIRENSEMBLE	m1_rate	4 BAR
+AIRENSEMBLE	m1_rate	5 BAR
+AIRENSEMBLE	m1_rate	5/16
+AIRENSEMBLE	m1_rate	64 BAR
+AIRENSEMBLE	m1_rate	7 BAR
+AIRENSEMBLE	m1_rate	7/16
+AIRENSEMBLE	m1_rate	8 BAR
+AIRENSEMBLE	m1_src
+AIRENSEMBLE	m1_src	DRIFT
+AIRENSEMBLE	m1_src	ENVELOPE
+AIRENSEMBLE	m1_src	INPUT
+AIRENSEMBLE	m1_src	KICK
+AIRENSEMBLE	m1_src	OFF
+AIRENSEMBLE	m1_src	RAMP DOWN
+AIRENSEMBLE	m1_src	RAMP UP
+AIRENSEMBLE	m1_src	RANDOM
+AIRENSEMBLE	m1_src	SINE
+AIRENSEMBLE	m1_src	SQUARE
+AIRENSEMBLE	m1_src	STEPS
+AIRENSEMBLE	m1_src	TRIANGLE
+AIRENSEMBLE	m1_target
+AIRENSEMBLE	m2_depth
+AIRENSEMBLE	m2_rate
+AIRENSEMBLE	m2_rate	1 BAR
+AIRENSEMBLE	m2_rate	1/16
+AIRENSEMBLE	m2_rate	1/2
+AIRENSEMBLE	m2_rate	1/2D
+AIRENSEMBLE	m2_rate	1/2T
+AIRENSEMBLE	m2_rate	1/4
+AIRENSEMBLE	m2_rate	1/4D
+AIRENSEMBLE	m2_rate	1/4T
+AIRENSEMBLE	m2_rate	1/8
+AIRENSEMBLE	m2_rate	16 BAR
+AIRENSEMBLE	m2_rate	2 BAR
+AIRENSEMBLE	m2_rate	3 BAR
+AIRENSEMBLE	m2_rate	3/16
+AIRENSEMBLE	m2_rate	32 BAR
+AIRENSEMBLE	m2_rate	4 BAR
+AIRENSEMBLE	m2_rate	5 BAR
+AIRENSEMBLE	m2_rate	5/16
+AIRENSEMBLE	m2_rate	64 BAR
+AIRENSEMBLE	m2_rate	7 BAR
+AIRENSEMBLE	m2_rate	7/16
+AIRENSEMBLE	m2_rate	8 BAR
+AIRENSEMBLE	m2_src
+AIRENSEMBLE	m2_src	DRIFT
+AIRENSEMBLE	m2_src	ENVELOPE
+AIRENSEMBLE	m2_src	INPUT
+AIRENSEMBLE	m2_src	KICK
+AIRENSEMBLE	m2_src	OFF
+AIRENSEMBLE	m2_src	RAMP DOWN
+AIRENSEMBLE	m2_src	RAMP UP
+AIRENSEMBLE	m2_src	RANDOM
+AIRENSEMBLE	m2_src	SINE
+AIRENSEMBLE	m2_src	SQUARE
+AIRENSEMBLE	m2_src	STEPS
+AIRENSEMBLE	m2_src	TRIANGLE
+AIRENSEMBLE	m2_target
+AIRENSEMBLE	macro_amt
+AIRENSEMBLE	macro_src
+AIRENSEMBLE	macro_src	MACRO 1
+AIRENSEMBLE	macro_src	MACRO 2
+AIRENSEMBLE	macro_src	MACRO 3
+AIRENSEMBLE	macro_src	MACRO 4
+AIRENSEMBLE	macro_src	MACRO 5
+AIRENSEMBLE	macro_src	MACRO 6
+AIRENSEMBLE	macro_src	OFF
+AIRENSEMBLE	mix
+AIRENSEMBLE	output
+AIRENSEMBLE	rando
+AIRENSEMBLE	regen
+AIRENSEMBLE	slow
+AIRENSEMBLE	slow	1 BAR
+AIRENSEMBLE	slow	128 BAR
+AIRENSEMBLE	slow	16 BAR
+AIRENSEMBLE	slow	2 BAR
+AIRENSEMBLE	slow	32 BAR
+AIRENSEMBLE	slow	4 BAR
+AIRENSEMBLE	slow	64 BAR
+AIRENSEMBLE	slow	8 BAR
+AIRENSEMBLE	slow	CONTROL
+AIRENSEMBLE	slow	OFF
+AIRENSEMBLE	speed
+AIRFILTER	freq
+AIRFILTER	level
+AIRFILTER	m1_depth
+AIRFILTER	m1_rate
+AIRFILTER	m1_rate	1 BAR
+AIRFILTER	m1_rate	1/16
+AIRFILTER	m1_rate	1/2
+AIRFILTER	m1_rate	1/2D
+AIRFILTER	m1_rate	1/2T
+AIRFILTER	m1_rate	1/4
+AIRFILTER	m1_rate	1/4D
+AIRFILTER	m1_rate	1/4T
+AIRFILTER	m1_rate	1/8
+AIRFILTER	m1_rate	16 BAR
+AIRFILTER	m1_rate	2 BAR
+AIRFILTER	m1_rate	3 BAR
+AIRFILTER	m1_rate	3/16
+AIRFILTER	m1_rate	32 BAR
+AIRFILTER	m1_rate	4 BAR
+AIRFILTER	m1_rate	5 BAR
+AIRFILTER	m1_rate	5/16
+AIRFILTER	m1_rate	64 BAR
+AIRFILTER	m1_rate	7 BAR
+AIRFILTER	m1_rate	7/16
+AIRFILTER	m1_rate	8 BAR
+AIRFILTER	m1_src
+AIRFILTER	m1_src	DRIFT
+AIRFILTER	m1_src	ENVELOPE
+AIRFILTER	m1_src	INPUT
+AIRFILTER	m1_src	KICK
+AIRFILTER	m1_src	OFF
+AIRFILTER	m1_src	RAMP DOWN
+AIRFILTER	m1_src	RAMP UP
+AIRFILTER	m1_src	RANDOM
+AIRFILTER	m1_src	SINE
+AIRFILTER	m1_src	SQUARE
+AIRFILTER	m1_src	STEPS
+AIRFILTER	m1_src	TRIANGLE
+AIRFILTER	m1_target
+AIRFILTER	m2_depth
+AIRFILTER	m2_rate
+AIRFILTER	m2_rate	1 BAR
+AIRFILTER	m2_rate	1/16
+AIRFILTER	m2_rate	1/2
+AIRFILTER	m2_rate	1/2D
+AIRFILTER	m2_rate	1/2T
+AIRFILTER	m2_rate	1/4
+AIRFILTER	m2_rate	1/4D
+AIRFILTER	m2_rate	1/4T
+AIRFILTER	m2_rate	1/8
+AIRFILTER	m2_rate	16 BAR
+AIRFILTER	m2_rate	2 BAR
+AIRFILTER	m2_rate	3 BAR
+AIRFILTER	m2_rate	3/16
+AIRFILTER	m2_rate	32 BAR
+AIRFILTER	m2_rate	4 BAR
+AIRFILTER	m2_rate	5 BAR
+AIRFILTER	m2_rate	5/16
+AIRFILTER	m2_rate	64 BAR
+AIRFILTER	m2_rate	7 BAR
+AIRFILTER	m2_rate	7/16
+AIRFILTER	m2_rate	8 BAR
+AIRFILTER	m2_src
+AIRFILTER	m2_src	DRIFT
+AIRFILTER	m2_src	ENVELOPE
+AIRFILTER	m2_src	INPUT
+AIRFILTER	m2_src	KICK
+AIRFILTER	m2_src	OFF
+AIRFILTER	m2_src	RAMP DOWN
+AIRFILTER	m2_src	RAMP UP
+AIRFILTER	m2_src	RANDOM
+AIRFILTER	m2_src	SINE
+AIRFILTER	m2_src	SQUARE
+AIRFILTER	m2_src	STEPS
+AIRFILTER	m2_src	TRIANGLE
+AIRFILTER	m2_target
+AIRFILTER	macro_amt
+AIRFILTER	macro_src
+AIRFILTER	macro_src	MACRO 1
+AIRFILTER	macro_src	MACRO 2
+AIRFILTER	macro_src	MACRO 3
+AIRFILTER	macro_src	MACRO 4
+AIRFILTER	macro_src	MACRO 5
+AIRFILTER	macro_src	MACRO 6
+AIRFILTER	macro_src	OFF
+AIRFILTER	mix
+AIRFILTER	output
+AIRFILTER	reso
+AIRFILTER	slow
+AIRFILTER	slow	1 BAR
+AIRFILTER	slow	128 BAR
+AIRFILTER	slow	16 BAR
+AIRFILTER	slow	2 BAR
+AIRFILTER	slow	32 BAR
+AIRFILTER	slow	4 BAR
+AIRFILTER	slow	64 BAR
+AIRFILTER	slow	8 BAR
+AIRFILTER	slow	CONTROL
+AIRFILTER	slow	OFF
+AIRGALAXY	bigness
+AIRGALAXY	bigness	HUGE
+AIRGALAXY	bigness	LARGE
+AIRGALAXY	bigness	MEDIUM
+AIRGALAXY	bigness	SMALL
+AIRGALAXY	dark
+AIRGALAXY	decay
+AIRGALAXY	derez
+AIRGALAXY	detune
+AIRGALAXY	duck
+AIRGALAXY	duck_shape
+AIRGALAXY	lo_cut
+AIRGALAXY	m1_depth
+AIRGALAXY	m1_rate
+AIRGALAXY	m1_rate	1 BAR
+AIRGALAXY	m1_rate	1/16
+AIRGALAXY	m1_rate	1/2
+AIRGALAXY	m1_rate	1/2D
+AIRGALAXY	m1_rate	1/2T
+AIRGALAXY	m1_rate	1/4
+AIRGALAXY	m1_rate	1/4D
+AIRGALAXY	m1_rate	1/4T
+AIRGALAXY	m1_rate	1/8
+AIRGALAXY	m1_rate	16 BAR
+AIRGALAXY	m1_rate	2 BAR
+AIRGALAXY	m1_rate	3 BAR
+AIRGALAXY	m1_rate	3/16
+AIRGALAXY	m1_rate	32 BAR
+AIRGALAXY	m1_rate	4 BAR
+AIRGALAXY	m1_rate	5 BAR
+AIRGALAXY	m1_rate	5/16
+AIRGALAXY	m1_rate	64 BAR
+AIRGALAXY	m1_rate	7 BAR
+AIRGALAXY	m1_rate	7/16
+AIRGALAXY	m1_rate	8 BAR
+AIRGALAXY	m1_src
+AIRGALAXY	m1_src	DRIFT
+AIRGALAXY	m1_src	ENVELOPE
+AIRGALAXY	m1_src	INPUT
+AIRGALAXY	m1_src	KICK
+AIRGALAXY	m1_src	OFF
+AIRGALAXY	m1_src	RAMP DOWN
+AIRGALAXY	m1_src	RAMP UP
+AIRGALAXY	m1_src	RANDOM
+AIRGALAXY	m1_src	SINE
+AIRGALAXY	m1_src	SQUARE
+AIRGALAXY	m1_src	STEPS
+AIRGALAXY	m1_src	TRIANGLE
+AIRGALAXY	m1_target
+AIRGALAXY	m2_depth
+AIRGALAXY	m2_rate
+AIRGALAXY	m2_rate	1 BAR
+AIRGALAXY	m2_rate	1/16
+AIRGALAXY	m2_rate	1/2
+AIRGALAXY	m2_rate	1/2D
+AIRGALAXY	m2_rate	1/2T
+AIRGALAXY	m2_rate	1/4
+AIRGALAXY	m2_rate	1/4D
+AIRGALAXY	m2_rate	1/4T
+AIRGALAXY	m2_rate	1/8
+AIRGALAXY	m2_rate	16 BAR
+AIRGALAXY	m2_rate	2 BAR
+AIRGALAXY	m2_rate	3 BAR
+AIRGALAXY	m2_rate	3/16
+AIRGALAXY	m2_rate	32 BAR
+AIRGALAXY	m2_rate	4 BAR
+AIRGALAXY	m2_rate	5 BAR
+AIRGALAXY	m2_rate	5/16
+AIRGALAXY	m2_rate	64 BAR
+AIRGALAXY	m2_rate	7 BAR
+AIRGALAXY	m2_rate	7/16
+AIRGALAXY	m2_rate	8 BAR
+AIRGALAXY	m2_src
+AIRGALAXY	m2_src	DRIFT
+AIRGALAXY	m2_src	ENVELOPE
+AIRGALAXY	m2_src	INPUT
+AIRGALAXY	m2_src	KICK
+AIRGALAXY	m2_src	OFF
+AIRGALAXY	m2_src	RAMP DOWN
+AIRGALAXY	m2_src	RAMP UP
+AIRGALAXY	m2_src	RANDOM
+AIRGALAXY	m2_src	SINE
+AIRGALAXY	m2_src	SQUARE
+AIRGALAXY	m2_src	STEPS
+AIRGALAXY	m2_src	TRIANGLE
+AIRGALAXY	m2_target
+AIRGALAXY	macro_amt
+AIRGALAXY	macro_src
+AIRGALAXY	macro_src	MACRO 1
+AIRGALAXY	macro_src	MACRO 2
+AIRGALAXY	macro_src	MACRO 3
+AIRGALAXY	macro_src	MACRO 4
+AIRGALAXY	macro_src	MACRO 5
+AIRGALAXY	macro_src	MACRO 6
+AIRGALAXY	macro_src	OFF
+AIRGALAXY	mix
+AIRGALAXY	slow
+AIRGALAXY	slow	1 BAR
+AIRGALAXY	slow	128 BAR
+AIRGALAXY	slow	16 BAR
+AIRGALAXY	slow	2 BAR
+AIRGALAXY	slow	32 BAR
+AIRGALAXY	slow	4 BAR
+AIRGALAXY	slow	64 BAR
+AIRGALAXY	slow	8 BAR
+AIRGALAXY	slow	CONTROL
+AIRGALAXY	slow	OFF
+AIRTAPE	bias
+AIRTAPE	flutter
+AIRTAPE	flutter_speed
+AIRTAPE	head_bump
+AIRTAPE	head_freq
+AIRTAPE	input
+AIRTAPE	level
+AIRTAPE	m1_depth
+AIRTAPE	m1_rate
+AIRTAPE	m1_rate	1 BAR
+AIRTAPE	m1_rate	1/16
+AIRTAPE	m1_rate	1/2
+AIRTAPE	m1_rate	1/2D
+AIRTAPE	m1_rate	1/2T
+AIRTAPE	m1_rate	1/4
+AIRTAPE	m1_rate	1/4D
+AIRTAPE	m1_rate	1/4T
+AIRTAPE	m1_rate	1/8
+AIRTAPE	m1_rate	16 BAR
+AIRTAPE	m1_rate	2 BAR
+AIRTAPE	m1_rate	3 BAR
+AIRTAPE	m1_rate	3/16
+AIRTAPE	m1_rate	32 BAR
+AIRTAPE	m1_rate	4 BAR
+AIRTAPE	m1_rate	5 BAR
+AIRTAPE	m1_rate	5/16
+AIRTAPE	m1_rate	64 BAR
+AIRTAPE	m1_rate	7 BAR
+AIRTAPE	m1_rate	7/16
+AIRTAPE	m1_rate	8 BAR
+AIRTAPE	m1_src
+AIRTAPE	m1_src	DRIFT
+AIRTAPE	m1_src	ENVELOPE
+AIRTAPE	m1_src	INPUT
+AIRTAPE	m1_src	KICK
+AIRTAPE	m1_src	OFF
+AIRTAPE	m1_src	RAMP DOWN
+AIRTAPE	m1_src	RAMP UP
+AIRTAPE	m1_src	RANDOM
+AIRTAPE	m1_src	SINE
+AIRTAPE	m1_src	SQUARE
+AIRTAPE	m1_src	STEPS
+AIRTAPE	m1_src	TRIANGLE
+AIRTAPE	m1_target
+AIRTAPE	m2_depth
+AIRTAPE	m2_rate
+AIRTAPE	m2_rate	1 BAR
+AIRTAPE	m2_rate	1/16
+AIRTAPE	m2_rate	1/2
+AIRTAPE	m2_rate	1/2D
+AIRTAPE	m2_rate	1/2T
+AIRTAPE	m2_rate	1/4
+AIRTAPE	m2_rate	1/4D
+AIRTAPE	m2_rate	1/4T
+AIRTAPE	m2_rate	1/8
+AIRTAPE	m2_rate	16 BAR
+AIRTAPE	m2_rate	2 BAR
+AIRTAPE	m2_rate	3 BAR
+AIRTAPE	m2_rate	3/16
+AIRTAPE	m2_rate	32 BAR
+AIRTAPE	m2_rate	4 BAR
+AIRTAPE	m2_rate	5 BAR
+AIRTAPE	m2_rate	5/16
+AIRTAPE	m2_rate	64 BAR
+AIRTAPE	m2_rate	7 BAR
+AIRTAPE	m2_rate	7/16
+AIRTAPE	m2_rate	8 BAR
+AIRTAPE	m2_src
+AIRTAPE	m2_src	DRIFT
+AIRTAPE	m2_src	ENVELOPE
+AIRTAPE	m2_src	INPUT
+AIRTAPE	m2_src	KICK
+AIRTAPE	m2_src	OFF
+AIRTAPE	m2_src	RAMP DOWN
+AIRTAPE	m2_src	RAMP UP
+AIRTAPE	m2_src	RANDOM
+AIRTAPE	m2_src	SINE
+AIRTAPE	m2_src	SQUARE
+AIRTAPE	m2_src	STEPS
+AIRTAPE	m2_src	TRIANGLE
+AIRTAPE	m2_target
+AIRTAPE	macro_amt
+AIRTAPE	macro_src
+AIRTAPE	macro_src	MACRO 1
+AIRTAPE	macro_src	MACRO 2
+AIRTAPE	macro_src	MACRO 3
+AIRTAPE	macro_src	MACRO 4
+AIRTAPE	macro_src	MACRO 5
+AIRTAPE	macro_src	MACRO 6
+AIRTAPE	macro_src	OFF
+AIRTAPE	mix
+AIRTAPE	output
+AIRTAPE	shape
+AIRTAPE	slow
+AIRTAPE	slow	1 BAR
+AIRTAPE	slow	128 BAR
+AIRTAPE	slow	16 BAR
+AIRTAPE	slow	2 BAR
+AIRTAPE	slow	32 BAR
+AIRTAPE	slow	4 BAR
+AIRTAPE	slow	64 BAR
+AIRTAPE	slow	8 BAR
+AIRTAPE	slow	CONTROL
+AIRTAPE	slow	OFF
+AIRTAPE	tilt
+AIRWEAVE	drive
+AIRWEAVE	level
+AIRWEAVE	m1_depth
+AIRWEAVE	m1_rate
+AIRWEAVE	m1_rate	1 BAR
+AIRWEAVE	m1_rate	1/16
+AIRWEAVE	m1_rate	1/2
+AIRWEAVE	m1_rate	1/2D
+AIRWEAVE	m1_rate	1/2T
+AIRWEAVE	m1_rate	1/4
+AIRWEAVE	m1_rate	1/4D
+AIRWEAVE	m1_rate	1/4T
+AIRWEAVE	m1_rate	1/8
+AIRWEAVE	m1_rate	16 BAR
+AIRWEAVE	m1_rate	2 BAR
+AIRWEAVE	m1_rate	3 BAR
+AIRWEAVE	m1_rate	3/16
+AIRWEAVE	m1_rate	32 BAR
+AIRWEAVE	m1_rate	4 BAR
+AIRWEAVE	m1_rate	5 BAR
+AIRWEAVE	m1_rate	5/16
+AIRWEAVE	m1_rate	64 BAR
+AIRWEAVE	m1_rate	7 BAR
+AIRWEAVE	m1_rate	7/16
+AIRWEAVE	m1_rate	8 BAR
+AIRWEAVE	m1_src
+AIRWEAVE	m1_src	DRIFT
+AIRWEAVE	m1_src	ENVELOPE
+AIRWEAVE	m1_src	INPUT
+AIRWEAVE	m1_src	KICK
+AIRWEAVE	m1_src	OFF
+AIRWEAVE	m1_src	RAMP DOWN
+AIRWEAVE	m1_src	RAMP UP
+AIRWEAVE	m1_src	RANDOM
+AIRWEAVE	m1_src	SINE
+AIRWEAVE	m1_src	SQUARE
+AIRWEAVE	m1_src	STEPS
+AIRWEAVE	m1_src	TRIANGLE
+AIRWEAVE	m1_target
+AIRWEAVE	m2_depth
+AIRWEAVE	m2_rate
+AIRWEAVE	m2_rate	1 BAR
+AIRWEAVE	m2_rate	1/16
+AIRWEAVE	m2_rate	1/2
+AIRWEAVE	m2_rate	1/2D
+AIRWEAVE	m2_rate	1/2T
+AIRWEAVE	m2_rate	1/4
+AIRWEAVE	m2_rate	1/4D
+AIRWEAVE	m2_rate	1/4T
+AIRWEAVE	m2_rate	1/8
+AIRWEAVE	m2_rate	16 BAR
+AIRWEAVE	m2_rate	2 BAR
+AIRWEAVE	m2_rate	3 BAR
+AIRWEAVE	m2_rate	3/16
+AIRWEAVE	m2_rate	32 BAR
+AIRWEAVE	m2_rate	4 BAR
+AIRWEAVE	m2_rate	5 BAR
+AIRWEAVE	m2_rate	5/16
+AIRWEAVE	m2_rate	64 BAR
+AIRWEAVE	m2_rate	7 BAR
+AIRWEAVE	m2_rate	7/16
+AIRWEAVE	m2_rate	8 BAR
+AIRWEAVE	m2_src
+AIRWEAVE	m2_src	DRIFT
+AIRWEAVE	m2_src	ENVELOPE
+AIRWEAVE	m2_src	INPUT
+AIRWEAVE	m2_src	KICK
+AIRWEAVE	m2_src	OFF
+AIRWEAVE	m2_src	RAMP DOWN
+AIRWEAVE	m2_src	RAMP UP
+AIRWEAVE	m2_src	RANDOM
+AIRWEAVE	m2_src	SINE
+AIRWEAVE	m2_src	SQUARE
+AIRWEAVE	m2_src	STEPS
+AIRWEAVE	m2_src	TRIANGLE
+AIRWEAVE	m2_target
+AIRWEAVE	macro_amt
+AIRWEAVE	macro_src
+AIRWEAVE	macro_src	MACRO 1
+AIRWEAVE	macro_src	MACRO 2
+AIRWEAVE	macro_src	MACRO 3
+AIRWEAVE	macro_src	MACRO 4
+AIRWEAVE	macro_src	MACRO 5
+AIRWEAVE	macro_src	MACRO 6
+AIRWEAVE	macro_src	OFF
+AIRWEAVE	mix
+AIRWEAVE	output
+AIRWEAVE	slow
+AIRWEAVE	slow	1 BAR
+AIRWEAVE	slow	128 BAR
+AIRWEAVE	slow	16 BAR
+AIRWEAVE	slow	2 BAR
+AIRWEAVE	slow	32 BAR
+AIRWEAVE	slow	4 BAR
+AIRWEAVE	slow	64 BAR
+AIRWEAVE	slow	8 BAR
+AIRWEAVE	slow	CONTROL
+AIRWEAVE	slow	OFF
+AIRWEAVE	smooth
+ALLOC	depth1
+ALLOC	depth10
+ALLOC	depth2
+ALLOC	depth3
+ALLOC	depth4
+ALLOC	depth5
+ALLOC	depth6
+ALLOC	depth7
+ALLOC	depth8
+ALLOC	depth9
+ALLOC	enable
+ALLOC	m1_depth
+ALLOC	m1_rate
+ALLOC	m1_rate	1 BAR
+ALLOC	m1_rate	1/16
+ALLOC	m1_rate	1/2
+ALLOC	m1_rate	1/2D
+ALLOC	m1_rate	1/2T
+ALLOC	m1_rate	1/4
+ALLOC	m1_rate	1/4D
+ALLOC	m1_rate	1/4T
+ALLOC	m1_rate	1/8
+ALLOC	m1_rate	16 BAR
+ALLOC	m1_rate	2 BAR
+ALLOC	m1_rate	3 BAR
+ALLOC	m1_rate	3/16
+ALLOC	m1_rate	32 BAR
+ALLOC	m1_rate	4 BAR
+ALLOC	m1_rate	5 BAR
+ALLOC	m1_rate	5/16
+ALLOC	m1_rate	64 BAR
+ALLOC	m1_rate	7 BAR
+ALLOC	m1_rate	7/16
+ALLOC	m1_rate	8 BAR
+ALLOC	m1_src
+ALLOC	m1_src	DRIFT
+ALLOC	m1_src	ENVELOPE
+ALLOC	m1_src	INPUT
+ALLOC	m1_src	KICK
+ALLOC	m1_src	OFF
+ALLOC	m1_src	RAMP DOWN
+ALLOC	m1_src	RAMP UP
+ALLOC	m1_src	RANDOM
+ALLOC	m1_src	SINE
+ALLOC	m1_src	SQUARE
+ALLOC	m1_src	STEPS
+ALLOC	m1_src	TRIANGLE
+ALLOC	m1_target
+ALLOC	m2_depth
+ALLOC	m2_rate
+ALLOC	m2_rate	1 BAR
+ALLOC	m2_rate	1/16
+ALLOC	m2_rate	1/2
+ALLOC	m2_rate	1/2D
+ALLOC	m2_rate	1/2T
+ALLOC	m2_rate	1/4
+ALLOC	m2_rate	1/4D
+ALLOC	m2_rate	1/4T
+ALLOC	m2_rate	1/8
+ALLOC	m2_rate	16 BAR
+ALLOC	m2_rate	2 BAR
+ALLOC	m2_rate	3 BAR
+ALLOC	m2_rate	3/16
+ALLOC	m2_rate	32 BAR
+ALLOC	m2_rate	4 BAR
+ALLOC	m2_rate	5 BAR
+ALLOC	m2_rate	5/16
+ALLOC	m2_rate	64 BAR
+ALLOC	m2_rate	7 BAR
+ALLOC	m2_rate	7/16
+ALLOC	m2_rate	8 BAR
+ALLOC	m2_src
+ALLOC	m2_src	DRIFT
+ALLOC	m2_src	ENVELOPE
+ALLOC	m2_src	INPUT
+ALLOC	m2_src	KICK
+ALLOC	m2_src	OFF
+ALLOC	m2_src	RAMP DOWN
+ALLOC	m2_src	RAMP UP
+ALLOC	m2_src	RANDOM
+ALLOC	m2_src	SINE
+ALLOC	m2_src	SQUARE
+ALLOC	m2_src	STEPS
+ALLOC	m2_src	TRIANGLE
+ALLOC	m2_target
+ALLOC	macro_amt
+ALLOC	macro_src
+ALLOC	macro_src	MACRO 1
+ALLOC	macro_src	MACRO 2
+ALLOC	macro_src	MACRO 3
+ALLOC	macro_src	MACRO 4
+ALLOC	macro_src	MACRO 5
+ALLOC	macro_src	MACRO 6
+ALLOC	macro_src	OFF
+ALLOC	max_cut
+ALLOC	mode
+ALLOC	mode	DYNAMIC
+ALLOC	mode	STATIC
+ALLOC	pri1
+ALLOC	pri10
+ALLOC	pri2
+ALLOC	pri3
+ALLOC	pri4
+ALLOC	pri5
+ALLOC	pri6
+ALLOC	pri7
+ALLOC	pri8
+ALLOC	pri9
+ALLOC	q1
+ALLOC	q10
+ALLOC	q2
+ALLOC	q3
+ALLOC	q4
+ALLOC	q5
+ALLOC	q6
+ALLOC	q7
+ALLOC	q8
+ALLOC	q9
+ALLOC	sensitivity
+ALLOC	slow
+ALLOC	slow	1 BAR
+ALLOC	slow	128 BAR
+ALLOC	slow	16 BAR
+ALLOC	slow	2 BAR
+ALLOC	slow	32 BAR
+ALLOC	slow	4 BAR
+ALLOC	slow	64 BAR
+ALLOC	slow	8 BAR
+ALLOC	slow	CONTROL
+ALLOC	slow	OFF
+BASS	density
+BASS	echo_prob
+BASS	echo_space
+BASS	echo_space	1/16
+BASS	echo_space	1/16T
+BASS	echo_space	1/32
+BASS	echo_space	1/8
+BASS	echo_space	1/8D
+BASS	echo_space	1/8T
+BASS	echo_swing
+BASS	fg_body
+BASS	fg_char
+BASS	fg_click
+BASS	fg_curve
+BASS	fg_drive
+BASS	fg_flip
+BASS	fg_gdark
+BASS	fg_gduck
+BASS	fg_glen
+BASS	fg_grec
+BASS	fg_ground
+BASS	fg_gwidth
+BASS	fg_hang
+BASS	fg_hdec
+BASS	fg_hold
+BASS	fg_icut
+BASS	fg_ilen
+BASS	fg_impact
+BASS	fg_ipitch
+BASS	fg_iwidth
+BASS	fg_low
+BASS	fg_phase
+BASS	fg_pos
+BASS	fg_ptime
+BASS	fg_punch
+BASS	fg_solo
+BASS	fg_tone
+BASS	fg_tune
+BASS	fg_vary
+BASS	filter
+BASS	gate
+BASS	key_follow
+BASS	layer
+BASS	layer_model
+BASS	layer_model	KICK FORGE
+BASS	layer_model	SAMPLE
+BASS	layer_model	SYNTH
+BASS	level
+BASS	m1_depth
+BASS	m1_rate
+BASS	m1_rate	1 BAR
+BASS	m1_rate	1/16
+BASS	m1_rate	1/2
+BASS	m1_rate	1/2D
+BASS	m1_rate	1/2T
+BASS	m1_rate	1/4
+BASS	m1_rate	1/4D
+BASS	m1_rate	1/4T
+BASS	m1_rate	1/8
+BASS	m1_rate	16 BAR
+BASS	m1_rate	2 BAR
+BASS	m1_rate	3 BAR
+BASS	m1_rate	3/16
+BASS	m1_rate	32 BAR
+BASS	m1_rate	4 BAR
+BASS	m1_rate	5 BAR
+BASS	m1_rate	5/16
+BASS	m1_rate	64 BAR
+BASS	m1_rate	7 BAR
+BASS	m1_rate	7/16
+BASS	m1_rate	8 BAR
+BASS	m1_src
+BASS	m1_src	DRIFT
+BASS	m1_src	ENVELOPE
+BASS	m1_src	KICK
+BASS	m1_src	NOTES
+BASS	m1_src	OFF
+BASS	m1_src	RAMP DOWN
+BASS	m1_src	RAMP UP
+BASS	m1_src	RANDOM
+BASS	m1_src	SINE
+BASS	m1_src	SQUARE
+BASS	m1_src	STEPS
+BASS	m1_src	TRIANGLE
+BASS	m1_target
+BASS	m2_depth
+BASS	m2_rate
+BASS	m2_rate	1 BAR
+BASS	m2_rate	1/16
+BASS	m2_rate	1/2
+BASS	m2_rate	1/2D
+BASS	m2_rate	1/2T
+BASS	m2_rate	1/4
+BASS	m2_rate	1/4D
+BASS	m2_rate	1/4T
+BASS	m2_rate	1/8
+BASS	m2_rate	16 BAR
+BASS	m2_rate	2 BAR
+BASS	m2_rate	3 BAR
+BASS	m2_rate	3/16
+BASS	m2_rate	32 BAR
+BASS	m2_rate	4 BAR
+BASS	m2_rate	5 BAR
+BASS	m2_rate	5/16
+BASS	m2_rate	64 BAR
+BASS	m2_rate	7 BAR
+BASS	m2_rate	7/16
+BASS	m2_rate	8 BAR
+BASS	m2_src
+BASS	m2_src	DRIFT
+BASS	m2_src	ENVELOPE
+BASS	m2_src	KICK
+BASS	m2_src	NOTES
+BASS	m2_src	OFF
+BASS	m2_src	RAMP DOWN
+BASS	m2_src	RAMP UP
+BASS	m2_src	RANDOM
+BASS	m2_src	SINE
+BASS	m2_src	SQUARE
+BASS	m2_src	STEPS
+BASS	m2_src	TRIANGLE
+BASS	m2_target
+BASS	macro_amt
+BASS	macro_src
+BASS	macro_src	MACRO 1
+BASS	macro_src	MACRO 2
+BASS	macro_src	MACRO 3
+BASS	macro_src	MACRO 4
+BASS	macro_src	MACRO 5
+BASS	macro_src	MACRO 6
+BASS	macro_src	OFF
+BASS	model
+BASS	model	KICK FORGE
+BASS	model	SAMPLE
+BASS	model	SYNTH
+BASS	mono
+BASS	plays
+BASS	plays	HITS
+BASS	plays	NOTES
+BASS	pocket_depth
+BASS	pocket_post
+BASS	pocket_shape
+BASS	res
+BASS	slow
+BASS	slow	1 BAR
+BASS	slow	128 BAR
+BASS	slow	16 BAR
+BASS	slow	2 BAR
+BASS	slow	32 BAR
+BASS	slow	4 BAR
+BASS	slow	64 BAR
+BASS	slow	8 BAR
+BASS	slow	CONTROL
+BASS	slow	OFF
+BASS	sp_attack
+BASS	sp_bars
+BASS	sp_bars	1 BAR
+BASS	sp_bars	16 BARS
+BASS	sp_bars	2 BARS
+BASS	sp_bars	32 BARS
+BASS	sp_bars	4 BARS
+BASS	sp_bars	8 BARS
+BASS	sp_bars	AUTO
+BASS	sp_base
+BASS	sp_base	A#-1
+BASS	sp_base	A#-2
+BASS	sp_base	A#0
+BASS	sp_base	A#1
+BASS	sp_base	A#2
+BASS	sp_base	A#3
+BASS	sp_base	A#4
+BASS	sp_base	A#5
+BASS	sp_base	A#6
+BASS	sp_base	A#7
+BASS	sp_base	A-1
+BASS	sp_base	A-2
+BASS	sp_base	A0
+BASS	sp_base	A1
+BASS	sp_base	A2
+BASS	sp_base	A3
+BASS	sp_base	A4
+BASS	sp_base	A5
+BASS	sp_base	A6
+BASS	sp_base	A7
+BASS	sp_base	B-1
+BASS	sp_base	B-2
+BASS	sp_base	B0
+BASS	sp_base	B1
+BASS	sp_base	B2
+BASS	sp_base	B3
+BASS	sp_base	B4
+BASS	sp_base	B5
+BASS	sp_base	B6
+BASS	sp_base	B7
+BASS	sp_base	C#-1
+BASS	sp_base	C#-2
+BASS	sp_base	C#0
+BASS	sp_base	C#1
+BASS	sp_base	C#2
+BASS	sp_base	C#3
+BASS	sp_base	C#4
+BASS	sp_base	C#5
+BASS	sp_base	C#6
+BASS	sp_base	C#7
+BASS	sp_base	C#8
+BASS	sp_base	C-1
+BASS	sp_base	C-2
+BASS	sp_base	C0
+BASS	sp_base	C1
+BASS	sp_base	C2
+BASS	sp_base	C3
+BASS	sp_base	C4
+BASS	sp_base	C5
+BASS	sp_base	C6
+BASS	sp_base	C7
+BASS	sp_base	C8
+BASS	sp_base	D#-1
+BASS	sp_base	D#-2
+BASS	sp_base	D#0
+BASS	sp_base	D#1
+BASS	sp_base	D#2
+BASS	sp_base	D#3
+BASS	sp_base	D#4
+BASS	sp_base	D#5
+BASS	sp_base	D#6
+BASS	sp_base	D#7
+BASS	sp_base	D#8
+BASS	sp_base	D-1
+BASS	sp_base	D-2
+BASS	sp_base	D0
+BASS	sp_base	D1
+BASS	sp_base	D2
+BASS	sp_base	D3
+BASS	sp_base	D4
+BASS	sp_base	D5
+BASS	sp_base	D6
+BASS	sp_base	D7
+BASS	sp_base	D8
+BASS	sp_base	E-1
+BASS	sp_base	E-2
+BASS	sp_base	E0
+BASS	sp_base	E1
+BASS	sp_base	E2
+BASS	sp_base	E3
+BASS	sp_base	E4
+BASS	sp_base	E5
+BASS	sp_base	E6
+BASS	sp_base	E7
+BASS	sp_base	E8
+BASS	sp_base	F#-1
+BASS	sp_base	F#-2
+BASS	sp_base	F#0
+BASS	sp_base	F#1
+BASS	sp_base	F#2
+BASS	sp_base	F#3
+BASS	sp_base	F#4
+BASS	sp_base	F#5
+BASS	sp_base	F#6
+BASS	sp_base	F#7
+BASS	sp_base	F#8
+BASS	sp_base	F-1
+BASS	sp_base	F-2
+BASS	sp_base	F0
+BASS	sp_base	F1
+BASS	sp_base	F2
+BASS	sp_base	F3
+BASS	sp_base	F4
+BASS	sp_base	F5
+BASS	sp_base	F6
+BASS	sp_base	F7
+BASS	sp_base	F8
+BASS	sp_base	G#-1
+BASS	sp_base	G#-2
+BASS	sp_base	G#0
+BASS	sp_base	G#1
+BASS	sp_base	G#2
+BASS	sp_base	G#3
+BASS	sp_base	G#4
+BASS	sp_base	G#5
+BASS	sp_base	G#6
+BASS	sp_base	G#7
+BASS	sp_base	G-1
+BASS	sp_base	G-2
+BASS	sp_base	G0
+BASS	sp_base	G1
+BASS	sp_base	G2
+BASS	sp_base	G3
+BASS	sp_base	G4
+BASS	sp_base	G5
+BASS	sp_base	G6
+BASS	sp_base	G7
+BASS	sp_base	G8
+BASS	sp_choke
+BASS	sp_count
+BASS	sp_cut01
+BASS	sp_cut02
+BASS	sp_cut03
+BASS	sp_cut04
+BASS	sp_cut05
+BASS	sp_cut06
+BASS	sp_cut07
+BASS	sp_cut08
+BASS	sp_cut09
+BASS	sp_cut10
+BASS	sp_cut11
+BASS	sp_cut12
+BASS	sp_cut13
+BASS	sp_cut14
+BASS	sp_cut15
+BASS	sp_cut16
+BASS	sp_cut17
+BASS	sp_cut18
+BASS	sp_cut19
+BASS	sp_cut20
+BASS	sp_cut21
+BASS	sp_cut22
+BASS	sp_cut23
+BASS	sp_cut24
+BASS	sp_cut25
+BASS	sp_cut26
+BASS	sp_cut27
+BASS	sp_cut28
+BASS	sp_cut29
+BASS	sp_cut30
+BASS	sp_cut31
+BASS	sp_cut32
+BASS	sp_cycle
+BASS	sp_cycle	OFF
+BASS	sp_cycle	RANDOM
+BASS	sp_cycle	ROUND
+BASS	sp_drive
+BASS	sp_end
+BASS	sp_fin
+BASS	sp_fout
+BASS	sp_gain
+BASS	sp_gsync
+BASS	sp_gsync	1/16
+BASS	sp_gsync	1/32
+BASS	sp_gsync	1/4
+BASS	sp_gsync	1/8
+BASS	sp_gsync	FREE
+BASS	sp_lend
+BASS	sp_lock
+BASS	sp_lock	BAR
+BASS	sp_lock	OFF
+BASS	sp_loop
+BASS	sp_lstart
+BASS	sp_method
+BASS	sp_method	GRAIN
+BASS	sp_method	REPITCH
+BASS	sp_method	STRETCH
+BASS	sp_norm
+BASS	sp_notes
+BASS	sp_notes	PITCH
+BASS	sp_notes	SLICES
+BASS	sp_play
+BASS	sp_play	HELD
+BASS	sp_play	THROUGH
+BASS	sp_pos
+BASS	sp_pspread
+BASS	sp_rate
+BASS	sp_release
+BASS	sp_rev
+BASS	sp_root
+BASS	sp_root	A#-1
+BASS	sp_root	A#-2
+BASS	sp_root	A#0
+BASS	sp_root	A#1
+BASS	sp_root	A#2
+BASS	sp_root	A#3
+BASS	sp_root	A#4
+BASS	sp_root	A#5
+BASS	sp_root	A#6
+BASS	sp_root	A#7
+BASS	sp_root	A-1
+BASS	sp_root	A-2
+BASS	sp_root	A0
+BASS	sp_root	A1
+BASS	sp_root	A2
+BASS	sp_root	A3
+BASS	sp_root	A4
+BASS	sp_root	A5
+BASS	sp_root	A6
+BASS	sp_root	A7
+BASS	sp_root	B-1
+BASS	sp_root	B-2
+BASS	sp_root	B0
+BASS	sp_root	B1
+BASS	sp_root	B2
+BASS	sp_root	B3
+BASS	sp_root	B4
+BASS	sp_root	B5
+BASS	sp_root	B6
+BASS	sp_root	B7
+BASS	sp_root	C#-1
+BASS	sp_root	C#-2
+BASS	sp_root	C#0
+BASS	sp_root	C#1
+BASS	sp_root	C#2
+BASS	sp_root	C#3
+BASS	sp_root	C#4
+BASS	sp_root	C#5
+BASS	sp_root	C#6
+BASS	sp_root	C#7
+BASS	sp_root	C#8
+BASS	sp_root	C-1
+BASS	sp_root	C-2
+BASS	sp_root	C0
+BASS	sp_root	C1
+BASS	sp_root	C2
+BASS	sp_root	C3
+BASS	sp_root	C4
+BASS	sp_root	C5
+BASS	sp_root	C6
+BASS	sp_root	C7
+BASS	sp_root	C8
+BASS	sp_root	D#-1
+BASS	sp_root	D#-2
+BASS	sp_root	D#0
+BASS	sp_root	D#1
+BASS	sp_root	D#2
+BASS	sp_root	D#3
+BASS	sp_root	D#4
+BASS	sp_root	D#5
+BASS	sp_root	D#6
+BASS	sp_root	D#7
+BASS	sp_root	D#8
+BASS	sp_root	D-1
+BASS	sp_root	D-2
+BASS	sp_root	D0
+BASS	sp_root	D1
+BASS	sp_root	D2
+BASS	sp_root	D3
+BASS	sp_root	D4
+BASS	sp_root	D5
+BASS	sp_root	D6
+BASS	sp_root	D7
+BASS	sp_root	D8
+BASS	sp_root	E-1
+BASS	sp_root	E-2
+BASS	sp_root	E0
+BASS	sp_root	E1
+BASS	sp_root	E2
+BASS	sp_root	E3
+BASS	sp_root	E4
+BASS	sp_root	E5
+BASS	sp_root	E6
+BASS	sp_root	E7
+BASS	sp_root	E8
+BASS	sp_root	F#-1
+BASS	sp_root	F#-2
+BASS	sp_root	F#0
+BASS	sp_root	F#1
+BASS	sp_root	F#2
+BASS	sp_root	F#3
+BASS	sp_root	F#4
+BASS	sp_root	F#5
+BASS	sp_root	F#6
+BASS	sp_root	F#7
+BASS	sp_root	F#8
+BASS	sp_root	F-1
+BASS	sp_root	F-2
+BASS	sp_root	F0
+BASS	sp_root	F1
+BASS	sp_root	F2
+BASS	sp_root	F3
+BASS	sp_root	F4
+BASS	sp_root	F5
+BASS	sp_root	F6
+BASS	sp_root	F7
+BASS	sp_root	F8
+BASS	sp_root	FOUND
+BASS	sp_root	G#-1
+BASS	sp_root	G#-2
+BASS	sp_root	G#0
+BASS	sp_root	G#1
+BASS	sp_root	G#2
+BASS	sp_root	G#3
+BASS	sp_root	G#4
+BASS	sp_root	G#5
+BASS	sp_root	G#6
+BASS	sp_root	G#7
+BASS	sp_root	G-1
+BASS	sp_root	G-2
+BASS	sp_root	G0
+BASS	sp_root	G1
+BASS	sp_root	G2
+BASS	sp_root	G3
+BASS	sp_root	G4
+BASS	sp_root	G5
+BASS	sp_root	G6
+BASS	sp_root	G7
+BASS	sp_root	G8
+BASS	sp_scan
+BASS	sp_sens
+BASS	sp_shape
+BASS	sp_size
+BASS	sp_sliceby
+BASS	sp_sliceby	BEATS
+BASS	sp_sliceby	EQUAL
+BASS	sp_sliceby	MARKERS
+BASS	sp_sliceby	ONSETS
+BASS	sp_spread
+BASS	sp_start
+BASS	sp_tune
+BASS	sp_vary
+BASS	sp_vels
+BASS	sp_warp
+BASS	sp_wd01
+BASS	sp_wd02
+BASS	sp_wd03
+BASS	sp_wd04
+BASS	sp_wd05
+BASS	sp_wd06
+BASS	sp_wd07
+BASS	sp_wd08
+BASS	sp_wd09
+BASS	sp_wd10
+BASS	sp_wd11
+BASS	sp_wd12
+BASS	sp_wd13
+BASS	sp_wd14
+BASS	sp_wd15
+BASS	sp_wd16
+BASS	sp_ws01
+BASS	sp_ws02
+BASS	sp_ws03
+BASS	sp_ws04
+BASS	sp_ws05
+BASS	sp_ws06
+BASS	sp_ws07
+BASS	sp_ws08
+BASS	sp_ws09
+BASS	sp_ws10
+BASS	sp_ws11
+BASS	sp_ws12
+BASS	sp_ws13
+BASS	sp_ws14
+BASS	sp_ws15
+BASS	sp_ws16
+BASS	sp_xfade
+BASS	split
+BASS	split_hz
+BASS	sy_accent
+BASS	sy_am
+BASS	sy_attack
+BASS	sy_body
+BASS	sy_body	BAR
+BASS	sy_body	BELL
+BASS	sy_body	GONG
+BASS	sy_body	MEMBRANE
+BASS	sy_body	OFF
+BASS	sy_body	PLATE
+BASS	sy_body	TUBE
+BASS	sy_body_decay
+BASS	sy_body_mix
+BASS	sy_body_tone
+BASS	sy_burst_gap
+BASS	sy_bursts
+BASS	sy_chord
+BASS	sy_chord	5TH
+BASS	sy_chord	MAJ
+BASS	sy_chord	MAJ7
+BASS	sy_chord	MIN
+BASS	sy_chord	MIN7
+BASS	sy_chord	MIN9
+BASS	sy_chord	NONE
+BASS	sy_chord	OCT
+BASS	sy_chord	SUS4
+BASS	sy_circuit
+BASS	sy_circuit	CLEAN BP
+BASS	sy_circuit	CLEAN HP
+BASS	sy_circuit	CLEAN LP
+BASS	sy_circuit	DIODE
+BASS	sy_circuit	LADDER
+BASS	sy_circuit	MS-20
+BASS	sy_color
+BASS	sy_cutoff
+BASS	sy_decay
+BASS	sy_detune
+BASS	sy_drift
+BASS	sy_drive
+BASS	sy_envamt
+BASS	sy_fine_b
+BASS	sy_fm
+BASS	sy_frames
+BASS	sy_frames	CHOP
+BASS	sy_frames	PITCH
+BASS	sy_gain
+BASS	sy_glide
+BASS	sy_keytrack
+BASS	sy_lpg
+BASS	sy_mattack
+BASS	sy_mix
+BASS	sy_noise
+BASS	sy_patch
+BASS	sy_patch	ACID 303
+BASS	sy_patch	BAR
+BASS	sy_patch	BASS LADDER
+BASS	sy_patch	BELL
+BASS	sy_patch	CLAP
+BASS	sy_patch	CLAVE
+BASS	sy_patch	COWBELL
+BASS	sy_patch	CRASH
+BASS	sy_patch	DUB WASH
+BASS	sy_patch	FM 4-OP
+BASS	sy_patch	FM BASS
+BASS	sy_patch	FM BELL
+BASS	sy_patch	GONG
+BASS	sy_patch	HAT 606
+BASS	sy_patch	HAT 808
+BASS	sy_patch	HAT 909
+BASS	sy_patch	HOOVER
+BASS	sy_patch	INIT
+BASS	sy_patch	MEMBRANE
+BASS	sy_patch	MONO 101
+BASS	sy_patch	MS-20
+BASS	sy_patch	NOISE BED
+BASS	sy_patch	OFFBEAT
+BASS	sy_patch	OPEN HAT
+BASS	sy_patch	ORGAN M1
+BASS	sy_patch	PLATE
+BASS	sy_patch	POLY PAD
+BASS	sy_patch	RIDE
+BASS	sy_patch	RIM
+BASS	sy_patch	SHAKER
+BASS	sy_patch	SINE SUB
+BASS	sy_patch	STAB DETROIT
+BASS	sy_patch	STAB DUB
+BASS	sy_patch	STRING MACHINE
+BASS	sy_patch	SUB OSC
+BASS	sy_patch	SYNC LEAD
+BASS	sy_patch	TAPE LOOP
+BASS	sy_patch	TUBE
+BASS	sy_phase
+BASS	sy_phase	FREE
+BASS	sy_phase	RESET
+BASS	sy_pitch_b
+BASS	sy_pitch_env
+BASS	sy_pitch_time
+BASS	sy_release
+BASS	sy_res
+BASS	sy_scan
+BASS	sy_scan_end
+BASS	sy_scan_end	BOUNCE
+BASS	sy_scan_end	HOLD
+BASS	sy_scan_end	LOOP
+BASS	sy_scan_sync
+BASS	sy_scan_sync	1 BAR
+BASS	sy_scan_sync	1/16
+BASS	sy_scan_sync	1/2
+BASS	sy_scan_sync	1/32
+BASS	sy_scan_sync	1/4
+BASS	sy_scan_sync	1/8
+BASS	sy_scan_sync	2 BARS
+BASS	sy_scan_sync	4 BARS
+BASS	sy_scan_sync	FREE
+BASS	sy_shape
+BASS	sy_shape_b
+BASS	sy_slide
+BASS	sy_space
+BASS	sy_span
+BASS	sy_steps
+BASS	sy_steps	SMOOTH
+BASS	sy_steps	STEPPED
+BASS	sy_sub
+BASS	sy_sustain
+BASS	sy_symmetry
+BASS	sy_sync
+BASS	sy_table_a
+BASS	sy_table_a	BASIC
+BASS	sy_table_a	BASS
+BASS	sy_table_a	CLASSIC
+BASS	sy_table_a	COMB
+BASS	sy_table_a	DIGITAL
+BASS	sy_table_a	FILE
+BASS	sy_table_a	FM
+BASS	sy_table_a	FOLD
+BASS	sy_table_a	FORMANT
+BASS	sy_table_a	HARMONIC
+BASS	sy_table_a	ORGAN
+BASS	sy_table_a	PWM
+BASS	sy_table_a	RECORDING
+BASS	sy_table_a	SAMPLE
+BASS	sy_table_a	SYNC
+BASS	sy_table_b
+BASS	sy_table_b	BASIC
+BASS	sy_table_b	BASS
+BASS	sy_table_b	CLASSIC
+BASS	sy_table_b	COMB
+BASS	sy_table_b	DIGITAL
+BASS	sy_table_b	FILE
+BASS	sy_table_b	FM
+BASS	sy_table_b	FOLD
+BASS	sy_table_b	FORMANT
+BASS	sy_table_b	HARMONIC
+BASS	sy_table_b	ORGAN
+BASS	sy_table_b	PWM
+BASS	sy_table_b	RECORDING
+BASS	sy_table_b	SAMPLE
+BASS	sy_table_b	SYNC
+BASS	sy_timbre
+BASS	sy_tune
+BASS	sy_unison
+BASS	sy_voices
+BASS	sy_warp
+BASS	sy_warp_as
+BASS	sy_warp_as	BEND
+BASS	sy_warp_as	FOLD
+BASS	sy_warp_as	PULSE
+BASS	sy_warp_as	SYNC
+BASS	sy_wdepth
+BASS	sy_width
+BASS	sy_wkey
+BASS	sy_wloop
+BASS	sy_wloop	1-4
+BASS	sy_wloop	2-4
+BASS	sy_wloop	3-4
+BASS	sy_wloop	OFF
+BASS	sy_wp1
+BASS	sy_wp2
+BASS	sy_wp3
+BASS	sy_wp4
+BASS	sy_wt1
+BASS	sy_wt2
+BASS	sy_wt3
+BASS	sy_wt4
+BASS	sy_wvel
+BASS	vel_sens
+BUILD	build
+BUILD	drop
+BUILD	drop_duck
+BUILD	duck_time
+BUILD	duck_time	1 BAR
+BUILD	duck_time	1/2
+BUILD	duck_time	1/4
+BUILD	duck_time	2 BARS
+BUILD	duck_time	4 BARS
+BUILD	gap
+BUILD	gap	1 BAR
+BUILD	gap	1/16
+BUILD	gap	1/2
+BUILD	gap	1/4
+BUILD	gap	1/8
+BUILD	gap	OFF
+BUILD	hp_max
+BUILD	land
+BUILD	land	BAR LINE
+BUILD	land	KICK
+BUILD	level
+BUILD	m1_depth
+BUILD	m1_rate
+BUILD	m1_rate	1 BAR
+BUILD	m1_rate	1/16
+BUILD	m1_rate	1/2
+BUILD	m1_rate	1/2D
+BUILD	m1_rate	1/2T
+BUILD	m1_rate	1/4
+BUILD	m1_rate	1/4D
+BUILD	m1_rate	1/4T
+BUILD	m1_rate	1/8
+BUILD	m1_rate	16 BAR
+BUILD	m1_rate	2 BAR
+BUILD	m1_rate	3 BAR
+BUILD	m1_rate	3/16
+BUILD	m1_rate	32 BAR
+BUILD	m1_rate	4 BAR
+BUILD	m1_rate	5 BAR
+BUILD	m1_rate	5/16
+BUILD	m1_rate	64 BAR
+BUILD	m1_rate	7 BAR
+BUILD	m1_rate	7/16
+BUILD	m1_rate	8 BAR
+BUILD	m1_src
+BUILD	m1_src	DRIFT
+BUILD	m1_src	ENVELOPE
+BUILD	m1_src	INPUT
+BUILD	m1_src	KICK
+BUILD	m1_src	OFF
+BUILD	m1_src	RAMP DOWN
+BUILD	m1_src	RAMP UP
+BUILD	m1_src	RANDOM
+BUILD	m1_src	SINE
+BUILD	m1_src	SQUARE
+BUILD	m1_src	STEPS
+BUILD	m1_src	TRIANGLE
+BUILD	m1_target
+BUILD	m2_depth
+BUILD	m2_rate
+BUILD	m2_rate	1 BAR
+BUILD	m2_rate	1/16
+BUILD	m2_rate	1/2
+BUILD	m2_rate	1/2D
+BUILD	m2_rate	1/2T
+BUILD	m2_rate	1/4
+BUILD	m2_rate	1/4D
+BUILD	m2_rate	1/4T
+BUILD	m2_rate	1/8
+BUILD	m2_rate	16 BAR
+BUILD	m2_rate	2 BAR
+BUILD	m2_rate	3 BAR
+BUILD	m2_rate	3/16
+BUILD	m2_rate	32 BAR
+BUILD	m2_rate	4 BAR
+BUILD	m2_rate	5 BAR
+BUILD	m2_rate	5/16
+BUILD	m2_rate	64 BAR
+BUILD	m2_rate	7 BAR
+BUILD	m2_rate	7/16
+BUILD	m2_rate	8 BAR
+BUILD	m2_src
+BUILD	m2_src	DRIFT
+BUILD	m2_src	ENVELOPE
+BUILD	m2_src	INPUT
+BUILD	m2_src	KICK
+BUILD	m2_src	OFF
+BUILD	m2_src	RAMP DOWN
+BUILD	m2_src	RAMP UP
+BUILD	m2_src	RANDOM
+BUILD	m2_src	SINE
+BUILD	m2_src	SQUARE
+BUILD	m2_src	STEPS
+BUILD	m2_src	TRIANGLE
+BUILD	m2_target
+BUILD	macro_amt
+BUILD	macro_src
+BUILD	macro_src	MACRO 1
+BUILD	macro_src	MACRO 2
+BUILD	macro_src	MACRO 3
+BUILD	macro_src	MACRO 4
+BUILD	macro_src	MACRO 5
+BUILD	macro_src	MACRO 6
+BUILD	macro_src	OFF
+BUILD	noise
+BUILD	slow
+BUILD	slow	1 BAR
+BUILD	slow	128 BAR
+BUILD	slow	16 BAR
+BUILD	slow	2 BAR
+BUILD	slow	32 BAR
+BUILD	slow	4 BAR
+BUILD	slow	64 BAR
+BUILD	slow	8 BAR
+BUILD	slow	CONTROL
+BUILD	slow	OFF
+BUILD	space
+BUILD	tail
+BUILD	tail	1 BAR
+BUILD	tail	1/16
+BUILD	tail	1/2
+BUILD	tail	1/4
+BUILD	tail	1/8
+BUILD	tail	2 BARS
+BUILD	tail	CUT
+BUILD	width
+CAPTURE	level
+CAPTURE	m1_depth
+CAPTURE	m1_rate
+CAPTURE	m1_rate	1 BAR
+CAPTURE	m1_rate	1/16
+CAPTURE	m1_rate	1/2
+CAPTURE	m1_rate	1/2D
+CAPTURE	m1_rate	1/2T
+CAPTURE	m1_rate	1/4
+CAPTURE	m1_rate	1/4D
+CAPTURE	m1_rate	1/4T
+CAPTURE	m1_rate	1/8
+CAPTURE	m1_rate	16 BAR
+CAPTURE	m1_rate	2 BAR
+CAPTURE	m1_rate	3 BAR
+CAPTURE	m1_rate	3/16
+CAPTURE	m1_rate	32 BAR
+CAPTURE	m1_rate	4 BAR
+CAPTURE	m1_rate	5 BAR
+CAPTURE	m1_rate	5/16
+CAPTURE	m1_rate	64 BAR
+CAPTURE	m1_rate	7 BAR
+CAPTURE	m1_rate	7/16
+CAPTURE	m1_rate	8 BAR
+CAPTURE	m1_src
+CAPTURE	m1_src	DRIFT
+CAPTURE	m1_src	ENVELOPE
+CAPTURE	m1_src	INPUT
+CAPTURE	m1_src	KICK
+CAPTURE	m1_src	OFF
+CAPTURE	m1_src	RAMP DOWN
+CAPTURE	m1_src	RAMP UP
+CAPTURE	m1_src	RANDOM
+CAPTURE	m1_src	SINE
+CAPTURE	m1_src	SQUARE
+CAPTURE	m1_src	STEPS
+CAPTURE	m1_src	TRIANGLE
+CAPTURE	m1_target
+CAPTURE	m2_depth
+CAPTURE	m2_rate
+CAPTURE	m2_rate	1 BAR
+CAPTURE	m2_rate	1/16
+CAPTURE	m2_rate	1/2
+CAPTURE	m2_rate	1/2D
+CAPTURE	m2_rate	1/2T
+CAPTURE	m2_rate	1/4
+CAPTURE	m2_rate	1/4D
+CAPTURE	m2_rate	1/4T
+CAPTURE	m2_rate	1/8
+CAPTURE	m2_rate	16 BAR
+CAPTURE	m2_rate	2 BAR
+CAPTURE	m2_rate	3 BAR
+CAPTURE	m2_rate	3/16
+CAPTURE	m2_rate	32 BAR
+CAPTURE	m2_rate	4 BAR
+CAPTURE	m2_rate	5 BAR
+CAPTURE	m2_rate	5/16
+CAPTURE	m2_rate	64 BAR
+CAPTURE	m2_rate	7 BAR
+CAPTURE	m2_rate	7/16
+CAPTURE	m2_rate	8 BAR
+CAPTURE	m2_src
+CAPTURE	m2_src	DRIFT
+CAPTURE	m2_src	ENVELOPE
+CAPTURE	m2_src	INPUT
+CAPTURE	m2_src	KICK
+CAPTURE	m2_src	OFF
+CAPTURE	m2_src	RAMP DOWN
+CAPTURE	m2_src	RAMP UP
+CAPTURE	m2_src	RANDOM
+CAPTURE	m2_src	SINE
+CAPTURE	m2_src	SQUARE
+CAPTURE	m2_src	STEPS
+CAPTURE	m2_src	TRIANGLE
+CAPTURE	m2_target
+CAPTURE	macro_amt
+CAPTURE	macro_src
+CAPTURE	macro_src	MACRO 1
+CAPTURE	macro_src	MACRO 2
+CAPTURE	macro_src	MACRO 3
+CAPTURE	macro_src	MACRO 4
+CAPTURE	macro_src	MACRO 5
+CAPTURE	macro_src	MACRO 6
+CAPTURE	macro_src	OFF
+CAPTURE	slow
+CAPTURE	slow	1 BAR
+CAPTURE	slow	128 BAR
+CAPTURE	slow	16 BAR
+CAPTURE	slow	2 BAR
+CAPTURE	slow	32 BAR
+CAPTURE	slow	4 BAR
+CAPTURE	slow	64 BAR
+CAPTURE	slow	8 BAR
+CAPTURE	slow	CONTROL
+CAPTURE	slow	OFF
+CONTROL	e16_rings
+CONTROL	e16_rings	OFF
+CONTROL	e16_rings	PORT 1
+CONTROL	e16_rings	PORT 2
+CONTROL	e16_rings	PORT 3
+CONTROL	key
+CONTROL	key	A
+CONTROL	key	A#
+CONTROL	key	B
+CONTROL	key	C
+CONTROL	key	C#
+CONTROL	key	D
+CONTROL	key	D#
+CONTROL	key	E
+CONTROL	key	F
+CONTROL	key	F#
+CONTROL	key	G
+CONTROL	key	G#
+CONTROL	key	OFF
+CONTROL	m1_depth
+CONTROL	m1_rate
+CONTROL	m1_rate	1 BAR
+CONTROL	m1_rate	1/16
+CONTROL	m1_rate	1/2
+CONTROL	m1_rate	1/2D
+CONTROL	m1_rate	1/2T
+CONTROL	m1_rate	1/4
+CONTROL	m1_rate	1/4D
+CONTROL	m1_rate	1/4T
+CONTROL	m1_rate	1/8
+CONTROL	m1_rate	16 BAR
+CONTROL	m1_rate	2 BAR
+CONTROL	m1_rate	3 BAR
+CONTROL	m1_rate	3/16
+CONTROL	m1_rate	32 BAR
+CONTROL	m1_rate	4 BAR
+CONTROL	m1_rate	5 BAR
+CONTROL	m1_rate	5/16
+CONTROL	m1_rate	64 BAR
+CONTROL	m1_rate	7 BAR
+CONTROL	m1_rate	7/16
+CONTROL	m1_rate	8 BAR
+CONTROL	m1_src
+CONTROL	m1_src	DRIFT
+CONTROL	m1_src	ENVELOPE
+CONTROL	m1_src	KICK
+CONTROL	m1_src	NOTES
+CONTROL	m1_src	OFF
+CONTROL	m1_src	RAMP DOWN
+CONTROL	m1_src	RAMP UP
+CONTROL	m1_src	RANDOM
+CONTROL	m1_src	SINE
+CONTROL	m1_src	SQUARE
+CONTROL	m1_src	STEPS
+CONTROL	m1_src	TRIANGLE
+CONTROL	m1_target
+CONTROL	m2_depth
+CONTROL	m2_rate
+CONTROL	m2_rate	1 BAR
+CONTROL	m2_rate	1/16
+CONTROL	m2_rate	1/2
+CONTROL	m2_rate	1/2D
+CONTROL	m2_rate	1/2T
+CONTROL	m2_rate	1/4
+CONTROL	m2_rate	1/4D
+CONTROL	m2_rate	1/4T
+CONTROL	m2_rate	1/8
+CONTROL	m2_rate	16 BAR
+CONTROL	m2_rate	2 BAR
+CONTROL	m2_rate	3 BAR
+CONTROL	m2_rate	3/16
+CONTROL	m2_rate	32 BAR
+CONTROL	m2_rate	4 BAR
+CONTROL	m2_rate	5 BAR
+CONTROL	m2_rate	5/16
+CONTROL	m2_rate	64 BAR
+CONTROL	m2_rate	7 BAR
+CONTROL	m2_rate	7/16
+CONTROL	m2_rate	8 BAR
+CONTROL	m2_src
+CONTROL	m2_src	DRIFT
+CONTROL	m2_src	ENVELOPE
+CONTROL	m2_src	KICK
+CONTROL	m2_src	NOTES
+CONTROL	m2_src	OFF
+CONTROL	m2_src	RAMP DOWN
+CONTROL	m2_src	RAMP UP
+CONTROL	m2_src	RANDOM
+CONTROL	m2_src	SINE
+CONTROL	m2_src	SQUARE
+CONTROL	m2_src	STEPS
+CONTROL	m2_src	TRIANGLE
+CONTROL	m2_target
+CONTROL	macro1
+CONTROL	macro2
+CONTROL	macro3
+CONTROL	macro4
+CONTROL	macro5
+CONTROL	macro6
+CONTROL	macro_amt
+CONTROL	macro_src
+CONTROL	macro_src	MACRO 1
+CONTROL	macro_src	MACRO 2
+CONTROL	macro_src	MACRO 3
+CONTROL	macro_src	MACRO 4
+CONTROL	macro_src	MACRO 5
+CONTROL	macro_src	MACRO 6
+CONTROL	macro_src	OFF
+CONTROL	next_song
+CONTROL	next_song	SONG 01
+CONTROL	next_song	SONG 02
+CONTROL	next_song	SONG 03
+CONTROL	next_song	SONG 04
+CONTROL	next_song	SONG 05
+CONTROL	next_song	SONG 06
+CONTROL	next_song	SONG 07
+CONTROL	next_song	SONG 08
+CONTROL	next_song	SONG 09
+CONTROL	next_song	SONG 10
+CONTROL	next_song	SONG 11
+CONTROL	next_song	SONG 12
+CONTROL	next_song	SONG 13
+CONTROL	next_song	SONG 14
+CONTROL	next_song	SONG 15
+CONTROL	next_song	SONG 16
+CONTROL	panic
+CONTROL	pc_channel
+CONTROL	pc_channel	CH 1
+CONTROL	pc_channel	CH 10
+CONTROL	pc_channel	CH 11
+CONTROL	pc_channel	CH 12
+CONTROL	pc_channel	CH 13
+CONTROL	pc_channel	CH 14
+CONTROL	pc_channel	CH 15
+CONTROL	pc_channel	CH 16
+CONTROL	pc_channel	CH 2
+CONTROL	pc_channel	CH 3
+CONTROL	pc_channel	CH 4
+CONTROL	pc_channel	CH 5
+CONTROL	pc_channel	CH 6
+CONTROL	pc_channel	CH 7
+CONTROL	pc_channel	CH 8
+CONTROL	pc_channel	CH 9
+CONTROL	pc_enable
+CONTROL	pocket_offset
+CONTROL	slow
+CONTROL	slow	1 BAR
+CONTROL	slow	128 BAR
+CONTROL	slow	16 BAR
+CONTROL	slow	2 BAR
+CONTROL	slow	32 BAR
+CONTROL	slow	4 BAR
+CONTROL	slow	64 BAR
+CONTROL	slow	8 BAR
+CONTROL	slow	CONTROL
+CONTROL	slow	OFF
+CONTROL	slow_all
+CONTROL	slow_all	1 BAR
+CONTROL	slow_all	128 BAR
+CONTROL	slow_all	16 BAR
+CONTROL	slow_all	2 BAR
+CONTROL	slow_all	32 BAR
+CONTROL	slow_all	4 BAR
+CONTROL	slow_all	64 BAR
+CONTROL	slow_all	8 BAR
+CONTROL	slow_all	OFF
+CONTROL	song
+CONTROL	song	SONG 01
+CONTROL	song	SONG 02
+CONTROL	song	SONG 03
+CONTROL	song	SONG 04
+CONTROL	song	SONG 05
+CONTROL	song	SONG 06
+CONTROL	song	SONG 07
+CONTROL	song	SONG 08
+CONTROL	song	SONG 09
+CONTROL	song	SONG 10
+CONTROL	song	SONG 11
+CONTROL	song	SONG 12
+CONTROL	song	SONG 13
+CONTROL	song	SONG 14
+CONTROL	song	SONG 15
+CONTROL	song	SONG 16
+CONTROL	song_go
+CONTROL	store_all
+CONTROL	store_to
+CONTROL	store_to	ACTIVE SONG
+CONTROL	store_to	SONG 01
+CONTROL	store_to	SONG 02
+CONTROL	store_to	SONG 03
+CONTROL	store_to	SONG 04
+CONTROL	store_to	SONG 05
+CONTROL	store_to	SONG 06
+CONTROL	store_to	SONG 07
+CONTROL	store_to	SONG 08
+CONTROL	store_to	SONG 09
+CONTROL	store_to	SONG 10
+CONTROL	store_to	SONG 11
+CONTROL	store_to	SONG 12
+CONTROL	store_to	SONG 13
+CONTROL	store_to	SONG 14
+CONTROL	store_to	SONG 15
+CONTROL	store_to	SONG 16
+DECK	cue_a
+DECK	cue_b
+DECK	filter_a
+DECK	filter_b
+DECK	gate
+DECK	high_a
+DECK	high_b
+DECK	key_lock
+DECK	level
+DECK	low_a
+DECK	low_b
+DECK	m1_depth
+DECK	m1_rate
+DECK	m1_rate	1 BAR
+DECK	m1_rate	1/16
+DECK	m1_rate	1/2
+DECK	m1_rate	1/2D
+DECK	m1_rate	1/2T
+DECK	m1_rate	1/4
+DECK	m1_rate	1/4D
+DECK	m1_rate	1/4T
+DECK	m1_rate	1/8
+DECK	m1_rate	16 BAR
+DECK	m1_rate	2 BAR
+DECK	m1_rate	3 BAR
+DECK	m1_rate	3/16
+DECK	m1_rate	32 BAR
+DECK	m1_rate	4 BAR
+DECK	m1_rate	5 BAR
+DECK	m1_rate	5/16
+DECK	m1_rate	64 BAR
+DECK	m1_rate	7 BAR
+DECK	m1_rate	7/16
+DECK	m1_rate	8 BAR
+DECK	m1_src
+DECK	m1_src	DRIFT
+DECK	m1_src	ENVELOPE
+DECK	m1_src	KICK
+DECK	m1_src	NOTES
+DECK	m1_src	OFF
+DECK	m1_src	RAMP DOWN
+DECK	m1_src	RAMP UP
+DECK	m1_src	RANDOM
+DECK	m1_src	SINE
+DECK	m1_src	SQUARE
+DECK	m1_src	STEPS
+DECK	m1_src	TRIANGLE
+DECK	m1_target
+DECK	m2_depth
+DECK	m2_rate
+DECK	m2_rate	1 BAR
+DECK	m2_rate	1/16
+DECK	m2_rate	1/2
+DECK	m2_rate	1/2D
+DECK	m2_rate	1/2T
+DECK	m2_rate	1/4
+DECK	m2_rate	1/4D
+DECK	m2_rate	1/4T
+DECK	m2_rate	1/8
+DECK	m2_rate	16 BAR
+DECK	m2_rate	2 BAR
+DECK	m2_rate	3 BAR
+DECK	m2_rate	3/16
+DECK	m2_rate	32 BAR
+DECK	m2_rate	4 BAR
+DECK	m2_rate	5 BAR
+DECK	m2_rate	5/16
+DECK	m2_rate	64 BAR
+DECK	m2_rate	7 BAR
+DECK	m2_rate	7/16
+DECK	m2_rate	8 BAR
+DECK	m2_src
+DECK	m2_src	DRIFT
+DECK	m2_src	ENVELOPE
+DECK	m2_src	KICK
+DECK	m2_src	NOTES
+DECK	m2_src	OFF
+DECK	m2_src	RAMP DOWN
+DECK	m2_src	RAMP UP
+DECK	m2_src	RANDOM
+DECK	m2_src	SINE
+DECK	m2_src	SQUARE
+DECK	m2_src	STEPS
+DECK	m2_src	TRIANGLE
+DECK	m2_target
+DECK	macro_amt
+DECK	macro_src
+DECK	macro_src	MACRO 1
+DECK	macro_src	MACRO 2
+DECK	macro_src	MACRO 3
+DECK	macro_src	MACRO 4
+DECK	macro_src	MACRO 5
+DECK	macro_src	MACRO 6
+DECK	macro_src	OFF
+DECK	mid_a
+DECK	mid_b
+DECK	play_a
+DECK	play_b
+DECK	quant
+DECK	quant	1 BAR
+DECK	quant	1 BEAT
+DECK	quant	16 BAR
+DECK	quant	4 BAR
+DECK	quant	8 BAR
+DECK	res
+DECK	roll
+DECK	roll	1/16
+DECK	roll	1/32
+DECK	roll	1/4
+DECK	roll	1/8
+DECK	roll	OFF
+DECK	slow
+DECK	slow	1 BAR
+DECK	slow	128 BAR
+DECK	slow	16 BAR
+DECK	slow	2 BAR
+DECK	slow	32 BAR
+DECK	slow	4 BAR
+DECK	slow	64 BAR
+DECK	slow	8 BAR
+DECK	slow	CONTROL
+DECK	slow	OFF
+DECK	target
+DECK	xfade
+DELAY	drive
+DELAY	dry
+DELAY	duck
+DELAY	duck_shape
+DELAY	feedback
+DELAY	freeze
+DELAY	input
+DELAY	input	ALWAYS
+DELAY	input	THROW ONLY
+DELAY	lo_cut
+DELAY	m1_depth
+DELAY	m1_rate
+DELAY	m1_rate	1 BAR
+DELAY	m1_rate	1/16
+DELAY	m1_rate	1/2
+DELAY	m1_rate	1/2D
+DELAY	m1_rate	1/2T
+DELAY	m1_rate	1/4
+DELAY	m1_rate	1/4D
+DELAY	m1_rate	1/4T
+DELAY	m1_rate	1/8
+DELAY	m1_rate	16 BAR
+DELAY	m1_rate	2 BAR
+DELAY	m1_rate	3 BAR
+DELAY	m1_rate	3/16
+DELAY	m1_rate	32 BAR
+DELAY	m1_rate	4 BAR
+DELAY	m1_rate	5 BAR
+DELAY	m1_rate	5/16
+DELAY	m1_rate	64 BAR
+DELAY	m1_rate	7 BAR
+DELAY	m1_rate	7/16
+DELAY	m1_rate	8 BAR
+DELAY	m1_src
+DELAY	m1_src	DRIFT
+DELAY	m1_src	ENVELOPE
+DELAY	m1_src	INPUT
+DELAY	m1_src	KICK
+DELAY	m1_src	OFF
+DELAY	m1_src	RAMP DOWN
+DELAY	m1_src	RAMP UP
+DELAY	m1_src	RANDOM
+DELAY	m1_src	SINE
+DELAY	m1_src	SQUARE
+DELAY	m1_src	STEPS
+DELAY	m1_src	TRIANGLE
+DELAY	m1_target
+DELAY	m2_depth
+DELAY	m2_rate
+DELAY	m2_rate	1 BAR
+DELAY	m2_rate	1/16
+DELAY	m2_rate	1/2
+DELAY	m2_rate	1/2D
+DELAY	m2_rate	1/2T
+DELAY	m2_rate	1/4
+DELAY	m2_rate	1/4D
+DELAY	m2_rate	1/4T
+DELAY	m2_rate	1/8
+DELAY	m2_rate	16 BAR
+DELAY	m2_rate	2 BAR
+DELAY	m2_rate	3 BAR
+DELAY	m2_rate	3/16
+DELAY	m2_rate	32 BAR
+DELAY	m2_rate	4 BAR
+DELAY	m2_rate	5 BAR
+DELAY	m2_rate	5/16
+DELAY	m2_rate	64 BAR
+DELAY	m2_rate	7 BAR
+DELAY	m2_rate	7/16
+DELAY	m2_rate	8 BAR
+DELAY	m2_src
+DELAY	m2_src	DRIFT
+DELAY	m2_src	ENVELOPE
+DELAY	m2_src	INPUT
+DELAY	m2_src	KICK
+DELAY	m2_src	OFF
+DELAY	m2_src	RAMP DOWN
+DELAY	m2_src	RAMP UP
+DELAY	m2_src	RANDOM
+DELAY	m2_src	SINE
+DELAY	m2_src	SQUARE
+DELAY	m2_src	STEPS
+DELAY	m2_src	TRIANGLE
+DELAY	m2_target
+DELAY	macro_amt
+DELAY	macro_src
+DELAY	macro_src	MACRO 1
+DELAY	macro_src	MACRO 2
+DELAY	macro_src	MACRO 3
+DELAY	macro_src	MACRO 4
+DELAY	macro_src	MACRO 5
+DELAY	macro_src	MACRO 6
+DELAY	macro_src	OFF
+DELAY	mix
+DELAY	mode
+DELAY	mode	PING-PONG
+DELAY	mode	STEREO
+DELAY	slew
+DELAY	slow
+DELAY	slow	1 BAR
+DELAY	slow	128 BAR
+DELAY	slow	16 BAR
+DELAY	slow	2 BAR
+DELAY	slow	32 BAR
+DELAY	slow	4 BAR
+DELAY	slow	64 BAR
+DELAY	slow	8 BAR
+DELAY	slow	CONTROL
+DELAY	slow	OFF
+DELAY	throw
+DELAY	time
+DELAY	time	1 BAR
+DELAY	time	1/16
+DELAY	time	1/16D
+DELAY	time	1/16T
+DELAY	time	1/2
+DELAY	time	1/32
+DELAY	time	1/4
+DELAY	time	1/4D
+DELAY	time	1/4T
+DELAY	time	1/8
+DELAY	time	1/8D
+DELAY	time	1/8T
+DELAY	time	5/16
+DELAY	time	7/16
+DELAY	tone
+DELAY	width
+DELAY	wow
+DENSITY	darken
+DENSITY	density
+DENSITY	dry
+DENSITY	level
+DENSITY	m1_depth
+DENSITY	m1_rate
+DENSITY	m1_rate	1 BAR
+DENSITY	m1_rate	1/16
+DENSITY	m1_rate	1/2
+DENSITY	m1_rate	1/2D
+DENSITY	m1_rate	1/2T
+DENSITY	m1_rate	1/4
+DENSITY	m1_rate	1/4D
+DENSITY	m1_rate	1/4T
+DENSITY	m1_rate	1/8
+DENSITY	m1_rate	16 BAR
+DENSITY	m1_rate	2 BAR
+DENSITY	m1_rate	3 BAR
+DENSITY	m1_rate	3/16
+DENSITY	m1_rate	32 BAR
+DENSITY	m1_rate	4 BAR
+DENSITY	m1_rate	5 BAR
+DENSITY	m1_rate	5/16
+DENSITY	m1_rate	64 BAR
+DENSITY	m1_rate	7 BAR
+DENSITY	m1_rate	7/16
+DENSITY	m1_rate	8 BAR
+DENSITY	m1_src
+DENSITY	m1_src	DRIFT
+DENSITY	m1_src	ENVELOPE
+DENSITY	m1_src	INPUT
+DENSITY	m1_src	KICK
+DENSITY	m1_src	OFF
+DENSITY	m1_src	RAMP DOWN
+DENSITY	m1_src	RAMP UP
+DENSITY	m1_src	RANDOM
+DENSITY	m1_src	SINE
+DENSITY	m1_src	SQUARE
+DENSITY	m1_src	STEPS
+DENSITY	m1_src	TRIANGLE
+DENSITY	m1_target
+DENSITY	m2_depth
+DENSITY	m2_rate
+DENSITY	m2_rate	1 BAR
+DENSITY	m2_rate	1/16
+DENSITY	m2_rate	1/2
+DENSITY	m2_rate	1/2D
+DENSITY	m2_rate	1/2T
+DENSITY	m2_rate	1/4
+DENSITY	m2_rate	1/4D
+DENSITY	m2_rate	1/4T
+DENSITY	m2_rate	1/8
+DENSITY	m2_rate	16 BAR
+DENSITY	m2_rate	2 BAR
+DENSITY	m2_rate	3 BAR
+DENSITY	m2_rate	3/16
+DENSITY	m2_rate	32 BAR
+DENSITY	m2_rate	4 BAR
+DENSITY	m2_rate	5 BAR
+DENSITY	m2_rate	5/16
+DENSITY	m2_rate	64 BAR
+DENSITY	m2_rate	7 BAR
+DENSITY	m2_rate	7/16
+DENSITY	m2_rate	8 BAR
+DENSITY	m2_src
+DENSITY	m2_src	DRIFT
+DENSITY	m2_src	ENVELOPE
+DENSITY	m2_src	INPUT
+DENSITY	m2_src	KICK
+DENSITY	m2_src	OFF
+DENSITY	m2_src	RAMP DOWN
+DENSITY	m2_src	RAMP UP
+DENSITY	m2_src	RANDOM
+DENSITY	m2_src	SINE
+DENSITY	m2_src	SQUARE
+DENSITY	m2_src	STEPS
+DENSITY	m2_src	TRIANGLE
+DENSITY	m2_target
+DENSITY	macro_amt
+DENSITY	macro_src
+DENSITY	macro_src	MACRO 1
+DENSITY	macro_src	MACRO 2
+DENSITY	macro_src	MACRO 3
+DENSITY	macro_src	MACRO 4
+DENSITY	macro_src	MACRO 5
+DENSITY	macro_src	MACRO 6
+DENSITY	macro_src	OFF
+DENSITY	mix
+DENSITY	prob
+DENSITY	shorten
+DENSITY	slow
+DENSITY	slow	1 BAR
+DENSITY	slow	128 BAR
+DENSITY	slow	16 BAR
+DENSITY	slow	2 BAR
+DENSITY	slow	32 BAR
+DENSITY	slow	4 BAR
+DENSITY	slow	64 BAR
+DENSITY	slow	8 BAR
+DENSITY	slow	CONTROL
+DENSITY	slow	OFF
+DENSITY	space
+DENSITY	space	1/16
+DENSITY	space	1/16T
+DENSITY	space	1/32
+DENSITY	space	1/8
+DENSITY	space	1/8D
+DENSITY	space	1/8T
+DENSITY	swing
+DRIVE	auto_gain
+DRIVE	character
+DRIVE	drive
+DRIVE	level
+DRIVE	low_keep
+DRIVE	m1_depth
+DRIVE	m1_rate
+DRIVE	m1_rate	1 BAR
+DRIVE	m1_rate	1/16
+DRIVE	m1_rate	1/2
+DRIVE	m1_rate	1/2D
+DRIVE	m1_rate	1/2T
+DRIVE	m1_rate	1/4
+DRIVE	m1_rate	1/4D
+DRIVE	m1_rate	1/4T
+DRIVE	m1_rate	1/8
+DRIVE	m1_rate	16 BAR
+DRIVE	m1_rate	2 BAR
+DRIVE	m1_rate	3 BAR
+DRIVE	m1_rate	3/16
+DRIVE	m1_rate	32 BAR
+DRIVE	m1_rate	4 BAR
+DRIVE	m1_rate	5 BAR
+DRIVE	m1_rate	5/16
+DRIVE	m1_rate	64 BAR
+DRIVE	m1_rate	7 BAR
+DRIVE	m1_rate	7/16
+DRIVE	m1_rate	8 BAR
+DRIVE	m1_src
+DRIVE	m1_src	DRIFT
+DRIVE	m1_src	ENVELOPE
+DRIVE	m1_src	INPUT
+DRIVE	m1_src	KICK
+DRIVE	m1_src	OFF
+DRIVE	m1_src	RAMP DOWN
+DRIVE	m1_src	RAMP UP
+DRIVE	m1_src	RANDOM
+DRIVE	m1_src	SINE
+DRIVE	m1_src	SQUARE
+DRIVE	m1_src	STEPS
+DRIVE	m1_src	TRIANGLE
+DRIVE	m1_target
+DRIVE	m2_depth
+DRIVE	m2_rate
+DRIVE	m2_rate	1 BAR
+DRIVE	m2_rate	1/16
+DRIVE	m2_rate	1/2
+DRIVE	m2_rate	1/2D
+DRIVE	m2_rate	1/2T
+DRIVE	m2_rate	1/4
+DRIVE	m2_rate	1/4D
+DRIVE	m2_rate	1/4T
+DRIVE	m2_rate	1/8
+DRIVE	m2_rate	16 BAR
+DRIVE	m2_rate	2 BAR
+DRIVE	m2_rate	3 BAR
+DRIVE	m2_rate	3/16
+DRIVE	m2_rate	32 BAR
+DRIVE	m2_rate	4 BAR
+DRIVE	m2_rate	5 BAR
+DRIVE	m2_rate	5/16
+DRIVE	m2_rate	64 BAR
+DRIVE	m2_rate	7 BAR
+DRIVE	m2_rate	7/16
+DRIVE	m2_rate	8 BAR
+DRIVE	m2_src
+DRIVE	m2_src	DRIFT
+DRIVE	m2_src	ENVELOPE
+DRIVE	m2_src	INPUT
+DRIVE	m2_src	KICK
+DRIVE	m2_src	OFF
+DRIVE	m2_src	RAMP DOWN
+DRIVE	m2_src	RAMP UP
+DRIVE	m2_src	RANDOM
+DRIVE	m2_src	SINE
+DRIVE	m2_src	SQUARE
+DRIVE	m2_src	STEPS
+DRIVE	m2_src	TRIANGLE
+DRIVE	m2_target
+DRIVE	macro_amt
+DRIVE	macro_src
+DRIVE	macro_src	MACRO 1
+DRIVE	macro_src	MACRO 2
+DRIVE	macro_src	MACRO 3
+DRIVE	macro_src	MACRO 4
+DRIVE	macro_src	MACRO 5
+DRIVE	macro_src	MACRO 6
+DRIVE	macro_src	OFF
+DRIVE	mix
+DRIVE	slow
+DRIVE	slow	1 BAR
+DRIVE	slow	128 BAR
+DRIVE	slow	16 BAR
+DRIVE	slow	2 BAR
+DRIVE	slow	32 BAR
+DRIVE	slow	4 BAR
+DRIVE	slow	64 BAR
+DRIVE	slow	8 BAR
+DRIVE	slow	CONTROL
+DRIVE	slow	OFF
+DRIVE	tone
+DRUMBUS	boom
+DRUMBUS	boom_decay
+DRUMBUS	boom_tune
+DRUMBUS	comp
+DRUMBUS	crunch
+DRUMBUS	damp
+DRUMBUS	drive
+DRUMBUS	in_1
+DRUMBUS	in_10
+DRUMBUS	in_11
+DRUMBUS	in_2
+DRUMBUS	in_3
+DRUMBUS	in_4
+DRUMBUS	in_5
+DRUMBUS	in_6
+DRUMBUS	in_7
+DRUMBUS	in_8
+DRUMBUS	in_9
+DRUMBUS	level
+DRUMBUS	m1_depth
+DRUMBUS	m1_rate
+DRUMBUS	m1_rate	1 BAR
+DRUMBUS	m1_rate	1/16
+DRUMBUS	m1_rate	1/2
+DRUMBUS	m1_rate	1/2D
+DRUMBUS	m1_rate	1/2T
+DRUMBUS	m1_rate	1/4
+DRUMBUS	m1_rate	1/4D
+DRUMBUS	m1_rate	1/4T
+DRUMBUS	m1_rate	1/8
+DRUMBUS	m1_rate	16 BAR
+DRUMBUS	m1_rate	2 BAR
+DRUMBUS	m1_rate	3 BAR
+DRUMBUS	m1_rate	3/16
+DRUMBUS	m1_rate	32 BAR
+DRUMBUS	m1_rate	4 BAR
+DRUMBUS	m1_rate	5 BAR
+DRUMBUS	m1_rate	5/16
+DRUMBUS	m1_rate	64 BAR
+DRUMBUS	m1_rate	7 BAR
+DRUMBUS	m1_rate	7/16
+DRUMBUS	m1_rate	8 BAR
+DRUMBUS	m1_src
+DRUMBUS	m1_src	DRIFT
+DRUMBUS	m1_src	ENVELOPE
+DRUMBUS	m1_src	INPUT
+DRUMBUS	m1_src	KICK
+DRUMBUS	m1_src	OFF
+DRUMBUS	m1_src	RAMP DOWN
+DRUMBUS	m1_src	RAMP UP
+DRUMBUS	m1_src	RANDOM
+DRUMBUS	m1_src	SINE
+DRUMBUS	m1_src	SQUARE
+DRUMBUS	m1_src	STEPS
+DRUMBUS	m1_src	TRIANGLE
+DRUMBUS	m1_target
+DRUMBUS	m2_depth
+DRUMBUS	m2_rate
+DRUMBUS	m2_rate	1 BAR
+DRUMBUS	m2_rate	1/16
+DRUMBUS	m2_rate	1/2
+DRUMBUS	m2_rate	1/2D
+DRUMBUS	m2_rate	1/2T
+DRUMBUS	m2_rate	1/4
+DRUMBUS	m2_rate	1/4D
+DRUMBUS	m2_rate	1/4T
+DRUMBUS	m2_rate	1/8
+DRUMBUS	m2_rate	16 BAR
+DRUMBUS	m2_rate	2 BAR
+DRUMBUS	m2_rate	3 BAR
+DRUMBUS	m2_rate	3/16
+DRUMBUS	m2_rate	32 BAR
+DRUMBUS	m2_rate	4 BAR
+DRUMBUS	m2_rate	5 BAR
+DRUMBUS	m2_rate	5/16
+DRUMBUS	m2_rate	64 BAR
+DRUMBUS	m2_rate	7 BAR
+DRUMBUS	m2_rate	7/16
+DRUMBUS	m2_rate	8 BAR
+DRUMBUS	m2_src
+DRUMBUS	m2_src	DRIFT
+DRUMBUS	m2_src	ENVELOPE
+DRUMBUS	m2_src	INPUT
+DRUMBUS	m2_src	KICK
+DRUMBUS	m2_src	OFF
+DRUMBUS	m2_src	RAMP DOWN
+DRUMBUS	m2_src	RAMP UP
+DRUMBUS	m2_src	RANDOM
+DRUMBUS	m2_src	SINE
+DRUMBUS	m2_src	SQUARE
+DRUMBUS	m2_src	STEPS
+DRUMBUS	m2_src	TRIANGLE
+DRUMBUS	m2_target
+DRUMBUS	macro_amt
+DRUMBUS	macro_src
+DRUMBUS	macro_src	MACRO 1
+DRUMBUS	macro_src	MACRO 2
+DRUMBUS	macro_src	MACRO 3
+DRUMBUS	macro_src	MACRO 4
+DRUMBUS	macro_src	MACRO 5
+DRUMBUS	macro_src	MACRO 6
+DRUMBUS	macro_src	OFF
+DRUMBUS	mix
+DRUMBUS	punch
+DRUMBUS	slow
+DRUMBUS	slow	1 BAR
+DRUMBUS	slow	128 BAR
+DRUMBUS	slow	16 BAR
+DRUMBUS	slow	2 BAR
+DRUMBUS	slow	32 BAR
+DRUMBUS	slow	4 BAR
+DRUMBUS	slow	64 BAR
+DRUMBUS	slow	8 BAR
+DRUMBUS	slow	CONTROL
+DRUMBUS	slow	OFF
+DRUMBUS	to_key
+DRUMBUS	type
+DRUMBUS	type	HARD
+DRUMBUS	type	MEDIUM
+DRUMBUS	type	SOFT
+DUCK	curve
+DUCK	depth
+DUCK	m1_depth
+DUCK	m1_rate
+DUCK	m1_rate	1 BAR
+DUCK	m1_rate	1/16
+DUCK	m1_rate	1/2
+DUCK	m1_rate	1/2D
+DUCK	m1_rate	1/2T
+DUCK	m1_rate	1/4
+DUCK	m1_rate	1/4D
+DUCK	m1_rate	1/4T
+DUCK	m1_rate	1/8
+DUCK	m1_rate	16 BAR
+DUCK	m1_rate	2 BAR
+DUCK	m1_rate	3 BAR
+DUCK	m1_rate	3/16
+DUCK	m1_rate	32 BAR
+DUCK	m1_rate	4 BAR
+DUCK	m1_rate	5 BAR
+DUCK	m1_rate	5/16
+DUCK	m1_rate	64 BAR
+DUCK	m1_rate	7 BAR
+DUCK	m1_rate	7/16
+DUCK	m1_rate	8 BAR
+DUCK	m1_src
+DUCK	m1_src	DRIFT
+DUCK	m1_src	ENVELOPE
+DUCK	m1_src	INPUT
+DUCK	m1_src	KICK
+DUCK	m1_src	OFF
+DUCK	m1_src	RAMP DOWN
+DUCK	m1_src	RAMP UP
+DUCK	m1_src	RANDOM
+DUCK	m1_src	SINE
+DUCK	m1_src	SQUARE
+DUCK	m1_src	STEPS
+DUCK	m1_src	TRIANGLE
+DUCK	m1_target
+DUCK	m2_depth
+DUCK	m2_rate
+DUCK	m2_rate	1 BAR
+DUCK	m2_rate	1/16
+DUCK	m2_rate	1/2
+DUCK	m2_rate	1/2D
+DUCK	m2_rate	1/2T
+DUCK	m2_rate	1/4
+DUCK	m2_rate	1/4D
+DUCK	m2_rate	1/4T
+DUCK	m2_rate	1/8
+DUCK	m2_rate	16 BAR
+DUCK	m2_rate	2 BAR
+DUCK	m2_rate	3 BAR
+DUCK	m2_rate	3/16
+DUCK	m2_rate	32 BAR
+DUCK	m2_rate	4 BAR
+DUCK	m2_rate	5 BAR
+DUCK	m2_rate	5/16
+DUCK	m2_rate	64 BAR
+DUCK	m2_rate	7 BAR
+DUCK	m2_rate	7/16
+DUCK	m2_rate	8 BAR
+DUCK	m2_src
+DUCK	m2_src	DRIFT
+DUCK	m2_src	ENVELOPE
+DUCK	m2_src	INPUT
+DUCK	m2_src	KICK
+DUCK	m2_src	OFF
+DUCK	m2_src	RAMP DOWN
+DUCK	m2_src	RAMP UP
+DUCK	m2_src	RANDOM
+DUCK	m2_src	SINE
+DUCK	m2_src	SQUARE
+DUCK	m2_src	STEPS
+DUCK	m2_src	TRIANGLE
+DUCK	m2_target
+DUCK	macro_amt
+DUCK	macro_src
+DUCK	macro_src	MACRO 1
+DUCK	macro_src	MACRO 2
+DUCK	macro_src	MACRO 3
+DUCK	macro_src	MACRO 4
+DUCK	macro_src	MACRO 5
+DUCK	macro_src	MACRO 6
+DUCK	macro_src	OFF
+DUCK	mix
+DUCK	rate
+DUCK	rate	1/2
+DUCK	rate	1/4
+DUCK	rate	1/8
+DUCK	shape
+DUCK	slow
+DUCK	slow	1 BAR
+DUCK	slow	128 BAR
+DUCK	slow	16 BAR
+DUCK	slow	2 BAR
+DUCK	slow	32 BAR
+DUCK	slow	4 BAR
+DUCK	slow	64 BAR
+DUCK	slow	8 BAR
+DUCK	slow	CONTROL
+DUCK	slow	OFF
+DUCK	source
+DUCK	source	GRID
+DUCK	source	KICK BUS
+DUCK	source	SIDECHAIN
+ENERGY	drive_amt
+ENERGY	echo_amt
+ENERGY	energy
+ENERGY	gate_amt
+ENERGY	level
+ENERGY	m1_depth
+ENERGY	m1_rate
+ENERGY	m1_rate	1 BAR
+ENERGY	m1_rate	1/16
+ENERGY	m1_rate	1/2
+ENERGY	m1_rate	1/2D
+ENERGY	m1_rate	1/2T
+ENERGY	m1_rate	1/4
+ENERGY	m1_rate	1/4D
+ENERGY	m1_rate	1/4T
+ENERGY	m1_rate	1/8
+ENERGY	m1_rate	16 BAR
+ENERGY	m1_rate	2 BAR
+ENERGY	m1_rate	3 BAR
+ENERGY	m1_rate	3/16
+ENERGY	m1_rate	32 BAR
+ENERGY	m1_rate	4 BAR
+ENERGY	m1_rate	5 BAR
+ENERGY	m1_rate	5/16
+ENERGY	m1_rate	64 BAR
+ENERGY	m1_rate	7 BAR
+ENERGY	m1_rate	7/16
+ENERGY	m1_rate	8 BAR
+ENERGY	m1_src
+ENERGY	m1_src	DRIFT
+ENERGY	m1_src	ENVELOPE
+ENERGY	m1_src	INPUT
+ENERGY	m1_src	KICK
+ENERGY	m1_src	OFF
+ENERGY	m1_src	RAMP DOWN
+ENERGY	m1_src	RAMP UP
+ENERGY	m1_src	RANDOM
+ENERGY	m1_src	SINE
+ENERGY	m1_src	SQUARE
+ENERGY	m1_src	STEPS
+ENERGY	m1_src	TRIANGLE
+ENERGY	m1_target
+ENERGY	m2_depth
+ENERGY	m2_rate
+ENERGY	m2_rate	1 BAR
+ENERGY	m2_rate	1/16
+ENERGY	m2_rate	1/2
+ENERGY	m2_rate	1/2D
+ENERGY	m2_rate	1/2T
+ENERGY	m2_rate	1/4
+ENERGY	m2_rate	1/4D
+ENERGY	m2_rate	1/4T
+ENERGY	m2_rate	1/8
+ENERGY	m2_rate	16 BAR
+ENERGY	m2_rate	2 BAR
+ENERGY	m2_rate	3 BAR
+ENERGY	m2_rate	3/16
+ENERGY	m2_rate	32 BAR
+ENERGY	m2_rate	4 BAR
+ENERGY	m2_rate	5 BAR
+ENERGY	m2_rate	5/16
+ENERGY	m2_rate	64 BAR
+ENERGY	m2_rate	7 BAR
+ENERGY	m2_rate	7/16
+ENERGY	m2_rate	8 BAR
+ENERGY	m2_src
+ENERGY	m2_src	DRIFT
+ENERGY	m2_src	ENVELOPE
+ENERGY	m2_src	INPUT
+ENERGY	m2_src	KICK
+ENERGY	m2_src	OFF
+ENERGY	m2_src	RAMP DOWN
+ENERGY	m2_src	RAMP UP
+ENERGY	m2_src	RANDOM
+ENERGY	m2_src	SINE
+ENERGY	m2_src	SQUARE
+ENERGY	m2_src	STEPS
+ENERGY	m2_src	TRIANGLE
+ENERGY	m2_target
+ENERGY	macro_amt
+ENERGY	macro_src
+ENERGY	macro_src	MACRO 1
+ENERGY	macro_src	MACRO 2
+ENERGY	macro_src	MACRO 3
+ENERGY	macro_src	MACRO 4
+ENERGY	macro_src	MACRO 5
+ENERGY	macro_src	MACRO 6
+ENERGY	macro_src	OFF
+ENERGY	profile
+ENERGY	profile	BASS
+ENERGY	profile	DRUMS
+ENERGY	profile	MASTER
+ENERGY	profile	MUSIC
+ENERGY	profile	VOICE
+ENERGY	res
+ENERGY	slow
+ENERGY	slow	1 BAR
+ENERGY	slow	128 BAR
+ENERGY	slow	16 BAR
+ENERGY	slow	2 BAR
+ENERGY	slow	32 BAR
+ENERGY	slow	4 BAR
+ENERGY	slow	64 BAR
+ENERGY	slow	8 BAR
+ENERGY	slow	CONTROL
+ENERGY	slow	OFF
+ENERGY	space_amt
+FILTER	drive
+FILTER	env_amt
+FILTER	env_speed
+FILTER	filter
+FILTER	level
+FILTER	m1_depth
+FILTER	m1_rate
+FILTER	m1_rate	1 BAR
+FILTER	m1_rate	1/16
+FILTER	m1_rate	1/2
+FILTER	m1_rate	1/2D
+FILTER	m1_rate	1/2T
+FILTER	m1_rate	1/4
+FILTER	m1_rate	1/4D
+FILTER	m1_rate	1/4T
+FILTER	m1_rate	1/8
+FILTER	m1_rate	16 BAR
+FILTER	m1_rate	2 BAR
+FILTER	m1_rate	3 BAR
+FILTER	m1_rate	3/16
+FILTER	m1_rate	32 BAR
+FILTER	m1_rate	4 BAR
+FILTER	m1_rate	5 BAR
+FILTER	m1_rate	5/16
+FILTER	m1_rate	64 BAR
+FILTER	m1_rate	7 BAR
+FILTER	m1_rate	7/16
+FILTER	m1_rate	8 BAR
+FILTER	m1_src
+FILTER	m1_src	DRIFT
+FILTER	m1_src	ENVELOPE
+FILTER	m1_src	INPUT
+FILTER	m1_src	KICK
+FILTER	m1_src	OFF
+FILTER	m1_src	RAMP DOWN
+FILTER	m1_src	RAMP UP
+FILTER	m1_src	RANDOM
+FILTER	m1_src	SINE
+FILTER	m1_src	SQUARE
+FILTER	m1_src	STEPS
+FILTER	m1_src	TRIANGLE
+FILTER	m1_target
+FILTER	m2_depth
+FILTER	m2_rate
+FILTER	m2_rate	1 BAR
+FILTER	m2_rate	1/16
+FILTER	m2_rate	1/2
+FILTER	m2_rate	1/2D
+FILTER	m2_rate	1/2T
+FILTER	m2_rate	1/4
+FILTER	m2_rate	1/4D
+FILTER	m2_rate	1/4T
+FILTER	m2_rate	1/8
+FILTER	m2_rate	16 BAR
+FILTER	m2_rate	2 BAR
+FILTER	m2_rate	3 BAR
+FILTER	m2_rate	3/16
+FILTER	m2_rate	32 BAR
+FILTER	m2_rate	4 BAR
+FILTER	m2_rate	5 BAR
+FILTER	m2_rate	5/16
+FILTER	m2_rate	64 BAR
+FILTER	m2_rate	7 BAR
+FILTER	m2_rate	7/16
+FILTER	m2_rate	8 BAR
+FILTER	m2_src
+FILTER	m2_src	DRIFT
+FILTER	m2_src	ENVELOPE
+FILTER	m2_src	INPUT
+FILTER	m2_src	KICK
+FILTER	m2_src	OFF
+FILTER	m2_src	RAMP DOWN
+FILTER	m2_src	RAMP UP
+FILTER	m2_src	RANDOM
+FILTER	m2_src	SINE
+FILTER	m2_src	SQUARE
+FILTER	m2_src	STEPS
+FILTER	m2_src	TRIANGLE
+FILTER	m2_target
+FILTER	macro_amt
+FILTER	macro_src
+FILTER	macro_src	MACRO 1
+FILTER	macro_src	MACRO 2
+FILTER	macro_src	MACRO 3
+FILTER	macro_src	MACRO 4
+FILTER	macro_src	MACRO 5
+FILTER	macro_src	MACRO 6
+FILTER	macro_src	OFF
+FILTER	res
+FILTER	slow
+FILTER	slow	1 BAR
+FILTER	slow	128 BAR
+FILTER	slow	16 BAR
+FILTER	slow	2 BAR
+FILTER	slow	32 BAR
+FILTER	slow	4 BAR
+FILTER	slow	64 BAR
+FILTER	slow	8 BAR
+FILTER	slow	CONTROL
+FILTER	slow	OFF
+FILTER	throw
+FILTER	throw_time
+FILTER	throw_time	1 BAR
+FILTER	throw_time	1/16
+FILTER	throw_time	1/2
+FILTER	throw_time	1/4
+FILTER	throw_time	1/4D
+FILTER	throw_time	1/4T
+FILTER	throw_time	1/8
+FILTER	throw_time	1/8D
+FILTER	throw_time	1/8T
+FILTER	throw_time	2 BAR
+FILTER	throw_time	4 BAR
+FILTER	throw_to
+FILTER	throw_to	HP
+FILTER	throw_to	LP
+FINISH	amount
+FINISH	auto
+FINISH	input
+FINISH	m1_depth
+FINISH	m1_rate
+FINISH	m1_rate	1 BAR
+FINISH	m1_rate	1/16
+FINISH	m1_rate	1/2
+FINISH	m1_rate	1/2D
+FINISH	m1_rate	1/2T
+FINISH	m1_rate	1/4
+FINISH	m1_rate	1/4D
+FINISH	m1_rate	1/4T
+FINISH	m1_rate	1/8
+FINISH	m1_rate	16 BAR
+FINISH	m1_rate	2 BAR
+FINISH	m1_rate	3 BAR
+FINISH	m1_rate	3/16
+FINISH	m1_rate	32 BAR
+FINISH	m1_rate	4 BAR
+FINISH	m1_rate	5 BAR
+FINISH	m1_rate	5/16
+FINISH	m1_rate	64 BAR
+FINISH	m1_rate	7 BAR
+FINISH	m1_rate	7/16
+FINISH	m1_rate	8 BAR
+FINISH	m1_src
+FINISH	m1_src	DRIFT
+FINISH	m1_src	ENVELOPE
+FINISH	m1_src	INPUT
+FINISH	m1_src	KICK
+FINISH	m1_src	OFF
+FINISH	m1_src	RAMP DOWN
+FINISH	m1_src	RAMP UP
+FINISH	m1_src	RANDOM
+FINISH	m1_src	SINE
+FINISH	m1_src	SQUARE
+FINISH	m1_src	STEPS
+FINISH	m1_src	TRIANGLE
+FINISH	m1_target
+FINISH	m2_depth
+FINISH	m2_rate
+FINISH	m2_rate	1 BAR
+FINISH	m2_rate	1/16
+FINISH	m2_rate	1/2
+FINISH	m2_rate	1/2D
+FINISH	m2_rate	1/2T
+FINISH	m2_rate	1/4
+FINISH	m2_rate	1/4D
+FINISH	m2_rate	1/4T
+FINISH	m2_rate	1/8
+FINISH	m2_rate	16 BAR
+FINISH	m2_rate	2 BAR
+FINISH	m2_rate	3 BAR
+FINISH	m2_rate	3/16
+FINISH	m2_rate	32 BAR
+FINISH	m2_rate	4 BAR
+FINISH	m2_rate	5 BAR
+FINISH	m2_rate	5/16
+FINISH	m2_rate	64 BAR
+FINISH	m2_rate	7 BAR
+FINISH	m2_rate	7/16
+FINISH	m2_rate	8 BAR
+FINISH	m2_src
+FINISH	m2_src	DRIFT
+FINISH	m2_src	ENVELOPE
+FINISH	m2_src	INPUT
+FINISH	m2_src	KICK
+FINISH	m2_src	OFF
+FINISH	m2_src	RAMP DOWN
+FINISH	m2_src	RAMP UP
+FINISH	m2_src	RANDOM
+FINISH	m2_src	SINE
+FINISH	m2_src	SQUARE
+FINISH	m2_src	STEPS
+FINISH	m2_src	TRIANGLE
+FINISH	m2_target
+FINISH	macro_amt
+FINISH	macro_src
+FINISH	macro_src	MACRO 1
+FINISH	macro_src	MACRO 2
+FINISH	macro_src	MACRO 3
+FINISH	macro_src	MACRO 4
+FINISH	macro_src	MACRO 5
+FINISH	macro_src	MACRO 6
+FINISH	macro_src	OFF
+FINISH	slow
+FINISH	slow	1 BAR
+FINISH	slow	128 BAR
+FINISH	slow	16 BAR
+FINISH	slow	2 BAR
+FINISH	slow	32 BAR
+FINISH	slow	4 BAR
+FINISH	slow	64 BAR
+FINISH	slow	8 BAR
+FINISH	slow	CONTROL
+FINISH	slow	OFF
+GATE	depth
+GATE	length
+GATE	m1_depth
+GATE	m1_rate
+GATE	m1_rate	1 BAR
+GATE	m1_rate	1/16
+GATE	m1_rate	1/2
+GATE	m1_rate	1/2D
+GATE	m1_rate	1/2T
+GATE	m1_rate	1/4
+GATE	m1_rate	1/4D
+GATE	m1_rate	1/4T
+GATE	m1_rate	1/8
+GATE	m1_rate	16 BAR
+GATE	m1_rate	2 BAR
+GATE	m1_rate	3 BAR
+GATE	m1_rate	3/16
+GATE	m1_rate	32 BAR
+GATE	m1_rate	4 BAR
+GATE	m1_rate	5 BAR
+GATE	m1_rate	5/16
+GATE	m1_rate	64 BAR
+GATE	m1_rate	7 BAR
+GATE	m1_rate	7/16
+GATE	m1_rate	8 BAR
+GATE	m1_src
+GATE	m1_src	DRIFT
+GATE	m1_src	ENVELOPE
+GATE	m1_src	INPUT
+GATE	m1_src	KICK
+GATE	m1_src	OFF
+GATE	m1_src	RAMP DOWN
+GATE	m1_src	RAMP UP
+GATE	m1_src	RANDOM
+GATE	m1_src	SINE
+GATE	m1_src	SQUARE
+GATE	m1_src	STEPS
+GATE	m1_src	TRIANGLE
+GATE	m1_target
+GATE	m2_depth
+GATE	m2_rate
+GATE	m2_rate	1 BAR
+GATE	m2_rate	1/16
+GATE	m2_rate	1/2
+GATE	m2_rate	1/2D
+GATE	m2_rate	1/2T
+GATE	m2_rate	1/4
+GATE	m2_rate	1/4D
+GATE	m2_rate	1/4T
+GATE	m2_rate	1/8
+GATE	m2_rate	16 BAR
+GATE	m2_rate	2 BAR
+GATE	m2_rate	3 BAR
+GATE	m2_rate	3/16
+GATE	m2_rate	32 BAR
+GATE	m2_rate	4 BAR
+GATE	m2_rate	5 BAR
+GATE	m2_rate	5/16
+GATE	m2_rate	64 BAR
+GATE	m2_rate	7 BAR
+GATE	m2_rate	7/16
+GATE	m2_rate	8 BAR
+GATE	m2_src
+GATE	m2_src	DRIFT
+GATE	m2_src	ENVELOPE
+GATE	m2_src	INPUT
+GATE	m2_src	KICK
+GATE	m2_src	OFF
+GATE	m2_src	RAMP DOWN
+GATE	m2_src	RAMP UP
+GATE	m2_src	RANDOM
+GATE	m2_src	SINE
+GATE	m2_src	SQUARE
+GATE	m2_src	STEPS
+GATE	m2_src	TRIANGLE
+GATE	m2_target
+GATE	macro_amt
+GATE	macro_src
+GATE	macro_src	MACRO 1
+GATE	macro_src	MACRO 2
+GATE	macro_src	MACRO 3
+GATE	macro_src	MACRO 4
+GATE	macro_src	MACRO 5
+GATE	macro_src	MACRO 6
+GATE	macro_src	OFF
+GATE	morph
+GATE	pattern_a
+GATE	pattern_a	3-3-2
+GATE	pattern_a	8THS
+GATE	pattern_a	BROKEN
+GATE	pattern_a	CLAVE
+GATE	pattern_a	DOTTED
+GATE	pattern_a	FULL
+GATE	pattern_a	GALLOP
+GATE	pattern_a	HALF
+GATE	pattern_a	OFF 8THS
+GATE	pattern_a	OFFBEAT
+GATE	pattern_a	PUMP
+GATE	pattern_a	SKIP 1
+GATE	pattern_a	SKIP 2
+GATE	pattern_a	SPARSE
+GATE	pattern_a	STAB
+GATE	pattern_a	TRESILLO
+GATE	pattern_b
+GATE	pattern_b	3-3-2
+GATE	pattern_b	8THS
+GATE	pattern_b	BROKEN
+GATE	pattern_b	CLAVE
+GATE	pattern_b	DOTTED
+GATE	pattern_b	FULL
+GATE	pattern_b	GALLOP
+GATE	pattern_b	HALF
+GATE	pattern_b	OFF 8THS
+GATE	pattern_b	OFFBEAT
+GATE	pattern_b	PUMP
+GATE	pattern_b	SKIP 1
+GATE	pattern_b	SKIP 2
+GATE	pattern_b	SPARSE
+GATE	pattern_b	STAB
+GATE	pattern_b	TRESILLO
+GATE	rate
+GATE	rate	1/16
+GATE	rate	1/16T
+GATE	rate	1/32
+GATE	rate	1/8
+GATE	shape
+GATE	slow
+GATE	slow	1 BAR
+GATE	slow	128 BAR
+GATE	slow	16 BAR
+GATE	slow	2 BAR
+GATE	slow	32 BAR
+GATE	slow	4 BAR
+GATE	slow	64 BAR
+GATE	slow	8 BAR
+GATE	slow	CONTROL
+GATE	slow	OFF
+GATE	swing
+GLUE	attack
+GLUE	auto
+GLUE	knee
+GLUE	level
+GLUE	m1_depth
+GLUE	m1_rate
+GLUE	m1_rate	1 BAR
+GLUE	m1_rate	1/16
+GLUE	m1_rate	1/2
+GLUE	m1_rate	1/2D
+GLUE	m1_rate	1/2T
+GLUE	m1_rate	1/4
+GLUE	m1_rate	1/4D
+GLUE	m1_rate	1/4T
+GLUE	m1_rate	1/8
+GLUE	m1_rate	16 BAR
+GLUE	m1_rate	2 BAR
+GLUE	m1_rate	3 BAR
+GLUE	m1_rate	3/16
+GLUE	m1_rate	32 BAR
+GLUE	m1_rate	4 BAR
+GLUE	m1_rate	5 BAR
+GLUE	m1_rate	5/16
+GLUE	m1_rate	64 BAR
+GLUE	m1_rate	7 BAR
+GLUE	m1_rate	7/16
+GLUE	m1_rate	8 BAR
+GLUE	m1_src
+GLUE	m1_src	DRIFT
+GLUE	m1_src	ENVELOPE
+GLUE	m1_src	INPUT
+GLUE	m1_src	KICK
+GLUE	m1_src	OFF
+GLUE	m1_src	RAMP DOWN
+GLUE	m1_src	RAMP UP
+GLUE	m1_src	RANDOM
+GLUE	m1_src	SINE
+GLUE	m1_src	SQUARE
+GLUE	m1_src	STEPS
+GLUE	m1_src	TRIANGLE
+GLUE	m1_target
+GLUE	m2_depth
+GLUE	m2_rate
+GLUE	m2_rate	1 BAR
+GLUE	m2_rate	1/16
+GLUE	m2_rate	1/2
+GLUE	m2_rate	1/2D
+GLUE	m2_rate	1/2T
+GLUE	m2_rate	1/4
+GLUE	m2_rate	1/4D
+GLUE	m2_rate	1/4T
+GLUE	m2_rate	1/8
+GLUE	m2_rate	16 BAR
+GLUE	m2_rate	2 BAR
+GLUE	m2_rate	3 BAR
+GLUE	m2_rate	3/16
+GLUE	m2_rate	32 BAR
+GLUE	m2_rate	4 BAR
+GLUE	m2_rate	5 BAR
+GLUE	m2_rate	5/16
+GLUE	m2_rate	64 BAR
+GLUE	m2_rate	7 BAR
+GLUE	m2_rate	7/16
+GLUE	m2_rate	8 BAR
+GLUE	m2_src
+GLUE	m2_src	DRIFT
+GLUE	m2_src	ENVELOPE
+GLUE	m2_src	INPUT
+GLUE	m2_src	KICK
+GLUE	m2_src	OFF
+GLUE	m2_src	RAMP DOWN
+GLUE	m2_src	RAMP UP
+GLUE	m2_src	RANDOM
+GLUE	m2_src	SINE
+GLUE	m2_src	SQUARE
+GLUE	m2_src	STEPS
+GLUE	m2_src	TRIANGLE
+GLUE	m2_target
+GLUE	macro_amt
+GLUE	macro_src
+GLUE	macro_src	MACRO 1
+GLUE	macro_src	MACRO 2
+GLUE	macro_src	MACRO 3
+GLUE	macro_src	MACRO 4
+GLUE	macro_src	MACRO 5
+GLUE	macro_src	MACRO 6
+GLUE	macro_src	OFF
+GLUE	makeup
+GLUE	mix
+GLUE	ratio
+GLUE	ratio	1.5:1
+GLUE	ratio	10:1
+GLUE	ratio	1:1
+GLUE	ratio	20:1
+GLUE	ratio	2:1
+GLUE	ratio	3:1
+GLUE	ratio	4:1
+GLUE	ratio	6:1
+GLUE	release
+GLUE	sc_hpf
+GLUE	slow
+GLUE	slow	1 BAR
+GLUE	slow	128 BAR
+GLUE	slow	16 BAR
+GLUE	slow	2 BAR
+GLUE	slow	32 BAR
+GLUE	slow	4 BAR
+GLUE	slow	64 BAR
+GLUE	slow	8 BAR
+GLUE	slow	CONTROL
+GLUE	slow	OFF
+GLUE	start
+GLUE	start	AS SET
+GLUE	start	BASS ARTICULATION
+GLUE	start	BUS GLUE
+GLUE	start	TRANSIENT SHAPE
+GLUE	threshold
+ISOLATOR	high
+ISOLATOR	high_kill
+ISOLATOR	low
+ISOLATOR	low_kill
+ISOLATOR	m1_depth
+ISOLATOR	m1_rate
+ISOLATOR	m1_rate	1 BAR
+ISOLATOR	m1_rate	1/16
+ISOLATOR	m1_rate	1/2
+ISOLATOR	m1_rate	1/2D
+ISOLATOR	m1_rate	1/2T
+ISOLATOR	m1_rate	1/4
+ISOLATOR	m1_rate	1/4D
+ISOLATOR	m1_rate	1/4T
+ISOLATOR	m1_rate	1/8
+ISOLATOR	m1_rate	16 BAR
+ISOLATOR	m1_rate	2 BAR
+ISOLATOR	m1_rate	3 BAR
+ISOLATOR	m1_rate	3/16
+ISOLATOR	m1_rate	32 BAR
+ISOLATOR	m1_rate	4 BAR
+ISOLATOR	m1_rate	5 BAR
+ISOLATOR	m1_rate	5/16
+ISOLATOR	m1_rate	64 BAR
+ISOLATOR	m1_rate	7 BAR
+ISOLATOR	m1_rate	7/16
+ISOLATOR	m1_rate	8 BAR
+ISOLATOR	m1_src
+ISOLATOR	m1_src	DRIFT
+ISOLATOR	m1_src	ENVELOPE
+ISOLATOR	m1_src	INPUT
+ISOLATOR	m1_src	KICK
+ISOLATOR	m1_src	OFF
+ISOLATOR	m1_src	RAMP DOWN
+ISOLATOR	m1_src	RAMP UP
+ISOLATOR	m1_src	RANDOM
+ISOLATOR	m1_src	SINE
+ISOLATOR	m1_src	SQUARE
+ISOLATOR	m1_src	STEPS
+ISOLATOR	m1_src	TRIANGLE
+ISOLATOR	m1_target
+ISOLATOR	m2_depth
+ISOLATOR	m2_rate
+ISOLATOR	m2_rate	1 BAR
+ISOLATOR	m2_rate	1/16
+ISOLATOR	m2_rate	1/2
+ISOLATOR	m2_rate	1/2D
+ISOLATOR	m2_rate	1/2T
+ISOLATOR	m2_rate	1/4
+ISOLATOR	m2_rate	1/4D
+ISOLATOR	m2_rate	1/4T
+ISOLATOR	m2_rate	1/8
+ISOLATOR	m2_rate	16 BAR
+ISOLATOR	m2_rate	2 BAR
+ISOLATOR	m2_rate	3 BAR
+ISOLATOR	m2_rate	3/16
+ISOLATOR	m2_rate	32 BAR
+ISOLATOR	m2_rate	4 BAR
+ISOLATOR	m2_rate	5 BAR
+ISOLATOR	m2_rate	5/16
+ISOLATOR	m2_rate	64 BAR
+ISOLATOR	m2_rate	7 BAR
+ISOLATOR	m2_rate	7/16
+ISOLATOR	m2_rate	8 BAR
+ISOLATOR	m2_src
+ISOLATOR	m2_src	DRIFT
+ISOLATOR	m2_src	ENVELOPE
+ISOLATOR	m2_src	INPUT
+ISOLATOR	m2_src	KICK
+ISOLATOR	m2_src	OFF
+ISOLATOR	m2_src	RAMP DOWN
+ISOLATOR	m2_src	RAMP UP
+ISOLATOR	m2_src	RANDOM
+ISOLATOR	m2_src	SINE
+ISOLATOR	m2_src	SQUARE
+ISOLATOR	m2_src	STEPS
+ISOLATOR	m2_src	TRIANGLE
+ISOLATOR	m2_target
+ISOLATOR	macro_amt
+ISOLATOR	macro_src
+ISOLATOR	macro_src	MACRO 1
+ISOLATOR	macro_src	MACRO 2
+ISOLATOR	macro_src	MACRO 3
+ISOLATOR	macro_src	MACRO 4
+ISOLATOR	macro_src	MACRO 5
+ISOLATOR	macro_src	MACRO 6
+ISOLATOR	macro_src	OFF
+ISOLATOR	mid
+ISOLATOR	mid_kill
+ISOLATOR	slow
+ISOLATOR	slow	1 BAR
+ISOLATOR	slow	128 BAR
+ISOLATOR	slow	16 BAR
+ISOLATOR	slow	2 BAR
+ISOLATOR	slow	32 BAR
+ISOLATOR	slow	4 BAR
+ISOLATOR	slow	64 BAR
+ISOLATOR	slow	8 BAR
+ISOLATOR	slow	CONTROL
+ISOLATOR	slow	OFF
+ISOLATOR	xover_hi
+ISOLATOR	xover_lo
+KICK	decay
+KICK	density
+KICK	echo_prob
+KICK	echo_space
+KICK	echo_space	1/16
+KICK	echo_space	1/16T
+KICK	echo_space	1/32
+KICK	echo_space	1/8
+KICK	echo_space	1/8D
+KICK	echo_space	1/8T
+KICK	echo_swing
+KICK	fg_body
+KICK	fg_char
+KICK	fg_click
+KICK	fg_curve
+KICK	fg_drive
+KICK	fg_flip
+KICK	fg_gdark
+KICK	fg_gduck
+KICK	fg_glen
+KICK	fg_grec
+KICK	fg_ground
+KICK	fg_gwidth
+KICK	fg_hang
+KICK	fg_hdec
+KICK	fg_hold
+KICK	fg_icut
+KICK	fg_ilen
+KICK	fg_impact
+KICK	fg_ipitch
+KICK	fg_iwidth
+KICK	fg_low
+KICK	fg_phase
+KICK	fg_pos
+KICK	fg_ptime
+KICK	fg_punch
+KICK	fg_solo
+KICK	fg_tone
+KICK	fg_tune
+KICK	fg_vary
+KICK	filter
+KICK	key_follow
+KICK	layer
+KICK	layer_model
+KICK	layer_model	KICK FORGE
+KICK	layer_model	SAMPLE
+KICK	layer_model	SYNTH
+KICK	level
+KICK	m1_depth
+KICK	m1_rate
+KICK	m1_rate	1 BAR
+KICK	m1_rate	1/16
+KICK	m1_rate	1/2
+KICK	m1_rate	1/2D
+KICK	m1_rate	1/2T
+KICK	m1_rate	1/4
+KICK	m1_rate	1/4D
+KICK	m1_rate	1/4T
+KICK	m1_rate	1/8
+KICK	m1_rate	16 BAR
+KICK	m1_rate	2 BAR
+KICK	m1_rate	3 BAR
+KICK	m1_rate	3/16
+KICK	m1_rate	32 BAR
+KICK	m1_rate	4 BAR
+KICK	m1_rate	5 BAR
+KICK	m1_rate	5/16
+KICK	m1_rate	64 BAR
+KICK	m1_rate	7 BAR
+KICK	m1_rate	7/16
+KICK	m1_rate	8 BAR
+KICK	m1_src
+KICK	m1_src	DRIFT
+KICK	m1_src	ENVELOPE
+KICK	m1_src	KICK
+KICK	m1_src	NOTES
+KICK	m1_src	OFF
+KICK	m1_src	RAMP DOWN
+KICK	m1_src	RAMP UP
+KICK	m1_src	RANDOM
+KICK	m1_src	SINE
+KICK	m1_src	SQUARE
+KICK	m1_src	STEPS
+KICK	m1_src	TRIANGLE
+KICK	m1_target
+KICK	m2_depth
+KICK	m2_rate
+KICK	m2_rate	1 BAR
+KICK	m2_rate	1/16
+KICK	m2_rate	1/2
+KICK	m2_rate	1/2D
+KICK	m2_rate	1/2T
+KICK	m2_rate	1/4
+KICK	m2_rate	1/4D
+KICK	m2_rate	1/4T
+KICK	m2_rate	1/8
+KICK	m2_rate	16 BAR
+KICK	m2_rate	2 BAR
+KICK	m2_rate	3 BAR
+KICK	m2_rate	3/16
+KICK	m2_rate	32 BAR
+KICK	m2_rate	4 BAR
+KICK	m2_rate	5 BAR
+KICK	m2_rate	5/16
+KICK	m2_rate	64 BAR
+KICK	m2_rate	7 BAR
+KICK	m2_rate	7/16
+KICK	m2_rate	8 BAR
+KICK	m2_src
+KICK	m2_src	DRIFT
+KICK	m2_src	ENVELOPE
+KICK	m2_src	KICK
+KICK	m2_src	NOTES
+KICK	m2_src	OFF
+KICK	m2_src	RAMP DOWN
+KICK	m2_src	RAMP UP
+KICK	m2_src	RANDOM
+KICK	m2_src	SINE
+KICK	m2_src	SQUARE
+KICK	m2_src	STEPS
+KICK	m2_src	TRIANGLE
+KICK	m2_target
+KICK	macro_amt
+KICK	macro_src
+KICK	macro_src	MACRO 1
+KICK	macro_src	MACRO 2
+KICK	macro_src	MACRO 3
+KICK	macro_src	MACRO 4
+KICK	macro_src	MACRO 5
+KICK	macro_src	MACRO 6
+KICK	macro_src	OFF
+KICK	model
+KICK	model	KICK FORGE
+KICK	model	SAMPLE
+KICK	model	SYNTH
+KICK	mono
+KICK	plays
+KICK	plays	HITS
+KICK	plays	NOTES
+KICK	res
+KICK	slow
+KICK	slow	1 BAR
+KICK	slow	128 BAR
+KICK	slow	16 BAR
+KICK	slow	2 BAR
+KICK	slow	32 BAR
+KICK	slow	4 BAR
+KICK	slow	64 BAR
+KICK	slow	8 BAR
+KICK	slow	CONTROL
+KICK	slow	OFF
+KICK	sp_attack
+KICK	sp_bars
+KICK	sp_bars	1 BAR
+KICK	sp_bars	16 BARS
+KICK	sp_bars	2 BARS
+KICK	sp_bars	32 BARS
+KICK	sp_bars	4 BARS
+KICK	sp_bars	8 BARS
+KICK	sp_bars	AUTO
+KICK	sp_base
+KICK	sp_base	A#-1
+KICK	sp_base	A#-2
+KICK	sp_base	A#0
+KICK	sp_base	A#1
+KICK	sp_base	A#2
+KICK	sp_base	A#3
+KICK	sp_base	A#4
+KICK	sp_base	A#5
+KICK	sp_base	A#6
+KICK	sp_base	A#7
+KICK	sp_base	A-1
+KICK	sp_base	A-2
+KICK	sp_base	A0
+KICK	sp_base	A1
+KICK	sp_base	A2
+KICK	sp_base	A3
+KICK	sp_base	A4
+KICK	sp_base	A5
+KICK	sp_base	A6
+KICK	sp_base	A7
+KICK	sp_base	B-1
+KICK	sp_base	B-2
+KICK	sp_base	B0
+KICK	sp_base	B1
+KICK	sp_base	B2
+KICK	sp_base	B3
+KICK	sp_base	B4
+KICK	sp_base	B5
+KICK	sp_base	B6
+KICK	sp_base	B7
+KICK	sp_base	C#-1
+KICK	sp_base	C#-2
+KICK	sp_base	C#0
+KICK	sp_base	C#1
+KICK	sp_base	C#2
+KICK	sp_base	C#3
+KICK	sp_base	C#4
+KICK	sp_base	C#5
+KICK	sp_base	C#6
+KICK	sp_base	C#7
+KICK	sp_base	C#8
+KICK	sp_base	C-1
+KICK	sp_base	C-2
+KICK	sp_base	C0
+KICK	sp_base	C1
+KICK	sp_base	C2
+KICK	sp_base	C3
+KICK	sp_base	C4
+KICK	sp_base	C5
+KICK	sp_base	C6
+KICK	sp_base	C7
+KICK	sp_base	C8
+KICK	sp_base	D#-1
+KICK	sp_base	D#-2
+KICK	sp_base	D#0
+KICK	sp_base	D#1
+KICK	sp_base	D#2
+KICK	sp_base	D#3
+KICK	sp_base	D#4
+KICK	sp_base	D#5
+KICK	sp_base	D#6
+KICK	sp_base	D#7
+KICK	sp_base	D#8
+KICK	sp_base	D-1
+KICK	sp_base	D-2
+KICK	sp_base	D0
+KICK	sp_base	D1
+KICK	sp_base	D2
+KICK	sp_base	D3
+KICK	sp_base	D4
+KICK	sp_base	D5
+KICK	sp_base	D6
+KICK	sp_base	D7
+KICK	sp_base	D8
+KICK	sp_base	E-1
+KICK	sp_base	E-2
+KICK	sp_base	E0
+KICK	sp_base	E1
+KICK	sp_base	E2
+KICK	sp_base	E3
+KICK	sp_base	E4
+KICK	sp_base	E5
+KICK	sp_base	E6
+KICK	sp_base	E7
+KICK	sp_base	E8
+KICK	sp_base	F#-1
+KICK	sp_base	F#-2
+KICK	sp_base	F#0
+KICK	sp_base	F#1
+KICK	sp_base	F#2
+KICK	sp_base	F#3
+KICK	sp_base	F#4
+KICK	sp_base	F#5
+KICK	sp_base	F#6
+KICK	sp_base	F#7
+KICK	sp_base	F#8
+KICK	sp_base	F-1
+KICK	sp_base	F-2
+KICK	sp_base	F0
+KICK	sp_base	F1
+KICK	sp_base	F2
+KICK	sp_base	F3
+KICK	sp_base	F4
+KICK	sp_base	F5
+KICK	sp_base	F6
+KICK	sp_base	F7
+KICK	sp_base	F8
+KICK	sp_base	G#-1
+KICK	sp_base	G#-2
+KICK	sp_base	G#0
+KICK	sp_base	G#1
+KICK	sp_base	G#2
+KICK	sp_base	G#3
+KICK	sp_base	G#4
+KICK	sp_base	G#5
+KICK	sp_base	G#6
+KICK	sp_base	G#7
+KICK	sp_base	G-1
+KICK	sp_base	G-2
+KICK	sp_base	G0
+KICK	sp_base	G1
+KICK	sp_base	G2
+KICK	sp_base	G3
+KICK	sp_base	G4
+KICK	sp_base	G5
+KICK	sp_base	G6
+KICK	sp_base	G7
+KICK	sp_base	G8
+KICK	sp_choke
+KICK	sp_count
+KICK	sp_cut01
+KICK	sp_cut02
+KICK	sp_cut03
+KICK	sp_cut04
+KICK	sp_cut05
+KICK	sp_cut06
+KICK	sp_cut07
+KICK	sp_cut08
+KICK	sp_cut09
+KICK	sp_cut10
+KICK	sp_cut11
+KICK	sp_cut12
+KICK	sp_cut13
+KICK	sp_cut14
+KICK	sp_cut15
+KICK	sp_cut16
+KICK	sp_cut17
+KICK	sp_cut18
+KICK	sp_cut19
+KICK	sp_cut20
+KICK	sp_cut21
+KICK	sp_cut22
+KICK	sp_cut23
+KICK	sp_cut24
+KICK	sp_cut25
+KICK	sp_cut26
+KICK	sp_cut27
+KICK	sp_cut28
+KICK	sp_cut29
+KICK	sp_cut30
+KICK	sp_cut31
+KICK	sp_cut32
+KICK	sp_cycle
+KICK	sp_cycle	OFF
+KICK	sp_cycle	RANDOM
+KICK	sp_cycle	ROUND
+KICK	sp_drive
+KICK	sp_end
+KICK	sp_fin
+KICK	sp_fout
+KICK	sp_gain
+KICK	sp_gsync
+KICK	sp_gsync	1/16
+KICK	sp_gsync	1/32
+KICK	sp_gsync	1/4
+KICK	sp_gsync	1/8
+KICK	sp_gsync	FREE
+KICK	sp_lend
+KICK	sp_lock
+KICK	sp_lock	BAR
+KICK	sp_lock	OFF
+KICK	sp_loop
+KICK	sp_lstart
+KICK	sp_method
+KICK	sp_method	GRAIN
+KICK	sp_method	REPITCH
+KICK	sp_method	STRETCH
+KICK	sp_norm
+KICK	sp_notes
+KICK	sp_notes	PITCH
+KICK	sp_notes	SLICES
+KICK	sp_play
+KICK	sp_play	HELD
+KICK	sp_play	THROUGH
+KICK	sp_pos
+KICK	sp_pspread
+KICK	sp_rate
+KICK	sp_release
+KICK	sp_rev
+KICK	sp_root
+KICK	sp_root	A#-1
+KICK	sp_root	A#-2
+KICK	sp_root	A#0
+KICK	sp_root	A#1
+KICK	sp_root	A#2
+KICK	sp_root	A#3
+KICK	sp_root	A#4
+KICK	sp_root	A#5
+KICK	sp_root	A#6
+KICK	sp_root	A#7
+KICK	sp_root	A-1
+KICK	sp_root	A-2
+KICK	sp_root	A0
+KICK	sp_root	A1
+KICK	sp_root	A2
+KICK	sp_root	A3
+KICK	sp_root	A4
+KICK	sp_root	A5
+KICK	sp_root	A6
+KICK	sp_root	A7
+KICK	sp_root	B-1
+KICK	sp_root	B-2
+KICK	sp_root	B0
+KICK	sp_root	B1
+KICK	sp_root	B2
+KICK	sp_root	B3
+KICK	sp_root	B4
+KICK	sp_root	B5
+KICK	sp_root	B6
+KICK	sp_root	B7
+KICK	sp_root	C#-1
+KICK	sp_root	C#-2
+KICK	sp_root	C#0
+KICK	sp_root	C#1
+KICK	sp_root	C#2
+KICK	sp_root	C#3
+KICK	sp_root	C#4
+KICK	sp_root	C#5
+KICK	sp_root	C#6
+KICK	sp_root	C#7
+KICK	sp_root	C#8
+KICK	sp_root	C-1
+KICK	sp_root	C-2
+KICK	sp_root	C0
+KICK	sp_root	C1
+KICK	sp_root	C2
+KICK	sp_root	C3
+KICK	sp_root	C4
+KICK	sp_root	C5
+KICK	sp_root	C6
+KICK	sp_root	C7
+KICK	sp_root	C8
+KICK	sp_root	D#-1
+KICK	sp_root	D#-2
+KICK	sp_root	D#0
+KICK	sp_root	D#1
+KICK	sp_root	D#2
+KICK	sp_root	D#3
+KICK	sp_root	D#4
+KICK	sp_root	D#5
+KICK	sp_root	D#6
+KICK	sp_root	D#7
+KICK	sp_root	D#8
+KICK	sp_root	D-1
+KICK	sp_root	D-2
+KICK	sp_root	D0
+KICK	sp_root	D1
+KICK	sp_root	D2
+KICK	sp_root	D3
+KICK	sp_root	D4
+KICK	sp_root	D5
+KICK	sp_root	D6
+KICK	sp_root	D7
+KICK	sp_root	D8
+KICK	sp_root	E-1
+KICK	sp_root	E-2
+KICK	sp_root	E0
+KICK	sp_root	E1
+KICK	sp_root	E2
+KICK	sp_root	E3
+KICK	sp_root	E4
+KICK	sp_root	E5
+KICK	sp_root	E6
+KICK	sp_root	E7
+KICK	sp_root	E8
+KICK	sp_root	F#-1
+KICK	sp_root	F#-2
+KICK	sp_root	F#0
+KICK	sp_root	F#1
+KICK	sp_root	F#2
+KICK	sp_root	F#3
+KICK	sp_root	F#4
+KICK	sp_root	F#5
+KICK	sp_root	F#6
+KICK	sp_root	F#7
+KICK	sp_root	F#8
+KICK	sp_root	F-1
+KICK	sp_root	F-2
+KICK	sp_root	F0
+KICK	sp_root	F1
+KICK	sp_root	F2
+KICK	sp_root	F3
+KICK	sp_root	F4
+KICK	sp_root	F5
+KICK	sp_root	F6
+KICK	sp_root	F7
+KICK	sp_root	F8
+KICK	sp_root	FOUND
+KICK	sp_root	G#-1
+KICK	sp_root	G#-2
+KICK	sp_root	G#0
+KICK	sp_root	G#1
+KICK	sp_root	G#2
+KICK	sp_root	G#3
+KICK	sp_root	G#4
+KICK	sp_root	G#5
+KICK	sp_root	G#6
+KICK	sp_root	G#7
+KICK	sp_root	G-1
+KICK	sp_root	G-2
+KICK	sp_root	G0
+KICK	sp_root	G1
+KICK	sp_root	G2
+KICK	sp_root	G3
+KICK	sp_root	G4
+KICK	sp_root	G5
+KICK	sp_root	G6
+KICK	sp_root	G7
+KICK	sp_root	G8
+KICK	sp_scan
+KICK	sp_sens
+KICK	sp_shape
+KICK	sp_size
+KICK	sp_sliceby
+KICK	sp_sliceby	BEATS
+KICK	sp_sliceby	EQUAL
+KICK	sp_sliceby	MARKERS
+KICK	sp_sliceby	ONSETS
+KICK	sp_spread
+KICK	sp_start
+KICK	sp_tune
+KICK	sp_vary
+KICK	sp_vels
+KICK	sp_warp
+KICK	sp_wd01
+KICK	sp_wd02
+KICK	sp_wd03
+KICK	sp_wd04
+KICK	sp_wd05
+KICK	sp_wd06
+KICK	sp_wd07
+KICK	sp_wd08
+KICK	sp_wd09
+KICK	sp_wd10
+KICK	sp_wd11
+KICK	sp_wd12
+KICK	sp_wd13
+KICK	sp_wd14
+KICK	sp_wd15
+KICK	sp_wd16
+KICK	sp_ws01
+KICK	sp_ws02
+KICK	sp_ws03
+KICK	sp_ws04
+KICK	sp_ws05
+KICK	sp_ws06
+KICK	sp_ws07
+KICK	sp_ws08
+KICK	sp_ws09
+KICK	sp_ws10
+KICK	sp_ws11
+KICK	sp_ws12
+KICK	sp_ws13
+KICK	sp_ws14
+KICK	sp_ws15
+KICK	sp_ws16
+KICK	sp_xfade
+KICK	split
+KICK	split_hz
+KICK	sy_accent
+KICK	sy_am
+KICK	sy_attack
+KICK	sy_body
+KICK	sy_body	BAR
+KICK	sy_body	BELL
+KICK	sy_body	GONG
+KICK	sy_body	MEMBRANE
+KICK	sy_body	OFF
+KICK	sy_body	PLATE
+KICK	sy_body	TUBE
+KICK	sy_body_decay
+KICK	sy_body_mix
+KICK	sy_body_tone
+KICK	sy_burst_gap
+KICK	sy_bursts
+KICK	sy_chord
+KICK	sy_chord	5TH
+KICK	sy_chord	MAJ
+KICK	sy_chord	MAJ7
+KICK	sy_chord	MIN
+KICK	sy_chord	MIN7
+KICK	sy_chord	MIN9
+KICK	sy_chord	NONE
+KICK	sy_chord	OCT
+KICK	sy_chord	SUS4
+KICK	sy_circuit
+KICK	sy_circuit	CLEAN BP
+KICK	sy_circuit	CLEAN HP
+KICK	sy_circuit	CLEAN LP
+KICK	sy_circuit	DIODE
+KICK	sy_circuit	LADDER
+KICK	sy_circuit	MS-20
+KICK	sy_color
+KICK	sy_cutoff
+KICK	sy_decay
+KICK	sy_detune
+KICK	sy_drift
+KICK	sy_drive
+KICK	sy_envamt
+KICK	sy_fine_b
+KICK	sy_fm
+KICK	sy_frames
+KICK	sy_frames	CHOP
+KICK	sy_frames	PITCH
+KICK	sy_gain
+KICK	sy_glide
+KICK	sy_keytrack
+KICK	sy_lpg
+KICK	sy_mattack
+KICK	sy_mix
+KICK	sy_noise
+KICK	sy_patch
+KICK	sy_patch	ACID 303
+KICK	sy_patch	BAR
+KICK	sy_patch	BASS LADDER
+KICK	sy_patch	BELL
+KICK	sy_patch	CLAP
+KICK	sy_patch	CLAVE
+KICK	sy_patch	COWBELL
+KICK	sy_patch	CRASH
+KICK	sy_patch	DUB WASH
+KICK	sy_patch	FM 4-OP
+KICK	sy_patch	FM BASS
+KICK	sy_patch	FM BELL
+KICK	sy_patch	GONG
+KICK	sy_patch	HAT 606
+KICK	sy_patch	HAT 808
+KICK	sy_patch	HAT 909
+KICK	sy_patch	HOOVER
+KICK	sy_patch	INIT
+KICK	sy_patch	MEMBRANE
+KICK	sy_patch	MONO 101
+KICK	sy_patch	MS-20
+KICK	sy_patch	NOISE BED
+KICK	sy_patch	OFFBEAT
+KICK	sy_patch	OPEN HAT
+KICK	sy_patch	ORGAN M1
+KICK	sy_patch	PLATE
+KICK	sy_patch	POLY PAD
+KICK	sy_patch	RIDE
+KICK	sy_patch	RIM
+KICK	sy_patch	SHAKER
+KICK	sy_patch	SINE SUB
+KICK	sy_patch	STAB DETROIT
+KICK	sy_patch	STAB DUB
+KICK	sy_patch	STRING MACHINE
+KICK	sy_patch	SUB OSC
+KICK	sy_patch	SYNC LEAD
+KICK	sy_patch	TAPE LOOP
+KICK	sy_patch	TUBE
+KICK	sy_phase
+KICK	sy_phase	FREE
+KICK	sy_phase	RESET
+KICK	sy_pitch_b
+KICK	sy_pitch_env
+KICK	sy_pitch_time
+KICK	sy_release
+KICK	sy_res
+KICK	sy_scan
+KICK	sy_scan_end
+KICK	sy_scan_end	BOUNCE
+KICK	sy_scan_end	HOLD
+KICK	sy_scan_end	LOOP
+KICK	sy_scan_sync
+KICK	sy_scan_sync	1 BAR
+KICK	sy_scan_sync	1/16
+KICK	sy_scan_sync	1/2
+KICK	sy_scan_sync	1/32
+KICK	sy_scan_sync	1/4
+KICK	sy_scan_sync	1/8
+KICK	sy_scan_sync	2 BARS
+KICK	sy_scan_sync	4 BARS
+KICK	sy_scan_sync	FREE
+KICK	sy_shape
+KICK	sy_shape_b
+KICK	sy_slide
+KICK	sy_space
+KICK	sy_span
+KICK	sy_steps
+KICK	sy_steps	SMOOTH
+KICK	sy_steps	STEPPED
+KICK	sy_sub
+KICK	sy_sustain
+KICK	sy_symmetry
+KICK	sy_sync
+KICK	sy_table_a
+KICK	sy_table_a	BASIC
+KICK	sy_table_a	BASS
+KICK	sy_table_a	CLASSIC
+KICK	sy_table_a	COMB
+KICK	sy_table_a	DIGITAL
+KICK	sy_table_a	FILE
+KICK	sy_table_a	FM
+KICK	sy_table_a	FOLD
+KICK	sy_table_a	FORMANT
+KICK	sy_table_a	HARMONIC
+KICK	sy_table_a	ORGAN
+KICK	sy_table_a	PWM
+KICK	sy_table_a	RECORDING
+KICK	sy_table_a	SAMPLE
+KICK	sy_table_a	SYNC
+KICK	sy_table_b
+KICK	sy_table_b	BASIC
+KICK	sy_table_b	BASS
+KICK	sy_table_b	CLASSIC
+KICK	sy_table_b	COMB
+KICK	sy_table_b	DIGITAL
+KICK	sy_table_b	FILE
+KICK	sy_table_b	FM
+KICK	sy_table_b	FOLD
+KICK	sy_table_b	FORMANT
+KICK	sy_table_b	HARMONIC
+KICK	sy_table_b	ORGAN
+KICK	sy_table_b	PWM
+KICK	sy_table_b	RECORDING
+KICK	sy_table_b	SAMPLE
+KICK	sy_table_b	SYNC
+KICK	sy_timbre
+KICK	sy_tune
+KICK	sy_unison
+KICK	sy_voices
+KICK	sy_warp
+KICK	sy_warp_as
+KICK	sy_warp_as	BEND
+KICK	sy_warp_as	FOLD
+KICK	sy_warp_as	PULSE
+KICK	sy_warp_as	SYNC
+KICK	sy_wdepth
+KICK	sy_width
+KICK	sy_wkey
+KICK	sy_wloop
+KICK	sy_wloop	1-4
+KICK	sy_wloop	2-4
+KICK	sy_wloop	3-4
+KICK	sy_wloop	OFF
+KICK	sy_wp1
+KICK	sy_wp2
+KICK	sy_wp3
+KICK	sy_wp4
+KICK	sy_wt1
+KICK	sy_wt2
+KICK	sy_wt3
+KICK	sy_wt4
+KICK	sy_wvel
+KICK	vel_sens
+LEAD	density
+LEAD	echo_prob
+LEAD	echo_space
+LEAD	echo_space	1/16
+LEAD	echo_space	1/16T
+LEAD	echo_space	1/32
+LEAD	echo_space	1/8
+LEAD	echo_space	1/8D
+LEAD	echo_space	1/8T
+LEAD	echo_swing
+LEAD	fg_body
+LEAD	fg_char
+LEAD	fg_click
+LEAD	fg_curve
+LEAD	fg_drive
+LEAD	fg_flip
+LEAD	fg_gdark
+LEAD	fg_gduck
+LEAD	fg_glen
+LEAD	fg_grec
+LEAD	fg_ground
+LEAD	fg_gwidth
+LEAD	fg_hang
+LEAD	fg_hdec
+LEAD	fg_hold
+LEAD	fg_icut
+LEAD	fg_ilen
+LEAD	fg_impact
+LEAD	fg_ipitch
+LEAD	fg_iwidth
+LEAD	fg_low
+LEAD	fg_phase
+LEAD	fg_pos
+LEAD	fg_ptime
+LEAD	fg_punch
+LEAD	fg_solo
+LEAD	fg_tone
+LEAD	fg_tune
+LEAD	fg_vary
+LEAD	filter
+LEAD	gate
+LEAD	key_follow
+LEAD	layer
+LEAD	layer_model
+LEAD	layer_model	KICK FORGE
+LEAD	layer_model	SAMPLE
+LEAD	layer_model	SYNTH
+LEAD	level
+LEAD	m1_depth
+LEAD	m1_rate
+LEAD	m1_rate	1 BAR
+LEAD	m1_rate	1/16
+LEAD	m1_rate	1/2
+LEAD	m1_rate	1/2D
+LEAD	m1_rate	1/2T
+LEAD	m1_rate	1/4
+LEAD	m1_rate	1/4D
+LEAD	m1_rate	1/4T
+LEAD	m1_rate	1/8
+LEAD	m1_rate	16 BAR
+LEAD	m1_rate	2 BAR
+LEAD	m1_rate	3 BAR
+LEAD	m1_rate	3/16
+LEAD	m1_rate	32 BAR
+LEAD	m1_rate	4 BAR
+LEAD	m1_rate	5 BAR
+LEAD	m1_rate	5/16
+LEAD	m1_rate	64 BAR
+LEAD	m1_rate	7 BAR
+LEAD	m1_rate	7/16
+LEAD	m1_rate	8 BAR
+LEAD	m1_src
+LEAD	m1_src	DRIFT
+LEAD	m1_src	ENVELOPE
+LEAD	m1_src	KICK
+LEAD	m1_src	NOTES
+LEAD	m1_src	OFF
+LEAD	m1_src	RAMP DOWN
+LEAD	m1_src	RAMP UP
+LEAD	m1_src	RANDOM
+LEAD	m1_src	SINE
+LEAD	m1_src	SQUARE
+LEAD	m1_src	STEPS
+LEAD	m1_src	TRIANGLE
+LEAD	m1_target
+LEAD	m2_depth
+LEAD	m2_rate
+LEAD	m2_rate	1 BAR
+LEAD	m2_rate	1/16
+LEAD	m2_rate	1/2
+LEAD	m2_rate	1/2D
+LEAD	m2_rate	1/2T
+LEAD	m2_rate	1/4
+LEAD	m2_rate	1/4D
+LEAD	m2_rate	1/4T
+LEAD	m2_rate	1/8
+LEAD	m2_rate	16 BAR
+LEAD	m2_rate	2 BAR
+LEAD	m2_rate	3 BAR
+LEAD	m2_rate	3/16
+LEAD	m2_rate	32 BAR
+LEAD	m2_rate	4 BAR
+LEAD	m2_rate	5 BAR
+LEAD	m2_rate	5/16
+LEAD	m2_rate	64 BAR
+LEAD	m2_rate	7 BAR
+LEAD	m2_rate	7/16
+LEAD	m2_rate	8 BAR
+LEAD	m2_src
+LEAD	m2_src	DRIFT
+LEAD	m2_src	ENVELOPE
+LEAD	m2_src	KICK
+LEAD	m2_src	NOTES
+LEAD	m2_src	OFF
+LEAD	m2_src	RAMP DOWN
+LEAD	m2_src	RAMP UP
+LEAD	m2_src	RANDOM
+LEAD	m2_src	SINE
+LEAD	m2_src	SQUARE
+LEAD	m2_src	STEPS
+LEAD	m2_src	TRIANGLE
+LEAD	m2_target
+LEAD	macro_amt
+LEAD	macro_src
+LEAD	macro_src	MACRO 1
+LEAD	macro_src	MACRO 2
+LEAD	macro_src	MACRO 3
+LEAD	macro_src	MACRO 4
+LEAD	macro_src	MACRO 5
+LEAD	macro_src	MACRO 6
+LEAD	macro_src	OFF
+LEAD	model
+LEAD	model	KICK FORGE
+LEAD	model	SAMPLE
+LEAD	model	SYNTH
+LEAD	mono
+LEAD	plays
+LEAD	plays	HITS
+LEAD	plays	NOTES
+LEAD	pocket_depth
+LEAD	pocket_post
+LEAD	pocket_shape
+LEAD	res
+LEAD	slow
+LEAD	slow	1 BAR
+LEAD	slow	128 BAR
+LEAD	slow	16 BAR
+LEAD	slow	2 BAR
+LEAD	slow	32 BAR
+LEAD	slow	4 BAR
+LEAD	slow	64 BAR
+LEAD	slow	8 BAR
+LEAD	slow	CONTROL
+LEAD	slow	OFF
+LEAD	sp_attack
+LEAD	sp_bars
+LEAD	sp_bars	1 BAR
+LEAD	sp_bars	16 BARS
+LEAD	sp_bars	2 BARS
+LEAD	sp_bars	32 BARS
+LEAD	sp_bars	4 BARS
+LEAD	sp_bars	8 BARS
+LEAD	sp_bars	AUTO
+LEAD	sp_base
+LEAD	sp_base	A#-1
+LEAD	sp_base	A#-2
+LEAD	sp_base	A#0
+LEAD	sp_base	A#1
+LEAD	sp_base	A#2
+LEAD	sp_base	A#3
+LEAD	sp_base	A#4
+LEAD	sp_base	A#5
+LEAD	sp_base	A#6
+LEAD	sp_base	A#7
+LEAD	sp_base	A-1
+LEAD	sp_base	A-2
+LEAD	sp_base	A0
+LEAD	sp_base	A1
+LEAD	sp_base	A2
+LEAD	sp_base	A3
+LEAD	sp_base	A4
+LEAD	sp_base	A5
+LEAD	sp_base	A6
+LEAD	sp_base	A7
+LEAD	sp_base	B-1
+LEAD	sp_base	B-2
+LEAD	sp_base	B0
+LEAD	sp_base	B1
+LEAD	sp_base	B2
+LEAD	sp_base	B3
+LEAD	sp_base	B4
+LEAD	sp_base	B5
+LEAD	sp_base	B6
+LEAD	sp_base	B7
+LEAD	sp_base	C#-1
+LEAD	sp_base	C#-2
+LEAD	sp_base	C#0
+LEAD	sp_base	C#1
+LEAD	sp_base	C#2
+LEAD	sp_base	C#3
+LEAD	sp_base	C#4
+LEAD	sp_base	C#5
+LEAD	sp_base	C#6
+LEAD	sp_base	C#7
+LEAD	sp_base	C#8
+LEAD	sp_base	C-1
+LEAD	sp_base	C-2
+LEAD	sp_base	C0
+LEAD	sp_base	C1
+LEAD	sp_base	C2
+LEAD	sp_base	C3
+LEAD	sp_base	C4
+LEAD	sp_base	C5
+LEAD	sp_base	C6
+LEAD	sp_base	C7
+LEAD	sp_base	C8
+LEAD	sp_base	D#-1
+LEAD	sp_base	D#-2
+LEAD	sp_base	D#0
+LEAD	sp_base	D#1
+LEAD	sp_base	D#2
+LEAD	sp_base	D#3
+LEAD	sp_base	D#4
+LEAD	sp_base	D#5
+LEAD	sp_base	D#6
+LEAD	sp_base	D#7
+LEAD	sp_base	D#8
+LEAD	sp_base	D-1
+LEAD	sp_base	D-2
+LEAD	sp_base	D0
+LEAD	sp_base	D1
+LEAD	sp_base	D2
+LEAD	sp_base	D3
+LEAD	sp_base	D4
+LEAD	sp_base	D5
+LEAD	sp_base	D6
+LEAD	sp_base	D7
+LEAD	sp_base	D8
+LEAD	sp_base	E-1
+LEAD	sp_base	E-2
+LEAD	sp_base	E0
+LEAD	sp_base	E1
+LEAD	sp_base	E2
+LEAD	sp_base	E3
+LEAD	sp_base	E4
+LEAD	sp_base	E5
+LEAD	sp_base	E6
+LEAD	sp_base	E7
+LEAD	sp_base	E8
+LEAD	sp_base	F#-1
+LEAD	sp_base	F#-2
+LEAD	sp_base	F#0
+LEAD	sp_base	F#1
+LEAD	sp_base	F#2
+LEAD	sp_base	F#3
+LEAD	sp_base	F#4
+LEAD	sp_base	F#5
+LEAD	sp_base	F#6
+LEAD	sp_base	F#7
+LEAD	sp_base	F#8
+LEAD	sp_base	F-1
+LEAD	sp_base	F-2
+LEAD	sp_base	F0
+LEAD	sp_base	F1
+LEAD	sp_base	F2
+LEAD	sp_base	F3
+LEAD	sp_base	F4
+LEAD	sp_base	F5
+LEAD	sp_base	F6
+LEAD	sp_base	F7
+LEAD	sp_base	F8
+LEAD	sp_base	G#-1
+LEAD	sp_base	G#-2
+LEAD	sp_base	G#0
+LEAD	sp_base	G#1
+LEAD	sp_base	G#2
+LEAD	sp_base	G#3
+LEAD	sp_base	G#4
+LEAD	sp_base	G#5
+LEAD	sp_base	G#6
+LEAD	sp_base	G#7
+LEAD	sp_base	G-1
+LEAD	sp_base	G-2
+LEAD	sp_base	G0
+LEAD	sp_base	G1
+LEAD	sp_base	G2
+LEAD	sp_base	G3
+LEAD	sp_base	G4
+LEAD	sp_base	G5
+LEAD	sp_base	G6
+LEAD	sp_base	G7
+LEAD	sp_base	G8
+LEAD	sp_choke
+LEAD	sp_count
+LEAD	sp_cut01
+LEAD	sp_cut02
+LEAD	sp_cut03
+LEAD	sp_cut04
+LEAD	sp_cut05
+LEAD	sp_cut06
+LEAD	sp_cut07
+LEAD	sp_cut08
+LEAD	sp_cut09
+LEAD	sp_cut10
+LEAD	sp_cut11
+LEAD	sp_cut12
+LEAD	sp_cut13
+LEAD	sp_cut14
+LEAD	sp_cut15
+LEAD	sp_cut16
+LEAD	sp_cut17
+LEAD	sp_cut18
+LEAD	sp_cut19
+LEAD	sp_cut20
+LEAD	sp_cut21
+LEAD	sp_cut22
+LEAD	sp_cut23
+LEAD	sp_cut24
+LEAD	sp_cut25
+LEAD	sp_cut26
+LEAD	sp_cut27
+LEAD	sp_cut28
+LEAD	sp_cut29
+LEAD	sp_cut30
+LEAD	sp_cut31
+LEAD	sp_cut32
+LEAD	sp_cycle
+LEAD	sp_cycle	OFF
+LEAD	sp_cycle	RANDOM
+LEAD	sp_cycle	ROUND
+LEAD	sp_drive
+LEAD	sp_end
+LEAD	sp_fin
+LEAD	sp_fout
+LEAD	sp_gain
+LEAD	sp_gsync
+LEAD	sp_gsync	1/16
+LEAD	sp_gsync	1/32
+LEAD	sp_gsync	1/4
+LEAD	sp_gsync	1/8
+LEAD	sp_gsync	FREE
+LEAD	sp_lend
+LEAD	sp_lock
+LEAD	sp_lock	BAR
+LEAD	sp_lock	OFF
+LEAD	sp_loop
+LEAD	sp_lstart
+LEAD	sp_method
+LEAD	sp_method	GRAIN
+LEAD	sp_method	REPITCH
+LEAD	sp_method	STRETCH
+LEAD	sp_norm
+LEAD	sp_notes
+LEAD	sp_notes	PITCH
+LEAD	sp_notes	SLICES
+LEAD	sp_play
+LEAD	sp_play	HELD
+LEAD	sp_play	THROUGH
+LEAD	sp_pos
+LEAD	sp_pspread
+LEAD	sp_rate
+LEAD	sp_release
+LEAD	sp_rev
+LEAD	sp_root
+LEAD	sp_root	A#-1
+LEAD	sp_root	A#-2
+LEAD	sp_root	A#0
+LEAD	sp_root	A#1
+LEAD	sp_root	A#2
+LEAD	sp_root	A#3
+LEAD	sp_root	A#4
+LEAD	sp_root	A#5
+LEAD	sp_root	A#6
+LEAD	sp_root	A#7
+LEAD	sp_root	A-1
+LEAD	sp_root	A-2
+LEAD	sp_root	A0
+LEAD	sp_root	A1
+LEAD	sp_root	A2
+LEAD	sp_root	A3
+LEAD	sp_root	A4
+LEAD	sp_root	A5
+LEAD	sp_root	A6
+LEAD	sp_root	A7
+LEAD	sp_root	B-1
+LEAD	sp_root	B-2
+LEAD	sp_root	B0
+LEAD	sp_root	B1
+LEAD	sp_root	B2
+LEAD	sp_root	B3
+LEAD	sp_root	B4
+LEAD	sp_root	B5
+LEAD	sp_root	B6
+LEAD	sp_root	B7
+LEAD	sp_root	C#-1
+LEAD	sp_root	C#-2
+LEAD	sp_root	C#0
+LEAD	sp_root	C#1
+LEAD	sp_root	C#2
+LEAD	sp_root	C#3
+LEAD	sp_root	C#4
+LEAD	sp_root	C#5
+LEAD	sp_root	C#6
+LEAD	sp_root	C#7
+LEAD	sp_root	C#8
+LEAD	sp_root	C-1
+LEAD	sp_root	C-2
+LEAD	sp_root	C0
+LEAD	sp_root	C1
+LEAD	sp_root	C2
+LEAD	sp_root	C3
+LEAD	sp_root	C4
+LEAD	sp_root	C5
+LEAD	sp_root	C6
+LEAD	sp_root	C7
+LEAD	sp_root	C8
+LEAD	sp_root	D#-1
+LEAD	sp_root	D#-2
+LEAD	sp_root	D#0
+LEAD	sp_root	D#1
+LEAD	sp_root	D#2
+LEAD	sp_root	D#3
+LEAD	sp_root	D#4
+LEAD	sp_root	D#5
+LEAD	sp_root	D#6
+LEAD	sp_root	D#7
+LEAD	sp_root	D#8
+LEAD	sp_root	D-1
+LEAD	sp_root	D-2
+LEAD	sp_root	D0
+LEAD	sp_root	D1
+LEAD	sp_root	D2
+LEAD	sp_root	D3
+LEAD	sp_root	D4
+LEAD	sp_root	D5
+LEAD	sp_root	D6
+LEAD	sp_root	D7
+LEAD	sp_root	D8
+LEAD	sp_root	E-1
+LEAD	sp_root	E-2
+LEAD	sp_root	E0
+LEAD	sp_root	E1
+LEAD	sp_root	E2
+LEAD	sp_root	E3
+LEAD	sp_root	E4
+LEAD	sp_root	E5
+LEAD	sp_root	E6
+LEAD	sp_root	E7
+LEAD	sp_root	E8
+LEAD	sp_root	F#-1
+LEAD	sp_root	F#-2
+LEAD	sp_root	F#0
+LEAD	sp_root	F#1
+LEAD	sp_root	F#2
+LEAD	sp_root	F#3
+LEAD	sp_root	F#4
+LEAD	sp_root	F#5
+LEAD	sp_root	F#6
+LEAD	sp_root	F#7
+LEAD	sp_root	F#8
+LEAD	sp_root	F-1
+LEAD	sp_root	F-2
+LEAD	sp_root	F0
+LEAD	sp_root	F1
+LEAD	sp_root	F2
+LEAD	sp_root	F3
+LEAD	sp_root	F4
+LEAD	sp_root	F5
+LEAD	sp_root	F6
+LEAD	sp_root	F7
+LEAD	sp_root	F8
+LEAD	sp_root	FOUND
+LEAD	sp_root	G#-1
+LEAD	sp_root	G#-2
+LEAD	sp_root	G#0
+LEAD	sp_root	G#1
+LEAD	sp_root	G#2
+LEAD	sp_root	G#3
+LEAD	sp_root	G#4
+LEAD	sp_root	G#5
+LEAD	sp_root	G#6
+LEAD	sp_root	G#7
+LEAD	sp_root	G-1
+LEAD	sp_root	G-2
+LEAD	sp_root	G0
+LEAD	sp_root	G1
+LEAD	sp_root	G2
+LEAD	sp_root	G3
+LEAD	sp_root	G4
+LEAD	sp_root	G5
+LEAD	sp_root	G6
+LEAD	sp_root	G7
+LEAD	sp_root	G8
+LEAD	sp_scan
+LEAD	sp_sens
+LEAD	sp_shape
+LEAD	sp_size
+LEAD	sp_sliceby
+LEAD	sp_sliceby	BEATS
+LEAD	sp_sliceby	EQUAL
+LEAD	sp_sliceby	MARKERS
+LEAD	sp_sliceby	ONSETS
+LEAD	sp_spread
+LEAD	sp_start
+LEAD	sp_tune
+LEAD	sp_vary
+LEAD	sp_vels
+LEAD	sp_warp
+LEAD	sp_wd01
+LEAD	sp_wd02
+LEAD	sp_wd03
+LEAD	sp_wd04
+LEAD	sp_wd05
+LEAD	sp_wd06
+LEAD	sp_wd07
+LEAD	sp_wd08
+LEAD	sp_wd09
+LEAD	sp_wd10
+LEAD	sp_wd11
+LEAD	sp_wd12
+LEAD	sp_wd13
+LEAD	sp_wd14
+LEAD	sp_wd15
+LEAD	sp_wd16
+LEAD	sp_ws01
+LEAD	sp_ws02
+LEAD	sp_ws03
+LEAD	sp_ws04
+LEAD	sp_ws05
+LEAD	sp_ws06
+LEAD	sp_ws07
+LEAD	sp_ws08
+LEAD	sp_ws09
+LEAD	sp_ws10
+LEAD	sp_ws11
+LEAD	sp_ws12
+LEAD	sp_ws13
+LEAD	sp_ws14
+LEAD	sp_ws15
+LEAD	sp_ws16
+LEAD	sp_xfade
+LEAD	split
+LEAD	split_hz
+LEAD	sy_accent
+LEAD	sy_am
+LEAD	sy_attack
+LEAD	sy_body
+LEAD	sy_body	BAR
+LEAD	sy_body	BELL
+LEAD	sy_body	GONG
+LEAD	sy_body	MEMBRANE
+LEAD	sy_body	OFF
+LEAD	sy_body	PLATE
+LEAD	sy_body	TUBE
+LEAD	sy_body_decay
+LEAD	sy_body_mix
+LEAD	sy_body_tone
+LEAD	sy_burst_gap
+LEAD	sy_bursts
+LEAD	sy_chord
+LEAD	sy_chord	5TH
+LEAD	sy_chord	MAJ
+LEAD	sy_chord	MAJ7
+LEAD	sy_chord	MIN
+LEAD	sy_chord	MIN7
+LEAD	sy_chord	MIN9
+LEAD	sy_chord	NONE
+LEAD	sy_chord	OCT
+LEAD	sy_chord	SUS4
+LEAD	sy_circuit
+LEAD	sy_circuit	CLEAN BP
+LEAD	sy_circuit	CLEAN HP
+LEAD	sy_circuit	CLEAN LP
+LEAD	sy_circuit	DIODE
+LEAD	sy_circuit	LADDER
+LEAD	sy_circuit	MS-20
+LEAD	sy_color
+LEAD	sy_cutoff
+LEAD	sy_decay
+LEAD	sy_detune
+LEAD	sy_drift
+LEAD	sy_drive
+LEAD	sy_envamt
+LEAD	sy_fine_b
+LEAD	sy_fm
+LEAD	sy_frames
+LEAD	sy_frames	CHOP
+LEAD	sy_frames	PITCH
+LEAD	sy_gain
+LEAD	sy_glide
+LEAD	sy_keytrack
+LEAD	sy_lpg
+LEAD	sy_mattack
+LEAD	sy_mix
+LEAD	sy_noise
+LEAD	sy_patch
+LEAD	sy_patch	ACID 303
+LEAD	sy_patch	BAR
+LEAD	sy_patch	BASS LADDER
+LEAD	sy_patch	BELL
+LEAD	sy_patch	CLAP
+LEAD	sy_patch	CLAVE
+LEAD	sy_patch	COWBELL
+LEAD	sy_patch	CRASH
+LEAD	sy_patch	DUB WASH
+LEAD	sy_patch	FM 4-OP
+LEAD	sy_patch	FM BASS
+LEAD	sy_patch	FM BELL
+LEAD	sy_patch	GONG
+LEAD	sy_patch	HAT 606
+LEAD	sy_patch	HAT 808
+LEAD	sy_patch	HAT 909
+LEAD	sy_patch	HOOVER
+LEAD	sy_patch	INIT
+LEAD	sy_patch	MEMBRANE
+LEAD	sy_patch	MONO 101
+LEAD	sy_patch	MS-20
+LEAD	sy_patch	NOISE BED
+LEAD	sy_patch	OFFBEAT
+LEAD	sy_patch	OPEN HAT
+LEAD	sy_patch	ORGAN M1
+LEAD	sy_patch	PLATE
+LEAD	sy_patch	POLY PAD
+LEAD	sy_patch	RIDE
+LEAD	sy_patch	RIM
+LEAD	sy_patch	SHAKER
+LEAD	sy_patch	SINE SUB
+LEAD	sy_patch	STAB DETROIT
+LEAD	sy_patch	STAB DUB
+LEAD	sy_patch	STRING MACHINE
+LEAD	sy_patch	SUB OSC
+LEAD	sy_patch	SYNC LEAD
+LEAD	sy_patch	TAPE LOOP
+LEAD	sy_patch	TUBE
+LEAD	sy_phase
+LEAD	sy_phase	FREE
+LEAD	sy_phase	RESET
+LEAD	sy_pitch_b
+LEAD	sy_pitch_env
+LEAD	sy_pitch_time
+LEAD	sy_release
+LEAD	sy_res
+LEAD	sy_scan
+LEAD	sy_scan_end
+LEAD	sy_scan_end	BOUNCE
+LEAD	sy_scan_end	HOLD
+LEAD	sy_scan_end	LOOP
+LEAD	sy_scan_sync
+LEAD	sy_scan_sync	1 BAR
+LEAD	sy_scan_sync	1/16
+LEAD	sy_scan_sync	1/2
+LEAD	sy_scan_sync	1/32
+LEAD	sy_scan_sync	1/4
+LEAD	sy_scan_sync	1/8
+LEAD	sy_scan_sync	2 BARS
+LEAD	sy_scan_sync	4 BARS
+LEAD	sy_scan_sync	FREE
+LEAD	sy_shape
+LEAD	sy_shape_b
+LEAD	sy_slide
+LEAD	sy_space
+LEAD	sy_span
+LEAD	sy_steps
+LEAD	sy_steps	SMOOTH
+LEAD	sy_steps	STEPPED
+LEAD	sy_sub
+LEAD	sy_sustain
+LEAD	sy_symmetry
+LEAD	sy_sync
+LEAD	sy_table_a
+LEAD	sy_table_a	BASIC
+LEAD	sy_table_a	BASS
+LEAD	sy_table_a	CLASSIC
+LEAD	sy_table_a	COMB
+LEAD	sy_table_a	DIGITAL
+LEAD	sy_table_a	FILE
+LEAD	sy_table_a	FM
+LEAD	sy_table_a	FOLD
+LEAD	sy_table_a	FORMANT
+LEAD	sy_table_a	HARMONIC
+LEAD	sy_table_a	ORGAN
+LEAD	sy_table_a	PWM
+LEAD	sy_table_a	RECORDING
+LEAD	sy_table_a	SAMPLE
+LEAD	sy_table_a	SYNC
+LEAD	sy_table_b
+LEAD	sy_table_b	BASIC
+LEAD	sy_table_b	BASS
+LEAD	sy_table_b	CLASSIC
+LEAD	sy_table_b	COMB
+LEAD	sy_table_b	DIGITAL
+LEAD	sy_table_b	FILE
+LEAD	sy_table_b	FM
+LEAD	sy_table_b	FOLD
+LEAD	sy_table_b	FORMANT
+LEAD	sy_table_b	HARMONIC
+LEAD	sy_table_b	ORGAN
+LEAD	sy_table_b	PWM
+LEAD	sy_table_b	RECORDING
+LEAD	sy_table_b	SAMPLE
+LEAD	sy_table_b	SYNC
+LEAD	sy_timbre
+LEAD	sy_tune
+LEAD	sy_unison
+LEAD	sy_voices
+LEAD	sy_warp
+LEAD	sy_warp_as
+LEAD	sy_warp_as	BEND
+LEAD	sy_warp_as	FOLD
+LEAD	sy_warp_as	PULSE
+LEAD	sy_warp_as	SYNC
+LEAD	sy_wdepth
+LEAD	sy_width
+LEAD	sy_wkey
+LEAD	sy_wloop
+LEAD	sy_wloop	1-4
+LEAD	sy_wloop	2-4
+LEAD	sy_wloop	3-4
+LEAD	sy_wloop	OFF
+LEAD	sy_wp1
+LEAD	sy_wp2
+LEAD	sy_wp3
+LEAD	sy_wp4
+LEAD	sy_wt1
+LEAD	sy_wt2
+LEAD	sy_wt3
+LEAD	sy_wt4
+LEAD	sy_wvel
+LEAD	vel_sens
+LIMIT	auto
+LIMIT	auto_mode
+LIMIT	auto_mode	DOWN ONLY
+LIMIT	auto_mode	UP AND DOWN
+LIMIT	ceiling
+LIMIT	clip
+LIMIT	held
+LIMIT	hold
+LIMIT	input
+LIMIT	m1_depth
+LIMIT	m1_rate
+LIMIT	m1_rate	1 BAR
+LIMIT	m1_rate	1/16
+LIMIT	m1_rate	1/2
+LIMIT	m1_rate	1/2D
+LIMIT	m1_rate	1/2T
+LIMIT	m1_rate	1/4
+LIMIT	m1_rate	1/4D
+LIMIT	m1_rate	1/4T
+LIMIT	m1_rate	1/8
+LIMIT	m1_rate	16 BAR
+LIMIT	m1_rate	2 BAR
+LIMIT	m1_rate	3 BAR
+LIMIT	m1_rate	3/16
+LIMIT	m1_rate	32 BAR
+LIMIT	m1_rate	4 BAR
+LIMIT	m1_rate	5 BAR
+LIMIT	m1_rate	5/16
+LIMIT	m1_rate	64 BAR
+LIMIT	m1_rate	7 BAR
+LIMIT	m1_rate	7/16
+LIMIT	m1_rate	8 BAR
+LIMIT	m1_src
+LIMIT	m1_src	DRIFT
+LIMIT	m1_src	ENVELOPE
+LIMIT	m1_src	INPUT
+LIMIT	m1_src	KICK
+LIMIT	m1_src	OFF
+LIMIT	m1_src	RAMP DOWN
+LIMIT	m1_src	RAMP UP
+LIMIT	m1_src	RANDOM
+LIMIT	m1_src	SINE
+LIMIT	m1_src	SQUARE
+LIMIT	m1_src	STEPS
+LIMIT	m1_src	TRIANGLE
+LIMIT	m1_target
+LIMIT	m2_depth
+LIMIT	m2_rate
+LIMIT	m2_rate	1 BAR
+LIMIT	m2_rate	1/16
+LIMIT	m2_rate	1/2
+LIMIT	m2_rate	1/2D
+LIMIT	m2_rate	1/2T
+LIMIT	m2_rate	1/4
+LIMIT	m2_rate	1/4D
+LIMIT	m2_rate	1/4T
+LIMIT	m2_rate	1/8
+LIMIT	m2_rate	16 BAR
+LIMIT	m2_rate	2 BAR
+LIMIT	m2_rate	3 BAR
+LIMIT	m2_rate	3/16
+LIMIT	m2_rate	32 BAR
+LIMIT	m2_rate	4 BAR
+LIMIT	m2_rate	5 BAR
+LIMIT	m2_rate	5/16
+LIMIT	m2_rate	64 BAR
+LIMIT	m2_rate	7 BAR
+LIMIT	m2_rate	7/16
+LIMIT	m2_rate	8 BAR
+LIMIT	m2_src
+LIMIT	m2_src	DRIFT
+LIMIT	m2_src	ENVELOPE
+LIMIT	m2_src	INPUT
+LIMIT	m2_src	KICK
+LIMIT	m2_src	OFF
+LIMIT	m2_src	RAMP DOWN
+LIMIT	m2_src	RAMP UP
+LIMIT	m2_src	RANDOM
+LIMIT	m2_src	SINE
+LIMIT	m2_src	SQUARE
+LIMIT	m2_src	STEPS
+LIMIT	m2_src	TRIANGLE
+LIMIT	m2_target
+LIMIT	macro_amt
+LIMIT	macro_src
+LIMIT	macro_src	MACRO 1
+LIMIT	macro_src	MACRO 2
+LIMIT	macro_src	MACRO 3
+LIMIT	macro_src	MACRO 4
+LIMIT	macro_src	MACRO 5
+LIMIT	macro_src	MACRO 6
+LIMIT	macro_src	OFF
+LIMIT	release
+LIMIT	reset
+LIMIT	slow
+LIMIT	slow	1 BAR
+LIMIT	slow	128 BAR
+LIMIT	slow	16 BAR
+LIMIT	slow	2 BAR
+LIMIT	slow	32 BAR
+LIMIT	slow	4 BAR
+LIMIT	slow	64 BAR
+LIMIT	slow	8 BAR
+LIMIT	slow	CONTROL
+LIMIT	slow	OFF
+LIMIT	target
+LOWEND	level
+LOWEND	low_trim
+LOWEND	m1_depth
+LOWEND	m1_rate
+LOWEND	m1_rate	1 BAR
+LOWEND	m1_rate	1/16
+LOWEND	m1_rate	1/2
+LOWEND	m1_rate	1/2D
+LOWEND	m1_rate	1/2T
+LOWEND	m1_rate	1/4
+LOWEND	m1_rate	1/4D
+LOWEND	m1_rate	1/4T
+LOWEND	m1_rate	1/8
+LOWEND	m1_rate	16 BAR
+LOWEND	m1_rate	2 BAR
+LOWEND	m1_rate	3 BAR
+LOWEND	m1_rate	3/16
+LOWEND	m1_rate	32 BAR
+LOWEND	m1_rate	4 BAR
+LOWEND	m1_rate	5 BAR
+LOWEND	m1_rate	5/16
+LOWEND	m1_rate	64 BAR
+LOWEND	m1_rate	7 BAR
+LOWEND	m1_rate	7/16
+LOWEND	m1_rate	8 BAR
+LOWEND	m1_src
+LOWEND	m1_src	DRIFT
+LOWEND	m1_src	ENVELOPE
+LOWEND	m1_src	INPUT
+LOWEND	m1_src	KICK
+LOWEND	m1_src	OFF
+LOWEND	m1_src	RAMP DOWN
+LOWEND	m1_src	RAMP UP
+LOWEND	m1_src	RANDOM
+LOWEND	m1_src	SINE
+LOWEND	m1_src	SQUARE
+LOWEND	m1_src	STEPS
+LOWEND	m1_src	TRIANGLE
+LOWEND	m1_target
+LOWEND	m2_depth
+LOWEND	m2_rate
+LOWEND	m2_rate	1 BAR
+LOWEND	m2_rate	1/16
+LOWEND	m2_rate	1/2
+LOWEND	m2_rate	1/2D
+LOWEND	m2_rate	1/2T
+LOWEND	m2_rate	1/4
+LOWEND	m2_rate	1/4D
+LOWEND	m2_rate	1/4T
+LOWEND	m2_rate	1/8
+LOWEND	m2_rate	16 BAR
+LOWEND	m2_rate	2 BAR
+LOWEND	m2_rate	3 BAR
+LOWEND	m2_rate	3/16
+LOWEND	m2_rate	32 BAR
+LOWEND	m2_rate	4 BAR
+LOWEND	m2_rate	5 BAR
+LOWEND	m2_rate	5/16
+LOWEND	m2_rate	64 BAR
+LOWEND	m2_rate	7 BAR
+LOWEND	m2_rate	7/16
+LOWEND	m2_rate	8 BAR
+LOWEND	m2_src
+LOWEND	m2_src	DRIFT
+LOWEND	m2_src	ENVELOPE
+LOWEND	m2_src	INPUT
+LOWEND	m2_src	KICK
+LOWEND	m2_src	OFF
+LOWEND	m2_src	RAMP DOWN
+LOWEND	m2_src	RAMP UP
+LOWEND	m2_src	RANDOM
+LOWEND	m2_src	SINE
+LOWEND	m2_src	SQUARE
+LOWEND	m2_src	STEPS
+LOWEND	m2_src	TRIANGLE
+LOWEND	m2_target
+LOWEND	macro_amt
+LOWEND	macro_src
+LOWEND	macro_src	MACRO 1
+LOWEND	macro_src	MACRO 2
+LOWEND	macro_src	MACRO 3
+LOWEND	macro_src	MACRO 4
+LOWEND	macro_src	MACRO 5
+LOWEND	macro_src	MACRO 6
+LOWEND	macro_src	OFF
+LOWEND	mono_freq
+LOWEND	rumble_cut
+LOWEND	slow
+LOWEND	slow	1 BAR
+LOWEND	slow	128 BAR
+LOWEND	slow	16 BAR
+LOWEND	slow	2 BAR
+LOWEND	slow	32 BAR
+LOWEND	slow	4 BAR
+LOWEND	slow	64 BAR
+LOWEND	slow	8 BAR
+LOWEND	slow	CONTROL
+LOWEND	slow	OFF
+LOWEND	sub_clip
+LOWEND	width
+PAD	density
+PAD	echo_prob
+PAD	echo_space
+PAD	echo_space	1/16
+PAD	echo_space	1/16T
+PAD	echo_space	1/32
+PAD	echo_space	1/8
+PAD	echo_space	1/8D
+PAD	echo_space	1/8T
+PAD	echo_swing
+PAD	fg_body
+PAD	fg_char
+PAD	fg_click
+PAD	fg_curve
+PAD	fg_drive
+PAD	fg_flip
+PAD	fg_gdark
+PAD	fg_gduck
+PAD	fg_glen
+PAD	fg_grec
+PAD	fg_ground
+PAD	fg_gwidth
+PAD	fg_hang
+PAD	fg_hdec
+PAD	fg_hold
+PAD	fg_icut
+PAD	fg_ilen
+PAD	fg_impact
+PAD	fg_ipitch
+PAD	fg_iwidth
+PAD	fg_low
+PAD	fg_phase
+PAD	fg_pos
+PAD	fg_ptime
+PAD	fg_punch
+PAD	fg_solo
+PAD	fg_tone
+PAD	fg_tune
+PAD	fg_vary
+PAD	filter
+PAD	gate
+PAD	key_follow
+PAD	layer
+PAD	layer_model
+PAD	layer_model	KICK FORGE
+PAD	layer_model	SAMPLE
+PAD	layer_model	SYNTH
+PAD	level
+PAD	m1_depth
+PAD	m1_rate
+PAD	m1_rate	1 BAR
+PAD	m1_rate	1/16
+PAD	m1_rate	1/2
+PAD	m1_rate	1/2D
+PAD	m1_rate	1/2T
+PAD	m1_rate	1/4
+PAD	m1_rate	1/4D
+PAD	m1_rate	1/4T
+PAD	m1_rate	1/8
+PAD	m1_rate	16 BAR
+PAD	m1_rate	2 BAR
+PAD	m1_rate	3 BAR
+PAD	m1_rate	3/16
+PAD	m1_rate	32 BAR
+PAD	m1_rate	4 BAR
+PAD	m1_rate	5 BAR
+PAD	m1_rate	5/16
+PAD	m1_rate	64 BAR
+PAD	m1_rate	7 BAR
+PAD	m1_rate	7/16
+PAD	m1_rate	8 BAR
+PAD	m1_src
+PAD	m1_src	DRIFT
+PAD	m1_src	ENVELOPE
+PAD	m1_src	KICK
+PAD	m1_src	NOTES
+PAD	m1_src	OFF
+PAD	m1_src	RAMP DOWN
+PAD	m1_src	RAMP UP
+PAD	m1_src	RANDOM
+PAD	m1_src	SINE
+PAD	m1_src	SQUARE
+PAD	m1_src	STEPS
+PAD	m1_src	TRIANGLE
+PAD	m1_target
+PAD	m2_depth
+PAD	m2_rate
+PAD	m2_rate	1 BAR
+PAD	m2_rate	1/16
+PAD	m2_rate	1/2
+PAD	m2_rate	1/2D
+PAD	m2_rate	1/2T
+PAD	m2_rate	1/4
+PAD	m2_rate	1/4D
+PAD	m2_rate	1/4T
+PAD	m2_rate	1/8
+PAD	m2_rate	16 BAR
+PAD	m2_rate	2 BAR
+PAD	m2_rate	3 BAR
+PAD	m2_rate	3/16
+PAD	m2_rate	32 BAR
+PAD	m2_rate	4 BAR
+PAD	m2_rate	5 BAR
+PAD	m2_rate	5/16
+PAD	m2_rate	64 BAR
+PAD	m2_rate	7 BAR
+PAD	m2_rate	7/16
+PAD	m2_rate	8 BAR
+PAD	m2_src
+PAD	m2_src	DRIFT
+PAD	m2_src	ENVELOPE
+PAD	m2_src	KICK
+PAD	m2_src	NOTES
+PAD	m2_src	OFF
+PAD	m2_src	RAMP DOWN
+PAD	m2_src	RAMP UP
+PAD	m2_src	RANDOM
+PAD	m2_src	SINE
+PAD	m2_src	SQUARE
+PAD	m2_src	STEPS
+PAD	m2_src	TRIANGLE
+PAD	m2_target
+PAD	macro_amt
+PAD	macro_src
+PAD	macro_src	MACRO 1
+PAD	macro_src	MACRO 2
+PAD	macro_src	MACRO 3
+PAD	macro_src	MACRO 4
+PAD	macro_src	MACRO 5
+PAD	macro_src	MACRO 6
+PAD	macro_src	OFF
+PAD	model
+PAD	model	KICK FORGE
+PAD	model	SAMPLE
+PAD	model	SYNTH
+PAD	mono
+PAD	plays
+PAD	plays	HITS
+PAD	plays	NOTES
+PAD	pocket_depth
+PAD	pocket_post
+PAD	pocket_shape
+PAD	res
+PAD	slow
+PAD	slow	1 BAR
+PAD	slow	128 BAR
+PAD	slow	16 BAR
+PAD	slow	2 BAR
+PAD	slow	32 BAR
+PAD	slow	4 BAR
+PAD	slow	64 BAR
+PAD	slow	8 BAR
+PAD	slow	CONTROL
+PAD	slow	OFF
+PAD	sp_attack
+PAD	sp_bars
+PAD	sp_bars	1 BAR
+PAD	sp_bars	16 BARS
+PAD	sp_bars	2 BARS
+PAD	sp_bars	32 BARS
+PAD	sp_bars	4 BARS
+PAD	sp_bars	8 BARS
+PAD	sp_bars	AUTO
+PAD	sp_base
+PAD	sp_base	A#-1
+PAD	sp_base	A#-2
+PAD	sp_base	A#0
+PAD	sp_base	A#1
+PAD	sp_base	A#2
+PAD	sp_base	A#3
+PAD	sp_base	A#4
+PAD	sp_base	A#5
+PAD	sp_base	A#6
+PAD	sp_base	A#7
+PAD	sp_base	A-1
+PAD	sp_base	A-2
+PAD	sp_base	A0
+PAD	sp_base	A1
+PAD	sp_base	A2
+PAD	sp_base	A3
+PAD	sp_base	A4
+PAD	sp_base	A5
+PAD	sp_base	A6
+PAD	sp_base	A7
+PAD	sp_base	B-1
+PAD	sp_base	B-2
+PAD	sp_base	B0
+PAD	sp_base	B1
+PAD	sp_base	B2
+PAD	sp_base	B3
+PAD	sp_base	B4
+PAD	sp_base	B5
+PAD	sp_base	B6
+PAD	sp_base	B7
+PAD	sp_base	C#-1
+PAD	sp_base	C#-2
+PAD	sp_base	C#0
+PAD	sp_base	C#1
+PAD	sp_base	C#2
+PAD	sp_base	C#3
+PAD	sp_base	C#4
+PAD	sp_base	C#5
+PAD	sp_base	C#6
+PAD	sp_base	C#7
+PAD	sp_base	C#8
+PAD	sp_base	C-1
+PAD	sp_base	C-2
+PAD	sp_base	C0
+PAD	sp_base	C1
+PAD	sp_base	C2
+PAD	sp_base	C3
+PAD	sp_base	C4
+PAD	sp_base	C5
+PAD	sp_base	C6
+PAD	sp_base	C7
+PAD	sp_base	C8
+PAD	sp_base	D#-1
+PAD	sp_base	D#-2
+PAD	sp_base	D#0
+PAD	sp_base	D#1
+PAD	sp_base	D#2
+PAD	sp_base	D#3
+PAD	sp_base	D#4
+PAD	sp_base	D#5
+PAD	sp_base	D#6
+PAD	sp_base	D#7
+PAD	sp_base	D#8
+PAD	sp_base	D-1
+PAD	sp_base	D-2
+PAD	sp_base	D0
+PAD	sp_base	D1
+PAD	sp_base	D2
+PAD	sp_base	D3
+PAD	sp_base	D4
+PAD	sp_base	D5
+PAD	sp_base	D6
+PAD	sp_base	D7
+PAD	sp_base	D8
+PAD	sp_base	E-1
+PAD	sp_base	E-2
+PAD	sp_base	E0
+PAD	sp_base	E1
+PAD	sp_base	E2
+PAD	sp_base	E3
+PAD	sp_base	E4
+PAD	sp_base	E5
+PAD	sp_base	E6
+PAD	sp_base	E7
+PAD	sp_base	E8
+PAD	sp_base	F#-1
+PAD	sp_base	F#-2
+PAD	sp_base	F#0
+PAD	sp_base	F#1
+PAD	sp_base	F#2
+PAD	sp_base	F#3
+PAD	sp_base	F#4
+PAD	sp_base	F#5
+PAD	sp_base	F#6
+PAD	sp_base	F#7
+PAD	sp_base	F#8
+PAD	sp_base	F-1
+PAD	sp_base	F-2
+PAD	sp_base	F0
+PAD	sp_base	F1
+PAD	sp_base	F2
+PAD	sp_base	F3
+PAD	sp_base	F4
+PAD	sp_base	F5
+PAD	sp_base	F6
+PAD	sp_base	F7
+PAD	sp_base	F8
+PAD	sp_base	G#-1
+PAD	sp_base	G#-2
+PAD	sp_base	G#0
+PAD	sp_base	G#1
+PAD	sp_base	G#2
+PAD	sp_base	G#3
+PAD	sp_base	G#4
+PAD	sp_base	G#5
+PAD	sp_base	G#6
+PAD	sp_base	G#7
+PAD	sp_base	G-1
+PAD	sp_base	G-2
+PAD	sp_base	G0
+PAD	sp_base	G1
+PAD	sp_base	G2
+PAD	sp_base	G3
+PAD	sp_base	G4
+PAD	sp_base	G5
+PAD	sp_base	G6
+PAD	sp_base	G7
+PAD	sp_base	G8
+PAD	sp_choke
+PAD	sp_count
+PAD	sp_cut01
+PAD	sp_cut02
+PAD	sp_cut03
+PAD	sp_cut04
+PAD	sp_cut05
+PAD	sp_cut06
+PAD	sp_cut07
+PAD	sp_cut08
+PAD	sp_cut09
+PAD	sp_cut10
+PAD	sp_cut11
+PAD	sp_cut12
+PAD	sp_cut13
+PAD	sp_cut14
+PAD	sp_cut15
+PAD	sp_cut16
+PAD	sp_cut17
+PAD	sp_cut18
+PAD	sp_cut19
+PAD	sp_cut20
+PAD	sp_cut21
+PAD	sp_cut22
+PAD	sp_cut23
+PAD	sp_cut24
+PAD	sp_cut25
+PAD	sp_cut26
+PAD	sp_cut27
+PAD	sp_cut28
+PAD	sp_cut29
+PAD	sp_cut30
+PAD	sp_cut31
+PAD	sp_cut32
+PAD	sp_cycle
+PAD	sp_cycle	OFF
+PAD	sp_cycle	RANDOM
+PAD	sp_cycle	ROUND
+PAD	sp_drive
+PAD	sp_end
+PAD	sp_fin
+PAD	sp_fout
+PAD	sp_gain
+PAD	sp_gsync
+PAD	sp_gsync	1/16
+PAD	sp_gsync	1/32
+PAD	sp_gsync	1/4
+PAD	sp_gsync	1/8
+PAD	sp_gsync	FREE
+PAD	sp_lend
+PAD	sp_lock
+PAD	sp_lock	BAR
+PAD	sp_lock	OFF
+PAD	sp_loop
+PAD	sp_lstart
+PAD	sp_method
+PAD	sp_method	GRAIN
+PAD	sp_method	REPITCH
+PAD	sp_method	STRETCH
+PAD	sp_norm
+PAD	sp_notes
+PAD	sp_notes	PITCH
+PAD	sp_notes	SLICES
+PAD	sp_play
+PAD	sp_play	HELD
+PAD	sp_play	THROUGH
+PAD	sp_pos
+PAD	sp_pspread
+PAD	sp_rate
+PAD	sp_release
+PAD	sp_rev
+PAD	sp_root
+PAD	sp_root	A#-1
+PAD	sp_root	A#-2
+PAD	sp_root	A#0
+PAD	sp_root	A#1
+PAD	sp_root	A#2
+PAD	sp_root	A#3
+PAD	sp_root	A#4
+PAD	sp_root	A#5
+PAD	sp_root	A#6
+PAD	sp_root	A#7
+PAD	sp_root	A-1
+PAD	sp_root	A-2
+PAD	sp_root	A0
+PAD	sp_root	A1
+PAD	sp_root	A2
+PAD	sp_root	A3
+PAD	sp_root	A4
+PAD	sp_root	A5
+PAD	sp_root	A6
+PAD	sp_root	A7
+PAD	sp_root	B-1
+PAD	sp_root	B-2
+PAD	sp_root	B0
+PAD	sp_root	B1
+PAD	sp_root	B2
+PAD	sp_root	B3
+PAD	sp_root	B4
+PAD	sp_root	B5
+PAD	sp_root	B6
+PAD	sp_root	B7
+PAD	sp_root	C#-1
+PAD	sp_root	C#-2
+PAD	sp_root	C#0
+PAD	sp_root	C#1
+PAD	sp_root	C#2
+PAD	sp_root	C#3
+PAD	sp_root	C#4
+PAD	sp_root	C#5
+PAD	sp_root	C#6
+PAD	sp_root	C#7
+PAD	sp_root	C#8
+PAD	sp_root	C-1
+PAD	sp_root	C-2
+PAD	sp_root	C0
+PAD	sp_root	C1
+PAD	sp_root	C2
+PAD	sp_root	C3
+PAD	sp_root	C4
+PAD	sp_root	C5
+PAD	sp_root	C6
+PAD	sp_root	C7
+PAD	sp_root	C8
+PAD	sp_root	D#-1
+PAD	sp_root	D#-2
+PAD	sp_root	D#0
+PAD	sp_root	D#1
+PAD	sp_root	D#2
+PAD	sp_root	D#3
+PAD	sp_root	D#4
+PAD	sp_root	D#5
+PAD	sp_root	D#6
+PAD	sp_root	D#7
+PAD	sp_root	D#8
+PAD	sp_root	D-1
+PAD	sp_root	D-2
+PAD	sp_root	D0
+PAD	sp_root	D1
+PAD	sp_root	D2
+PAD	sp_root	D3
+PAD	sp_root	D4
+PAD	sp_root	D5
+PAD	sp_root	D6
+PAD	sp_root	D7
+PAD	sp_root	D8
+PAD	sp_root	E-1
+PAD	sp_root	E-2
+PAD	sp_root	E0
+PAD	sp_root	E1
+PAD	sp_root	E2
+PAD	sp_root	E3
+PAD	sp_root	E4
+PAD	sp_root	E5
+PAD	sp_root	E6
+PAD	sp_root	E7
+PAD	sp_root	E8
+PAD	sp_root	F#-1
+PAD	sp_root	F#-2
+PAD	sp_root	F#0
+PAD	sp_root	F#1
+PAD	sp_root	F#2
+PAD	sp_root	F#3
+PAD	sp_root	F#4
+PAD	sp_root	F#5
+PAD	sp_root	F#6
+PAD	sp_root	F#7
+PAD	sp_root	F#8
+PAD	sp_root	F-1
+PAD	sp_root	F-2
+PAD	sp_root	F0
+PAD	sp_root	F1
+PAD	sp_root	F2
+PAD	sp_root	F3
+PAD	sp_root	F4
+PAD	sp_root	F5
+PAD	sp_root	F6
+PAD	sp_root	F7
+PAD	sp_root	F8
+PAD	sp_root	FOUND
+PAD	sp_root	G#-1
+PAD	sp_root	G#-2
+PAD	sp_root	G#0
+PAD	sp_root	G#1
+PAD	sp_root	G#2
+PAD	sp_root	G#3
+PAD	sp_root	G#4
+PAD	sp_root	G#5
+PAD	sp_root	G#6
+PAD	sp_root	G#7
+PAD	sp_root	G-1
+PAD	sp_root	G-2
+PAD	sp_root	G0
+PAD	sp_root	G1
+PAD	sp_root	G2
+PAD	sp_root	G3
+PAD	sp_root	G4
+PAD	sp_root	G5
+PAD	sp_root	G6
+PAD	sp_root	G7
+PAD	sp_root	G8
+PAD	sp_scan
+PAD	sp_sens
+PAD	sp_shape
+PAD	sp_size
+PAD	sp_sliceby
+PAD	sp_sliceby	BEATS
+PAD	sp_sliceby	EQUAL
+PAD	sp_sliceby	MARKERS
+PAD	sp_sliceby	ONSETS
+PAD	sp_spread
+PAD	sp_start
+PAD	sp_tune
+PAD	sp_vary
+PAD	sp_vels
+PAD	sp_warp
+PAD	sp_wd01
+PAD	sp_wd02
+PAD	sp_wd03
+PAD	sp_wd04
+PAD	sp_wd05
+PAD	sp_wd06
+PAD	sp_wd07
+PAD	sp_wd08
+PAD	sp_wd09
+PAD	sp_wd10
+PAD	sp_wd11
+PAD	sp_wd12
+PAD	sp_wd13
+PAD	sp_wd14
+PAD	sp_wd15
+PAD	sp_wd16
+PAD	sp_ws01
+PAD	sp_ws02
+PAD	sp_ws03
+PAD	sp_ws04
+PAD	sp_ws05
+PAD	sp_ws06
+PAD	sp_ws07
+PAD	sp_ws08
+PAD	sp_ws09
+PAD	sp_ws10
+PAD	sp_ws11
+PAD	sp_ws12
+PAD	sp_ws13
+PAD	sp_ws14
+PAD	sp_ws15
+PAD	sp_ws16
+PAD	sp_xfade
+PAD	split
+PAD	split_hz
+PAD	sy_accent
+PAD	sy_am
+PAD	sy_attack
+PAD	sy_body
+PAD	sy_body	BAR
+PAD	sy_body	BELL
+PAD	sy_body	GONG
+PAD	sy_body	MEMBRANE
+PAD	sy_body	OFF
+PAD	sy_body	PLATE
+PAD	sy_body	TUBE
+PAD	sy_body_decay
+PAD	sy_body_mix
+PAD	sy_body_tone
+PAD	sy_burst_gap
+PAD	sy_bursts
+PAD	sy_chord
+PAD	sy_chord	5TH
+PAD	sy_chord	MAJ
+PAD	sy_chord	MAJ7
+PAD	sy_chord	MIN
+PAD	sy_chord	MIN7
+PAD	sy_chord	MIN9
+PAD	sy_chord	NONE
+PAD	sy_chord	OCT
+PAD	sy_chord	SUS4
+PAD	sy_circuit
+PAD	sy_circuit	CLEAN BP
+PAD	sy_circuit	CLEAN HP
+PAD	sy_circuit	CLEAN LP
+PAD	sy_circuit	DIODE
+PAD	sy_circuit	LADDER
+PAD	sy_circuit	MS-20
+PAD	sy_color
+PAD	sy_cutoff
+PAD	sy_decay
+PAD	sy_detune
+PAD	sy_drift
+PAD	sy_drive
+PAD	sy_envamt
+PAD	sy_fine_b
+PAD	sy_fm
+PAD	sy_frames
+PAD	sy_frames	CHOP
+PAD	sy_frames	PITCH
+PAD	sy_gain
+PAD	sy_glide
+PAD	sy_keytrack
+PAD	sy_lpg
+PAD	sy_mattack
+PAD	sy_mix
+PAD	sy_noise
+PAD	sy_patch
+PAD	sy_patch	ACID 303
+PAD	sy_patch	BAR
+PAD	sy_patch	BASS LADDER
+PAD	sy_patch	BELL
+PAD	sy_patch	CLAP
+PAD	sy_patch	CLAVE
+PAD	sy_patch	COWBELL
+PAD	sy_patch	CRASH
+PAD	sy_patch	DUB WASH
+PAD	sy_patch	FM 4-OP
+PAD	sy_patch	FM BASS
+PAD	sy_patch	FM BELL
+PAD	sy_patch	GONG
+PAD	sy_patch	HAT 606
+PAD	sy_patch	HAT 808
+PAD	sy_patch	HAT 909
+PAD	sy_patch	HOOVER
+PAD	sy_patch	INIT
+PAD	sy_patch	MEMBRANE
+PAD	sy_patch	MONO 101
+PAD	sy_patch	MS-20
+PAD	sy_patch	NOISE BED
+PAD	sy_patch	OFFBEAT
+PAD	sy_patch	OPEN HAT
+PAD	sy_patch	ORGAN M1
+PAD	sy_patch	PLATE
+PAD	sy_patch	POLY PAD
+PAD	sy_patch	RIDE
+PAD	sy_patch	RIM
+PAD	sy_patch	SHAKER
+PAD	sy_patch	SINE SUB
+PAD	sy_patch	STAB DETROIT
+PAD	sy_patch	STAB DUB
+PAD	sy_patch	STRING MACHINE
+PAD	sy_patch	SUB OSC
+PAD	sy_patch	SYNC LEAD
+PAD	sy_patch	TAPE LOOP
+PAD	sy_patch	TUBE
+PAD	sy_phase
+PAD	sy_phase	FREE
+PAD	sy_phase	RESET
+PAD	sy_pitch_b
+PAD	sy_pitch_env
+PAD	sy_pitch_time
+PAD	sy_release
+PAD	sy_res
+PAD	sy_scan
+PAD	sy_scan_end
+PAD	sy_scan_end	BOUNCE
+PAD	sy_scan_end	HOLD
+PAD	sy_scan_end	LOOP
+PAD	sy_scan_sync
+PAD	sy_scan_sync	1 BAR
+PAD	sy_scan_sync	1/16
+PAD	sy_scan_sync	1/2
+PAD	sy_scan_sync	1/32
+PAD	sy_scan_sync	1/4
+PAD	sy_scan_sync	1/8
+PAD	sy_scan_sync	2 BARS
+PAD	sy_scan_sync	4 BARS
+PAD	sy_scan_sync	FREE
+PAD	sy_shape
+PAD	sy_shape_b
+PAD	sy_slide
+PAD	sy_space
+PAD	sy_span
+PAD	sy_steps
+PAD	sy_steps	SMOOTH
+PAD	sy_steps	STEPPED
+PAD	sy_sub
+PAD	sy_sustain
+PAD	sy_symmetry
+PAD	sy_sync
+PAD	sy_table_a
+PAD	sy_table_a	BASIC
+PAD	sy_table_a	BASS
+PAD	sy_table_a	CLASSIC
+PAD	sy_table_a	COMB
+PAD	sy_table_a	DIGITAL
+PAD	sy_table_a	FILE
+PAD	sy_table_a	FM
+PAD	sy_table_a	FOLD
+PAD	sy_table_a	FORMANT
+PAD	sy_table_a	HARMONIC
+PAD	sy_table_a	ORGAN
+PAD	sy_table_a	PWM
+PAD	sy_table_a	RECORDING
+PAD	sy_table_a	SAMPLE
+PAD	sy_table_a	SYNC
+PAD	sy_table_b
+PAD	sy_table_b	BASIC
+PAD	sy_table_b	BASS
+PAD	sy_table_b	CLASSIC
+PAD	sy_table_b	COMB
+PAD	sy_table_b	DIGITAL
+PAD	sy_table_b	FILE
+PAD	sy_table_b	FM
+PAD	sy_table_b	FOLD
+PAD	sy_table_b	FORMANT
+PAD	sy_table_b	HARMONIC
+PAD	sy_table_b	ORGAN
+PAD	sy_table_b	PWM
+PAD	sy_table_b	RECORDING
+PAD	sy_table_b	SAMPLE
+PAD	sy_table_b	SYNC
+PAD	sy_timbre
+PAD	sy_tune
+PAD	sy_unison
+PAD	sy_voices
+PAD	sy_warp
+PAD	sy_warp_as
+PAD	sy_warp_as	BEND
+PAD	sy_warp_as	FOLD
+PAD	sy_warp_as	PULSE
+PAD	sy_warp_as	SYNC
+PAD	sy_wdepth
+PAD	sy_width
+PAD	sy_wkey
+PAD	sy_wloop
+PAD	sy_wloop	1-4
+PAD	sy_wloop	2-4
+PAD	sy_wloop	3-4
+PAD	sy_wloop	OFF
+PAD	sy_wp1
+PAD	sy_wp2
+PAD	sy_wp3
+PAD	sy_wp4
+PAD	sy_wt1
+PAD	sy_wt2
+PAD	sy_wt3
+PAD	sy_wt4
+PAD	sy_wvel
+PAD	vel_sens
+PERC	decay
+PERC	density
+PERC	echo_prob
+PERC	echo_space
+PERC	echo_space	1/16
+PERC	echo_space	1/16T
+PERC	echo_space	1/32
+PERC	echo_space	1/8
+PERC	echo_space	1/8D
+PERC	echo_space	1/8T
+PERC	echo_swing
+PERC	fg_body
+PERC	fg_char
+PERC	fg_click
+PERC	fg_curve
+PERC	fg_drive
+PERC	fg_flip
+PERC	fg_gdark
+PERC	fg_gduck
+PERC	fg_glen
+PERC	fg_grec
+PERC	fg_ground
+PERC	fg_gwidth
+PERC	fg_hang
+PERC	fg_hdec
+PERC	fg_hold
+PERC	fg_icut
+PERC	fg_ilen
+PERC	fg_impact
+PERC	fg_ipitch
+PERC	fg_iwidth
+PERC	fg_low
+PERC	fg_phase
+PERC	fg_pos
+PERC	fg_ptime
+PERC	fg_punch
+PERC	fg_solo
+PERC	fg_tone
+PERC	fg_tune
+PERC	fg_vary
+PERC	filter
+PERC	key_follow
+PERC	layer
+PERC	layer_model
+PERC	layer_model	KICK FORGE
+PERC	layer_model	SAMPLE
+PERC	layer_model	SYNTH
+PERC	level
+PERC	m1_depth
+PERC	m1_rate
+PERC	m1_rate	1 BAR
+PERC	m1_rate	1/16
+PERC	m1_rate	1/2
+PERC	m1_rate	1/2D
+PERC	m1_rate	1/2T
+PERC	m1_rate	1/4
+PERC	m1_rate	1/4D
+PERC	m1_rate	1/4T
+PERC	m1_rate	1/8
+PERC	m1_rate	16 BAR
+PERC	m1_rate	2 BAR
+PERC	m1_rate	3 BAR
+PERC	m1_rate	3/16
+PERC	m1_rate	32 BAR
+PERC	m1_rate	4 BAR
+PERC	m1_rate	5 BAR
+PERC	m1_rate	5/16
+PERC	m1_rate	64 BAR
+PERC	m1_rate	7 BAR
+PERC	m1_rate	7/16
+PERC	m1_rate	8 BAR
+PERC	m1_src
+PERC	m1_src	DRIFT
+PERC	m1_src	ENVELOPE
+PERC	m1_src	KICK
+PERC	m1_src	NOTES
+PERC	m1_src	OFF
+PERC	m1_src	RAMP DOWN
+PERC	m1_src	RAMP UP
+PERC	m1_src	RANDOM
+PERC	m1_src	SINE
+PERC	m1_src	SQUARE
+PERC	m1_src	STEPS
+PERC	m1_src	TRIANGLE
+PERC	m1_target
+PERC	m2_depth
+PERC	m2_rate
+PERC	m2_rate	1 BAR
+PERC	m2_rate	1/16
+PERC	m2_rate	1/2
+PERC	m2_rate	1/2D
+PERC	m2_rate	1/2T
+PERC	m2_rate	1/4
+PERC	m2_rate	1/4D
+PERC	m2_rate	1/4T
+PERC	m2_rate	1/8
+PERC	m2_rate	16 BAR
+PERC	m2_rate	2 BAR
+PERC	m2_rate	3 BAR
+PERC	m2_rate	3/16
+PERC	m2_rate	32 BAR
+PERC	m2_rate	4 BAR
+PERC	m2_rate	5 BAR
+PERC	m2_rate	5/16
+PERC	m2_rate	64 BAR
+PERC	m2_rate	7 BAR
+PERC	m2_rate	7/16
+PERC	m2_rate	8 BAR
+PERC	m2_src
+PERC	m2_src	DRIFT
+PERC	m2_src	ENVELOPE
+PERC	m2_src	KICK
+PERC	m2_src	NOTES
+PERC	m2_src	OFF
+PERC	m2_src	RAMP DOWN
+PERC	m2_src	RAMP UP
+PERC	m2_src	RANDOM
+PERC	m2_src	SINE
+PERC	m2_src	SQUARE
+PERC	m2_src	STEPS
+PERC	m2_src	TRIANGLE
+PERC	m2_target
+PERC	macro_amt
+PERC	macro_src
+PERC	macro_src	MACRO 1
+PERC	macro_src	MACRO 2
+PERC	macro_src	MACRO 3
+PERC	macro_src	MACRO 4
+PERC	macro_src	MACRO 5
+PERC	macro_src	MACRO 6
+PERC	macro_src	OFF
+PERC	model
+PERC	model	KICK FORGE
+PERC	model	SAMPLE
+PERC	model	SYNTH
+PERC	mono
+PERC	plays
+PERC	plays	HITS
+PERC	plays	NOTES
+PERC	res
+PERC	slow
+PERC	slow	1 BAR
+PERC	slow	128 BAR
+PERC	slow	16 BAR
+PERC	slow	2 BAR
+PERC	slow	32 BAR
+PERC	slow	4 BAR
+PERC	slow	64 BAR
+PERC	slow	8 BAR
+PERC	slow	CONTROL
+PERC	slow	OFF
+PERC	sp_attack
+PERC	sp_bars
+PERC	sp_bars	1 BAR
+PERC	sp_bars	16 BARS
+PERC	sp_bars	2 BARS
+PERC	sp_bars	32 BARS
+PERC	sp_bars	4 BARS
+PERC	sp_bars	8 BARS
+PERC	sp_bars	AUTO
+PERC	sp_base
+PERC	sp_base	A#-1
+PERC	sp_base	A#-2
+PERC	sp_base	A#0
+PERC	sp_base	A#1
+PERC	sp_base	A#2
+PERC	sp_base	A#3
+PERC	sp_base	A#4
+PERC	sp_base	A#5
+PERC	sp_base	A#6
+PERC	sp_base	A#7
+PERC	sp_base	A-1
+PERC	sp_base	A-2
+PERC	sp_base	A0
+PERC	sp_base	A1
+PERC	sp_base	A2
+PERC	sp_base	A3
+PERC	sp_base	A4
+PERC	sp_base	A5
+PERC	sp_base	A6
+PERC	sp_base	A7
+PERC	sp_base	B-1
+PERC	sp_base	B-2
+PERC	sp_base	B0
+PERC	sp_base	B1
+PERC	sp_base	B2
+PERC	sp_base	B3
+PERC	sp_base	B4
+PERC	sp_base	B5
+PERC	sp_base	B6
+PERC	sp_base	B7
+PERC	sp_base	C#-1
+PERC	sp_base	C#-2
+PERC	sp_base	C#0
+PERC	sp_base	C#1
+PERC	sp_base	C#2
+PERC	sp_base	C#3
+PERC	sp_base	C#4
+PERC	sp_base	C#5
+PERC	sp_base	C#6
+PERC	sp_base	C#7
+PERC	sp_base	C#8
+PERC	sp_base	C-1
+PERC	sp_base	C-2
+PERC	sp_base	C0
+PERC	sp_base	C1
+PERC	sp_base	C2
+PERC	sp_base	C3
+PERC	sp_base	C4
+PERC	sp_base	C5
+PERC	sp_base	C6
+PERC	sp_base	C7
+PERC	sp_base	C8
+PERC	sp_base	D#-1
+PERC	sp_base	D#-2
+PERC	sp_base	D#0
+PERC	sp_base	D#1
+PERC	sp_base	D#2
+PERC	sp_base	D#3
+PERC	sp_base	D#4
+PERC	sp_base	D#5
+PERC	sp_base	D#6
+PERC	sp_base	D#7
+PERC	sp_base	D#8
+PERC	sp_base	D-1
+PERC	sp_base	D-2
+PERC	sp_base	D0
+PERC	sp_base	D1
+PERC	sp_base	D2
+PERC	sp_base	D3
+PERC	sp_base	D4
+PERC	sp_base	D5
+PERC	sp_base	D6
+PERC	sp_base	D7
+PERC	sp_base	D8
+PERC	sp_base	E-1
+PERC	sp_base	E-2
+PERC	sp_base	E0
+PERC	sp_base	E1
+PERC	sp_base	E2
+PERC	sp_base	E3
+PERC	sp_base	E4
+PERC	sp_base	E5
+PERC	sp_base	E6
+PERC	sp_base	E7
+PERC	sp_base	E8
+PERC	sp_base	F#-1
+PERC	sp_base	F#-2
+PERC	sp_base	F#0
+PERC	sp_base	F#1
+PERC	sp_base	F#2
+PERC	sp_base	F#3
+PERC	sp_base	F#4
+PERC	sp_base	F#5
+PERC	sp_base	F#6
+PERC	sp_base	F#7
+PERC	sp_base	F#8
+PERC	sp_base	F-1
+PERC	sp_base	F-2
+PERC	sp_base	F0
+PERC	sp_base	F1
+PERC	sp_base	F2
+PERC	sp_base	F3
+PERC	sp_base	F4
+PERC	sp_base	F5
+PERC	sp_base	F6
+PERC	sp_base	F7
+PERC	sp_base	F8
+PERC	sp_base	G#-1
+PERC	sp_base	G#-2
+PERC	sp_base	G#0
+PERC	sp_base	G#1
+PERC	sp_base	G#2
+PERC	sp_base	G#3
+PERC	sp_base	G#4
+PERC	sp_base	G#5
+PERC	sp_base	G#6
+PERC	sp_base	G#7
+PERC	sp_base	G-1
+PERC	sp_base	G-2
+PERC	sp_base	G0
+PERC	sp_base	G1
+PERC	sp_base	G2
+PERC	sp_base	G3
+PERC	sp_base	G4
+PERC	sp_base	G5
+PERC	sp_base	G6
+PERC	sp_base	G7
+PERC	sp_base	G8
+PERC	sp_choke
+PERC	sp_count
+PERC	sp_cut01
+PERC	sp_cut02
+PERC	sp_cut03
+PERC	sp_cut04
+PERC	sp_cut05
+PERC	sp_cut06
+PERC	sp_cut07
+PERC	sp_cut08
+PERC	sp_cut09
+PERC	sp_cut10
+PERC	sp_cut11
+PERC	sp_cut12
+PERC	sp_cut13
+PERC	sp_cut14
+PERC	sp_cut15
+PERC	sp_cut16
+PERC	sp_cut17
+PERC	sp_cut18
+PERC	sp_cut19
+PERC	sp_cut20
+PERC	sp_cut21
+PERC	sp_cut22
+PERC	sp_cut23
+PERC	sp_cut24
+PERC	sp_cut25
+PERC	sp_cut26
+PERC	sp_cut27
+PERC	sp_cut28
+PERC	sp_cut29
+PERC	sp_cut30
+PERC	sp_cut31
+PERC	sp_cut32
+PERC	sp_cycle
+PERC	sp_cycle	OFF
+PERC	sp_cycle	RANDOM
+PERC	sp_cycle	ROUND
+PERC	sp_drive
+PERC	sp_end
+PERC	sp_fin
+PERC	sp_fout
+PERC	sp_gain
+PERC	sp_gsync
+PERC	sp_gsync	1/16
+PERC	sp_gsync	1/32
+PERC	sp_gsync	1/4
+PERC	sp_gsync	1/8
+PERC	sp_gsync	FREE
+PERC	sp_lend
+PERC	sp_lock
+PERC	sp_lock	BAR
+PERC	sp_lock	OFF
+PERC	sp_loop
+PERC	sp_lstart
+PERC	sp_method
+PERC	sp_method	GRAIN
+PERC	sp_method	REPITCH
+PERC	sp_method	STRETCH
+PERC	sp_norm
+PERC	sp_notes
+PERC	sp_notes	PITCH
+PERC	sp_notes	SLICES
+PERC	sp_play
+PERC	sp_play	HELD
+PERC	sp_play	THROUGH
+PERC	sp_pos
+PERC	sp_pspread
+PERC	sp_rate
+PERC	sp_release
+PERC	sp_rev
+PERC	sp_root
+PERC	sp_root	A#-1
+PERC	sp_root	A#-2
+PERC	sp_root	A#0
+PERC	sp_root	A#1
+PERC	sp_root	A#2
+PERC	sp_root	A#3
+PERC	sp_root	A#4
+PERC	sp_root	A#5
+PERC	sp_root	A#6
+PERC	sp_root	A#7
+PERC	sp_root	A-1
+PERC	sp_root	A-2
+PERC	sp_root	A0
+PERC	sp_root	A1
+PERC	sp_root	A2
+PERC	sp_root	A3
+PERC	sp_root	A4
+PERC	sp_root	A5
+PERC	sp_root	A6
+PERC	sp_root	A7
+PERC	sp_root	B-1
+PERC	sp_root	B-2
+PERC	sp_root	B0
+PERC	sp_root	B1
+PERC	sp_root	B2
+PERC	sp_root	B3
+PERC	sp_root	B4
+PERC	sp_root	B5
+PERC	sp_root	B6
+PERC	sp_root	B7
+PERC	sp_root	C#-1
+PERC	sp_root	C#-2
+PERC	sp_root	C#0
+PERC	sp_root	C#1
+PERC	sp_root	C#2
+PERC	sp_root	C#3
+PERC	sp_root	C#4
+PERC	sp_root	C#5
+PERC	sp_root	C#6
+PERC	sp_root	C#7
+PERC	sp_root	C#8
+PERC	sp_root	C-1
+PERC	sp_root	C-2
+PERC	sp_root	C0
+PERC	sp_root	C1
+PERC	sp_root	C2
+PERC	sp_root	C3
+PERC	sp_root	C4
+PERC	sp_root	C5
+PERC	sp_root	C6
+PERC	sp_root	C7
+PERC	sp_root	C8
+PERC	sp_root	D#-1
+PERC	sp_root	D#-2
+PERC	sp_root	D#0
+PERC	sp_root	D#1
+PERC	sp_root	D#2
+PERC	sp_root	D#3
+PERC	sp_root	D#4
+PERC	sp_root	D#5
+PERC	sp_root	D#6
+PERC	sp_root	D#7
+PERC	sp_root	D#8
+PERC	sp_root	D-1
+PERC	sp_root	D-2
+PERC	sp_root	D0
+PERC	sp_root	D1
+PERC	sp_root	D2
+PERC	sp_root	D3
+PERC	sp_root	D4
+PERC	sp_root	D5
+PERC	sp_root	D6
+PERC	sp_root	D7
+PERC	sp_root	D8
+PERC	sp_root	E-1
+PERC	sp_root	E-2
+PERC	sp_root	E0
+PERC	sp_root	E1
+PERC	sp_root	E2
+PERC	sp_root	E3
+PERC	sp_root	E4
+PERC	sp_root	E5
+PERC	sp_root	E6
+PERC	sp_root	E7
+PERC	sp_root	E8
+PERC	sp_root	F#-1
+PERC	sp_root	F#-2
+PERC	sp_root	F#0
+PERC	sp_root	F#1
+PERC	sp_root	F#2
+PERC	sp_root	F#3
+PERC	sp_root	F#4
+PERC	sp_root	F#5
+PERC	sp_root	F#6
+PERC	sp_root	F#7
+PERC	sp_root	F#8
+PERC	sp_root	F-1
+PERC	sp_root	F-2
+PERC	sp_root	F0
+PERC	sp_root	F1
+PERC	sp_root	F2
+PERC	sp_root	F3
+PERC	sp_root	F4
+PERC	sp_root	F5
+PERC	sp_root	F6
+PERC	sp_root	F7
+PERC	sp_root	F8
+PERC	sp_root	FOUND
+PERC	sp_root	G#-1
+PERC	sp_root	G#-2
+PERC	sp_root	G#0
+PERC	sp_root	G#1
+PERC	sp_root	G#2
+PERC	sp_root	G#3
+PERC	sp_root	G#4
+PERC	sp_root	G#5
+PERC	sp_root	G#6
+PERC	sp_root	G#7
+PERC	sp_root	G-1
+PERC	sp_root	G-2
+PERC	sp_root	G0
+PERC	sp_root	G1
+PERC	sp_root	G2
+PERC	sp_root	G3
+PERC	sp_root	G4
+PERC	sp_root	G5
+PERC	sp_root	G6
+PERC	sp_root	G7
+PERC	sp_root	G8
+PERC	sp_scan
+PERC	sp_sens
+PERC	sp_shape
+PERC	sp_size
+PERC	sp_sliceby
+PERC	sp_sliceby	BEATS
+PERC	sp_sliceby	EQUAL
+PERC	sp_sliceby	MARKERS
+PERC	sp_sliceby	ONSETS
+PERC	sp_spread
+PERC	sp_start
+PERC	sp_tune
+PERC	sp_vary
+PERC	sp_vels
+PERC	sp_warp
+PERC	sp_wd01
+PERC	sp_wd02
+PERC	sp_wd03
+PERC	sp_wd04
+PERC	sp_wd05
+PERC	sp_wd06
+PERC	sp_wd07
+PERC	sp_wd08
+PERC	sp_wd09
+PERC	sp_wd10
+PERC	sp_wd11
+PERC	sp_wd12
+PERC	sp_wd13
+PERC	sp_wd14
+PERC	sp_wd15
+PERC	sp_wd16
+PERC	sp_ws01
+PERC	sp_ws02
+PERC	sp_ws03
+PERC	sp_ws04
+PERC	sp_ws05
+PERC	sp_ws06
+PERC	sp_ws07
+PERC	sp_ws08
+PERC	sp_ws09
+PERC	sp_ws10
+PERC	sp_ws11
+PERC	sp_ws12
+PERC	sp_ws13
+PERC	sp_ws14
+PERC	sp_ws15
+PERC	sp_ws16
+PERC	sp_xfade
+PERC	split
+PERC	split_hz
+PERC	sy_accent
+PERC	sy_am
+PERC	sy_attack
+PERC	sy_body
+PERC	sy_body	BAR
+PERC	sy_body	BELL
+PERC	sy_body	GONG
+PERC	sy_body	MEMBRANE
+PERC	sy_body	OFF
+PERC	sy_body	PLATE
+PERC	sy_body	TUBE
+PERC	sy_body_decay
+PERC	sy_body_mix
+PERC	sy_body_tone
+PERC	sy_burst_gap
+PERC	sy_bursts
+PERC	sy_chord
+PERC	sy_chord	5TH
+PERC	sy_chord	MAJ
+PERC	sy_chord	MAJ7
+PERC	sy_chord	MIN
+PERC	sy_chord	MIN7
+PERC	sy_chord	MIN9
+PERC	sy_chord	NONE
+PERC	sy_chord	OCT
+PERC	sy_chord	SUS4
+PERC	sy_circuit
+PERC	sy_circuit	CLEAN BP
+PERC	sy_circuit	CLEAN HP
+PERC	sy_circuit	CLEAN LP
+PERC	sy_circuit	DIODE
+PERC	sy_circuit	LADDER
+PERC	sy_circuit	MS-20
+PERC	sy_color
+PERC	sy_cutoff
+PERC	sy_decay
+PERC	sy_detune
+PERC	sy_drift
+PERC	sy_drive
+PERC	sy_envamt
+PERC	sy_fine_b
+PERC	sy_fm
+PERC	sy_frames
+PERC	sy_frames	CHOP
+PERC	sy_frames	PITCH
+PERC	sy_gain
+PERC	sy_glide
+PERC	sy_keytrack
+PERC	sy_lpg
+PERC	sy_mattack
+PERC	sy_mix
+PERC	sy_noise
+PERC	sy_patch
+PERC	sy_patch	ACID 303
+PERC	sy_patch	BAR
+PERC	sy_patch	BASS LADDER
+PERC	sy_patch	BELL
+PERC	sy_patch	CLAP
+PERC	sy_patch	CLAVE
+PERC	sy_patch	COWBELL
+PERC	sy_patch	CRASH
+PERC	sy_patch	DUB WASH
+PERC	sy_patch	FM 4-OP
+PERC	sy_patch	FM BASS
+PERC	sy_patch	FM BELL
+PERC	sy_patch	GONG
+PERC	sy_patch	HAT 606
+PERC	sy_patch	HAT 808
+PERC	sy_patch	HAT 909
+PERC	sy_patch	HOOVER
+PERC	sy_patch	INIT
+PERC	sy_patch	MEMBRANE
+PERC	sy_patch	MONO 101
+PERC	sy_patch	MS-20
+PERC	sy_patch	NOISE BED
+PERC	sy_patch	OFFBEAT
+PERC	sy_patch	OPEN HAT
+PERC	sy_patch	ORGAN M1
+PERC	sy_patch	PLATE
+PERC	sy_patch	POLY PAD
+PERC	sy_patch	RIDE
+PERC	sy_patch	RIM
+PERC	sy_patch	SHAKER
+PERC	sy_patch	SINE SUB
+PERC	sy_patch	STAB DETROIT
+PERC	sy_patch	STAB DUB
+PERC	sy_patch	STRING MACHINE
+PERC	sy_patch	SUB OSC
+PERC	sy_patch	SYNC LEAD
+PERC	sy_patch	TAPE LOOP
+PERC	sy_patch	TUBE
+PERC	sy_phase
+PERC	sy_phase	FREE
+PERC	sy_phase	RESET
+PERC	sy_pitch_b
+PERC	sy_pitch_env
+PERC	sy_pitch_time
+PERC	sy_release
+PERC	sy_res
+PERC	sy_scan
+PERC	sy_scan_end
+PERC	sy_scan_end	BOUNCE
+PERC	sy_scan_end	HOLD
+PERC	sy_scan_end	LOOP
+PERC	sy_scan_sync
+PERC	sy_scan_sync	1 BAR
+PERC	sy_scan_sync	1/16
+PERC	sy_scan_sync	1/2
+PERC	sy_scan_sync	1/32
+PERC	sy_scan_sync	1/4
+PERC	sy_scan_sync	1/8
+PERC	sy_scan_sync	2 BARS
+PERC	sy_scan_sync	4 BARS
+PERC	sy_scan_sync	FREE
+PERC	sy_shape
+PERC	sy_shape_b
+PERC	sy_slide
+PERC	sy_space
+PERC	sy_span
+PERC	sy_steps
+PERC	sy_steps	SMOOTH
+PERC	sy_steps	STEPPED
+PERC	sy_sub
+PERC	sy_sustain
+PERC	sy_symmetry
+PERC	sy_sync
+PERC	sy_table_a
+PERC	sy_table_a	BASIC
+PERC	sy_table_a	BASS
+PERC	sy_table_a	CLASSIC
+PERC	sy_table_a	COMB
+PERC	sy_table_a	DIGITAL
+PERC	sy_table_a	FILE
+PERC	sy_table_a	FM
+PERC	sy_table_a	FOLD
+PERC	sy_table_a	FORMANT
+PERC	sy_table_a	HARMONIC
+PERC	sy_table_a	ORGAN
+PERC	sy_table_a	PWM
+PERC	sy_table_a	RECORDING
+PERC	sy_table_a	SAMPLE
+PERC	sy_table_a	SYNC
+PERC	sy_table_b
+PERC	sy_table_b	BASIC
+PERC	sy_table_b	BASS
+PERC	sy_table_b	CLASSIC
+PERC	sy_table_b	COMB
+PERC	sy_table_b	DIGITAL
+PERC	sy_table_b	FILE
+PERC	sy_table_b	FM
+PERC	sy_table_b	FOLD
+PERC	sy_table_b	FORMANT
+PERC	sy_table_b	HARMONIC
+PERC	sy_table_b	ORGAN
+PERC	sy_table_b	PWM
+PERC	sy_table_b	RECORDING
+PERC	sy_table_b	SAMPLE
+PERC	sy_table_b	SYNC
+PERC	sy_timbre
+PERC	sy_tune
+PERC	sy_unison
+PERC	sy_voices
+PERC	sy_warp
+PERC	sy_warp_as
+PERC	sy_warp_as	BEND
+PERC	sy_warp_as	FOLD
+PERC	sy_warp_as	PULSE
+PERC	sy_warp_as	SYNC
+PERC	sy_wdepth
+PERC	sy_width
+PERC	sy_wkey
+PERC	sy_wloop
+PERC	sy_wloop	1-4
+PERC	sy_wloop	2-4
+PERC	sy_wloop	3-4
+PERC	sy_wloop	OFF
+PERC	sy_wp1
+PERC	sy_wp2
+PERC	sy_wp3
+PERC	sy_wp4
+PERC	sy_wt1
+PERC	sy_wt2
+PERC	sy_wt3
+PERC	sy_wt4
+PERC	sy_wvel
+PERC	vel_sens
+PHASER	center
+PHASER	depth
+PHASER	feedback
+PHASER	level
+PHASER	low_keep
+PHASER	m1_depth
+PHASER	m1_rate
+PHASER	m1_rate	1 BAR
+PHASER	m1_rate	1/16
+PHASER	m1_rate	1/2
+PHASER	m1_rate	1/2D
+PHASER	m1_rate	1/2T
+PHASER	m1_rate	1/4
+PHASER	m1_rate	1/4D
+PHASER	m1_rate	1/4T
+PHASER	m1_rate	1/8
+PHASER	m1_rate	16 BAR
+PHASER	m1_rate	2 BAR
+PHASER	m1_rate	3 BAR
+PHASER	m1_rate	3/16
+PHASER	m1_rate	32 BAR
+PHASER	m1_rate	4 BAR
+PHASER	m1_rate	5 BAR
+PHASER	m1_rate	5/16
+PHASER	m1_rate	64 BAR
+PHASER	m1_rate	7 BAR
+PHASER	m1_rate	7/16
+PHASER	m1_rate	8 BAR
+PHASER	m1_src
+PHASER	m1_src	DRIFT
+PHASER	m1_src	ENVELOPE
+PHASER	m1_src	INPUT
+PHASER	m1_src	KICK
+PHASER	m1_src	OFF
+PHASER	m1_src	RAMP DOWN
+PHASER	m1_src	RAMP UP
+PHASER	m1_src	RANDOM
+PHASER	m1_src	SINE
+PHASER	m1_src	SQUARE
+PHASER	m1_src	STEPS
+PHASER	m1_src	TRIANGLE
+PHASER	m1_target
+PHASER	m2_depth
+PHASER	m2_rate
+PHASER	m2_rate	1 BAR
+PHASER	m2_rate	1/16
+PHASER	m2_rate	1/2
+PHASER	m2_rate	1/2D
+PHASER	m2_rate	1/2T
+PHASER	m2_rate	1/4
+PHASER	m2_rate	1/4D
+PHASER	m2_rate	1/4T
+PHASER	m2_rate	1/8
+PHASER	m2_rate	16 BAR
+PHASER	m2_rate	2 BAR
+PHASER	m2_rate	3 BAR
+PHASER	m2_rate	3/16
+PHASER	m2_rate	32 BAR
+PHASER	m2_rate	4 BAR
+PHASER	m2_rate	5 BAR
+PHASER	m2_rate	5/16
+PHASER	m2_rate	64 BAR
+PHASER	m2_rate	7 BAR
+PHASER	m2_rate	7/16
+PHASER	m2_rate	8 BAR
+PHASER	m2_src
+PHASER	m2_src	DRIFT
+PHASER	m2_src	ENVELOPE
+PHASER	m2_src	INPUT
+PHASER	m2_src	KICK
+PHASER	m2_src	OFF
+PHASER	m2_src	RAMP DOWN
+PHASER	m2_src	RAMP UP
+PHASER	m2_src	RANDOM
+PHASER	m2_src	SINE
+PHASER	m2_src	SQUARE
+PHASER	m2_src	STEPS
+PHASER	m2_src	TRIANGLE
+PHASER	m2_target
+PHASER	macro_amt
+PHASER	macro_src
+PHASER	macro_src	MACRO 1
+PHASER	macro_src	MACRO 2
+PHASER	macro_src	MACRO 3
+PHASER	macro_src	MACRO 4
+PHASER	macro_src	MACRO 5
+PHASER	macro_src	MACRO 6
+PHASER	macro_src	OFF
+PHASER	mix
+PHASER	mode
+PHASER	mode	FLANGER
+PHASER	mode	PHASER
+PHASER	output
+PHASER	rate
+PHASER	shape
+PHASER	shape	SINE
+PHASER	shape	TRIANGLE
+PHASER	slow
+PHASER	slow	1 BAR
+PHASER	slow	128 BAR
+PHASER	slow	16 BAR
+PHASER	slow	2 BAR
+PHASER	slow	32 BAR
+PHASER	slow	4 BAR
+PHASER	slow	64 BAR
+PHASER	slow	8 BAR
+PHASER	slow	CONTROL
+PHASER	slow	OFF
+PHASER	spread
+PHASER	stages
+PHASER	stages	12
+PHASER	stages	4
+PHASER	stages	6
+PHASER	stages	8
+RADIO	band
+RADIO	crush
+RADIO	dropout
+RADIO	m1_depth
+RADIO	m1_rate
+RADIO	m1_rate	1 BAR
+RADIO	m1_rate	1/16
+RADIO	m1_rate	1/2
+RADIO	m1_rate	1/2D
+RADIO	m1_rate	1/2T
+RADIO	m1_rate	1/4
+RADIO	m1_rate	1/4D
+RADIO	m1_rate	1/4T
+RADIO	m1_rate	1/8
+RADIO	m1_rate	16 BAR
+RADIO	m1_rate	2 BAR
+RADIO	m1_rate	3 BAR
+RADIO	m1_rate	3/16
+RADIO	m1_rate	32 BAR
+RADIO	m1_rate	4 BAR
+RADIO	m1_rate	5 BAR
+RADIO	m1_rate	5/16
+RADIO	m1_rate	64 BAR
+RADIO	m1_rate	7 BAR
+RADIO	m1_rate	7/16
+RADIO	m1_rate	8 BAR
+RADIO	m1_src
+RADIO	m1_src	DRIFT
+RADIO	m1_src	ENVELOPE
+RADIO	m1_src	INPUT
+RADIO	m1_src	KICK
+RADIO	m1_src	OFF
+RADIO	m1_src	RAMP DOWN
+RADIO	m1_src	RAMP UP
+RADIO	m1_src	RANDOM
+RADIO	m1_src	SINE
+RADIO	m1_src	SQUARE
+RADIO	m1_src	STEPS
+RADIO	m1_src	TRIANGLE
+RADIO	m1_target
+RADIO	m2_depth
+RADIO	m2_rate
+RADIO	m2_rate	1 BAR
+RADIO	m2_rate	1/16
+RADIO	m2_rate	1/2
+RADIO	m2_rate	1/2D
+RADIO	m2_rate	1/2T
+RADIO	m2_rate	1/4
+RADIO	m2_rate	1/4D
+RADIO	m2_rate	1/4T
+RADIO	m2_rate	1/8
+RADIO	m2_rate	16 BAR
+RADIO	m2_rate	2 BAR
+RADIO	m2_rate	3 BAR
+RADIO	m2_rate	3/16
+RADIO	m2_rate	32 BAR
+RADIO	m2_rate	4 BAR
+RADIO	m2_rate	5 BAR
+RADIO	m2_rate	5/16
+RADIO	m2_rate	64 BAR
+RADIO	m2_rate	7 BAR
+RADIO	m2_rate	7/16
+RADIO	m2_rate	8 BAR
+RADIO	m2_src
+RADIO	m2_src	DRIFT
+RADIO	m2_src	ENVELOPE
+RADIO	m2_src	INPUT
+RADIO	m2_src	KICK
+RADIO	m2_src	OFF
+RADIO	m2_src	RAMP DOWN
+RADIO	m2_src	RAMP UP
+RADIO	m2_src	RANDOM
+RADIO	m2_src	SINE
+RADIO	m2_src	SQUARE
+RADIO	m2_src	STEPS
+RADIO	m2_src	TRIANGLE
+RADIO	m2_target
+RADIO	macro_amt
+RADIO	macro_src
+RADIO	macro_src	MACRO 1
+RADIO	macro_src	MACRO 2
+RADIO	macro_src	MACRO 3
+RADIO	macro_src	MACRO 4
+RADIO	macro_src	MACRO 5
+RADIO	macro_src	MACRO 6
+RADIO	macro_src	OFF
+RADIO	mix
+RADIO	noise
+RADIO	rate
+RADIO	ring
+RADIO	signal
+RADIO	slow
+RADIO	slow	1 BAR
+RADIO	slow	128 BAR
+RADIO	slow	16 BAR
+RADIO	slow	2 BAR
+RADIO	slow	32 BAR
+RADIO	slow	4 BAR
+RADIO	slow	64 BAR
+RADIO	slow	8 BAR
+RADIO	slow	CONTROL
+RADIO	slow	OFF
+RADIO	squelch
+RADIO	width
+REPEAT	decay
+REPEAT	filter
+REPEAT	gate
+REPEAT	length
+REPEAT	length	1/16
+REPEAT	length	1/16T
+REPEAT	length	1/32
+REPEAT	length	1/4
+REPEAT	length	1/8
+REPEAT	length	1/8T
+REPEAT	m1_depth
+REPEAT	m1_rate
+REPEAT	m1_rate	1 BAR
+REPEAT	m1_rate	1/16
+REPEAT	m1_rate	1/2
+REPEAT	m1_rate	1/2D
+REPEAT	m1_rate	1/2T
+REPEAT	m1_rate	1/4
+REPEAT	m1_rate	1/4D
+REPEAT	m1_rate	1/4T
+REPEAT	m1_rate	1/8
+REPEAT	m1_rate	16 BAR
+REPEAT	m1_rate	2 BAR
+REPEAT	m1_rate	3 BAR
+REPEAT	m1_rate	3/16
+REPEAT	m1_rate	32 BAR
+REPEAT	m1_rate	4 BAR
+REPEAT	m1_rate	5 BAR
+REPEAT	m1_rate	5/16
+REPEAT	m1_rate	64 BAR
+REPEAT	m1_rate	7 BAR
+REPEAT	m1_rate	7/16
+REPEAT	m1_rate	8 BAR
+REPEAT	m1_src
+REPEAT	m1_src	DRIFT
+REPEAT	m1_src	ENVELOPE
+REPEAT	m1_src	INPUT
+REPEAT	m1_src	KICK
+REPEAT	m1_src	OFF
+REPEAT	m1_src	RAMP DOWN
+REPEAT	m1_src	RAMP UP
+REPEAT	m1_src	RANDOM
+REPEAT	m1_src	SINE
+REPEAT	m1_src	SQUARE
+REPEAT	m1_src	STEPS
+REPEAT	m1_src	TRIANGLE
+REPEAT	m1_target
+REPEAT	m2_depth
+REPEAT	m2_rate
+REPEAT	m2_rate	1 BAR
+REPEAT	m2_rate	1/16
+REPEAT	m2_rate	1/2
+REPEAT	m2_rate	1/2D
+REPEAT	m2_rate	1/2T
+REPEAT	m2_rate	1/4
+REPEAT	m2_rate	1/4D
+REPEAT	m2_rate	1/4T
+REPEAT	m2_rate	1/8
+REPEAT	m2_rate	16 BAR
+REPEAT	m2_rate	2 BAR
+REPEAT	m2_rate	3 BAR
+REPEAT	m2_rate	3/16
+REPEAT	m2_rate	32 BAR
+REPEAT	m2_rate	4 BAR
+REPEAT	m2_rate	5 BAR
+REPEAT	m2_rate	5/16
+REPEAT	m2_rate	64 BAR
+REPEAT	m2_rate	7 BAR
+REPEAT	m2_rate	7/16
+REPEAT	m2_rate	8 BAR
+REPEAT	m2_src
+REPEAT	m2_src	DRIFT
+REPEAT	m2_src	ENVELOPE
+REPEAT	m2_src	INPUT
+REPEAT	m2_src	KICK
+REPEAT	m2_src	OFF
+REPEAT	m2_src	RAMP DOWN
+REPEAT	m2_src	RAMP UP
+REPEAT	m2_src	RANDOM
+REPEAT	m2_src	SINE
+REPEAT	m2_src	SQUARE
+REPEAT	m2_src	STEPS
+REPEAT	m2_src	TRIANGLE
+REPEAT	m2_target
+REPEAT	macro_amt
+REPEAT	macro_src
+REPEAT	macro_src	MACRO 1
+REPEAT	macro_src	MACRO 2
+REPEAT	macro_src	MACRO 3
+REPEAT	macro_src	MACRO 4
+REPEAT	macro_src	MACRO 5
+REPEAT	macro_src	MACRO 6
+REPEAT	macro_src	OFF
+REPEAT	mix
+REPEAT	pitch
+REPEAT	quant
+REPEAT	quant	1/16
+REPEAT	quant	1/4
+REPEAT	quant	1/8
+REPEAT	quant	OFF
+REPEAT	roll
+REPEAT	slow
+REPEAT	slow	1 BAR
+REPEAT	slow	128 BAR
+REPEAT	slow	16 BAR
+REPEAT	slow	2 BAR
+REPEAT	slow	32 BAR
+REPEAT	slow	4 BAR
+REPEAT	slow	64 BAR
+REPEAT	slow	8 BAR
+REPEAT	slow	CONTROL
+REPEAT	slow	OFF
+RESONATOR	chord
+RESONATOR	chord	FIFTHS
+RESONATOR	chord	MAJ
+RESONATOR	chord	MAJ7
+RESONATOR	chord	MIN
+RESONATOR	chord	MIN7
+RESONATOR	chord	MIN9
+RESONATOR	chord	OCTAVES
+RESONATOR	chord	SUS4
+RESONATOR	damp
+RESONATOR	decay
+RESONATOR	drive
+RESONATOR	freeze
+RESONATOR	key_follow
+RESONATOR	level
+RESONATOR	m1_depth
+RESONATOR	m1_rate
+RESONATOR	m1_rate	1 BAR
+RESONATOR	m1_rate	1/16
+RESONATOR	m1_rate	1/2
+RESONATOR	m1_rate	1/2D
+RESONATOR	m1_rate	1/2T
+RESONATOR	m1_rate	1/4
+RESONATOR	m1_rate	1/4D
+RESONATOR	m1_rate	1/4T
+RESONATOR	m1_rate	1/8
+RESONATOR	m1_rate	16 BAR
+RESONATOR	m1_rate	2 BAR
+RESONATOR	m1_rate	3 BAR
+RESONATOR	m1_rate	3/16
+RESONATOR	m1_rate	32 BAR
+RESONATOR	m1_rate	4 BAR
+RESONATOR	m1_rate	5 BAR
+RESONATOR	m1_rate	5/16
+RESONATOR	m1_rate	64 BAR
+RESONATOR	m1_rate	7 BAR
+RESONATOR	m1_rate	7/16
+RESONATOR	m1_rate	8 BAR
+RESONATOR	m1_src
+RESONATOR	m1_src	DRIFT
+RESONATOR	m1_src	ENVELOPE
+RESONATOR	m1_src	INPUT
+RESONATOR	m1_src	KICK
+RESONATOR	m1_src	OFF
+RESONATOR	m1_src	RAMP DOWN
+RESONATOR	m1_src	RAMP UP
+RESONATOR	m1_src	RANDOM
+RESONATOR	m1_src	SINE
+RESONATOR	m1_src	SQUARE
+RESONATOR	m1_src	STEPS
+RESONATOR	m1_src	TRIANGLE
+RESONATOR	m1_target
+RESONATOR	m2_depth
+RESONATOR	m2_rate
+RESONATOR	m2_rate	1 BAR
+RESONATOR	m2_rate	1/16
+RESONATOR	m2_rate	1/2
+RESONATOR	m2_rate	1/2D
+RESONATOR	m2_rate	1/2T
+RESONATOR	m2_rate	1/4
+RESONATOR	m2_rate	1/4D
+RESONATOR	m2_rate	1/4T
+RESONATOR	m2_rate	1/8
+RESONATOR	m2_rate	16 BAR
+RESONATOR	m2_rate	2 BAR
+RESONATOR	m2_rate	3 BAR
+RESONATOR	m2_rate	3/16
+RESONATOR	m2_rate	32 BAR
+RESONATOR	m2_rate	4 BAR
+RESONATOR	m2_rate	5 BAR
+RESONATOR	m2_rate	5/16
+RESONATOR	m2_rate	64 BAR
+RESONATOR	m2_rate	7 BAR
+RESONATOR	m2_rate	7/16
+RESONATOR	m2_rate	8 BAR
+RESONATOR	m2_src
+RESONATOR	m2_src	DRIFT
+RESONATOR	m2_src	ENVELOPE
+RESONATOR	m2_src	INPUT
+RESONATOR	m2_src	KICK
+RESONATOR	m2_src	OFF
+RESONATOR	m2_src	RAMP DOWN
+RESONATOR	m2_src	RAMP UP
+RESONATOR	m2_src	RANDOM
+RESONATOR	m2_src	SINE
+RESONATOR	m2_src	SQUARE
+RESONATOR	m2_src	STEPS
+RESONATOR	m2_src	TRIANGLE
+RESONATOR	m2_target
+RESONATOR	macro_amt
+RESONATOR	macro_src
+RESONATOR	macro_src	MACRO 1
+RESONATOR	macro_src	MACRO 2
+RESONATOR	macro_src	MACRO 3
+RESONATOR	macro_src	MACRO 4
+RESONATOR	macro_src	MACRO 5
+RESONATOR	macro_src	MACRO 6
+RESONATOR	macro_src	OFF
+RESONATOR	mix
+RESONATOR	octave
+RESONATOR	octave	C1
+RESONATOR	octave	C2
+RESONATOR	octave	C3
+RESONATOR	octave	C4
+RESONATOR	root
+RESONATOR	root	A
+RESONATOR	root	A#
+RESONATOR	root	B
+RESONATOR	root	C
+RESONATOR	root	C#
+RESONATOR	root	D
+RESONATOR	root	D#
+RESONATOR	root	E
+RESONATOR	root	F
+RESONATOR	root	F#
+RESONATOR	root	G
+RESONATOR	root	G#
+RESONATOR	shift
+RESONATOR	shift	+1 ST
+RESONATOR	shift	+10 ST
+RESONATOR	shift	+11 ST
+RESONATOR	shift	+12 ST
+RESONATOR	shift	+2 ST
+RESONATOR	shift	+3 ST
+RESONATOR	shift	+4 ST
+RESONATOR	shift	+5 ST
+RESONATOR	shift	+6 ST
+RESONATOR	shift	+7 ST
+RESONATOR	shift	+8 ST
+RESONATOR	shift	+9 ST
+RESONATOR	shift	-1 ST
+RESONATOR	shift	-10 ST
+RESONATOR	shift	-11 ST
+RESONATOR	shift	-12 ST
+RESONATOR	shift	-2 ST
+RESONATOR	shift	-3 ST
+RESONATOR	shift	-4 ST
+RESONATOR	shift	-5 ST
+RESONATOR	shift	-6 ST
+RESONATOR	shift	-7 ST
+RESONATOR	shift	-8 ST
+RESONATOR	shift	-9 ST
+RESONATOR	shift	0 ST
+RESONATOR	slow
+RESONATOR	slow	1 BAR
+RESONATOR	slow	128 BAR
+RESONATOR	slow	16 BAR
+RESONATOR	slow	2 BAR
+RESONATOR	slow	32 BAR
+RESONATOR	slow	4 BAR
+RESONATOR	slow	64 BAR
+RESONATOR	slow	8 BAR
+RESONATOR	slow	CONTROL
+RESONATOR	slow	OFF
+RESONATOR	spread
+RESONATOR	tone
+REVERB	dark
+REVERB	decay
+REVERB	dry
+REVERB	duck
+REVERB	duck_for
+REVERB	duck_for	KICK
+REVERB	duck_for	KICK AND SOURCE
+REVERB	duck_for	SOURCE
+REVERB	duck_shape
+REVERB	freeze
+REVERB	gate_time
+REVERB	gate_time	1/16
+REVERB	gate_time	1/2
+REVERB	gate_time	1/4
+REVERB	gate_time	1/8
+REVERB	gated
+REVERB	input
+REVERB	input	ALWAYS
+REVERB	input	THROW ONLY
+REVERB	lo_cut
+REVERB	m1_depth
+REVERB	m1_rate
+REVERB	m1_rate	1 BAR
+REVERB	m1_rate	1/16
+REVERB	m1_rate	1/2
+REVERB	m1_rate	1/2D
+REVERB	m1_rate	1/2T
+REVERB	m1_rate	1/4
+REVERB	m1_rate	1/4D
+REVERB	m1_rate	1/4T
+REVERB	m1_rate	1/8
+REVERB	m1_rate	16 BAR
+REVERB	m1_rate	2 BAR
+REVERB	m1_rate	3 BAR
+REVERB	m1_rate	3/16
+REVERB	m1_rate	32 BAR
+REVERB	m1_rate	4 BAR
+REVERB	m1_rate	5 BAR
+REVERB	m1_rate	5/16
+REVERB	m1_rate	64 BAR
+REVERB	m1_rate	7 BAR
+REVERB	m1_rate	7/16
+REVERB	m1_rate	8 BAR
+REVERB	m1_src
+REVERB	m1_src	DRIFT
+REVERB	m1_src	ENVELOPE
+REVERB	m1_src	INPUT
+REVERB	m1_src	KICK
+REVERB	m1_src	OFF
+REVERB	m1_src	RAMP DOWN
+REVERB	m1_src	RAMP UP
+REVERB	m1_src	RANDOM
+REVERB	m1_src	SINE
+REVERB	m1_src	SQUARE
+REVERB	m1_src	STEPS
+REVERB	m1_src	TRIANGLE
+REVERB	m1_target
+REVERB	m2_depth
+REVERB	m2_rate
+REVERB	m2_rate	1 BAR
+REVERB	m2_rate	1/16
+REVERB	m2_rate	1/2
+REVERB	m2_rate	1/2D
+REVERB	m2_rate	1/2T
+REVERB	m2_rate	1/4
+REVERB	m2_rate	1/4D
+REVERB	m2_rate	1/4T
+REVERB	m2_rate	1/8
+REVERB	m2_rate	16 BAR
+REVERB	m2_rate	2 BAR
+REVERB	m2_rate	3 BAR
+REVERB	m2_rate	3/16
+REVERB	m2_rate	32 BAR
+REVERB	m2_rate	4 BAR
+REVERB	m2_rate	5 BAR
+REVERB	m2_rate	5/16
+REVERB	m2_rate	64 BAR
+REVERB	m2_rate	7 BAR
+REVERB	m2_rate	7/16
+REVERB	m2_rate	8 BAR
+REVERB	m2_src
+REVERB	m2_src	DRIFT
+REVERB	m2_src	ENVELOPE
+REVERB	m2_src	INPUT
+REVERB	m2_src	KICK
+REVERB	m2_src	OFF
+REVERB	m2_src	RAMP DOWN
+REVERB	m2_src	RAMP UP
+REVERB	m2_src	RANDOM
+REVERB	m2_src	SINE
+REVERB	m2_src	SQUARE
+REVERB	m2_src	STEPS
+REVERB	m2_src	TRIANGLE
+REVERB	m2_target
+REVERB	macro_amt
+REVERB	macro_src
+REVERB	macro_src	MACRO 1
+REVERB	macro_src	MACRO 2
+REVERB	macro_src	MACRO 3
+REVERB	macro_src	MACRO 4
+REVERB	macro_src	MACRO 5
+REVERB	macro_src	MACRO 6
+REVERB	macro_src	OFF
+REVERB	mix
+REVERB	mod
+REVERB	predelay
+REVERB	predelay	0
+REVERB	predelay	1/16
+REVERB	predelay	1/32
+REVERB	predelay	1/4
+REVERB	predelay	1/64
+REVERB	predelay	1/8
+REVERB	size
+REVERB	slow
+REVERB	slow	1 BAR
+REVERB	slow	128 BAR
+REVERB	slow	16 BAR
+REVERB	slow	2 BAR
+REVERB	slow	32 BAR
+REVERB	slow	4 BAR
+REVERB	slow	64 BAR
+REVERB	slow	8 BAR
+REVERB	slow	CONTROL
+REVERB	slow	OFF
+REVERB	throw
+REVERB	width
+ROOMEQ	cut1
+ROOMEQ	cut2
+ROOMEQ	cut3
+ROOMEQ	cut4
+ROOMEQ	cut5
+ROOMEQ	cut6
+ROOMEQ	freq1
+ROOMEQ	freq2
+ROOMEQ	freq3
+ROOMEQ	freq4
+ROOMEQ	freq5
+ROOMEQ	freq6
+ROOMEQ	m1_depth
+ROOMEQ	m1_rate
+ROOMEQ	m1_rate	1 BAR
+ROOMEQ	m1_rate	1/16
+ROOMEQ	m1_rate	1/2
+ROOMEQ	m1_rate	1/2D
+ROOMEQ	m1_rate	1/2T
+ROOMEQ	m1_rate	1/4
+ROOMEQ	m1_rate	1/4D
+ROOMEQ	m1_rate	1/4T
+ROOMEQ	m1_rate	1/8
+ROOMEQ	m1_rate	16 BAR
+ROOMEQ	m1_rate	2 BAR
+ROOMEQ	m1_rate	3 BAR
+ROOMEQ	m1_rate	3/16
+ROOMEQ	m1_rate	32 BAR
+ROOMEQ	m1_rate	4 BAR
+ROOMEQ	m1_rate	5 BAR
+ROOMEQ	m1_rate	5/16
+ROOMEQ	m1_rate	64 BAR
+ROOMEQ	m1_rate	7 BAR
+ROOMEQ	m1_rate	7/16
+ROOMEQ	m1_rate	8 BAR
+ROOMEQ	m1_src
+ROOMEQ	m1_src	DRIFT
+ROOMEQ	m1_src	ENVELOPE
+ROOMEQ	m1_src	INPUT
+ROOMEQ	m1_src	KICK
+ROOMEQ	m1_src	OFF
+ROOMEQ	m1_src	RAMP DOWN
+ROOMEQ	m1_src	RAMP UP
+ROOMEQ	m1_src	RANDOM
+ROOMEQ	m1_src	SINE
+ROOMEQ	m1_src	SQUARE
+ROOMEQ	m1_src	STEPS
+ROOMEQ	m1_src	TRIANGLE
+ROOMEQ	m1_target
+ROOMEQ	m2_depth
+ROOMEQ	m2_rate
+ROOMEQ	m2_rate	1 BAR
+ROOMEQ	m2_rate	1/16
+ROOMEQ	m2_rate	1/2
+ROOMEQ	m2_rate	1/2D
+ROOMEQ	m2_rate	1/2T
+ROOMEQ	m2_rate	1/4
+ROOMEQ	m2_rate	1/4D
+ROOMEQ	m2_rate	1/4T
+ROOMEQ	m2_rate	1/8
+ROOMEQ	m2_rate	16 BAR
+ROOMEQ	m2_rate	2 BAR
+ROOMEQ	m2_rate	3 BAR
+ROOMEQ	m2_rate	3/16
+ROOMEQ	m2_rate	32 BAR
+ROOMEQ	m2_rate	4 BAR
+ROOMEQ	m2_rate	5 BAR
+ROOMEQ	m2_rate	5/16
+ROOMEQ	m2_rate	64 BAR
+ROOMEQ	m2_rate	7 BAR
+ROOMEQ	m2_rate	7/16
+ROOMEQ	m2_rate	8 BAR
+ROOMEQ	m2_src
+ROOMEQ	m2_src	DRIFT
+ROOMEQ	m2_src	ENVELOPE
+ROOMEQ	m2_src	INPUT
+ROOMEQ	m2_src	KICK
+ROOMEQ	m2_src	OFF
+ROOMEQ	m2_src	RAMP DOWN
+ROOMEQ	m2_src	RAMP UP
+ROOMEQ	m2_src	RANDOM
+ROOMEQ	m2_src	SINE
+ROOMEQ	m2_src	SQUARE
+ROOMEQ	m2_src	STEPS
+ROOMEQ	m2_src	TRIANGLE
+ROOMEQ	m2_target
+ROOMEQ	macro_amt
+ROOMEQ	macro_src
+ROOMEQ	macro_src	MACRO 1
+ROOMEQ	macro_src	MACRO 2
+ROOMEQ	macro_src	MACRO 3
+ROOMEQ	macro_src	MACRO 4
+ROOMEQ	macro_src	MACRO 5
+ROOMEQ	macro_src	MACRO 6
+ROOMEQ	macro_src	OFF
+ROOMEQ	q
+ROOMEQ	slow
+ROOMEQ	slow	1 BAR
+ROOMEQ	slow	128 BAR
+ROOMEQ	slow	16 BAR
+ROOMEQ	slow	2 BAR
+ROOMEQ	slow	32 BAR
+ROOMEQ	slow	4 BAR
+ROOMEQ	slow	64 BAR
+ROOMEQ	slow	8 BAR
+ROOMEQ	slow	CONTROL
+ROOMEQ	slow	OFF
+ROOMEQ	store_venue
+ROOMEQ	venue
+ROOMEQ	venue	VENUE 1
+ROOMEQ	venue	VENUE 10
+ROOMEQ	venue	VENUE 11
+ROOMEQ	venue	VENUE 12
+ROOMEQ	venue	VENUE 13
+ROOMEQ	venue	VENUE 14
+ROOMEQ	venue	VENUE 15
+ROOMEQ	venue	VENUE 16
+ROOMEQ	venue	VENUE 2
+ROOMEQ	venue	VENUE 3
+ROOMEQ	venue	VENUE 4
+ROOMEQ	venue	VENUE 5
+ROOMEQ	venue	VENUE 6
+ROOMEQ	venue	VENUE 7
+ROOMEQ	venue	VENUE 8
+ROOMEQ	venue	VENUE 9
+RUMBLE	decay
+RUMBLE	density
+RUMBLE	echo_prob
+RUMBLE	echo_space
+RUMBLE	echo_space	1/16
+RUMBLE	echo_space	1/16T
+RUMBLE	echo_space	1/32
+RUMBLE	echo_space	1/8
+RUMBLE	echo_space	1/8D
+RUMBLE	echo_space	1/8T
+RUMBLE	echo_swing
+RUMBLE	fg_body
+RUMBLE	fg_char
+RUMBLE	fg_click
+RUMBLE	fg_curve
+RUMBLE	fg_drive
+RUMBLE	fg_flip
+RUMBLE	fg_gdark
+RUMBLE	fg_gduck
+RUMBLE	fg_glen
+RUMBLE	fg_grec
+RUMBLE	fg_ground
+RUMBLE	fg_gwidth
+RUMBLE	fg_hang
+RUMBLE	fg_hdec
+RUMBLE	fg_hold
+RUMBLE	fg_icut
+RUMBLE	fg_ilen
+RUMBLE	fg_impact
+RUMBLE	fg_ipitch
+RUMBLE	fg_iwidth
+RUMBLE	fg_low
+RUMBLE	fg_phase
+RUMBLE	fg_pos
+RUMBLE	fg_ptime
+RUMBLE	fg_punch
+RUMBLE	fg_solo
+RUMBLE	fg_tone
+RUMBLE	fg_tune
+RUMBLE	fg_vary
+RUMBLE	filter
+RUMBLE	key_follow
+RUMBLE	layer
+RUMBLE	layer_model
+RUMBLE	layer_model	KICK FORGE
+RUMBLE	layer_model	SAMPLE
+RUMBLE	layer_model	SYNTH
+RUMBLE	level
+RUMBLE	m1_depth
+RUMBLE	m1_rate
+RUMBLE	m1_rate	1 BAR
+RUMBLE	m1_rate	1/16
+RUMBLE	m1_rate	1/2
+RUMBLE	m1_rate	1/2D
+RUMBLE	m1_rate	1/2T
+RUMBLE	m1_rate	1/4
+RUMBLE	m1_rate	1/4D
+RUMBLE	m1_rate	1/4T
+RUMBLE	m1_rate	1/8
+RUMBLE	m1_rate	16 BAR
+RUMBLE	m1_rate	2 BAR
+RUMBLE	m1_rate	3 BAR
+RUMBLE	m1_rate	3/16
+RUMBLE	m1_rate	32 BAR
+RUMBLE	m1_rate	4 BAR
+RUMBLE	m1_rate	5 BAR
+RUMBLE	m1_rate	5/16
+RUMBLE	m1_rate	64 BAR
+RUMBLE	m1_rate	7 BAR
+RUMBLE	m1_rate	7/16
+RUMBLE	m1_rate	8 BAR
+RUMBLE	m1_src
+RUMBLE	m1_src	DRIFT
+RUMBLE	m1_src	ENVELOPE
+RUMBLE	m1_src	KICK
+RUMBLE	m1_src	NOTES
+RUMBLE	m1_src	OFF
+RUMBLE	m1_src	RAMP DOWN
+RUMBLE	m1_src	RAMP UP
+RUMBLE	m1_src	RANDOM
+RUMBLE	m1_src	SINE
+RUMBLE	m1_src	SQUARE
+RUMBLE	m1_src	STEPS
+RUMBLE	m1_src	TRIANGLE
+RUMBLE	m1_target
+RUMBLE	m2_depth
+RUMBLE	m2_rate
+RUMBLE	m2_rate	1 BAR
+RUMBLE	m2_rate	1/16
+RUMBLE	m2_rate	1/2
+RUMBLE	m2_rate	1/2D
+RUMBLE	m2_rate	1/2T
+RUMBLE	m2_rate	1/4
+RUMBLE	m2_rate	1/4D
+RUMBLE	m2_rate	1/4T
+RUMBLE	m2_rate	1/8
+RUMBLE	m2_rate	16 BAR
+RUMBLE	m2_rate	2 BAR
+RUMBLE	m2_rate	3 BAR
+RUMBLE	m2_rate	3/16
+RUMBLE	m2_rate	32 BAR
+RUMBLE	m2_rate	4 BAR
+RUMBLE	m2_rate	5 BAR
+RUMBLE	m2_rate	5/16
+RUMBLE	m2_rate	64 BAR
+RUMBLE	m2_rate	7 BAR
+RUMBLE	m2_rate	7/16
+RUMBLE	m2_rate	8 BAR
+RUMBLE	m2_src
+RUMBLE	m2_src	DRIFT
+RUMBLE	m2_src	ENVELOPE
+RUMBLE	m2_src	KICK
+RUMBLE	m2_src	NOTES
+RUMBLE	m2_src	OFF
+RUMBLE	m2_src	RAMP DOWN
+RUMBLE	m2_src	RAMP UP
+RUMBLE	m2_src	RANDOM
+RUMBLE	m2_src	SINE
+RUMBLE	m2_src	SQUARE
+RUMBLE	m2_src	STEPS
+RUMBLE	m2_src	TRIANGLE
+RUMBLE	m2_target
+RUMBLE	macro_amt
+RUMBLE	macro_src
+RUMBLE	macro_src	MACRO 1
+RUMBLE	macro_src	MACRO 2
+RUMBLE	macro_src	MACRO 3
+RUMBLE	macro_src	MACRO 4
+RUMBLE	macro_src	MACRO 5
+RUMBLE	macro_src	MACRO 6
+RUMBLE	macro_src	OFF
+RUMBLE	model
+RUMBLE	model	KICK FORGE
+RUMBLE	model	SAMPLE
+RUMBLE	model	SYNTH
+RUMBLE	mono
+RUMBLE	plays
+RUMBLE	plays	HITS
+RUMBLE	plays	NOTES
+RUMBLE	pocket_depth
+RUMBLE	pocket_post
+RUMBLE	pocket_shape
+RUMBLE	res
+RUMBLE	slow
+RUMBLE	slow	1 BAR
+RUMBLE	slow	128 BAR
+RUMBLE	slow	16 BAR
+RUMBLE	slow	2 BAR
+RUMBLE	slow	32 BAR
+RUMBLE	slow	4 BAR
+RUMBLE	slow	64 BAR
+RUMBLE	slow	8 BAR
+RUMBLE	slow	CONTROL
+RUMBLE	slow	OFF
+RUMBLE	source
+RUMBLE	source	BOTH
+RUMBLE	source	KICK BUS
+RUMBLE	source	MIDI
+RUMBLE	sp_attack
+RUMBLE	sp_bars
+RUMBLE	sp_bars	1 BAR
+RUMBLE	sp_bars	16 BARS
+RUMBLE	sp_bars	2 BARS
+RUMBLE	sp_bars	32 BARS
+RUMBLE	sp_bars	4 BARS
+RUMBLE	sp_bars	8 BARS
+RUMBLE	sp_bars	AUTO
+RUMBLE	sp_base
+RUMBLE	sp_base	A#-1
+RUMBLE	sp_base	A#-2
+RUMBLE	sp_base	A#0
+RUMBLE	sp_base	A#1
+RUMBLE	sp_base	A#2
+RUMBLE	sp_base	A#3
+RUMBLE	sp_base	A#4
+RUMBLE	sp_base	A#5
+RUMBLE	sp_base	A#6
+RUMBLE	sp_base	A#7
+RUMBLE	sp_base	A-1
+RUMBLE	sp_base	A-2
+RUMBLE	sp_base	A0
+RUMBLE	sp_base	A1
+RUMBLE	sp_base	A2
+RUMBLE	sp_base	A3
+RUMBLE	sp_base	A4
+RUMBLE	sp_base	A5
+RUMBLE	sp_base	A6
+RUMBLE	sp_base	A7
+RUMBLE	sp_base	B-1
+RUMBLE	sp_base	B-2
+RUMBLE	sp_base	B0
+RUMBLE	sp_base	B1
+RUMBLE	sp_base	B2
+RUMBLE	sp_base	B3
+RUMBLE	sp_base	B4
+RUMBLE	sp_base	B5
+RUMBLE	sp_base	B6
+RUMBLE	sp_base	B7
+RUMBLE	sp_base	C#-1
+RUMBLE	sp_base	C#-2
+RUMBLE	sp_base	C#0
+RUMBLE	sp_base	C#1
+RUMBLE	sp_base	C#2
+RUMBLE	sp_base	C#3
+RUMBLE	sp_base	C#4
+RUMBLE	sp_base	C#5
+RUMBLE	sp_base	C#6
+RUMBLE	sp_base	C#7
+RUMBLE	sp_base	C#8
+RUMBLE	sp_base	C-1
+RUMBLE	sp_base	C-2
+RUMBLE	sp_base	C0
+RUMBLE	sp_base	C1
+RUMBLE	sp_base	C2
+RUMBLE	sp_base	C3
+RUMBLE	sp_base	C4
+RUMBLE	sp_base	C5
+RUMBLE	sp_base	C6
+RUMBLE	sp_base	C7
+RUMBLE	sp_base	C8
+RUMBLE	sp_base	D#-1
+RUMBLE	sp_base	D#-2
+RUMBLE	sp_base	D#0
+RUMBLE	sp_base	D#1
+RUMBLE	sp_base	D#2
+RUMBLE	sp_base	D#3
+RUMBLE	sp_base	D#4
+RUMBLE	sp_base	D#5
+RUMBLE	sp_base	D#6
+RUMBLE	sp_base	D#7
+RUMBLE	sp_base	D#8
+RUMBLE	sp_base	D-1
+RUMBLE	sp_base	D-2
+RUMBLE	sp_base	D0
+RUMBLE	sp_base	D1
+RUMBLE	sp_base	D2
+RUMBLE	sp_base	D3
+RUMBLE	sp_base	D4
+RUMBLE	sp_base	D5
+RUMBLE	sp_base	D6
+RUMBLE	sp_base	D7
+RUMBLE	sp_base	D8
+RUMBLE	sp_base	E-1
+RUMBLE	sp_base	E-2
+RUMBLE	sp_base	E0
+RUMBLE	sp_base	E1
+RUMBLE	sp_base	E2
+RUMBLE	sp_base	E3
+RUMBLE	sp_base	E4
+RUMBLE	sp_base	E5
+RUMBLE	sp_base	E6
+RUMBLE	sp_base	E7
+RUMBLE	sp_base	E8
+RUMBLE	sp_base	F#-1
+RUMBLE	sp_base	F#-2
+RUMBLE	sp_base	F#0
+RUMBLE	sp_base	F#1
+RUMBLE	sp_base	F#2
+RUMBLE	sp_base	F#3
+RUMBLE	sp_base	F#4
+RUMBLE	sp_base	F#5
+RUMBLE	sp_base	F#6
+RUMBLE	sp_base	F#7
+RUMBLE	sp_base	F#8
+RUMBLE	sp_base	F-1
+RUMBLE	sp_base	F-2
+RUMBLE	sp_base	F0
+RUMBLE	sp_base	F1
+RUMBLE	sp_base	F2
+RUMBLE	sp_base	F3
+RUMBLE	sp_base	F4
+RUMBLE	sp_base	F5
+RUMBLE	sp_base	F6
+RUMBLE	sp_base	F7
+RUMBLE	sp_base	F8
+RUMBLE	sp_base	G#-1
+RUMBLE	sp_base	G#-2
+RUMBLE	sp_base	G#0
+RUMBLE	sp_base	G#1
+RUMBLE	sp_base	G#2
+RUMBLE	sp_base	G#3
+RUMBLE	sp_base	G#4
+RUMBLE	sp_base	G#5
+RUMBLE	sp_base	G#6
+RUMBLE	sp_base	G#7
+RUMBLE	sp_base	G-1
+RUMBLE	sp_base	G-2
+RUMBLE	sp_base	G0
+RUMBLE	sp_base	G1
+RUMBLE	sp_base	G2
+RUMBLE	sp_base	G3
+RUMBLE	sp_base	G4
+RUMBLE	sp_base	G5
+RUMBLE	sp_base	G6
+RUMBLE	sp_base	G7
+RUMBLE	sp_base	G8
+RUMBLE	sp_choke
+RUMBLE	sp_count
+RUMBLE	sp_cut01
+RUMBLE	sp_cut02
+RUMBLE	sp_cut03
+RUMBLE	sp_cut04
+RUMBLE	sp_cut05
+RUMBLE	sp_cut06
+RUMBLE	sp_cut07
+RUMBLE	sp_cut08
+RUMBLE	sp_cut09
+RUMBLE	sp_cut10
+RUMBLE	sp_cut11
+RUMBLE	sp_cut12
+RUMBLE	sp_cut13
+RUMBLE	sp_cut14
+RUMBLE	sp_cut15
+RUMBLE	sp_cut16
+RUMBLE	sp_cut17
+RUMBLE	sp_cut18
+RUMBLE	sp_cut19
+RUMBLE	sp_cut20
+RUMBLE	sp_cut21
+RUMBLE	sp_cut22
+RUMBLE	sp_cut23
+RUMBLE	sp_cut24
+RUMBLE	sp_cut25
+RUMBLE	sp_cut26
+RUMBLE	sp_cut27
+RUMBLE	sp_cut28
+RUMBLE	sp_cut29
+RUMBLE	sp_cut30
+RUMBLE	sp_cut31
+RUMBLE	sp_cut32
+RUMBLE	sp_cycle
+RUMBLE	sp_cycle	OFF
+RUMBLE	sp_cycle	RANDOM
+RUMBLE	sp_cycle	ROUND
+RUMBLE	sp_drive
+RUMBLE	sp_end
+RUMBLE	sp_fin
+RUMBLE	sp_fout
+RUMBLE	sp_gain
+RUMBLE	sp_gsync
+RUMBLE	sp_gsync	1/16
+RUMBLE	sp_gsync	1/32
+RUMBLE	sp_gsync	1/4
+RUMBLE	sp_gsync	1/8
+RUMBLE	sp_gsync	FREE
+RUMBLE	sp_lend
+RUMBLE	sp_lock
+RUMBLE	sp_lock	BAR
+RUMBLE	sp_lock	OFF
+RUMBLE	sp_loop
+RUMBLE	sp_lstart
+RUMBLE	sp_method
+RUMBLE	sp_method	GRAIN
+RUMBLE	sp_method	REPITCH
+RUMBLE	sp_method	STRETCH
+RUMBLE	sp_norm
+RUMBLE	sp_notes
+RUMBLE	sp_notes	PITCH
+RUMBLE	sp_notes	SLICES
+RUMBLE	sp_play
+RUMBLE	sp_play	HELD
+RUMBLE	sp_play	THROUGH
+RUMBLE	sp_pos
+RUMBLE	sp_pspread
+RUMBLE	sp_rate
+RUMBLE	sp_release
+RUMBLE	sp_rev
+RUMBLE	sp_root
+RUMBLE	sp_root	A#-1
+RUMBLE	sp_root	A#-2
+RUMBLE	sp_root	A#0
+RUMBLE	sp_root	A#1
+RUMBLE	sp_root	A#2
+RUMBLE	sp_root	A#3
+RUMBLE	sp_root	A#4
+RUMBLE	sp_root	A#5
+RUMBLE	sp_root	A#6
+RUMBLE	sp_root	A#7
+RUMBLE	sp_root	A-1
+RUMBLE	sp_root	A-2
+RUMBLE	sp_root	A0
+RUMBLE	sp_root	A1
+RUMBLE	sp_root	A2
+RUMBLE	sp_root	A3
+RUMBLE	sp_root	A4
+RUMBLE	sp_root	A5
+RUMBLE	sp_root	A6
+RUMBLE	sp_root	A7
+RUMBLE	sp_root	B-1
+RUMBLE	sp_root	B-2
+RUMBLE	sp_root	B0
+RUMBLE	sp_root	B1
+RUMBLE	sp_root	B2
+RUMBLE	sp_root	B3
+RUMBLE	sp_root	B4
+RUMBLE	sp_root	B5
+RUMBLE	sp_root	B6
+RUMBLE	sp_root	B7
+RUMBLE	sp_root	C#-1
+RUMBLE	sp_root	C#-2
+RUMBLE	sp_root	C#0
+RUMBLE	sp_root	C#1
+RUMBLE	sp_root	C#2
+RUMBLE	sp_root	C#3
+RUMBLE	sp_root	C#4
+RUMBLE	sp_root	C#5
+RUMBLE	sp_root	C#6
+RUMBLE	sp_root	C#7
+RUMBLE	sp_root	C#8
+RUMBLE	sp_root	C-1
+RUMBLE	sp_root	C-2
+RUMBLE	sp_root	C0
+RUMBLE	sp_root	C1
+RUMBLE	sp_root	C2
+RUMBLE	sp_root	C3
+RUMBLE	sp_root	C4
+RUMBLE	sp_root	C5
+RUMBLE	sp_root	C6
+RUMBLE	sp_root	C7
+RUMBLE	sp_root	C8
+RUMBLE	sp_root	D#-1
+RUMBLE	sp_root	D#-2
+RUMBLE	sp_root	D#0
+RUMBLE	sp_root	D#1
+RUMBLE	sp_root	D#2
+RUMBLE	sp_root	D#3
+RUMBLE	sp_root	D#4
+RUMBLE	sp_root	D#5
+RUMBLE	sp_root	D#6
+RUMBLE	sp_root	D#7
+RUMBLE	sp_root	D#8
+RUMBLE	sp_root	D-1
+RUMBLE	sp_root	D-2
+RUMBLE	sp_root	D0
+RUMBLE	sp_root	D1
+RUMBLE	sp_root	D2
+RUMBLE	sp_root	D3
+RUMBLE	sp_root	D4
+RUMBLE	sp_root	D5
+RUMBLE	sp_root	D6
+RUMBLE	sp_root	D7
+RUMBLE	sp_root	D8
+RUMBLE	sp_root	E-1
+RUMBLE	sp_root	E-2
+RUMBLE	sp_root	E0
+RUMBLE	sp_root	E1
+RUMBLE	sp_root	E2
+RUMBLE	sp_root	E3
+RUMBLE	sp_root	E4
+RUMBLE	sp_root	E5
+RUMBLE	sp_root	E6
+RUMBLE	sp_root	E7
+RUMBLE	sp_root	E8
+RUMBLE	sp_root	F#-1
+RUMBLE	sp_root	F#-2
+RUMBLE	sp_root	F#0
+RUMBLE	sp_root	F#1
+RUMBLE	sp_root	F#2
+RUMBLE	sp_root	F#3
+RUMBLE	sp_root	F#4
+RUMBLE	sp_root	F#5
+RUMBLE	sp_root	F#6
+RUMBLE	sp_root	F#7
+RUMBLE	sp_root	F#8
+RUMBLE	sp_root	F-1
+RUMBLE	sp_root	F-2
+RUMBLE	sp_root	F0
+RUMBLE	sp_root	F1
+RUMBLE	sp_root	F2
+RUMBLE	sp_root	F3
+RUMBLE	sp_root	F4
+RUMBLE	sp_root	F5
+RUMBLE	sp_root	F6
+RUMBLE	sp_root	F7
+RUMBLE	sp_root	F8
+RUMBLE	sp_root	FOUND
+RUMBLE	sp_root	G#-1
+RUMBLE	sp_root	G#-2
+RUMBLE	sp_root	G#0
+RUMBLE	sp_root	G#1
+RUMBLE	sp_root	G#2
+RUMBLE	sp_root	G#3
+RUMBLE	sp_root	G#4
+RUMBLE	sp_root	G#5
+RUMBLE	sp_root	G#6
+RUMBLE	sp_root	G#7
+RUMBLE	sp_root	G-1
+RUMBLE	sp_root	G-2
+RUMBLE	sp_root	G0
+RUMBLE	sp_root	G1
+RUMBLE	sp_root	G2
+RUMBLE	sp_root	G3
+RUMBLE	sp_root	G4
+RUMBLE	sp_root	G5
+RUMBLE	sp_root	G6
+RUMBLE	sp_root	G7
+RUMBLE	sp_root	G8
+RUMBLE	sp_scan
+RUMBLE	sp_sens
+RUMBLE	sp_shape
+RUMBLE	sp_size
+RUMBLE	sp_sliceby
+RUMBLE	sp_sliceby	BEATS
+RUMBLE	sp_sliceby	EQUAL
+RUMBLE	sp_sliceby	MARKERS
+RUMBLE	sp_sliceby	ONSETS
+RUMBLE	sp_spread
+RUMBLE	sp_start
+RUMBLE	sp_tune
+RUMBLE	sp_vary
+RUMBLE	sp_vels
+RUMBLE	sp_warp
+RUMBLE	sp_wd01
+RUMBLE	sp_wd02
+RUMBLE	sp_wd03
+RUMBLE	sp_wd04
+RUMBLE	sp_wd05
+RUMBLE	sp_wd06
+RUMBLE	sp_wd07
+RUMBLE	sp_wd08
+RUMBLE	sp_wd09
+RUMBLE	sp_wd10
+RUMBLE	sp_wd11
+RUMBLE	sp_wd12
+RUMBLE	sp_wd13
+RUMBLE	sp_wd14
+RUMBLE	sp_wd15
+RUMBLE	sp_wd16
+RUMBLE	sp_ws01
+RUMBLE	sp_ws02
+RUMBLE	sp_ws03
+RUMBLE	sp_ws04
+RUMBLE	sp_ws05
+RUMBLE	sp_ws06
+RUMBLE	sp_ws07
+RUMBLE	sp_ws08
+RUMBLE	sp_ws09
+RUMBLE	sp_ws10
+RUMBLE	sp_ws11
+RUMBLE	sp_ws12
+RUMBLE	sp_ws13
+RUMBLE	sp_ws14
+RUMBLE	sp_ws15
+RUMBLE	sp_ws16
+RUMBLE	sp_xfade
+RUMBLE	split
+RUMBLE	split_hz
+RUMBLE	sy_accent
+RUMBLE	sy_am
+RUMBLE	sy_attack
+RUMBLE	sy_body
+RUMBLE	sy_body	BAR
+RUMBLE	sy_body	BELL
+RUMBLE	sy_body	GONG
+RUMBLE	sy_body	MEMBRANE
+RUMBLE	sy_body	OFF
+RUMBLE	sy_body	PLATE
+RUMBLE	sy_body	TUBE
+RUMBLE	sy_body_decay
+RUMBLE	sy_body_mix
+RUMBLE	sy_body_tone
+RUMBLE	sy_burst_gap
+RUMBLE	sy_bursts
+RUMBLE	sy_chord
+RUMBLE	sy_chord	5TH
+RUMBLE	sy_chord	MAJ
+RUMBLE	sy_chord	MAJ7
+RUMBLE	sy_chord	MIN
+RUMBLE	sy_chord	MIN7
+RUMBLE	sy_chord	MIN9
+RUMBLE	sy_chord	NONE
+RUMBLE	sy_chord	OCT
+RUMBLE	sy_chord	SUS4
+RUMBLE	sy_circuit
+RUMBLE	sy_circuit	CLEAN BP
+RUMBLE	sy_circuit	CLEAN HP
+RUMBLE	sy_circuit	CLEAN LP
+RUMBLE	sy_circuit	DIODE
+RUMBLE	sy_circuit	LADDER
+RUMBLE	sy_circuit	MS-20
+RUMBLE	sy_color
+RUMBLE	sy_cutoff
+RUMBLE	sy_decay
+RUMBLE	sy_detune
+RUMBLE	sy_drift
+RUMBLE	sy_drive
+RUMBLE	sy_envamt
+RUMBLE	sy_fine_b
+RUMBLE	sy_fm
+RUMBLE	sy_frames
+RUMBLE	sy_frames	CHOP
+RUMBLE	sy_frames	PITCH
+RUMBLE	sy_gain
+RUMBLE	sy_glide
+RUMBLE	sy_keytrack
+RUMBLE	sy_lpg
+RUMBLE	sy_mattack
+RUMBLE	sy_mix
+RUMBLE	sy_noise
+RUMBLE	sy_patch
+RUMBLE	sy_patch	ACID 303
+RUMBLE	sy_patch	BAR
+RUMBLE	sy_patch	BASS LADDER
+RUMBLE	sy_patch	BELL
+RUMBLE	sy_patch	CLAP
+RUMBLE	sy_patch	CLAVE
+RUMBLE	sy_patch	COWBELL
+RUMBLE	sy_patch	CRASH
+RUMBLE	sy_patch	DUB WASH
+RUMBLE	sy_patch	FM 4-OP
+RUMBLE	sy_patch	FM BASS
+RUMBLE	sy_patch	FM BELL
+RUMBLE	sy_patch	GONG
+RUMBLE	sy_patch	HAT 606
+RUMBLE	sy_patch	HAT 808
+RUMBLE	sy_patch	HAT 909
+RUMBLE	sy_patch	HOOVER
+RUMBLE	sy_patch	INIT
+RUMBLE	sy_patch	MEMBRANE
+RUMBLE	sy_patch	MONO 101
+RUMBLE	sy_patch	MS-20
+RUMBLE	sy_patch	NOISE BED
+RUMBLE	sy_patch	OFFBEAT
+RUMBLE	sy_patch	OPEN HAT
+RUMBLE	sy_patch	ORGAN M1
+RUMBLE	sy_patch	PLATE
+RUMBLE	sy_patch	POLY PAD
+RUMBLE	sy_patch	RIDE
+RUMBLE	sy_patch	RIM
+RUMBLE	sy_patch	SHAKER
+RUMBLE	sy_patch	SINE SUB
+RUMBLE	sy_patch	STAB DETROIT
+RUMBLE	sy_patch	STAB DUB
+RUMBLE	sy_patch	STRING MACHINE
+RUMBLE	sy_patch	SUB OSC
+RUMBLE	sy_patch	SYNC LEAD
+RUMBLE	sy_patch	TAPE LOOP
+RUMBLE	sy_patch	TUBE
+RUMBLE	sy_phase
+RUMBLE	sy_phase	FREE
+RUMBLE	sy_phase	RESET
+RUMBLE	sy_pitch_b
+RUMBLE	sy_pitch_env
+RUMBLE	sy_pitch_time
+RUMBLE	sy_release
+RUMBLE	sy_res
+RUMBLE	sy_scan
+RUMBLE	sy_scan_end
+RUMBLE	sy_scan_end	BOUNCE
+RUMBLE	sy_scan_end	HOLD
+RUMBLE	sy_scan_end	LOOP
+RUMBLE	sy_scan_sync
+RUMBLE	sy_scan_sync	1 BAR
+RUMBLE	sy_scan_sync	1/16
+RUMBLE	sy_scan_sync	1/2
+RUMBLE	sy_scan_sync	1/32
+RUMBLE	sy_scan_sync	1/4
+RUMBLE	sy_scan_sync	1/8
+RUMBLE	sy_scan_sync	2 BARS
+RUMBLE	sy_scan_sync	4 BARS
+RUMBLE	sy_scan_sync	FREE
+RUMBLE	sy_shape
+RUMBLE	sy_shape_b
+RUMBLE	sy_slide
+RUMBLE	sy_space
+RUMBLE	sy_span
+RUMBLE	sy_steps
+RUMBLE	sy_steps	SMOOTH
+RUMBLE	sy_steps	STEPPED
+RUMBLE	sy_sub
+RUMBLE	sy_sustain
+RUMBLE	sy_symmetry
+RUMBLE	sy_sync
+RUMBLE	sy_table_a
+RUMBLE	sy_table_a	BASIC
+RUMBLE	sy_table_a	BASS
+RUMBLE	sy_table_a	CLASSIC
+RUMBLE	sy_table_a	COMB
+RUMBLE	sy_table_a	DIGITAL
+RUMBLE	sy_table_a	FILE
+RUMBLE	sy_table_a	FM
+RUMBLE	sy_table_a	FOLD
+RUMBLE	sy_table_a	FORMANT
+RUMBLE	sy_table_a	HARMONIC
+RUMBLE	sy_table_a	ORGAN
+RUMBLE	sy_table_a	PWM
+RUMBLE	sy_table_a	RECORDING
+RUMBLE	sy_table_a	SAMPLE
+RUMBLE	sy_table_a	SYNC
+RUMBLE	sy_table_b
+RUMBLE	sy_table_b	BASIC
+RUMBLE	sy_table_b	BASS
+RUMBLE	sy_table_b	CLASSIC
+RUMBLE	sy_table_b	COMB
+RUMBLE	sy_table_b	DIGITAL
+RUMBLE	sy_table_b	FILE
+RUMBLE	sy_table_b	FM
+RUMBLE	sy_table_b	FOLD
+RUMBLE	sy_table_b	FORMANT
+RUMBLE	sy_table_b	HARMONIC
+RUMBLE	sy_table_b	ORGAN
+RUMBLE	sy_table_b	PWM
+RUMBLE	sy_table_b	RECORDING
+RUMBLE	sy_table_b	SAMPLE
+RUMBLE	sy_table_b	SYNC
+RUMBLE	sy_timbre
+RUMBLE	sy_tune
+RUMBLE	sy_unison
+RUMBLE	sy_voices
+RUMBLE	sy_warp
+RUMBLE	sy_warp_as
+RUMBLE	sy_warp_as	BEND
+RUMBLE	sy_warp_as	FOLD
+RUMBLE	sy_warp_as	PULSE
+RUMBLE	sy_warp_as	SYNC
+RUMBLE	sy_wdepth
+RUMBLE	sy_width
+RUMBLE	sy_wkey
+RUMBLE	sy_wloop
+RUMBLE	sy_wloop	1-4
+RUMBLE	sy_wloop	2-4
+RUMBLE	sy_wloop	3-4
+RUMBLE	sy_wloop	OFF
+RUMBLE	sy_wp1
+RUMBLE	sy_wp2
+RUMBLE	sy_wp3
+RUMBLE	sy_wp4
+RUMBLE	sy_wt1
+RUMBLE	sy_wt2
+RUMBLE	sy_wt3
+RUMBLE	sy_wt4
+RUMBLE	sy_wvel
+RUMBLE	vel_sens
+SHIFT	feedback
+SHIFT	fine
+SHIFT	level
+SHIFT	lo_cut
+SHIFT	m1_depth
+SHIFT	m1_rate
+SHIFT	m1_rate	1 BAR
+SHIFT	m1_rate	1/16
+SHIFT	m1_rate	1/2
+SHIFT	m1_rate	1/2D
+SHIFT	m1_rate	1/2T
+SHIFT	m1_rate	1/4
+SHIFT	m1_rate	1/4D
+SHIFT	m1_rate	1/4T
+SHIFT	m1_rate	1/8
+SHIFT	m1_rate	16 BAR
+SHIFT	m1_rate	2 BAR
+SHIFT	m1_rate	3 BAR
+SHIFT	m1_rate	3/16
+SHIFT	m1_rate	32 BAR
+SHIFT	m1_rate	4 BAR
+SHIFT	m1_rate	5 BAR
+SHIFT	m1_rate	5/16
+SHIFT	m1_rate	64 BAR
+SHIFT	m1_rate	7 BAR
+SHIFT	m1_rate	7/16
+SHIFT	m1_rate	8 BAR
+SHIFT	m1_src
+SHIFT	m1_src	DRIFT
+SHIFT	m1_src	ENVELOPE
+SHIFT	m1_src	INPUT
+SHIFT	m1_src	KICK
+SHIFT	m1_src	OFF
+SHIFT	m1_src	RAMP DOWN
+SHIFT	m1_src	RAMP UP
+SHIFT	m1_src	RANDOM
+SHIFT	m1_src	SINE
+SHIFT	m1_src	SQUARE
+SHIFT	m1_src	STEPS
+SHIFT	m1_src	TRIANGLE
+SHIFT	m1_target
+SHIFT	m2_depth
+SHIFT	m2_rate
+SHIFT	m2_rate	1 BAR
+SHIFT	m2_rate	1/16
+SHIFT	m2_rate	1/2
+SHIFT	m2_rate	1/2D
+SHIFT	m2_rate	1/2T
+SHIFT	m2_rate	1/4
+SHIFT	m2_rate	1/4D
+SHIFT	m2_rate	1/4T
+SHIFT	m2_rate	1/8
+SHIFT	m2_rate	16 BAR
+SHIFT	m2_rate	2 BAR
+SHIFT	m2_rate	3 BAR
+SHIFT	m2_rate	3/16
+SHIFT	m2_rate	32 BAR
+SHIFT	m2_rate	4 BAR
+SHIFT	m2_rate	5 BAR
+SHIFT	m2_rate	5/16
+SHIFT	m2_rate	64 BAR
+SHIFT	m2_rate	7 BAR
+SHIFT	m2_rate	7/16
+SHIFT	m2_rate	8 BAR
+SHIFT	m2_src
+SHIFT	m2_src	DRIFT
+SHIFT	m2_src	ENVELOPE
+SHIFT	m2_src	INPUT
+SHIFT	m2_src	KICK
+SHIFT	m2_src	OFF
+SHIFT	m2_src	RAMP DOWN
+SHIFT	m2_src	RAMP UP
+SHIFT	m2_src	RANDOM
+SHIFT	m2_src	SINE
+SHIFT	m2_src	SQUARE
+SHIFT	m2_src	STEPS
+SHIFT	m2_src	TRIANGLE
+SHIFT	m2_target
+SHIFT	macro_amt
+SHIFT	macro_src
+SHIFT	macro_src	MACRO 1
+SHIFT	macro_src	MACRO 2
+SHIFT	macro_src	MACRO 3
+SHIFT	macro_src	MACRO 4
+SHIFT	macro_src	MACRO 5
+SHIFT	macro_src	MACRO 6
+SHIFT	macro_src	OFF
+SHIFT	mix
+SHIFT	mode
+SHIFT	mode	FREQ
+SHIFT	mode	RING
+SHIFT	output
+SHIFT	shift
+SHIFT	slow
+SHIFT	slow	1 BAR
+SHIFT	slow	128 BAR
+SHIFT	slow	16 BAR
+SHIFT	slow	2 BAR
+SHIFT	slow	32 BAR
+SHIFT	slow	4 BAR
+SHIFT	slow	64 BAR
+SHIFT	slow	8 BAR
+SHIFT	slow	CONTROL
+SHIFT	slow	OFF
+SHIFT	spread
+SHIFT	time
+SHIFT	tone
+STRIKE	decay
+STRIKE	density
+STRIKE	echo_prob
+STRIKE	echo_space
+STRIKE	echo_space	1/16
+STRIKE	echo_space	1/16T
+STRIKE	echo_space	1/32
+STRIKE	echo_space	1/8
+STRIKE	echo_space	1/8D
+STRIKE	echo_space	1/8T
+STRIKE	echo_swing
+STRIKE	fg_body
+STRIKE	fg_char
+STRIKE	fg_click
+STRIKE	fg_curve
+STRIKE	fg_drive
+STRIKE	fg_flip
+STRIKE	fg_gdark
+STRIKE	fg_gduck
+STRIKE	fg_glen
+STRIKE	fg_grec
+STRIKE	fg_ground
+STRIKE	fg_gwidth
+STRIKE	fg_hang
+STRIKE	fg_hdec
+STRIKE	fg_hold
+STRIKE	fg_icut
+STRIKE	fg_ilen
+STRIKE	fg_impact
+STRIKE	fg_ipitch
+STRIKE	fg_iwidth
+STRIKE	fg_low
+STRIKE	fg_phase
+STRIKE	fg_pos
+STRIKE	fg_ptime
+STRIKE	fg_punch
+STRIKE	fg_solo
+STRIKE	fg_tone
+STRIKE	fg_tune
+STRIKE	fg_vary
+STRIKE	filter
+STRIKE	key_follow
+STRIKE	layer
+STRIKE	layer_model
+STRIKE	layer_model	KICK FORGE
+STRIKE	layer_model	SAMPLE
+STRIKE	layer_model	SYNTH
+STRIKE	level
+STRIKE	m1_depth
+STRIKE	m1_rate
+STRIKE	m1_rate	1 BAR
+STRIKE	m1_rate	1/16
+STRIKE	m1_rate	1/2
+STRIKE	m1_rate	1/2D
+STRIKE	m1_rate	1/2T
+STRIKE	m1_rate	1/4
+STRIKE	m1_rate	1/4D
+STRIKE	m1_rate	1/4T
+STRIKE	m1_rate	1/8
+STRIKE	m1_rate	16 BAR
+STRIKE	m1_rate	2 BAR
+STRIKE	m1_rate	3 BAR
+STRIKE	m1_rate	3/16
+STRIKE	m1_rate	32 BAR
+STRIKE	m1_rate	4 BAR
+STRIKE	m1_rate	5 BAR
+STRIKE	m1_rate	5/16
+STRIKE	m1_rate	64 BAR
+STRIKE	m1_rate	7 BAR
+STRIKE	m1_rate	7/16
+STRIKE	m1_rate	8 BAR
+STRIKE	m1_src
+STRIKE	m1_src	DRIFT
+STRIKE	m1_src	ENVELOPE
+STRIKE	m1_src	KICK
+STRIKE	m1_src	NOTES
+STRIKE	m1_src	OFF
+STRIKE	m1_src	RAMP DOWN
+STRIKE	m1_src	RAMP UP
+STRIKE	m1_src	RANDOM
+STRIKE	m1_src	SINE
+STRIKE	m1_src	SQUARE
+STRIKE	m1_src	STEPS
+STRIKE	m1_src	TRIANGLE
+STRIKE	m1_target
+STRIKE	m2_depth
+STRIKE	m2_rate
+STRIKE	m2_rate	1 BAR
+STRIKE	m2_rate	1/16
+STRIKE	m2_rate	1/2
+STRIKE	m2_rate	1/2D
+STRIKE	m2_rate	1/2T
+STRIKE	m2_rate	1/4
+STRIKE	m2_rate	1/4D
+STRIKE	m2_rate	1/4T
+STRIKE	m2_rate	1/8
+STRIKE	m2_rate	16 BAR
+STRIKE	m2_rate	2 BAR
+STRIKE	m2_rate	3 BAR
+STRIKE	m2_rate	3/16
+STRIKE	m2_rate	32 BAR
+STRIKE	m2_rate	4 BAR
+STRIKE	m2_rate	5 BAR
+STRIKE	m2_rate	5/16
+STRIKE	m2_rate	64 BAR
+STRIKE	m2_rate	7 BAR
+STRIKE	m2_rate	7/16
+STRIKE	m2_rate	8 BAR
+STRIKE	m2_src
+STRIKE	m2_src	DRIFT
+STRIKE	m2_src	ENVELOPE
+STRIKE	m2_src	KICK
+STRIKE	m2_src	NOTES
+STRIKE	m2_src	OFF
+STRIKE	m2_src	RAMP DOWN
+STRIKE	m2_src	RAMP UP
+STRIKE	m2_src	RANDOM
+STRIKE	m2_src	SINE
+STRIKE	m2_src	SQUARE
+STRIKE	m2_src	STEPS
+STRIKE	m2_src	TRIANGLE
+STRIKE	m2_target
+STRIKE	macro_amt
+STRIKE	macro_src
+STRIKE	macro_src	MACRO 1
+STRIKE	macro_src	MACRO 2
+STRIKE	macro_src	MACRO 3
+STRIKE	macro_src	MACRO 4
+STRIKE	macro_src	MACRO 5
+STRIKE	macro_src	MACRO 6
+STRIKE	macro_src	OFF
+STRIKE	model
+STRIKE	model	KICK FORGE
+STRIKE	model	SAMPLE
+STRIKE	model	SYNTH
+STRIKE	mono
+STRIKE	plays
+STRIKE	plays	HITS
+STRIKE	plays	NOTES
+STRIKE	res
+STRIKE	slow
+STRIKE	slow	1 BAR
+STRIKE	slow	128 BAR
+STRIKE	slow	16 BAR
+STRIKE	slow	2 BAR
+STRIKE	slow	32 BAR
+STRIKE	slow	4 BAR
+STRIKE	slow	64 BAR
+STRIKE	slow	8 BAR
+STRIKE	slow	CONTROL
+STRIKE	slow	OFF
+STRIKE	sp_attack
+STRIKE	sp_bars
+STRIKE	sp_bars	1 BAR
+STRIKE	sp_bars	16 BARS
+STRIKE	sp_bars	2 BARS
+STRIKE	sp_bars	32 BARS
+STRIKE	sp_bars	4 BARS
+STRIKE	sp_bars	8 BARS
+STRIKE	sp_bars	AUTO
+STRIKE	sp_base
+STRIKE	sp_base	A#-1
+STRIKE	sp_base	A#-2
+STRIKE	sp_base	A#0
+STRIKE	sp_base	A#1
+STRIKE	sp_base	A#2
+STRIKE	sp_base	A#3
+STRIKE	sp_base	A#4
+STRIKE	sp_base	A#5
+STRIKE	sp_base	A#6
+STRIKE	sp_base	A#7
+STRIKE	sp_base	A-1
+STRIKE	sp_base	A-2
+STRIKE	sp_base	A0
+STRIKE	sp_base	A1
+STRIKE	sp_base	A2
+STRIKE	sp_base	A3
+STRIKE	sp_base	A4
+STRIKE	sp_base	A5
+STRIKE	sp_base	A6
+STRIKE	sp_base	A7
+STRIKE	sp_base	B-1
+STRIKE	sp_base	B-2
+STRIKE	sp_base	B0
+STRIKE	sp_base	B1
+STRIKE	sp_base	B2
+STRIKE	sp_base	B3
+STRIKE	sp_base	B4
+STRIKE	sp_base	B5
+STRIKE	sp_base	B6
+STRIKE	sp_base	B7
+STRIKE	sp_base	C#-1
+STRIKE	sp_base	C#-2
+STRIKE	sp_base	C#0
+STRIKE	sp_base	C#1
+STRIKE	sp_base	C#2
+STRIKE	sp_base	C#3
+STRIKE	sp_base	C#4
+STRIKE	sp_base	C#5
+STRIKE	sp_base	C#6
+STRIKE	sp_base	C#7
+STRIKE	sp_base	C#8
+STRIKE	sp_base	C-1
+STRIKE	sp_base	C-2
+STRIKE	sp_base	C0
+STRIKE	sp_base	C1
+STRIKE	sp_base	C2
+STRIKE	sp_base	C3
+STRIKE	sp_base	C4
+STRIKE	sp_base	C5
+STRIKE	sp_base	C6
+STRIKE	sp_base	C7
+STRIKE	sp_base	C8
+STRIKE	sp_base	D#-1
+STRIKE	sp_base	D#-2
+STRIKE	sp_base	D#0
+STRIKE	sp_base	D#1
+STRIKE	sp_base	D#2
+STRIKE	sp_base	D#3
+STRIKE	sp_base	D#4
+STRIKE	sp_base	D#5
+STRIKE	sp_base	D#6
+STRIKE	sp_base	D#7
+STRIKE	sp_base	D#8
+STRIKE	sp_base	D-1
+STRIKE	sp_base	D-2
+STRIKE	sp_base	D0
+STRIKE	sp_base	D1
+STRIKE	sp_base	D2
+STRIKE	sp_base	D3
+STRIKE	sp_base	D4
+STRIKE	sp_base	D5
+STRIKE	sp_base	D6
+STRIKE	sp_base	D7
+STRIKE	sp_base	D8
+STRIKE	sp_base	E-1
+STRIKE	sp_base	E-2
+STRIKE	sp_base	E0
+STRIKE	sp_base	E1
+STRIKE	sp_base	E2
+STRIKE	sp_base	E3
+STRIKE	sp_base	E4
+STRIKE	sp_base	E5
+STRIKE	sp_base	E6
+STRIKE	sp_base	E7
+STRIKE	sp_base	E8
+STRIKE	sp_base	F#-1
+STRIKE	sp_base	F#-2
+STRIKE	sp_base	F#0
+STRIKE	sp_base	F#1
+STRIKE	sp_base	F#2
+STRIKE	sp_base	F#3
+STRIKE	sp_base	F#4
+STRIKE	sp_base	F#5
+STRIKE	sp_base	F#6
+STRIKE	sp_base	F#7
+STRIKE	sp_base	F#8
+STRIKE	sp_base	F-1
+STRIKE	sp_base	F-2
+STRIKE	sp_base	F0
+STRIKE	sp_base	F1
+STRIKE	sp_base	F2
+STRIKE	sp_base	F3
+STRIKE	sp_base	F4
+STRIKE	sp_base	F5
+STRIKE	sp_base	F6
+STRIKE	sp_base	F7
+STRIKE	sp_base	F8
+STRIKE	sp_base	G#-1
+STRIKE	sp_base	G#-2
+STRIKE	sp_base	G#0
+STRIKE	sp_base	G#1
+STRIKE	sp_base	G#2
+STRIKE	sp_base	G#3
+STRIKE	sp_base	G#4
+STRIKE	sp_base	G#5
+STRIKE	sp_base	G#6
+STRIKE	sp_base	G#7
+STRIKE	sp_base	G-1
+STRIKE	sp_base	G-2
+STRIKE	sp_base	G0
+STRIKE	sp_base	G1
+STRIKE	sp_base	G2
+STRIKE	sp_base	G3
+STRIKE	sp_base	G4
+STRIKE	sp_base	G5
+STRIKE	sp_base	G6
+STRIKE	sp_base	G7
+STRIKE	sp_base	G8
+STRIKE	sp_choke
+STRIKE	sp_count
+STRIKE	sp_cut01
+STRIKE	sp_cut02
+STRIKE	sp_cut03
+STRIKE	sp_cut04
+STRIKE	sp_cut05
+STRIKE	sp_cut06
+STRIKE	sp_cut07
+STRIKE	sp_cut08
+STRIKE	sp_cut09
+STRIKE	sp_cut10
+STRIKE	sp_cut11
+STRIKE	sp_cut12
+STRIKE	sp_cut13
+STRIKE	sp_cut14
+STRIKE	sp_cut15
+STRIKE	sp_cut16
+STRIKE	sp_cut17
+STRIKE	sp_cut18
+STRIKE	sp_cut19
+STRIKE	sp_cut20
+STRIKE	sp_cut21
+STRIKE	sp_cut22
+STRIKE	sp_cut23
+STRIKE	sp_cut24
+STRIKE	sp_cut25
+STRIKE	sp_cut26
+STRIKE	sp_cut27
+STRIKE	sp_cut28
+STRIKE	sp_cut29
+STRIKE	sp_cut30
+STRIKE	sp_cut31
+STRIKE	sp_cut32
+STRIKE	sp_cycle
+STRIKE	sp_cycle	OFF
+STRIKE	sp_cycle	RANDOM
+STRIKE	sp_cycle	ROUND
+STRIKE	sp_drive
+STRIKE	sp_end
+STRIKE	sp_fin
+STRIKE	sp_fout
+STRIKE	sp_gain
+STRIKE	sp_gsync
+STRIKE	sp_gsync	1/16
+STRIKE	sp_gsync	1/32
+STRIKE	sp_gsync	1/4
+STRIKE	sp_gsync	1/8
+STRIKE	sp_gsync	FREE
+STRIKE	sp_lend
+STRIKE	sp_lock
+STRIKE	sp_lock	BAR
+STRIKE	sp_lock	OFF
+STRIKE	sp_loop
+STRIKE	sp_lstart
+STRIKE	sp_method
+STRIKE	sp_method	GRAIN
+STRIKE	sp_method	REPITCH
+STRIKE	sp_method	STRETCH
+STRIKE	sp_norm
+STRIKE	sp_notes
+STRIKE	sp_notes	PITCH
+STRIKE	sp_notes	SLICES
+STRIKE	sp_play
+STRIKE	sp_play	HELD
+STRIKE	sp_play	THROUGH
+STRIKE	sp_pos
+STRIKE	sp_pspread
+STRIKE	sp_rate
+STRIKE	sp_release
+STRIKE	sp_rev
+STRIKE	sp_root
+STRIKE	sp_root	A#-1
+STRIKE	sp_root	A#-2
+STRIKE	sp_root	A#0
+STRIKE	sp_root	A#1
+STRIKE	sp_root	A#2
+STRIKE	sp_root	A#3
+STRIKE	sp_root	A#4
+STRIKE	sp_root	A#5
+STRIKE	sp_root	A#6
+STRIKE	sp_root	A#7
+STRIKE	sp_root	A-1
+STRIKE	sp_root	A-2
+STRIKE	sp_root	A0
+STRIKE	sp_root	A1
+STRIKE	sp_root	A2
+STRIKE	sp_root	A3
+STRIKE	sp_root	A4
+STRIKE	sp_root	A5
+STRIKE	sp_root	A6
+STRIKE	sp_root	A7
+STRIKE	sp_root	B-1
+STRIKE	sp_root	B-2
+STRIKE	sp_root	B0
+STRIKE	sp_root	B1
+STRIKE	sp_root	B2
+STRIKE	sp_root	B3
+STRIKE	sp_root	B4
+STRIKE	sp_root	B5
+STRIKE	sp_root	B6
+STRIKE	sp_root	B7
+STRIKE	sp_root	C#-1
+STRIKE	sp_root	C#-2
+STRIKE	sp_root	C#0
+STRIKE	sp_root	C#1
+STRIKE	sp_root	C#2
+STRIKE	sp_root	C#3
+STRIKE	sp_root	C#4
+STRIKE	sp_root	C#5
+STRIKE	sp_root	C#6
+STRIKE	sp_root	C#7
+STRIKE	sp_root	C#8
+STRIKE	sp_root	C-1
+STRIKE	sp_root	C-2
+STRIKE	sp_root	C0
+STRIKE	sp_root	C1
+STRIKE	sp_root	C2
+STRIKE	sp_root	C3
+STRIKE	sp_root	C4
+STRIKE	sp_root	C5
+STRIKE	sp_root	C6
+STRIKE	sp_root	C7
+STRIKE	sp_root	C8
+STRIKE	sp_root	D#-1
+STRIKE	sp_root	D#-2
+STRIKE	sp_root	D#0
+STRIKE	sp_root	D#1
+STRIKE	sp_root	D#2
+STRIKE	sp_root	D#3
+STRIKE	sp_root	D#4
+STRIKE	sp_root	D#5
+STRIKE	sp_root	D#6
+STRIKE	sp_root	D#7
+STRIKE	sp_root	D#8
+STRIKE	sp_root	D-1
+STRIKE	sp_root	D-2
+STRIKE	sp_root	D0
+STRIKE	sp_root	D1
+STRIKE	sp_root	D2
+STRIKE	sp_root	D3
+STRIKE	sp_root	D4
+STRIKE	sp_root	D5
+STRIKE	sp_root	D6
+STRIKE	sp_root	D7
+STRIKE	sp_root	D8
+STRIKE	sp_root	E-1
+STRIKE	sp_root	E-2
+STRIKE	sp_root	E0
+STRIKE	sp_root	E1
+STRIKE	sp_root	E2
+STRIKE	sp_root	E3
+STRIKE	sp_root	E4
+STRIKE	sp_root	E5
+STRIKE	sp_root	E6
+STRIKE	sp_root	E7
+STRIKE	sp_root	E8
+STRIKE	sp_root	F#-1
+STRIKE	sp_root	F#-2
+STRIKE	sp_root	F#0
+STRIKE	sp_root	F#1
+STRIKE	sp_root	F#2
+STRIKE	sp_root	F#3
+STRIKE	sp_root	F#4
+STRIKE	sp_root	F#5
+STRIKE	sp_root	F#6
+STRIKE	sp_root	F#7
+STRIKE	sp_root	F#8
+STRIKE	sp_root	F-1
+STRIKE	sp_root	F-2
+STRIKE	sp_root	F0
+STRIKE	sp_root	F1
+STRIKE	sp_root	F2
+STRIKE	sp_root	F3
+STRIKE	sp_root	F4
+STRIKE	sp_root	F5
+STRIKE	sp_root	F6
+STRIKE	sp_root	F7
+STRIKE	sp_root	F8
+STRIKE	sp_root	FOUND
+STRIKE	sp_root	G#-1
+STRIKE	sp_root	G#-2
+STRIKE	sp_root	G#0
+STRIKE	sp_root	G#1
+STRIKE	sp_root	G#2
+STRIKE	sp_root	G#3
+STRIKE	sp_root	G#4
+STRIKE	sp_root	G#5
+STRIKE	sp_root	G#6
+STRIKE	sp_root	G#7
+STRIKE	sp_root	G-1
+STRIKE	sp_root	G-2
+STRIKE	sp_root	G0
+STRIKE	sp_root	G1
+STRIKE	sp_root	G2
+STRIKE	sp_root	G3
+STRIKE	sp_root	G4
+STRIKE	sp_root	G5
+STRIKE	sp_root	G6
+STRIKE	sp_root	G7
+STRIKE	sp_root	G8
+STRIKE	sp_scan
+STRIKE	sp_sens
+STRIKE	sp_shape
+STRIKE	sp_size
+STRIKE	sp_sliceby
+STRIKE	sp_sliceby	BEATS
+STRIKE	sp_sliceby	EQUAL
+STRIKE	sp_sliceby	MARKERS
+STRIKE	sp_sliceby	ONSETS
+STRIKE	sp_spread
+STRIKE	sp_start
+STRIKE	sp_tune
+STRIKE	sp_vary
+STRIKE	sp_vels
+STRIKE	sp_warp
+STRIKE	sp_wd01
+STRIKE	sp_wd02
+STRIKE	sp_wd03
+STRIKE	sp_wd04
+STRIKE	sp_wd05
+STRIKE	sp_wd06
+STRIKE	sp_wd07
+STRIKE	sp_wd08
+STRIKE	sp_wd09
+STRIKE	sp_wd10
+STRIKE	sp_wd11
+STRIKE	sp_wd12
+STRIKE	sp_wd13
+STRIKE	sp_wd14
+STRIKE	sp_wd15
+STRIKE	sp_wd16
+STRIKE	sp_ws01
+STRIKE	sp_ws02
+STRIKE	sp_ws03
+STRIKE	sp_ws04
+STRIKE	sp_ws05
+STRIKE	sp_ws06
+STRIKE	sp_ws07
+STRIKE	sp_ws08
+STRIKE	sp_ws09
+STRIKE	sp_ws10
+STRIKE	sp_ws11
+STRIKE	sp_ws12
+STRIKE	sp_ws13
+STRIKE	sp_ws14
+STRIKE	sp_ws15
+STRIKE	sp_ws16
+STRIKE	sp_xfade
+STRIKE	split
+STRIKE	split_hz
+STRIKE	sy_accent
+STRIKE	sy_am
+STRIKE	sy_attack
+STRIKE	sy_body
+STRIKE	sy_body	BAR
+STRIKE	sy_body	BELL
+STRIKE	sy_body	GONG
+STRIKE	sy_body	MEMBRANE
+STRIKE	sy_body	OFF
+STRIKE	sy_body	PLATE
+STRIKE	sy_body	TUBE
+STRIKE	sy_body_decay
+STRIKE	sy_body_mix
+STRIKE	sy_body_tone
+STRIKE	sy_burst_gap
+STRIKE	sy_bursts
+STRIKE	sy_chord
+STRIKE	sy_chord	5TH
+STRIKE	sy_chord	MAJ
+STRIKE	sy_chord	MAJ7
+STRIKE	sy_chord	MIN
+STRIKE	sy_chord	MIN7
+STRIKE	sy_chord	MIN9
+STRIKE	sy_chord	NONE
+STRIKE	sy_chord	OCT
+STRIKE	sy_chord	SUS4
+STRIKE	sy_circuit
+STRIKE	sy_circuit	CLEAN BP
+STRIKE	sy_circuit	CLEAN HP
+STRIKE	sy_circuit	CLEAN LP
+STRIKE	sy_circuit	DIODE
+STRIKE	sy_circuit	LADDER
+STRIKE	sy_circuit	MS-20
+STRIKE	sy_color
+STRIKE	sy_cutoff
+STRIKE	sy_decay
+STRIKE	sy_detune
+STRIKE	sy_drift
+STRIKE	sy_drive
+STRIKE	sy_envamt
+STRIKE	sy_fine_b
+STRIKE	sy_fm
+STRIKE	sy_frames
+STRIKE	sy_frames	CHOP
+STRIKE	sy_frames	PITCH
+STRIKE	sy_gain
+STRIKE	sy_glide
+STRIKE	sy_keytrack
+STRIKE	sy_lpg
+STRIKE	sy_mattack
+STRIKE	sy_mix
+STRIKE	sy_noise
+STRIKE	sy_patch
+STRIKE	sy_patch	ACID 303
+STRIKE	sy_patch	BAR
+STRIKE	sy_patch	BASS LADDER
+STRIKE	sy_patch	BELL
+STRIKE	sy_patch	CLAP
+STRIKE	sy_patch	CLAVE
+STRIKE	sy_patch	COWBELL
+STRIKE	sy_patch	CRASH
+STRIKE	sy_patch	DUB WASH
+STRIKE	sy_patch	FM 4-OP
+STRIKE	sy_patch	FM BASS
+STRIKE	sy_patch	FM BELL
+STRIKE	sy_patch	GONG
+STRIKE	sy_patch	HAT 606
+STRIKE	sy_patch	HAT 808
+STRIKE	sy_patch	HAT 909
+STRIKE	sy_patch	HOOVER
+STRIKE	sy_patch	INIT
+STRIKE	sy_patch	MEMBRANE
+STRIKE	sy_patch	MONO 101
+STRIKE	sy_patch	MS-20
+STRIKE	sy_patch	NOISE BED
+STRIKE	sy_patch	OFFBEAT
+STRIKE	sy_patch	OPEN HAT
+STRIKE	sy_patch	ORGAN M1
+STRIKE	sy_patch	PLATE
+STRIKE	sy_patch	POLY PAD
+STRIKE	sy_patch	RIDE
+STRIKE	sy_patch	RIM
+STRIKE	sy_patch	SHAKER
+STRIKE	sy_patch	SINE SUB
+STRIKE	sy_patch	STAB DETROIT
+STRIKE	sy_patch	STAB DUB
+STRIKE	sy_patch	STRING MACHINE
+STRIKE	sy_patch	SUB OSC
+STRIKE	sy_patch	SYNC LEAD
+STRIKE	sy_patch	TAPE LOOP
+STRIKE	sy_patch	TUBE
+STRIKE	sy_phase
+STRIKE	sy_phase	FREE
+STRIKE	sy_phase	RESET
+STRIKE	sy_pitch_b
+STRIKE	sy_pitch_env
+STRIKE	sy_pitch_time
+STRIKE	sy_release
+STRIKE	sy_res
+STRIKE	sy_scan
+STRIKE	sy_scan_end
+STRIKE	sy_scan_end	BOUNCE
+STRIKE	sy_scan_end	HOLD
+STRIKE	sy_scan_end	LOOP
+STRIKE	sy_scan_sync
+STRIKE	sy_scan_sync	1 BAR
+STRIKE	sy_scan_sync	1/16
+STRIKE	sy_scan_sync	1/2
+STRIKE	sy_scan_sync	1/32
+STRIKE	sy_scan_sync	1/4
+STRIKE	sy_scan_sync	1/8
+STRIKE	sy_scan_sync	2 BARS
+STRIKE	sy_scan_sync	4 BARS
+STRIKE	sy_scan_sync	FREE
+STRIKE	sy_shape
+STRIKE	sy_shape_b
+STRIKE	sy_slide
+STRIKE	sy_space
+STRIKE	sy_span
+STRIKE	sy_steps
+STRIKE	sy_steps	SMOOTH
+STRIKE	sy_steps	STEPPED
+STRIKE	sy_sub
+STRIKE	sy_sustain
+STRIKE	sy_symmetry
+STRIKE	sy_sync
+STRIKE	sy_table_a
+STRIKE	sy_table_a	BASIC
+STRIKE	sy_table_a	BASS
+STRIKE	sy_table_a	CLASSIC
+STRIKE	sy_table_a	COMB
+STRIKE	sy_table_a	DIGITAL
+STRIKE	sy_table_a	FILE
+STRIKE	sy_table_a	FM
+STRIKE	sy_table_a	FOLD
+STRIKE	sy_table_a	FORMANT
+STRIKE	sy_table_a	HARMONIC
+STRIKE	sy_table_a	ORGAN
+STRIKE	sy_table_a	PWM
+STRIKE	sy_table_a	RECORDING
+STRIKE	sy_table_a	SAMPLE
+STRIKE	sy_table_a	SYNC
+STRIKE	sy_table_b
+STRIKE	sy_table_b	BASIC
+STRIKE	sy_table_b	BASS
+STRIKE	sy_table_b	CLASSIC
+STRIKE	sy_table_b	COMB
+STRIKE	sy_table_b	DIGITAL
+STRIKE	sy_table_b	FILE
+STRIKE	sy_table_b	FM
+STRIKE	sy_table_b	FOLD
+STRIKE	sy_table_b	FORMANT
+STRIKE	sy_table_b	HARMONIC
+STRIKE	sy_table_b	ORGAN
+STRIKE	sy_table_b	PWM
+STRIKE	sy_table_b	RECORDING
+STRIKE	sy_table_b	SAMPLE
+STRIKE	sy_table_b	SYNC
+STRIKE	sy_timbre
+STRIKE	sy_tune
+STRIKE	sy_unison
+STRIKE	sy_voices
+STRIKE	sy_warp
+STRIKE	sy_warp_as
+STRIKE	sy_warp_as	BEND
+STRIKE	sy_warp_as	FOLD
+STRIKE	sy_warp_as	PULSE
+STRIKE	sy_warp_as	SYNC
+STRIKE	sy_wdepth
+STRIKE	sy_width
+STRIKE	sy_wkey
+STRIKE	sy_wloop
+STRIKE	sy_wloop	1-4
+STRIKE	sy_wloop	2-4
+STRIKE	sy_wloop	3-4
+STRIKE	sy_wloop	OFF
+STRIKE	sy_wp1
+STRIKE	sy_wp2
+STRIKE	sy_wp3
+STRIKE	sy_wp4
+STRIKE	sy_wt1
+STRIKE	sy_wt2
+STRIKE	sy_wt3
+STRIKE	sy_wt4
+STRIKE	sy_wvel
+STRIKE	vel_sens
+STRIP	alloc
+STRIP	character
+STRIP	darken
+STRIP	density
+STRIP	drive
+STRIP	echo_prob
+STRIP	echo_space
+STRIP	echo_space	1/16
+STRIP	echo_space	1/16T
+STRIP	echo_space	1/32
+STRIP	echo_space	1/8
+STRIP	echo_space	1/8D
+STRIP	echo_space	1/8T
+STRIP	filter
+STRIP	gate
+STRIP	gate_mode
+STRIP	gate_mode	HITS
+STRIP	gate_mode	PATTERN
+STRIP	level
+STRIP	m1_depth
+STRIP	m1_rate
+STRIP	m1_rate	1 BAR
+STRIP	m1_rate	1/16
+STRIP	m1_rate	1/2
+STRIP	m1_rate	1/2D
+STRIP	m1_rate	1/2T
+STRIP	m1_rate	1/4
+STRIP	m1_rate	1/4D
+STRIP	m1_rate	1/4T
+STRIP	m1_rate	1/8
+STRIP	m1_rate	16 BAR
+STRIP	m1_rate	2 BAR
+STRIP	m1_rate	3 BAR
+STRIP	m1_rate	3/16
+STRIP	m1_rate	32 BAR
+STRIP	m1_rate	4 BAR
+STRIP	m1_rate	5 BAR
+STRIP	m1_rate	5/16
+STRIP	m1_rate	64 BAR
+STRIP	m1_rate	7 BAR
+STRIP	m1_rate	7/16
+STRIP	m1_rate	8 BAR
+STRIP	m1_src
+STRIP	m1_src	DRIFT
+STRIP	m1_src	ENVELOPE
+STRIP	m1_src	INPUT
+STRIP	m1_src	KICK
+STRIP	m1_src	OFF
+STRIP	m1_src	RAMP DOWN
+STRIP	m1_src	RAMP UP
+STRIP	m1_src	RANDOM
+STRIP	m1_src	SINE
+STRIP	m1_src	SQUARE
+STRIP	m1_src	STEPS
+STRIP	m1_src	TRIANGLE
+STRIP	m1_target
+STRIP	m2_depth
+STRIP	m2_rate
+STRIP	m2_rate	1 BAR
+STRIP	m2_rate	1/16
+STRIP	m2_rate	1/2
+STRIP	m2_rate	1/2D
+STRIP	m2_rate	1/2T
+STRIP	m2_rate	1/4
+STRIP	m2_rate	1/4D
+STRIP	m2_rate	1/4T
+STRIP	m2_rate	1/8
+STRIP	m2_rate	16 BAR
+STRIP	m2_rate	2 BAR
+STRIP	m2_rate	3 BAR
+STRIP	m2_rate	3/16
+STRIP	m2_rate	32 BAR
+STRIP	m2_rate	4 BAR
+STRIP	m2_rate	5 BAR
+STRIP	m2_rate	5/16
+STRIP	m2_rate	64 BAR
+STRIP	m2_rate	7 BAR
+STRIP	m2_rate	7/16
+STRIP	m2_rate	8 BAR
+STRIP	m2_src
+STRIP	m2_src	DRIFT
+STRIP	m2_src	ENVELOPE
+STRIP	m2_src	INPUT
+STRIP	m2_src	KICK
+STRIP	m2_src	OFF
+STRIP	m2_src	RAMP DOWN
+STRIP	m2_src	RAMP UP
+STRIP	m2_src	RANDOM
+STRIP	m2_src	SINE
+STRIP	m2_src	SQUARE
+STRIP	m2_src	STEPS
+STRIP	m2_src	TRIANGLE
+STRIP	m2_target
+STRIP	macro_amt
+STRIP	macro_src
+STRIP	macro_src	MACRO 1
+STRIP	macro_src	MACRO 2
+STRIP	macro_src	MACRO 3
+STRIP	macro_src	MACRO 4
+STRIP	macro_src	MACRO 5
+STRIP	macro_src	MACRO 6
+STRIP	macro_src	OFF
+STRIP	pattern
+STRIP	pattern	8THS
+STRIP	pattern	BROKEN
+STRIP	pattern	CLAVE
+STRIP	pattern	DOTTED
+STRIP	pattern	FULL
+STRIP	pattern	GALLOP
+STRIP	pattern	OFF 8THS
+STRIP	pattern	OFFBEAT
+STRIP	pattern	PUMP
+STRIP	pattern	SKIP 1
+STRIP	pattern	STAB
+STRIP	pattern	TRESILLO
+STRIP	pocket
+STRIP	pocket_shape
+STRIP	rate
+STRIP	rate	1/16
+STRIP	rate	1/32
+STRIP	rate	1/8
+STRIP	res
+STRIP	role
+STRIP	role	BASS
+STRIP	role	DECK
+STRIP	role	KICK
+STRIP	role	LEAD
+STRIP	role	OTHER
+STRIP	role	PAD
+STRIP	role	PERC
+STRIP	role	RUMBLE
+STRIP	role	VOICE
+STRIP	sensitivity
+STRIP	slow
+STRIP	slow	1 BAR
+STRIP	slow	128 BAR
+STRIP	slow	16 BAR
+STRIP	slow	2 BAR
+STRIP	slow	32 BAR
+STRIP	slow	4 BAR
+STRIP	slow	64 BAR
+STRIP	slow	8 BAR
+STRIP	slow	CONTROL
+STRIP	slow	OFF
+STRIP	space
+STRIP	space_size
+STRIP	space_type
+STRIP	space_type	DUB ECHO
+STRIP	space_type	REVERB
+STRIP	throw
+TAP	alloc
+TAP	level
+TAP	m1_depth
+TAP	m1_rate
+TAP	m1_rate	1 BAR
+TAP	m1_rate	1/16
+TAP	m1_rate	1/2
+TAP	m1_rate	1/2D
+TAP	m1_rate	1/2T
+TAP	m1_rate	1/4
+TAP	m1_rate	1/4D
+TAP	m1_rate	1/4T
+TAP	m1_rate	1/8
+TAP	m1_rate	16 BAR
+TAP	m1_rate	2 BAR
+TAP	m1_rate	3 BAR
+TAP	m1_rate	3/16
+TAP	m1_rate	32 BAR
+TAP	m1_rate	4 BAR
+TAP	m1_rate	5 BAR
+TAP	m1_rate	5/16
+TAP	m1_rate	64 BAR
+TAP	m1_rate	7 BAR
+TAP	m1_rate	7/16
+TAP	m1_rate	8 BAR
+TAP	m1_src
+TAP	m1_src	DRIFT
+TAP	m1_src	ENVELOPE
+TAP	m1_src	INPUT
+TAP	m1_src	KICK
+TAP	m1_src	OFF
+TAP	m1_src	RAMP DOWN
+TAP	m1_src	RAMP UP
+TAP	m1_src	RANDOM
+TAP	m1_src	SINE
+TAP	m1_src	SQUARE
+TAP	m1_src	STEPS
+TAP	m1_src	TRIANGLE
+TAP	m1_target
+TAP	m2_depth
+TAP	m2_rate
+TAP	m2_rate	1 BAR
+TAP	m2_rate	1/16
+TAP	m2_rate	1/2
+TAP	m2_rate	1/2D
+TAP	m2_rate	1/2T
+TAP	m2_rate	1/4
+TAP	m2_rate	1/4D
+TAP	m2_rate	1/4T
+TAP	m2_rate	1/8
+TAP	m2_rate	16 BAR
+TAP	m2_rate	2 BAR
+TAP	m2_rate	3 BAR
+TAP	m2_rate	3/16
+TAP	m2_rate	32 BAR
+TAP	m2_rate	4 BAR
+TAP	m2_rate	5 BAR
+TAP	m2_rate	5/16
+TAP	m2_rate	64 BAR
+TAP	m2_rate	7 BAR
+TAP	m2_rate	7/16
+TAP	m2_rate	8 BAR
+TAP	m2_src
+TAP	m2_src	DRIFT
+TAP	m2_src	ENVELOPE
+TAP	m2_src	INPUT
+TAP	m2_src	KICK
+TAP	m2_src	OFF
+TAP	m2_src	RAMP DOWN
+TAP	m2_src	RAMP UP
+TAP	m2_src	RANDOM
+TAP	m2_src	SINE
+TAP	m2_src	SQUARE
+TAP	m2_src	STEPS
+TAP	m2_src	TRIANGLE
+TAP	m2_target
+TAP	macro_amt
+TAP	macro_src
+TAP	macro_src	MACRO 1
+TAP	macro_src	MACRO 2
+TAP	macro_src	MACRO 3
+TAP	macro_src	MACRO 4
+TAP	macro_src	MACRO 5
+TAP	macro_src	MACRO 6
+TAP	macro_src	OFF
+TAP	pocket_depth
+TAP	pocket_shape
+TAP	role
+TAP	role	BASS
+TAP	role	DECK
+TAP	role	KICK
+TAP	role	LEAD
+TAP	role	OTHER
+TAP	role	PAD
+TAP	role	PERC
+TAP	role	RUMBLE
+TAP	role	VOICE
+TAP	slow
+TAP	slow	1 BAR
+TAP	slow	128 BAR
+TAP	slow	16 BAR
+TAP	slow	2 BAR
+TAP	slow	32 BAR
+TAP	slow	4 BAR
+TAP	slow	64 BAR
+TAP	slow	8 BAR
+TAP	slow	CONTROL
+TAP	slow	OFF
+TERROIR	b1_decay
+TERROIR	b1_level
+TERROIR	b1_place
+TERROIR	b1_place	1
+TERROIR	b1_place	2
+TERROIR	b1_place	3
+TERROIR	b1_place	4
+TERROIR	b1_place	5
+TERROIR	b1_place	6
+TERROIR	b1_place	7
+TERROIR	b1_place	8
+TERROIR	b1_place	PLACE
+TERROIR	b1_size
+TERROIR	b2_decay
+TERROIR	b2_level
+TERROIR	b2_place
+TERROIR	b2_place	1
+TERROIR	b2_place	2
+TERROIR	b2_place	3
+TERROIR	b2_place	4
+TERROIR	b2_place	5
+TERROIR	b2_place	6
+TERROIR	b2_place	7
+TERROIR	b2_place	8
+TERROIR	b2_place	PLACE
+TERROIR	b2_size
+TERROIR	b3_decay
+TERROIR	b3_level
+TERROIR	b3_place
+TERROIR	b3_place	1
+TERROIR	b3_place	2
+TERROIR	b3_place	3
+TERROIR	b3_place	4
+TERROIR	b3_place	5
+TERROIR	b3_place	6
+TERROIR	b3_place	7
+TERROIR	b3_place	8
+TERROIR	b3_place	PLACE
+TERROIR	b3_size
+TERROIR	bands
+TERROIR	bx_high
+TERROIR	bx_low
+TERROIR	dark
+TERROIR	decay
+TERROIR	dry
+TERROIR	duck
+TERROIR	duck_for
+TERROIR	duck_for	KICK
+TERROIR	duck_for	KICK AND SOURCE
+TERROIR	duck_for	SOURCE
+TERROIR	duck_shape
+TERROIR	freeze
+TERROIR	import
+TERROIR	import	AUTO
+TERROIR	import	CLAP
+TERROIR	import	IR FILE
+TERROIR	import	SWEEP
+TERROIR	input
+TERROIR	input	ALWAYS
+TERROIR	input	THROW ONLY
+TERROIR	length
+TERROIR	length	1 BAR
+TERROIR	length	1/16
+TERROIR	length	1/2
+TERROIR	length	1/4
+TERROIR	length	1/8
+TERROIR	length	2 BAR
+TERROIR	length	4 BAR
+TERROIR	length	FULL
+TERROIR	lo_cut
+TERROIR	m1_depth
+TERROIR	m1_rate
+TERROIR	m1_rate	1 BAR
+TERROIR	m1_rate	1/16
+TERROIR	m1_rate	1/2
+TERROIR	m1_rate	1/2D
+TERROIR	m1_rate	1/2T
+TERROIR	m1_rate	1/4
+TERROIR	m1_rate	1/4D
+TERROIR	m1_rate	1/4T
+TERROIR	m1_rate	1/8
+TERROIR	m1_rate	16 BAR
+TERROIR	m1_rate	2 BAR
+TERROIR	m1_rate	3 BAR
+TERROIR	m1_rate	3/16
+TERROIR	m1_rate	32 BAR
+TERROIR	m1_rate	4 BAR
+TERROIR	m1_rate	5 BAR
+TERROIR	m1_rate	5/16
+TERROIR	m1_rate	64 BAR
+TERROIR	m1_rate	7 BAR
+TERROIR	m1_rate	7/16
+TERROIR	m1_rate	8 BAR
+TERROIR	m1_src
+TERROIR	m1_src	DRIFT
+TERROIR	m1_src	ENVELOPE
+TERROIR	m1_src	INPUT
+TERROIR	m1_src	KICK
+TERROIR	m1_src	OFF
+TERROIR	m1_src	RAMP DOWN
+TERROIR	m1_src	RAMP UP
+TERROIR	m1_src	RANDOM
+TERROIR	m1_src	SINE
+TERROIR	m1_src	SQUARE
+TERROIR	m1_src	STEPS
+TERROIR	m1_src	TRIANGLE
+TERROIR	m1_target
+TERROIR	m2_depth
+TERROIR	m2_rate
+TERROIR	m2_rate	1 BAR
+TERROIR	m2_rate	1/16
+TERROIR	m2_rate	1/2
+TERROIR	m2_rate	1/2D
+TERROIR	m2_rate	1/2T
+TERROIR	m2_rate	1/4
+TERROIR	m2_rate	1/4D
+TERROIR	m2_rate	1/4T
+TERROIR	m2_rate	1/8
+TERROIR	m2_rate	16 BAR
+TERROIR	m2_rate	2 BAR
+TERROIR	m2_rate	3 BAR
+TERROIR	m2_rate	3/16
+TERROIR	m2_rate	32 BAR
+TERROIR	m2_rate	4 BAR
+TERROIR	m2_rate	5 BAR
+TERROIR	m2_rate	5/16
+TERROIR	m2_rate	64 BAR
+TERROIR	m2_rate	7 BAR
+TERROIR	m2_rate	7/16
+TERROIR	m2_rate	8 BAR
+TERROIR	m2_src
+TERROIR	m2_src	DRIFT
+TERROIR	m2_src	ENVELOPE
+TERROIR	m2_src	INPUT
+TERROIR	m2_src	KICK
+TERROIR	m2_src	OFF
+TERROIR	m2_src	RAMP DOWN
+TERROIR	m2_src	RAMP UP
+TERROIR	m2_src	RANDOM
+TERROIR	m2_src	SINE
+TERROIR	m2_src	SQUARE
+TERROIR	m2_src	STEPS
+TERROIR	m2_src	TRIANGLE
+TERROIR	m2_target
+TERROIR	macro_amt
+TERROIR	macro_src
+TERROIR	macro_src	MACRO 1
+TERROIR	macro_src	MACRO 2
+TERROIR	macro_src	MACRO 3
+TERROIR	macro_src	MACRO 4
+TERROIR	macro_src	MACRO 5
+TERROIR	macro_src	MACRO 6
+TERROIR	macro_src	OFF
+TERROIR	mix
+TERROIR	place
+TERROIR	place	1
+TERROIR	place	2
+TERROIR	place	3
+TERROIR	place	4
+TERROIR	place	5
+TERROIR	place	6
+TERROIR	place	7
+TERROIR	place	8
+TERROIR	predelay
+TERROIR	predelay	0
+TERROIR	predelay	1/16
+TERROIR	predelay	1/32
+TERROIR	predelay	1/4
+TERROIR	predelay	1/64
+TERROIR	predelay	1/8
+TERROIR	reverse
+TERROIR	size
+TERROIR	slow
+TERROIR	slow	1 BAR
+TERROIR	slow	128 BAR
+TERROIR	slow	16 BAR
+TERROIR	slow	2 BAR
+TERROIR	slow	32 BAR
+TERROIR	slow	4 BAR
+TERROIR	slow	64 BAR
+TERROIR	slow	8 BAR
+TERROIR	slow	CONTROL
+TERROIR	slow	OFF
+TERROIR	start
+TERROIR	throw
+TERROIR	width
+TONE	air
+TONE	level
+TONE	low
+TONE	m1_depth
+TONE	m1_rate
+TONE	m1_rate	1 BAR
+TONE	m1_rate	1/16
+TONE	m1_rate	1/2
+TONE	m1_rate	1/2D
+TONE	m1_rate	1/2T
+TONE	m1_rate	1/4
+TONE	m1_rate	1/4D
+TONE	m1_rate	1/4T
+TONE	m1_rate	1/8
+TONE	m1_rate	16 BAR
+TONE	m1_rate	2 BAR
+TONE	m1_rate	3 BAR
+TONE	m1_rate	3/16
+TONE	m1_rate	32 BAR
+TONE	m1_rate	4 BAR
+TONE	m1_rate	5 BAR
+TONE	m1_rate	5/16
+TONE	m1_rate	64 BAR
+TONE	m1_rate	7 BAR
+TONE	m1_rate	7/16
+TONE	m1_rate	8 BAR
+TONE	m1_src
+TONE	m1_src	DRIFT
+TONE	m1_src	ENVELOPE
+TONE	m1_src	INPUT
+TONE	m1_src	KICK
+TONE	m1_src	OFF
+TONE	m1_src	RAMP DOWN
+TONE	m1_src	RAMP UP
+TONE	m1_src	RANDOM
+TONE	m1_src	SINE
+TONE	m1_src	SQUARE
+TONE	m1_src	STEPS
+TONE	m1_src	TRIANGLE
+TONE	m1_target
+TONE	m2_depth
+TONE	m2_rate
+TONE	m2_rate	1 BAR
+TONE	m2_rate	1/16
+TONE	m2_rate	1/2
+TONE	m2_rate	1/2D
+TONE	m2_rate	1/2T
+TONE	m2_rate	1/4
+TONE	m2_rate	1/4D
+TONE	m2_rate	1/4T
+TONE	m2_rate	1/8
+TONE	m2_rate	16 BAR
+TONE	m2_rate	2 BAR
+TONE	m2_rate	3 BAR
+TONE	m2_rate	3/16
+TONE	m2_rate	32 BAR
+TONE	m2_rate	4 BAR
+TONE	m2_rate	5 BAR
+TONE	m2_rate	5/16
+TONE	m2_rate	64 BAR
+TONE	m2_rate	7 BAR
+TONE	m2_rate	7/16
+TONE	m2_rate	8 BAR
+TONE	m2_src
+TONE	m2_src	DRIFT
+TONE	m2_src	ENVELOPE
+TONE	m2_src	INPUT
+TONE	m2_src	KICK
+TONE	m2_src	OFF
+TONE	m2_src	RAMP DOWN
+TONE	m2_src	RAMP UP
+TONE	m2_src	RANDOM
+TONE	m2_src	SINE
+TONE	m2_src	SQUARE
+TONE	m2_src	STEPS
+TONE	m2_src	TRIANGLE
+TONE	m2_target
+TONE	macro_amt
+TONE	macro_src
+TONE	macro_src	MACRO 1
+TONE	macro_src	MACRO 2
+TONE	macro_src	MACRO 3
+TONE	macro_src	MACRO 4
+TONE	macro_src	MACRO 5
+TONE	macro_src	MACRO 6
+TONE	macro_src	OFF
+TONE	mud
+TONE	presence
+TONE	slow
+TONE	slow	1 BAR
+TONE	slow	128 BAR
+TONE	slow	16 BAR
+TONE	slow	2 BAR
+TONE	slow	32 BAR
+TONE	slow	4 BAR
+TONE	slow	64 BAR
+TONE	slow	8 BAR
+TONE	slow	CONTROL
+TONE	slow	OFF
+TONE	tilt
+VOICE	density
+VOICE	echo_prob
+VOICE	echo_space
+VOICE	echo_space	1/16
+VOICE	echo_space	1/16T
+VOICE	echo_space	1/32
+VOICE	echo_space	1/8
+VOICE	echo_space	1/8D
+VOICE	echo_space	1/8T
+VOICE	echo_swing
+VOICE	fg_body
+VOICE	fg_char
+VOICE	fg_click
+VOICE	fg_curve
+VOICE	fg_drive
+VOICE	fg_flip
+VOICE	fg_gdark
+VOICE	fg_gduck
+VOICE	fg_glen
+VOICE	fg_grec
+VOICE	fg_ground
+VOICE	fg_gwidth
+VOICE	fg_hang
+VOICE	fg_hdec
+VOICE	fg_hold
+VOICE	fg_icut
+VOICE	fg_ilen
+VOICE	fg_impact
+VOICE	fg_ipitch
+VOICE	fg_iwidth
+VOICE	fg_low
+VOICE	fg_phase
+VOICE	fg_pos
+VOICE	fg_ptime
+VOICE	fg_punch
+VOICE	fg_solo
+VOICE	fg_tone
+VOICE	fg_tune
+VOICE	fg_vary
+VOICE	filter
+VOICE	gate
+VOICE	key_follow
+VOICE	layer
+VOICE	layer_model
+VOICE	layer_model	KICK FORGE
+VOICE	layer_model	SAMPLE
+VOICE	layer_model	SYNTH
+VOICE	level
+VOICE	m1_depth
+VOICE	m1_rate
+VOICE	m1_rate	1 BAR
+VOICE	m1_rate	1/16
+VOICE	m1_rate	1/2
+VOICE	m1_rate	1/2D
+VOICE	m1_rate	1/2T
+VOICE	m1_rate	1/4
+VOICE	m1_rate	1/4D
+VOICE	m1_rate	1/4T
+VOICE	m1_rate	1/8
+VOICE	m1_rate	16 BAR
+VOICE	m1_rate	2 BAR
+VOICE	m1_rate	3 BAR
+VOICE	m1_rate	3/16
+VOICE	m1_rate	32 BAR
+VOICE	m1_rate	4 BAR
+VOICE	m1_rate	5 BAR
+VOICE	m1_rate	5/16
+VOICE	m1_rate	64 BAR
+VOICE	m1_rate	7 BAR
+VOICE	m1_rate	7/16
+VOICE	m1_rate	8 BAR
+VOICE	m1_src
+VOICE	m1_src	DRIFT
+VOICE	m1_src	ENVELOPE
+VOICE	m1_src	KICK
+VOICE	m1_src	NOTES
+VOICE	m1_src	OFF
+VOICE	m1_src	RAMP DOWN
+VOICE	m1_src	RAMP UP
+VOICE	m1_src	RANDOM
+VOICE	m1_src	SINE
+VOICE	m1_src	SQUARE
+VOICE	m1_src	STEPS
+VOICE	m1_src	TRIANGLE
+VOICE	m1_target
+VOICE	m2_depth
+VOICE	m2_rate
+VOICE	m2_rate	1 BAR
+VOICE	m2_rate	1/16
+VOICE	m2_rate	1/2
+VOICE	m2_rate	1/2D
+VOICE	m2_rate	1/2T
+VOICE	m2_rate	1/4
+VOICE	m2_rate	1/4D
+VOICE	m2_rate	1/4T
+VOICE	m2_rate	1/8
+VOICE	m2_rate	16 BAR
+VOICE	m2_rate	2 BAR
+VOICE	m2_rate	3 BAR
+VOICE	m2_rate	3/16
+VOICE	m2_rate	32 BAR
+VOICE	m2_rate	4 BAR
+VOICE	m2_rate	5 BAR
+VOICE	m2_rate	5/16
+VOICE	m2_rate	64 BAR
+VOICE	m2_rate	7 BAR
+VOICE	m2_rate	7/16
+VOICE	m2_rate	8 BAR
+VOICE	m2_src
+VOICE	m2_src	DRIFT
+VOICE	m2_src	ENVELOPE
+VOICE	m2_src	KICK
+VOICE	m2_src	NOTES
+VOICE	m2_src	OFF
+VOICE	m2_src	RAMP DOWN
+VOICE	m2_src	RAMP UP
+VOICE	m2_src	RANDOM
+VOICE	m2_src	SINE
+VOICE	m2_src	SQUARE
+VOICE	m2_src	STEPS
+VOICE	m2_src	TRIANGLE
+VOICE	m2_target
+VOICE	macro_amt
+VOICE	macro_src
+VOICE	macro_src	MACRO 1
+VOICE	macro_src	MACRO 2
+VOICE	macro_src	MACRO 3
+VOICE	macro_src	MACRO 4
+VOICE	macro_src	MACRO 5
+VOICE	macro_src	MACRO 6
+VOICE	macro_src	OFF
+VOICE	model
+VOICE	model	KICK FORGE
+VOICE	model	SAMPLE
+VOICE	model	SYNTH
+VOICE	mono
+VOICE	plays
+VOICE	plays	HITS
+VOICE	plays	NOTES
+VOICE	pocket_depth
+VOICE	pocket_post
+VOICE	pocket_shape
+VOICE	res
+VOICE	slow
+VOICE	slow	1 BAR
+VOICE	slow	128 BAR
+VOICE	slow	16 BAR
+VOICE	slow	2 BAR
+VOICE	slow	32 BAR
+VOICE	slow	4 BAR
+VOICE	slow	64 BAR
+VOICE	slow	8 BAR
+VOICE	slow	CONTROL
+VOICE	slow	OFF
+VOICE	sp_attack
+VOICE	sp_bars
+VOICE	sp_bars	1 BAR
+VOICE	sp_bars	16 BARS
+VOICE	sp_bars	2 BARS
+VOICE	sp_bars	32 BARS
+VOICE	sp_bars	4 BARS
+VOICE	sp_bars	8 BARS
+VOICE	sp_bars	AUTO
+VOICE	sp_base
+VOICE	sp_base	A#-1
+VOICE	sp_base	A#-2
+VOICE	sp_base	A#0
+VOICE	sp_base	A#1
+VOICE	sp_base	A#2
+VOICE	sp_base	A#3
+VOICE	sp_base	A#4
+VOICE	sp_base	A#5
+VOICE	sp_base	A#6
+VOICE	sp_base	A#7
+VOICE	sp_base	A-1
+VOICE	sp_base	A-2
+VOICE	sp_base	A0
+VOICE	sp_base	A1
+VOICE	sp_base	A2
+VOICE	sp_base	A3
+VOICE	sp_base	A4
+VOICE	sp_base	A5
+VOICE	sp_base	A6
+VOICE	sp_base	A7
+VOICE	sp_base	B-1
+VOICE	sp_base	B-2
+VOICE	sp_base	B0
+VOICE	sp_base	B1
+VOICE	sp_base	B2
+VOICE	sp_base	B3
+VOICE	sp_base	B4
+VOICE	sp_base	B5
+VOICE	sp_base	B6
+VOICE	sp_base	B7
+VOICE	sp_base	C#-1
+VOICE	sp_base	C#-2
+VOICE	sp_base	C#0
+VOICE	sp_base	C#1
+VOICE	sp_base	C#2
+VOICE	sp_base	C#3
+VOICE	sp_base	C#4
+VOICE	sp_base	C#5
+VOICE	sp_base	C#6
+VOICE	sp_base	C#7
+VOICE	sp_base	C#8
+VOICE	sp_base	C-1
+VOICE	sp_base	C-2
+VOICE	sp_base	C0
+VOICE	sp_base	C1
+VOICE	sp_base	C2
+VOICE	sp_base	C3
+VOICE	sp_base	C4
+VOICE	sp_base	C5
+VOICE	sp_base	C6
+VOICE	sp_base	C7
+VOICE	sp_base	C8
+VOICE	sp_base	D#-1
+VOICE	sp_base	D#-2
+VOICE	sp_base	D#0
+VOICE	sp_base	D#1
+VOICE	sp_base	D#2
+VOICE	sp_base	D#3
+VOICE	sp_base	D#4
+VOICE	sp_base	D#5
+VOICE	sp_base	D#6
+VOICE	sp_base	D#7
+VOICE	sp_base	D#8
+VOICE	sp_base	D-1
+VOICE	sp_base	D-2
+VOICE	sp_base	D0
+VOICE	sp_base	D1
+VOICE	sp_base	D2
+VOICE	sp_base	D3
+VOICE	sp_base	D4
+VOICE	sp_base	D5
+VOICE	sp_base	D6
+VOICE	sp_base	D7
+VOICE	sp_base	D8
+VOICE	sp_base	E-1
+VOICE	sp_base	E-2
+VOICE	sp_base	E0
+VOICE	sp_base	E1
+VOICE	sp_base	E2
+VOICE	sp_base	E3
+VOICE	sp_base	E4
+VOICE	sp_base	E5
+VOICE	sp_base	E6
+VOICE	sp_base	E7
+VOICE	sp_base	E8
+VOICE	sp_base	F#-1
+VOICE	sp_base	F#-2
+VOICE	sp_base	F#0
+VOICE	sp_base	F#1
+VOICE	sp_base	F#2
+VOICE	sp_base	F#3
+VOICE	sp_base	F#4
+VOICE	sp_base	F#5
+VOICE	sp_base	F#6
+VOICE	sp_base	F#7
+VOICE	sp_base	F#8
+VOICE	sp_base	F-1
+VOICE	sp_base	F-2
+VOICE	sp_base	F0
+VOICE	sp_base	F1
+VOICE	sp_base	F2
+VOICE	sp_base	F3
+VOICE	sp_base	F4
+VOICE	sp_base	F5
+VOICE	sp_base	F6
+VOICE	sp_base	F7
+VOICE	sp_base	F8
+VOICE	sp_base	G#-1
+VOICE	sp_base	G#-2
+VOICE	sp_base	G#0
+VOICE	sp_base	G#1
+VOICE	sp_base	G#2
+VOICE	sp_base	G#3
+VOICE	sp_base	G#4
+VOICE	sp_base	G#5
+VOICE	sp_base	G#6
+VOICE	sp_base	G#7
+VOICE	sp_base	G-1
+VOICE	sp_base	G-2
+VOICE	sp_base	G0
+VOICE	sp_base	G1
+VOICE	sp_base	G2
+VOICE	sp_base	G3
+VOICE	sp_base	G4
+VOICE	sp_base	G5
+VOICE	sp_base	G6
+VOICE	sp_base	G7
+VOICE	sp_base	G8
+VOICE	sp_choke
+VOICE	sp_count
+VOICE	sp_cut01
+VOICE	sp_cut02
+VOICE	sp_cut03
+VOICE	sp_cut04
+VOICE	sp_cut05
+VOICE	sp_cut06
+VOICE	sp_cut07
+VOICE	sp_cut08
+VOICE	sp_cut09
+VOICE	sp_cut10
+VOICE	sp_cut11
+VOICE	sp_cut12
+VOICE	sp_cut13
+VOICE	sp_cut14
+VOICE	sp_cut15
+VOICE	sp_cut16
+VOICE	sp_cut17
+VOICE	sp_cut18
+VOICE	sp_cut19
+VOICE	sp_cut20
+VOICE	sp_cut21
+VOICE	sp_cut22
+VOICE	sp_cut23
+VOICE	sp_cut24
+VOICE	sp_cut25
+VOICE	sp_cut26
+VOICE	sp_cut27
+VOICE	sp_cut28
+VOICE	sp_cut29
+VOICE	sp_cut30
+VOICE	sp_cut31
+VOICE	sp_cut32
+VOICE	sp_cycle
+VOICE	sp_cycle	OFF
+VOICE	sp_cycle	RANDOM
+VOICE	sp_cycle	ROUND
+VOICE	sp_drive
+VOICE	sp_end
+VOICE	sp_fin
+VOICE	sp_fout
+VOICE	sp_gain
+VOICE	sp_gsync
+VOICE	sp_gsync	1/16
+VOICE	sp_gsync	1/32
+VOICE	sp_gsync	1/4
+VOICE	sp_gsync	1/8
+VOICE	sp_gsync	FREE
+VOICE	sp_lend
+VOICE	sp_lock
+VOICE	sp_lock	BAR
+VOICE	sp_lock	OFF
+VOICE	sp_loop
+VOICE	sp_lstart
+VOICE	sp_method
+VOICE	sp_method	GRAIN
+VOICE	sp_method	REPITCH
+VOICE	sp_method	STRETCH
+VOICE	sp_norm
+VOICE	sp_notes
+VOICE	sp_notes	PITCH
+VOICE	sp_notes	SLICES
+VOICE	sp_play
+VOICE	sp_play	HELD
+VOICE	sp_play	THROUGH
+VOICE	sp_pos
+VOICE	sp_pspread
+VOICE	sp_rate
+VOICE	sp_release
+VOICE	sp_rev
+VOICE	sp_root
+VOICE	sp_root	A#-1
+VOICE	sp_root	A#-2
+VOICE	sp_root	A#0
+VOICE	sp_root	A#1
+VOICE	sp_root	A#2
+VOICE	sp_root	A#3
+VOICE	sp_root	A#4
+VOICE	sp_root	A#5
+VOICE	sp_root	A#6
+VOICE	sp_root	A#7
+VOICE	sp_root	A-1
+VOICE	sp_root	A-2
+VOICE	sp_root	A0
+VOICE	sp_root	A1
+VOICE	sp_root	A2
+VOICE	sp_root	A3
+VOICE	sp_root	A4
+VOICE	sp_root	A5
+VOICE	sp_root	A6
+VOICE	sp_root	A7
+VOICE	sp_root	B-1
+VOICE	sp_root	B-2
+VOICE	sp_root	B0
+VOICE	sp_root	B1
+VOICE	sp_root	B2
+VOICE	sp_root	B3
+VOICE	sp_root	B4
+VOICE	sp_root	B5
+VOICE	sp_root	B6
+VOICE	sp_root	B7
+VOICE	sp_root	C#-1
+VOICE	sp_root	C#-2
+VOICE	sp_root	C#0
+VOICE	sp_root	C#1
+VOICE	sp_root	C#2
+VOICE	sp_root	C#3
+VOICE	sp_root	C#4
+VOICE	sp_root	C#5
+VOICE	sp_root	C#6
+VOICE	sp_root	C#7
+VOICE	sp_root	C#8
+VOICE	sp_root	C-1
+VOICE	sp_root	C-2
+VOICE	sp_root	C0
+VOICE	sp_root	C1
+VOICE	sp_root	C2
+VOICE	sp_root	C3
+VOICE	sp_root	C4
+VOICE	sp_root	C5
+VOICE	sp_root	C6
+VOICE	sp_root	C7
+VOICE	sp_root	C8
+VOICE	sp_root	D#-1
+VOICE	sp_root	D#-2
+VOICE	sp_root	D#0
+VOICE	sp_root	D#1
+VOICE	sp_root	D#2
+VOICE	sp_root	D#3
+VOICE	sp_root	D#4
+VOICE	sp_root	D#5
+VOICE	sp_root	D#6
+VOICE	sp_root	D#7
+VOICE	sp_root	D#8
+VOICE	sp_root	D-1
+VOICE	sp_root	D-2
+VOICE	sp_root	D0
+VOICE	sp_root	D1
+VOICE	sp_root	D2
+VOICE	sp_root	D3
+VOICE	sp_root	D4
+VOICE	sp_root	D5
+VOICE	sp_root	D6
+VOICE	sp_root	D7
+VOICE	sp_root	D8
+VOICE	sp_root	E-1
+VOICE	sp_root	E-2
+VOICE	sp_root	E0
+VOICE	sp_root	E1
+VOICE	sp_root	E2
+VOICE	sp_root	E3
+VOICE	sp_root	E4
+VOICE	sp_root	E5
+VOICE	sp_root	E6
+VOICE	sp_root	E7
+VOICE	sp_root	E8
+VOICE	sp_root	F#-1
+VOICE	sp_root	F#-2
+VOICE	sp_root	F#0
+VOICE	sp_root	F#1
+VOICE	sp_root	F#2
+VOICE	sp_root	F#3
+VOICE	sp_root	F#4
+VOICE	sp_root	F#5
+VOICE	sp_root	F#6
+VOICE	sp_root	F#7
+VOICE	sp_root	F#8
+VOICE	sp_root	F-1
+VOICE	sp_root	F-2
+VOICE	sp_root	F0
+VOICE	sp_root	F1
+VOICE	sp_root	F2
+VOICE	sp_root	F3
+VOICE	sp_root	F4
+VOICE	sp_root	F5
+VOICE	sp_root	F6
+VOICE	sp_root	F7
+VOICE	sp_root	F8
+VOICE	sp_root	FOUND
+VOICE	sp_root	G#-1
+VOICE	sp_root	G#-2
+VOICE	sp_root	G#0
+VOICE	sp_root	G#1
+VOICE	sp_root	G#2
+VOICE	sp_root	G#3
+VOICE	sp_root	G#4
+VOICE	sp_root	G#5
+VOICE	sp_root	G#6
+VOICE	sp_root	G#7
+VOICE	sp_root	G-1
+VOICE	sp_root	G-2
+VOICE	sp_root	G0
+VOICE	sp_root	G1
+VOICE	sp_root	G2
+VOICE	sp_root	G3
+VOICE	sp_root	G4
+VOICE	sp_root	G5
+VOICE	sp_root	G6
+VOICE	sp_root	G7
+VOICE	sp_root	G8
+VOICE	sp_scan
+VOICE	sp_sens
+VOICE	sp_shape
+VOICE	sp_size
+VOICE	sp_sliceby
+VOICE	sp_sliceby	BEATS
+VOICE	sp_sliceby	EQUAL
+VOICE	sp_sliceby	MARKERS
+VOICE	sp_sliceby	ONSETS
+VOICE	sp_spread
+VOICE	sp_start
+VOICE	sp_tune
+VOICE	sp_vary
+VOICE	sp_vels
+VOICE	sp_warp
+VOICE	sp_wd01
+VOICE	sp_wd02
+VOICE	sp_wd03
+VOICE	sp_wd04
+VOICE	sp_wd05
+VOICE	sp_wd06
+VOICE	sp_wd07
+VOICE	sp_wd08
+VOICE	sp_wd09
+VOICE	sp_wd10
+VOICE	sp_wd11
+VOICE	sp_wd12
+VOICE	sp_wd13
+VOICE	sp_wd14
+VOICE	sp_wd15
+VOICE	sp_wd16
+VOICE	sp_ws01
+VOICE	sp_ws02
+VOICE	sp_ws03
+VOICE	sp_ws04
+VOICE	sp_ws05
+VOICE	sp_ws06
+VOICE	sp_ws07
+VOICE	sp_ws08
+VOICE	sp_ws09
+VOICE	sp_ws10
+VOICE	sp_ws11
+VOICE	sp_ws12
+VOICE	sp_ws13
+VOICE	sp_ws14
+VOICE	sp_ws15
+VOICE	sp_ws16
+VOICE	sp_xfade
+VOICE	split
+VOICE	split_hz
+VOICE	sy_accent
+VOICE	sy_am
+VOICE	sy_attack
+VOICE	sy_body
+VOICE	sy_body	BAR
+VOICE	sy_body	BELL
+VOICE	sy_body	GONG
+VOICE	sy_body	MEMBRANE
+VOICE	sy_body	OFF
+VOICE	sy_body	PLATE
+VOICE	sy_body	TUBE
+VOICE	sy_body_decay
+VOICE	sy_body_mix
+VOICE	sy_body_tone
+VOICE	sy_burst_gap
+VOICE	sy_bursts
+VOICE	sy_chord
+VOICE	sy_chord	5TH
+VOICE	sy_chord	MAJ
+VOICE	sy_chord	MAJ7
+VOICE	sy_chord	MIN
+VOICE	sy_chord	MIN7
+VOICE	sy_chord	MIN9
+VOICE	sy_chord	NONE
+VOICE	sy_chord	OCT
+VOICE	sy_chord	SUS4
+VOICE	sy_circuit
+VOICE	sy_circuit	CLEAN BP
+VOICE	sy_circuit	CLEAN HP
+VOICE	sy_circuit	CLEAN LP
+VOICE	sy_circuit	DIODE
+VOICE	sy_circuit	LADDER
+VOICE	sy_circuit	MS-20
+VOICE	sy_color
+VOICE	sy_cutoff
+VOICE	sy_decay
+VOICE	sy_detune
+VOICE	sy_drift
+VOICE	sy_drive
+VOICE	sy_envamt
+VOICE	sy_fine_b
+VOICE	sy_fm
+VOICE	sy_frames
+VOICE	sy_frames	CHOP
+VOICE	sy_frames	PITCH
+VOICE	sy_gain
+VOICE	sy_glide
+VOICE	sy_keytrack
+VOICE	sy_lpg
+VOICE	sy_mattack
+VOICE	sy_mix
+VOICE	sy_noise
+VOICE	sy_patch
+VOICE	sy_patch	ACID 303
+VOICE	sy_patch	BAR
+VOICE	sy_patch	BASS LADDER
+VOICE	sy_patch	BELL
+VOICE	sy_patch	CLAP
+VOICE	sy_patch	CLAVE
+VOICE	sy_patch	COWBELL
+VOICE	sy_patch	CRASH
+VOICE	sy_patch	DUB WASH
+VOICE	sy_patch	FM 4-OP
+VOICE	sy_patch	FM BASS
+VOICE	sy_patch	FM BELL
+VOICE	sy_patch	GONG
+VOICE	sy_patch	HAT 606
+VOICE	sy_patch	HAT 808
+VOICE	sy_patch	HAT 909
+VOICE	sy_patch	HOOVER
+VOICE	sy_patch	INIT
+VOICE	sy_patch	MEMBRANE
+VOICE	sy_patch	MONO 101
+VOICE	sy_patch	MS-20
+VOICE	sy_patch	NOISE BED
+VOICE	sy_patch	OFFBEAT
+VOICE	sy_patch	OPEN HAT
+VOICE	sy_patch	ORGAN M1
+VOICE	sy_patch	PLATE
+VOICE	sy_patch	POLY PAD
+VOICE	sy_patch	RIDE
+VOICE	sy_patch	RIM
+VOICE	sy_patch	SHAKER
+VOICE	sy_patch	SINE SUB
+VOICE	sy_patch	STAB DETROIT
+VOICE	sy_patch	STAB DUB
+VOICE	sy_patch	STRING MACHINE
+VOICE	sy_patch	SUB OSC
+VOICE	sy_patch	SYNC LEAD
+VOICE	sy_patch	TAPE LOOP
+VOICE	sy_patch	TUBE
+VOICE	sy_phase
+VOICE	sy_phase	FREE
+VOICE	sy_phase	RESET
+VOICE	sy_pitch_b
+VOICE	sy_pitch_env
+VOICE	sy_pitch_time
+VOICE	sy_release
+VOICE	sy_res
+VOICE	sy_scan
+VOICE	sy_scan_end
+VOICE	sy_scan_end	BOUNCE
+VOICE	sy_scan_end	HOLD
+VOICE	sy_scan_end	LOOP
+VOICE	sy_scan_sync
+VOICE	sy_scan_sync	1 BAR
+VOICE	sy_scan_sync	1/16
+VOICE	sy_scan_sync	1/2
+VOICE	sy_scan_sync	1/32
+VOICE	sy_scan_sync	1/4
+VOICE	sy_scan_sync	1/8
+VOICE	sy_scan_sync	2 BARS
+VOICE	sy_scan_sync	4 BARS
+VOICE	sy_scan_sync	FREE
+VOICE	sy_shape
+VOICE	sy_shape_b
+VOICE	sy_slide
+VOICE	sy_space
+VOICE	sy_span
+VOICE	sy_steps
+VOICE	sy_steps	SMOOTH
+VOICE	sy_steps	STEPPED
+VOICE	sy_sub
+VOICE	sy_sustain
+VOICE	sy_symmetry
+VOICE	sy_sync
+VOICE	sy_table_a
+VOICE	sy_table_a	BASIC
+VOICE	sy_table_a	BASS
+VOICE	sy_table_a	CLASSIC
+VOICE	sy_table_a	COMB
+VOICE	sy_table_a	DIGITAL
+VOICE	sy_table_a	FILE
+VOICE	sy_table_a	FM
+VOICE	sy_table_a	FOLD
+VOICE	sy_table_a	FORMANT
+VOICE	sy_table_a	HARMONIC
+VOICE	sy_table_a	ORGAN
+VOICE	sy_table_a	PWM
+VOICE	sy_table_a	RECORDING
+VOICE	sy_table_a	SAMPLE
+VOICE	sy_table_a	SYNC
+VOICE	sy_table_b
+VOICE	sy_table_b	BASIC
+VOICE	sy_table_b	BASS
+VOICE	sy_table_b	CLASSIC
+VOICE	sy_table_b	COMB
+VOICE	sy_table_b	DIGITAL
+VOICE	sy_table_b	FILE
+VOICE	sy_table_b	FM
+VOICE	sy_table_b	FOLD
+VOICE	sy_table_b	FORMANT
+VOICE	sy_table_b	HARMONIC
+VOICE	sy_table_b	ORGAN
+VOICE	sy_table_b	PWM
+VOICE	sy_table_b	RECORDING
+VOICE	sy_table_b	SAMPLE
+VOICE	sy_table_b	SYNC
+VOICE	sy_timbre
+VOICE	sy_tune
+VOICE	sy_unison
+VOICE	sy_voices
+VOICE	sy_warp
+VOICE	sy_warp_as
+VOICE	sy_warp_as	BEND
+VOICE	sy_warp_as	FOLD
+VOICE	sy_warp_as	PULSE
+VOICE	sy_warp_as	SYNC
+VOICE	sy_wdepth
+VOICE	sy_width
+VOICE	sy_wkey
+VOICE	sy_wloop
+VOICE	sy_wloop	1-4
+VOICE	sy_wloop	2-4
+VOICE	sy_wloop	3-4
+VOICE	sy_wloop	OFF
+VOICE	sy_wp1
+VOICE	sy_wp2
+VOICE	sy_wp3
+VOICE	sy_wp4
+VOICE	sy_wt1
+VOICE	sy_wt2
+VOICE	sy_wt3
+VOICE	sy_wt4
+VOICE	sy_wvel
+VOICE	vel_sens

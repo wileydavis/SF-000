@@ -517,6 +517,12 @@ public:
     static float motionPlaceFrom (const juce::String& module, float place, juce::int64 takenMs, int lists); // a place kept with no `to`, as a place of now (lists: the snapshot's own mark of which build's lists it was taken on)
     static void motionWrite (SetupState&, const juce::String& module);                          // a state as it is written: `to` beside each TARGET
     static void motionRead (SetupState&, const juce::String& module, juce::int64 takenMs, int lists);   // and as it is read: each TARGET a place of now
+    // (the hundred and twenty-fourth build) A snapshot names what it means: a menu's choice by its name ("DIODE"), a MOTION's
+    // TARGET by the control it moves ("sy_sustain"), so that a menu or a list grown or reordered leaves it meaning the same.
+    // namedOf: how a value is written; fromName: read back (false: no such choice or control now, nor one it was renamed from)
+    static juce::var namedOf (const juce::String& module, const juce::String& id, float v);
+    static bool fromName (const juce::String& module, const juce::String& id, const juce::String& name, float& v);
+    static juce::String aliasOf (const juce::String& module, const juce::String& id, const juce::String& name);      // (a name it was once called by: what it is called now)
     // The controls the seventy-ninth build added (GRANULAR's own, a sample's slices, loop and starts, the kick FORGE's),
     // each where it changes nothing: a snapshot from before them means this, whatever the lane was left at.
     SetupState newerOff (Target) const;

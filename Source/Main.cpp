@@ -5674,6 +5674,123 @@ static void westCoastTest (int& bad)
     }
 }
 
+// (the hundred and twenty-fourth build) THE NAMES CHECK. A snapshot names its menus' choices and its MOTION's TARGETS, so a
+// name that goes away (a choice renamed, a control's id changed) would leave the snapshots that named it at the control's
+// start. Source/names.lock lists every module's controls and every choice of every menu as they have been named; every one
+// must still be, or be in Engine::aliasOf under what it is called now. --nameslock adds today's (it never takes any away).
+static juce::File namesLockFile() { return juce::File (__FILE__).getParentDirectory().getChildFile ("names.lock"); }
+static juce::StringArray namesNow()
+{
+    juce::StringArray out;
+    for (auto& m : sf::allModuleIds())
+    {
+        SFProcessor p (sf::makeModule (m));
+        for (auto& sp : p.allSpecs())
+        {
+            out.add (juce::String (m) + "\t" + sp.id);
+            if (sp.type == sf::PType::Choice && ! juce::String (sp.id).endsWith ("_target"))      // (a TARGET is named by the control: the line above)
+                for (auto& c : sp.choices) out.add (juce::String (m) + "\t" + sp.id + "\t" + c);
+        }
+    }
+    out.removeDuplicates (false);
+    out.sort (false);
+    return out;
+}
+static int namesLock()
+{
+    juce::StringArray all;
+    all.addLines (namesLockFile().loadFileAsString());
+    all.addArray (namesNow());
+    all.removeEmptyStrings(); all.removeDuplicates (false); all.sort (false);
+    namesLockFile().replaceWithText (all.joinIntoString ("\n") + "\n");
+    std::printf ("%s: %d names\n", namesLockFile().getFullPathName().toRawUTF8(), all.size());
+    return 0;
+}
+static void namesTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("Snapshots name what they mean: every name they have used still means something (the hundred and twenty-fourth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    juce::StringArray lock; lock.addLines (namesLockFile().loadFileAsString()); lock.removeEmptyStrings();
+    const auto now = namesNow();
+    juce::StringArray gone, fresh;
+    for (auto& line : lock)
+    {
+        const auto f = juce::StringArray::fromTokens (line, "\t", "");
+        if (f.size() < 2) continue;
+        const juce::String module = f[0], id = Engine::aliasOf (f[0], "", f[1]);
+        bool ok = now.contains (module + "\t" + id);
+        if (ok && f.size() >= 3) { float x = 0.0f; ok = Engine::fromName (module, id, f[2], x); }
+        if (! ok) gone.add (line.replace ("\t", " "));
+    }
+    for (auto& line : now) if (! lock.contains (line)) fresh.add (line.replace ("\t", " "));
+    check (lock.size() > 500 && gone.isEmpty(), juce::String (lock.size()) + " names in names.lock, each a control or a choice still, or one renamed: "
+                                                + (gone.isEmpty() ? juce::String ("none gone") : "GONE: " + gone.joinIntoString (", ").substring (0, 600)));
+    check (fresh.isEmpty(), fresh.isEmpty() ? juce::String ("and every name there is now is in it") : "not yet in names.lock (run --nameslock): " + fresh.joinIntoString (", ").substring (0, 600));
+    // a lane's menu and MOTION written by name and read back; a menu grown, its choice by name stays
+    {
+        const juce::String lead (lanes()[4].module);
+        float circuit = 0.0f, target = 0.0f, src = 0.0f;
+        const juce::var c = Engine::namedOf (lead, "sy_circuit", 3.0f / 5.0f);
+        const bool cOk = c.isString() && Engine::fromName (lead, "sy_circuit", c.toString(), circuit) && std::abs (circuit - 0.6f) < 1.0e-4f;
+        const auto& t = Engine::motionParamsOf (lead);
+        int sus = -1; { SFProcessor p (sf::makeModule (lead.toRawUTF8())); for (size_t k = 0; k < t.size(); ++k) if (juce::String (p.allSpecs()[(size_t) t[k]].id) == "sy_sustain") sus = (int) k; }
+        const float susPlace = (float) (sus + 1) / (float) t.size();
+        const juce::var tv = Engine::namedOf (lead, "m1_target", susPlace);
+        const bool tOk = tv.toString() == "sy_sustain" && Engine::fromName (lead, "m1_target", "sy_sustain", target) && std::abs (target - susPlace) < 1.0e-5f;
+        const juce::var sv = Engine::namedOf (lead, "m1_src", 1.0f / 11.0f);
+        const bool sOk = sv.toString() == "SINE" && Engine::fromName (lead, "m1_src", "SINE", src);
+        float nope = -1.0f;
+        const bool unknown = ! Engine::fromName (lead, "sy_circuit", "NO SUCH CIRCUIT", nope);
+        const bool alias = Engine::aliasOf ("RUMBLE", "", "pump") == "pocket_depth";
+        check (cOk && tOk && sOk && unknown && alias, "written by name and read back: CIRCUIT " + c.toString() + ", M1 TARGET " + tv.toString() + ", M1 SOURCE " + sv.toString()
+                                                 + "; a name not there is not read; RUMBLE's pump is its pocket_depth");
+    }
+    // a snapshot taken, its JSON says names, and recalled it is as it was
+    {
+        Engine e; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        juce::AudioBuffer<float> b (2, 256);
+        for (int i = 0; i < 20; ++i) e.render (b);
+        int lead = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "lead") lead = l;
+        const Engine::Target tl { 0, lead, 0 };
+        auto* p = e.processorFor (tl);
+        auto setPlain = [&] (const char* id, float v) { if (const int i = p->paramIndex (id); i >= 0) p->param (i)->setValueNotifyingHost (p->param (i)->convertTo0to1 (v)); };
+        auto plainOf = [&] (const char* id) { auto* q = e.processorFor (tl); const int i = q->paramIndex (id); return i >= 0 ? q->param (i)->convertFrom0to1 (q->param (i)->getValue()) : -1.0f; };      // (the lane's instrument now: a recall may put a fresh one in)
+        auto byHand = [&] (const char* id, float plain) { if (const int i = p->paramIndex (id); i >= 0) ses.setupByHand (tl, id, p->param (i)->convertTo0to1 (plain)); };
+        for (auto& sp : e.setupParams (tl)) if (sp.id == "model") if (const int at = sp.choices.indexOf ("SYNTH"); at >= 0) ses.setupByHand (tl, "model", (float) at / (float) std::max (1, sp.choices.size() - 1));
+        for (int i = 0; i < 8; ++i) e.render (b);
+        byHand ("sy_circuit", 4.0f); byHand ("m1_src", 1.0f); byHand ("m1_rate", 6.0f);
+        const auto& t = Engine::motionParamsOf (juce::String (lanes()[(size_t) lead].module));
+        int sus = 0; for (size_t k = 0; k < t.size(); ++k) if (juce::String (p->allSpecs()[(size_t) t[k]].id) == "sy_sustain") sus = (int) k + 1;
+        { auto* q = e.processorFor (tl); if (const int ti = q->paramIndex ("m1_target"); ti >= 0) q->param (ti)->setValueNotifyingHost ((float) sus / (float) t.size()); }      // (setupByHand has a TARGET as its menu shows it, in its own order)
+        for (int i = 0; i < 8; ++i) e.render (b);
+        const auto id = ses.take(); ses.finishTakes (true);
+        const juce::String json = juce::JSON::toString (ses.written (*ses.findSnap (id)), true);
+        byHand ("sy_circuit", 0.0f); byHand ("m1_src", 0.0f); { auto* q = e.processorFor (tl); if (const int ti = q->paramIndex ("m1_target"); ti >= 0) q->param (ti)->setValueNotifyingHost (0.0f); }
+        for (int i = 0; i < 8; ++i) e.render (b);
+        ses.recall (id);
+        for (int i = 0; i < 2000; ++i) e.render (b);
+        int tNow = -1; { auto* q = e.processorFor (tl); if (const int ti = q->paramIndex ("m1_target"); ti >= 0) tNow = (int) std::lround (q->param (ti)->getValue() * (float) t.size()); }
+        const bool named = json.contains ("\"m1_target\": \"sy_sustain\"") && json.contains ("\"m1_src\": \"SINE\"") && json.contains ("\"lists\": 10");
+        check (named && std::lround (plainOf ("sy_circuit")) == 4 && std::lround (plainOf ("m1_src")) == 1 && tNow == sus,
+               "a snapshot's JSON names its menus and its TARGET (" + juce::String (named ? "\"m1_target\": \"sy_sustain\", \"m1_src\": \"SINE\"" : "NOT NAMED") + "), and recalled they are as they were (CIRCUIT " + juce::String (plainOf ("sy_circuit")) + ", M1 SOURCE " + juce::String (plainOf ("m1_src")) + ", M1 TARGET " + juce::String (tNow) + " of " + juce::String (sus) + ")");
+        // and read from its JSON (as from the library online): a copy under another uid, recalled
+        {
+            juce::var v = juce::JSON::parse (json);
+            if (auto* o = v.getDynamicObject()) o->setProperty ("uid", "0000000000000000-names" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+            const auto copy = ses.takeFromLibrary (v, "NAMED", juce::var());
+            byHand ("sy_circuit", 0.0f); byHand ("m1_src", 0.0f); { auto* q = e.processorFor (tl); if (const int ti = q->paramIndex ("m1_target"); ti >= 0) q->param (ti)->setValueNotifyingHost (0.0f); }
+            for (int i = 0; i < 8; ++i) e.render (b);
+            ses.recall (copy);
+            for (int i = 0; i < 2000; ++i) e.render (b);
+            int tCopy = -1; { auto* q = e.processorFor (tl); if (const int ti = q->paramIndex ("m1_target"); ti >= 0) tCopy = (int) std::lround (q->param (ti)->getValue() * (float) t.size()); }
+            check (copy != 0 && std::lround (plainOf ("sy_circuit")) == 4 && std::lround (plainOf ("m1_src")) == 1 && tCopy == sus,
+                   "and read from its JSON, as from the library: CIRCUIT " + juce::String (plainOf ("sy_circuit")) + ", M1 SOURCE " + juce::String (plainOf ("m1_src")) + ", M1 TARGET " + juce::String (tCopy) + " of " + juce::String (sus));
+        }
+    }
+}
+
 static void synthEngineTest (int& bad)
 {
     using namespace synthcheck;
@@ -6423,7 +6540,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -8863,6 +8980,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     transLevelTest (bad);               // (the hundred and eighteenth build)
     wavetableTest (bad);                // (the hundred and nineteenth build)
     westCoastTest (bad);                // (the hundred and twenty-third build)
+    namesTest (bad);                    // (the hundred and twenty-fourth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -19595,6 +19713,7 @@ public:
         if (args.contains ("--fxfuzz")) { const int at = args.indexOf ("--fxfuzz"); setApplicationReturnValue (fxFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
         if (args.contains ("--rigfuzz")) { const int at = args.indexOf ("--rigfuzz"); setApplicationReturnValue (rigFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
         if (args.contains ("--idlesession")) { setApplicationReturnValue (idleSession (args)); quit(); return; }
+        if (args.contains ("--nameslock")) { setApplicationReturnValue (namesLock()); quit(); return; }
         if (args.contains ("--idlefuzz")) { const int at = args.indexOf ("--idlefuzz"); setApplicationReturnValue (idleFuzz (args[at + 1], args[at + 2].getIntValue(), args[at + 3].getIntValue())); quit(); return; }
         if (args.contains ("--cfgcheck")) { juce::String says; const bool ok = configStays (says); std::printf ("%s %s\n", ok ? "  ok  " : "  FAIL", says.toRawUTF8()); setApplicationReturnValue (ok ? 0 : 1); quit(); return; }
         if (args.contains ("--stagetest")) { setApplicationReturnValue (stageTest()); quit(); return; }
