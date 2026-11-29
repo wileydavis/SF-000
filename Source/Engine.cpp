@@ -982,6 +982,85 @@ void Engine::pushClock (juce::uint8 byte, double dueMs, juce::int64 sample)
     if (w.blockSize1 > 0) clockQ[(size_t) w.startIndex1] = { dueMs, sample, byte };
 }
 
+// ---- LANE OUT (the hundred and twenty-seventh build)
+void Engine::setLaneOut (int lane, int channel, int octave, bool only, int velCc, int m1Cc, int m2Cc)
+{
+    if (lane < 0 || lane >= kLanes) return;
+    auto& o = outSet[(size_t) lane];
+    o.oct = juce::jlimit (-4, 4, octave); o.only = only;
+    o.velCc = juce::jlimit (0, 119, velCc); o.m1Cc = juce::jlimit (0, 119, m1Cc); o.m2Cc = juce::jlimit (0, 119, m2Cc);
+    o.ch = juce::jlimit (0, 16, channel);
+}
+
+bool Engine::nextOut (OutMsg& m)
+{
+    const auto r = outFifo.read (1);
+    if (r.blockSize1 <= 0) return false;
+    m = outQ[(size_t) r.startIndex1];
+    return true;
+}
+
+// A lane's notes of this block (its steps as they play, on channel 1), as they go out: on its channel, moved by its octave,
+// a note held back while the lane is not heard; and its MOTIONs as CCs, at most every 10 ms and only as they change. Its
+// channel changed (or turned off): what it had sent is let go on the old one first. Audio thread.
+void Engine::laneOut (int l, const juce::MidiBuffer& midi, bool heard, float m1, float m2, double base)
+{
+    auto& st = outSet[(size_t) l];
+    auto& rt = outRt[(size_t) l];
+    const int ch = offline ? 0 : st.ch.load (std::memory_order_relaxed);
+    auto put = [&] (int at, juce::uint8 b0, int b1, int b2)
+    {
+        if (outBlkN >= (int) outBlk.size()) return;
+        outBlk[(size_t) outBlkN++] = { at, { base + (double) at * 1000.0 / sr, (juce::uint8) l, b0, (juce::uint8) juce::jlimit (0, 127, b1), (juce::uint8) juce::jlimit (0, 127, b2) } };
+    };
+    if (ch != rt.ch)
+    {
+        if (rt.ch > 0)
+            for (int k = 0; k < 128; ++k) if (rt.sent[(size_t) k] >= 0) put (0, (juce::uint8) (0x80 | (rt.ch - 1)), rt.sent[(size_t) k], 0);
+        rt.sent.fill (-1);
+        rt.ch = ch;
+        rt.ccSent[0] = rt.ccSent[1] = -1;
+    }
+    if (ch <= 0) return;
+    const juce::uint8 on = (juce::uint8) (0x90 | (ch - 1)), off = (juce::uint8) (0x80 | (ch - 1)), cc = (juce::uint8) (0xB0 | (ch - 1));
+    const int oct = st.oct.load (std::memory_order_relaxed), velCc = st.velCc.load (std::memory_order_relaxed);
+    for (const auto meta : midi)
+    {
+        const auto& m = meta.getMessage();
+        const int at = meta.samplePosition;
+        if (m.isNoteOn())
+        {
+            const int key = m.getNoteNumber();
+            if (rt.sent[(size_t) key] >= 0) { put (at, off, rt.sent[(size_t) key], 0); rt.sent[(size_t) key] = -1; }
+            if (! heard) continue;
+            const int note = key + 12 * oct;
+            if (note < 0 || note > 127) continue;
+            if (velCc > 0) put (at, cc, velCc, m.getVelocity());
+            put (at, on, note, std::max (1, (int) m.getVelocity()));
+            rt.sent[(size_t) key] = (juce::int8) note;
+        }
+        else if (m.isNoteOff())
+        {
+            const int key = m.getNoteNumber();
+            if (rt.sent[(size_t) key] >= 0) { put (at, off, rt.sent[(size_t) key], 0); rt.sent[(size_t) key] = -1; }
+        }
+        else if (m.isAllNotesOff() || m.isAllSoundOff())
+        {
+            for (int k = 0; k < 128; ++k) if (rt.sent[(size_t) k] >= 0) { put (at, off, rt.sent[(size_t) k], 0); rt.sent[(size_t) k] = -1; }
+        }
+    }
+    const int ccs[2] = { st.m1Cc.load (std::memory_order_relaxed), st.m2Cc.load (std::memory_order_relaxed) };
+    const float mv[2] = { m1, m2 };
+    for (int k = 0; k < 2; ++k)
+    {
+        if (ccs[k] <= 0) continue;
+        const int v = juce::jlimit (0, 127, (int) std::lround (juce::jlimit (0.0f, 1.0f, mv[k]) * 127.0f));
+        if (v == rt.ccSent[k] || base - rt.ccAt[k] < 10.0) continue;
+        put (0, cc, ccs[k], v);
+        rt.ccSent[k] = v; rt.ccAt[k] = base;
+    }
+}
+
 void Engine::pushHeard (const HeardNote& h)
 {
     const auto w = heardFifo.write (1);
@@ -3443,6 +3522,10 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const bool anyRetSolo = retSolo[0] || retSolo[1];
     const float dryNow = anyRetSolo ? 0.0f : 1.0f;
     const float fall = (float) (30.0 * n / sr);      // meters fall 30 dB a second
+    // LANE OUT: when this block's first sample is heard (as a note from outside would be: the wait, the way out, the look-ahead)
+    const double outBase = blockMs + waitNow + (double) outMs.load() + insideNow + (double) outTrim.load();
+    outBlkN = 0;
+    const int soloNow = solo.load();
     // Every lane is played into its own pair of channels first: POCKETS hears them all together
     // before any of them reaches the mix.
     for (int l = 0; l < kLanes; ++l)
@@ -3541,6 +3624,12 @@ void Engine::render (juce::AudioBuffer<float>& out)
             }
             else if (! seqOff) steps (ppq, to);
         }
+        // LANE OUT: its steps as they now play (not notes from outside, which are the sender's own), to gear outside
+        {
+            const bool heardOut = snd[(size_t) cx::lane (l, cx::kMute)] < 0.5f && (! anySolo || snd[(size_t) cx::lane (l, cx::kSolo)] > 0.5f) && (soloNow < 0 || soloNow == l);
+            auto* vp = voice != nullptr ? voice->proc.get() : nullptr;
+            laneOut (l, ln.midi, heardOut, vp != nullptr ? vp->motionUnit (0) : 0.0f, vp != nullptr ? vp->motionUnit (1) : 0.0f, outBase);
+        }
         // notes from outside, on this lane's channel
         if (! liveMidi.isEmpty())
             for (const auto meta : liveMidi)
@@ -3574,6 +3663,13 @@ void Engine::render (juce::AudioBuffer<float>& out)
                 }
             }
             else voice->proc->processBlock (b2, ln.midi);
+        }
+        {
+            // LANE OUT, OUT ONLY: the lane's own instrument played and not heard (its effects and sends go on, given silence)
+            auto& rt = outRt[(size_t) l];
+            const float g1 = rt.ch > 0 && outSet[(size_t) l].only.load (std::memory_order_relaxed) ? 0.0f : 1.0f;
+            if (g1 != 1.0f || rt.g != 1.0f) for (int ch = 0; ch < 2; ++ch) b2.applyGainRamp (ch, 0, n, rt.g, g1);
+            rt.g = g1;
         }
         profLane[(size_t) l] += since (tp);
         tp = clock();
@@ -3755,6 +3851,25 @@ void Engine::render (juce::AudioBuffer<float>& out)
         ln.sendWas[0] = ga; ln.sendWas[1] = gb;
     }
     dryMixWas = dryNow;
+    if (outBlkN > 0)
+    {
+        // LANE OUT: every lane's messages of this block, by the sample each is on (each lane's are in order already: an
+        // insertion sort keeps them so), to the sender. A full queue drops the rest of the block.
+        for (int i = 1; i < outBlkN; ++i)
+        {
+            const OutPend x = outBlk[(size_t) i];
+            int j = i - 1;
+            while (j >= 0 && outBlk[(size_t) j].at > x.at) { outBlk[(size_t) j + 1] = outBlk[(size_t) j]; --j; }
+            outBlk[(size_t) j + 1] = x;
+        }
+        for (int i = 0; i < outBlkN; ++i)
+        {
+            const auto w = outFifo.write (1);
+            if (w.blockSize1 <= 0) break;
+            outQ[(size_t) w.startIndex1] = outBlk[(size_t) i].m;
+        }
+        outBlkN = 0;
+    }
 
     juce::AudioBuffer<float> a2 (sendA.getArrayOfWritePointers(), 2, n), bb2 (sendB.getArrayOfWritePointers(), 2, n), m2 (mix.getArrayOfWritePointers(), 2, n);
     // TRANSITION: its lead-in and its hit, into the mix (before the master) and by its two amounts into the returns

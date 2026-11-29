@@ -343,3 +343,7 @@ To take newer suite code: copy the three folders again and re-apply the changes 
 - **The hundred and twenty-sixth build: SPACE's read.** `modules/SynthEngine.cpp`: the ensemble's read position in double,
   and an index at the buffer's length wrapped to nought (in float it read one past the end, minutes apart). SF-Live-Suite
   has no SYNTH engine of this kind: nothing to carry back. Marked `(SF-000, the hundred and twenty-sixth build)` (DECISIONS 809).
+
+- **The hundred and twenty-seventh build: LANE OUT.** `core/Processor.h`, `.cpp`: `motionUnit (k)`, a MOTION's value nought
+  to one whatever its source (a bipolar one centred on a half), and the source each MOTION had in its last block, for
+  SF-000's lanes to send as CCs. Marked `(SF-000, the hundred and twenty-seventh build)` (DECISIONS 810).

@@ -157,6 +157,14 @@ public:
     float trim() const                          { return trimMs; }
     void setTrim (float ms);
     juce::String clockSource() const;           // the input whose clock is followed now; empty: none is coming in
+    // LANE OUT (the hundred and twenty-seventh build): when a lane's notes go out, against its own sound (positive: later),
+    // for this machine's gear (midi.json). Which device each lane's go to is the session's (Session::laneOut): told here
+    // by name, and found among the outputs as they come and go.
+    float outTrim() const                       { return outTrimMs; }
+    void setOutTrim (float ms);
+    void setLaneDevices (const std::array<juce::String, kLanes>& names);
+    bool laneDeviceThere (int lane) const;      // its device is plugged in
+    juce::StringArray outNames() const          { return clockNames(); }     // the outputs a lane can be sent to (every one but the E16's)
 
     // ---- what is connected
     juce::StringArray inputNames() const;
@@ -341,6 +349,15 @@ private:
     juce::String e16OutId;
     std::vector<std::unique_ptr<juce::MidiOutput>> clockOuts;
     juce::CriticalSection outLock;
+    // LANE OUT: each lane's device by name, and as found (under outLock); what each lane holds on which device, and on
+    // which channel each note (0: none), so a device changed or unplugged lets go of what it was playing
+    float outTrimMs = 0.0f;
+    std::array<juce::String, kLanes> laneDevName;
+    std::array<juce::MidiOutput*, kLanes> laneDev {}, heldDev {};
+    std::array<std::array<juce::uint8, 128>, kLanes> heldCh {};
+    void resolveLanes();                        // under outLock
+    void letGo (int lane, bool send);           // under outLock
+    void sendOut (const Engine::OutMsg&);
     int scanIn = 0;
 };
 } // namespace sf0

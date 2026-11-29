@@ -228,6 +228,20 @@ public:
     float clockLeadMs() const                   { return clockLead.load(); }
     bool nextClock (ClockMsg&);                 // the sender's thread: the oldest one waiting
 
+    // ---- LANE OUT (the hundred and twenty-seventh build): a lane's notes, after its sequencer (its steps as they play: GLIDE's
+    // and an arrangement's notes, ratchets, NUDGE, a BREAK), sent to gear outside on a MIDI channel, each at the moment the
+    // lane's own sound would be heard. MUTE and SOLO hold back its notes as they do its sound. channel 0: not sent. octave:
+    // moved by so many octaves. only: the lane's own instrument is not heard (it still plays, unheard, so its MOTION and
+    // NOTE ENV run). velCc: each note's velocity also as that CC, just before it (for a CV). m1Cc, m2Cc: the lane's MOTION
+    // 1 and 2 as those CCs, nought to 127 as the SOURCE moves, whatever its TARGET and DEPTH. Which device a lane's notes
+    // go to is the sender's (Midi); the lane is named in each message. None while printing.
+    struct OutMsg { double dueMs = 0.0; juce::uint8 lane = 0, b0 = 0, b1 = 0, b2 = 0; };
+    void setLaneOut (int lane, int channel, int octave, bool only, int velCc, int m1Cc, int m2Cc);
+    void setOutTrim (float ms)                  { outTrim = juce::jlimit (-40.0f, 60.0f, ms); }
+    float outTrimMs() const                     { return outTrim.load(); }
+    bool nextOut (OutMsg&);                     // the sender's thread: the oldest one waiting
+    bool anyLaneOut() const                     { for (auto& o : outSet) if (o.ch.load() > 0) return true; return false; }
+
     // ---- following an outside clock (the OXI One on INT): its ticks, START, CONTINUE and STOP.
     // Any thread; arrivedMs as for noteIn. While follow is on and ticks come in, the tempo and the
     // transport are the sender's. This rig's own steps are not played ahead (the usual way: they
@@ -905,6 +919,20 @@ private:
     bool followClock (double aheadMs);
     std::atomic<bool> clockOn { false };
     std::atomic<float> clockLead { 0.0f }, lateMs { 0.0f };
+    // LANE OUT: as set (any thread), the queue to the sender, and the audio thread's own: what each lane has sent on, the
+    // note each key went out as (so a key let go after OCTAVE is turned lets go of the note it struck), MOTION's last CCs
+    struct LaneOutSet { std::atomic<int> ch { 0 }, oct { 0 }, velCc { 0 }, m1Cc { 0 }, m2Cc { 0 }; std::atomic<bool> only { false }; };
+    std::array<LaneOutSet, kLanes> outSet;
+    std::atomic<float> outTrim { 0.0f };
+    static constexpr int kOutQ = 4096;
+    juce::AbstractFifo outFifo { kOutQ };
+    std::array<OutMsg, kOutQ> outQ;
+    struct LaneOutRt { int ch = 0; std::array<juce::int8, 128> sent; int ccSent[2] = { -1, -1 }; double ccAt[2] = { -1.0e12, -1.0e12 }; float g = 1.0f; LaneOutRt() { sent.fill (-1); } };
+    std::array<LaneOutRt, kLanes> outRt;
+    struct OutPend { int at = 0; OutMsg m; };
+    std::array<OutPend, 1024> outBlk;           // this block's, all lanes': sent in time order
+    int outBlkN = 0;
+    void laneOut (int l, const juce::MidiBuffer& midi, bool heard, float m1, float m2, double nowMs);
     std::atomic<int> lateCount { 0 };
     double wallMs = -1.0, virtualMs = 0.0, blockMs = 0.0, prevBlockMs = 0.0, lastDurMs = 0.0, clkPpq = 0.0;
     bool clkWas = false;                // the clock was being sent in the block before this one

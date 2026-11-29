@@ -2094,7 +2094,7 @@ juce::var Session::cueState (juce::int64 target)
     const var whole = stateVar();
     auto* o = new juce::DynamicObject();
     if (auto* w = whole.getDynamicObject())
-        for (auto& p : w->getProperties()) if (p.name != juce::Identifier ("library")) o->setProperty (p.name, p.value);
+        for (auto& p : w->getProperties()) if (p.name != juce::Identifier ("library") && p.name != juce::Identifier ("laneOut")) o->setProperty (p.name, p.value);      // (LANE OUT: the cue's rig plays every lane's own sound, and sends nothing)
     // (the limiter's trim: the second rig holds what the first rig's is at now, so the headphones are at the level the set will
     // be at when the snapshot is recalled. Left to learn its own from nought, it was under the set by what the set's had learnt.)
     if (! engine.hold()) o->setProperty ("hold", (double) engine.autoTrim.load());
@@ -5205,6 +5205,10 @@ var Session::stateVar (bool withChips)
     root->setProperty ("controls", var (other));
     root->setProperty ("activeLane", activeLane);
     root->setProperty ("recallNotes", recallNotes);
+    {
+        bool any = false; for (auto& o : laneOuts) any = any || o.device.isNotEmpty();
+        if (any) root->setProperty ("laneOut", laneOutsToVar (laneOuts));      // (LANE OUT: written once a lane has a device)
+    }
     root->setProperty ("transition", transToVar());
     root->setProperty ("finish", finishPct());
     if (engine.hold()) root->setProperty ("hold", engine.heldDb());          // (the limiter's trim, held: at what. Not there: it follows the set)
@@ -5504,7 +5508,7 @@ void Session::takeState (const var& root)
 {
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
-    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt" };
+    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut" };
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {
@@ -5633,6 +5637,8 @@ void Session::takeState (const var& root)
     else fold = knobsBroughtOver (read, stepped);
     activeLane = juce::jlimit (0, kLanes - 1, (int) root.getProperty ("activeLane", 7));
     recallNotes = (bool) root.getProperty ("recallNotes", true);
+    laneOuts = laneOutsFromVar (root.getProperty ("laneOut", var()));
+    applyLaneOuts();
     transFromVar (root.getProperty ("transition", var()));
     // (FINISH: how much of it, in hundredths; the place nearest that. A set from before it had one: off)
     finishAt = juce::jlimit (0, 4, (int) std::lround ((double) root.getProperty ("finish", 0) / 25.0));
@@ -5807,4 +5813,65 @@ void Session::makeFactory()
     for (int k = 0; k < 5; ++k) knobs[(size_t) kMacroKnobs].add (1001 + k);
     baseId = 1000;
 }
+// ---- LANE OUT (the hundred and twenty-seventh build)
+void Session::setLaneOut (int lane, const LaneOut& o)
+{
+    if (lane < 0 || lane >= kLanes) return;
+    LaneOut v = o;
+    v.channel = juce::jlimit (1, 16, v.channel); v.octave = juce::jlimit (-4, 4, v.octave);
+    v.velCc = juce::jlimit (0, 119, v.velCc); v.m1Cc = juce::jlimit (0, 119, v.m1Cc); v.m2Cc = juce::jlimit (0, 119, v.m2Cc);
+    if (v == laneOuts[(size_t) lane]) return;
+    laneOuts[(size_t) lane] = v;
+    applyLaneOuts();
+    touch();
+    if (onChange) onChange();
+}
+
+void Session::applyLaneOuts()
+{
+    std::array<juce::String, kLanes> names;
+    for (int l = 0; l < kLanes; ++l)
+    {
+        const auto& o = laneOuts[(size_t) l];
+        names[(size_t) l] = o.device;
+        engine.setLaneOut (l, o.device.isNotEmpty() ? o.channel : 0, o.octave, o.only, o.velCc, o.m1Cc, o.m2Cc);
+    }
+    if (onLaneDevices) onLaneDevices (names);
+}
+
+juce::var Session::laneOutsToVar (const std::array<LaneOut, kLanes>& outs)
+{
+    juce::Array<var> a;
+    for (auto& o : outs)
+    {
+        auto* d = new juce::DynamicObject();
+        if (o.device.isNotEmpty())
+        {
+            d->setProperty ("device", o.device); d->setProperty ("channel", o.channel); d->setProperty ("octave", o.octave);
+            d->setProperty ("only", o.only); d->setProperty ("velCc", o.velCc); d->setProperty ("m1Cc", o.m1Cc); d->setProperty ("m2Cc", o.m2Cc);
+        }
+        a.add (var (d));
+    }
+    return a;
+}
+
+std::array<Session::LaneOut, kLanes> Session::laneOutsFromVar (const juce::var& v)
+{
+    std::array<LaneOut, kLanes> outs;
+    if (auto* a = v.getArray())
+        for (int l = 0; l < kLanes && l < a->size(); ++l)
+        {
+            const var& e = a->getReference (l);
+            auto& o = outs[(size_t) l];
+            o.device = e.getProperty ("device", "").toString();
+            o.channel = juce::jlimit (1, 16, (int) e.getProperty ("channel", 1));
+            o.octave = juce::jlimit (-4, 4, (int) e.getProperty ("octave", 0));
+            o.only = (bool) e.getProperty ("only", false);
+            o.velCc = juce::jlimit (0, 119, (int) e.getProperty ("velCc", 0));
+            o.m1Cc = juce::jlimit (0, 119, (int) e.getProperty ("m1Cc", 0));
+            o.m2Cc = juce::jlimit (0, 119, (int) e.getProperty ("m2Cc", 0));
+        }
+    return outs;
+}
+
 } // namespace sf0

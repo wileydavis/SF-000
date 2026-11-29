@@ -91,6 +91,15 @@ public:
     float baseValue (int i) const { return base[(size_t) i]; }       // after SLOW, before MACRO / MOTION
     bool isModulated (int i) const { return std::abs (cur[(size_t) i] - base[(size_t) i]) > 1e-4f * (1.0f + std::abs (base[(size_t) i])); }
     float motionValue (int k) const { return motionOut[(size_t) k].load(); }
+    // (SF-000, the hundred and twenty-seventh build) the same, nought to one whatever the source: a bipolar one (SINE,
+    // TRIANGLE, SQUARE, RANDOM, DRIFT, STEPS) centred on a half. For LANE OUT's CCs.
+    float motionUnit (int k) const
+    {
+        const int src = motionSrcOut[(size_t) k].load();
+        const bool bi = src == sf::MOT_SINE || src == sf::MOT_TRI || src == sf::MOT_SQUARE || src == sf::MOT_RANDOM || src == sf::MOT_DRIFT || src == sf::MOT_STEPS;
+        const float v = motionOut[(size_t) k].load();
+        return bi ? 0.5f + 0.5f * v : v;
+    }
     // (SF-000, the hundred and twenty-fifth build) RISE and FALL set off again: from the next bar line (a snapshot come), or
     // from now (PLAY). Any thread.
     void motionRestart (bool now) { (now ? restartNow : restartBar).fetch_add (1); }
@@ -213,6 +222,7 @@ private:
     // MOTION
     std::array<sf::Motion, kMotions> motion;
     std::array<std::atomic<float>, kMotions> motionOut {};
+    std::array<std::atomic<int>, kMotions> motionSrcOut {};    // (SF-000, the hundred and twenty-seventh build: motionUnit)
     std::atomic<int> restartNow { 0 }, restartBar { 0 };       // (SF-000: RISE and FALL, motionRestart)
     int restartNowSeen = 0, restartBarSeen = 0; double restartFrom = -1.0e18, restartBefore = -1.0e18;
     std::array<bool, 128> keysHeld {}; int heldCount = 0; bool struckNow = false;      // (NOTE ENV: the notes this one has been given)

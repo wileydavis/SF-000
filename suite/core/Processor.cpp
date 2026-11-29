@@ -680,6 +680,7 @@ void SFProcessor::updateParams (const Ctx& c, int n, float motionInput)
     {
         const size_t base0 = (size_t) (numModParams + SYS_M1_SRC + k * 4);
         const int src = (int) std::lround (cur[base0]);
+        motionSrcOut[(size_t) k] = src;          // (SF-000, the hundred and twenty-seventh build)
         if (src <= MOT_OFF || src >= kNumMotionSrc) { motion[(size_t) k].reset(); motionOut[(size_t) k] = 0.0f; continue; }
         {
             auto& e = motion[(size_t) k].envIn;

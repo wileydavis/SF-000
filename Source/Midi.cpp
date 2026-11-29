@@ -692,6 +692,8 @@ Midi::~Midi()
     for (auto& in : inputs) in->stop();
     inputs.clear();
     const juce::ScopedLock g (outLock);
+    for (int l = 0; l < kLanes; ++l) letGo (l, true);       // (LANE OUT: nothing left sounding outside)
+    laneDev.fill (nullptr);
     clockOuts.clear();
     e16Out = nullptr;
 }
@@ -707,6 +709,7 @@ void Midi::load()
     followWanted = (bool) v.getProperty ("follow", false);
     beatWanted = (bool) v.getProperty ("on_beat", false);
     trimMs = juce::jlimit (-40.0f, 40.0f, (float) (double) v.getProperty ("trim", 0.0));
+    outTrimMs = juce::jlimit (-40.0f, 60.0f, (float) (double) v.getProperty ("lane_out_trim", 0.0));
     pcCh = juce::jlimit (0, 16, (int) v.getProperty ("e16_pc_channel", e16::kPcChannel));
     sceneSlots[0] = juce::jlimit (1, 16, (int) v.getProperty ("e16_scene", 1));
     sceneSlots[1] = juce::jlimit (1, 16, (int) v.getProperty ("e16_scene_fx", 2));
@@ -723,6 +726,7 @@ void Midi::save() const
     o->setProperty ("follow", followWanted);
     o->setProperty ("on_beat", beatWanted);
     o->setProperty ("trim", trimMs);
+    o->setProperty ("lane_out_trim", outTrimMs);
     o->setProperty ("e16_pc_channel", pcCh);
     o->setProperty ("e16_scene", sceneSlots[0]);
     o->setProperty ("e16_scene_fx", sceneSlots[1]);
@@ -735,6 +739,7 @@ void Midi::save() const
 // The clock is followed or sent, never both: a follower that also sent would be answered by itself.
 void Midi::apply()
 {
+    engine.setOutTrim (outTrimMs);
     engine.setFollow (followWanted, beatWanted, trimMs);
     engine.setClockOut (clockWanted && ! followWanted && ! clockOuts.empty(), leadMs);
 }
@@ -744,6 +749,59 @@ void Midi::setLead (float ms)           { leadMs = juce::jlimit (0.0f, 60.0f, ms
 void Midi::setFollowsClock (bool on)    { followWanted = on; apply(); save(); }
 void Midi::setOnBeat (bool on)          { beatWanted = on; apply(); save(); }
 void Midi::setTrim (float ms)           { trimMs = juce::jlimit (-40.0f, 40.0f, ms); apply(); save(); }
+void Midi::setOutTrim (float ms)        { outTrimMs = juce::jlimit (-40.0f, 60.0f, ms); apply(); save(); }
+
+// ---- LANE OUT
+void Midi::setLaneDevices (const std::array<String, kLanes>& names)
+{
+    const juce::ScopedLock g (outLock);
+    laneDevName = names;
+    resolveLanes();
+}
+
+bool Midi::laneDeviceThere (int lane) const
+{
+    const juce::ScopedLock g (outLock);
+    return lane >= 0 && lane < kLanes && laneDev[(size_t) lane] != nullptr;
+}
+
+// Each lane's device found by its name among the outputs open now; a lane whose device is now another (or none) lets go of
+// what it held on the one before.
+void Midi::resolveLanes()
+{
+    for (int l = 0; l < kLanes; ++l)
+    {
+        juce::MidiOutput* dev = nullptr;
+        if (laneDevName[(size_t) l].isNotEmpty())
+            for (auto& o : clockOuts) if (o->getName() == laneDevName[(size_t) l]) { dev = o.get(); break; }
+        if (dev != heldDev[(size_t) l]) letGo (l, true);
+        laneDev[(size_t) l] = dev;
+    }
+}
+
+void Midi::letGo (int lane, bool send)
+{
+    auto& held = heldCh[(size_t) lane];
+    if (auto* d = heldDev[(size_t) lane]; d != nullptr && send)
+        for (int k = 0; k < 128; ++k) if (held[(size_t) k] > 0) d->sendMessageNow (juce::MidiMessage::noteOff (held[(size_t) k], k));
+    held.fill (0);
+    heldDev[(size_t) lane] = nullptr;
+}
+
+void Midi::sendOut (const Engine::OutMsg& m)
+{
+    if (m.lane >= kLanes) return;
+    const juce::ScopedLock g (outLock);
+    auto* dev = laneDev[(size_t) m.lane];
+    if (heldDev[(size_t) m.lane] != dev) letGo (m.lane, true);
+    if (dev == nullptr) return;
+    heldDev[(size_t) m.lane] = dev;
+    const int kind = m.b0 & 0xF0;
+    auto& held = heldCh[(size_t) m.lane];
+    if (kind == 0x90 && m.b2 > 0) held[(size_t) (m.b1 & 127)] = (juce::uint8) ((m.b0 & 0x0F) + 1);
+    else if (kind == 0x80 || kind == 0x90) held[(size_t) (m.b1 & 127)] = 0;
+    dev->sendMessageNow (juce::MidiMessage ((int) m.b0, (int) m.b1, (int) m.b2));
+}
 void Midi::setPcChannel (int channel)   { pcCh = juce::jlimit (0, 16, channel); save(); }
 void Midi::setSceneSlot (int which, int slot) { sceneSlots[(size_t) juce::jlimit (0, 1, which)] = juce::jlimit (1, 16, slot); e16At = {}; save(); }
 
@@ -826,7 +884,16 @@ void Midi::scan()
         {
             bool there = false;
             for (auto& d : outs) there = there || d.identifier == clockOuts[i]->getIdentifier();
-            if (! there) clockOuts.erase (clockOuts.begin() + (long) i);
+            if (! there)
+            {
+                // (LANE OUT: a lane whose device this was has nothing to let go on it now, and no device till it is back)
+                for (int l = 0; l < kLanes; ++l)
+                {
+                    if (heldDev[(size_t) l] == clockOuts[i].get()) letGo (l, false);
+                    if (laneDev[(size_t) l] == clockOuts[i].get()) laneDev[(size_t) l] = nullptr;
+                }
+                clockOuts.erase (clockOuts.begin() + (long) i);
+            }
         }
         for (auto& d : outs)
         {
@@ -835,6 +902,7 @@ void Midi::scan()
             for (auto& o : clockOuts) open = open || o->getIdentifier() == d.identifier;
             if (! open) if (auto o = juce::MidiOutput::openDevice (d.identifier)) clockOuts.push_back (std::move (o));
         }
+        resolveLanes();
     }
     apply();
 }
@@ -2031,21 +2099,29 @@ void Midi::rings (double nowMs)
 // send it looks only now and then.
 void Midi::run()
 {
+    // (the hundred and twenty-seventh build) and LANE OUT's notes, from a second queue: whichever is due first goes first
     Engine::ClockMsg m;
-    bool have = false;
+    Engine::OutMsg o;
+    bool have = false, haveO = false;
     while (! threadShouldExit())
     {
         if (! have) have = engine.nextClock (m);
-        if (! have) { wait (engine.clockOut() && engine.isRunning() ? 1 : 10); continue; }
-        const double left = m.dueMs - juce::Time::getMillisecondCounterHiRes();
-        if (left > 60.0) { have = false; continue; }               // not this clock's (the device was restarted): let it go
-        if (left > 0.35) { std::this_thread::sleep_for (std::chrono::microseconds ((long long) ((left - 0.25) * 1000.0))); continue; }
-        while (juce::Time::getMillisecondCounterHiRes() < m.dueMs && ! threadShouldExit()) juce::Thread::yield();
+        if (! haveO) haveO = engine.nextOut (o);
+        if (! have && ! haveO) { wait ((engine.clockOut() && engine.isRunning()) || engine.anyLaneOut() ? 1 : 10); continue; }
+        const bool clk = have && (! haveO || m.dueMs <= o.dueMs);
+        double left = (clk ? m.dueMs : o.dueMs) - juce::Time::getMillisecondCounterHiRes();
+        if (clk && left > 60.0) { have = false; continue; }        // not this clock's (the device was restarted): let it go
+        if (! clk && left > 1000.0) left = 0.0;                     // (a time far off is no time: sent now, never held)
+        if (left > 0.35) { std::this_thread::sleep_for (std::chrono::microseconds ((long long) (std::min (left - 0.25, 1.0) * 1000.0))); continue; }
+        const double due = clk ? m.dueMs : o.dueMs;
+        while (left > 0.0 && juce::Time::getMillisecondCounterHiRes() < due && ! threadShouldExit()) juce::Thread::yield();
+        if (clk)
         {
             const juce::ScopedLock g (outLock);
-            for (auto& o : clockOuts) o->sendMessageNow (juce::MidiMessage ((int) m.byte));
+            for (auto& out : clockOuts) out->sendMessageNow (juce::MidiMessage ((int) m.byte));
+            have = false;
         }
-        have = false;
+        else { sendOut (o); haveO = false; }
     }
 }
 } // namespace sf0

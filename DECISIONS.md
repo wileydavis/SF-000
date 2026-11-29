@@ -6888,7 +6888,42 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - Checked: CHORD on SYNTH with SPACE at 25 %, five minutes with no note at 44.1 and 48 kHz, silent to the bit; a note
        still widened by it. The ratchet and the full queue fail on the old code and pass now.
 
+## LANE OUT (Nov 29): the hundred and twenty-seventh build
+
+810. **You**, Nov 29, before 10:28, 10:28 and 10:32: "the oxi one has built in 8 gate 8 cv outs", "i also have two moog dfam, a mother-2,
+     and a moog grandmother." and, offered LANE OUT with any device per lane, velocity out, and a drum's voices each on
+     its own note or channel: "go".
+     - **SETUP → LANE OUT → LANES...**: for each lane a DEVICE (any MIDI output but the E16's), CHANNEL, OCTAVE, SOUND
+       (HERE TOO or OUT ONLY), VELOCITY CC, MOTION 1 CC, MOTION 2 CC. A lane's steps go out as they play (after GLIDE, an
+       arrangement, ratchets, NUDGE, a BREAK), each at the moment the lane's own sound is heard: the wait for a buffer,
+       the way out through the interface and the look-ahead inside, plus **TIMING** (-40 to +60 ms, this machine's,
+       midi.json).
+     - *Mine:* **kept with the session, not the snapshots**: a set's lanes are wired to the same gear whatever it
+       recalls. Not sent ONLINE (it is this machine's gear, by its devices' names), and not given to the cue's rig (which
+       plays every lane's own sound and sends nothing). A print sends nothing and has every lane's own sound in it.
+     - *Mine:* **MUTE and SOLO hold back a lane's notes** as they do its sound (what is sounding is let go as its step
+       ends). Otherwise muting a lane on the E16 would leave the DFAM playing.
+     - *Mine:* **notes played in from outside are not sent on**: they are the sender's own, and the OXI would be sent its
+       own notes back.
+     - *Mine:* **OUT ONLY plays the lane's instrument unheard**, so its MOTION and NOTE ENV still run for the CCs; its
+       effects and sends are given silence.
+     - *Mine:* **a MOTION's CC is its SOURCE**, 0 to 127 (a bipolar one centred on 64), whatever its TARGET and DEPTH:
+       its range is set where it lands (the OXI's CV range, the DFAM's input). Sent as it changes, at most every 10 ms.
+     - A lane's channel, octave or device changed while a note sounds: that note is let go where it was struck. A device
+       unplugged: the lane sends to nothing till it is back, by its name. A lane newly given a device starts on its own
+       number as channel (as notes in are).
+     - **A drum's voices on their own notes**: every lane here is one voice, so a lane is the unit: KICK to one DFAM,
+       PERC to the other, each on its own channel. A drum lane sends its hits as the note it plays them at (C3).
+     - CHORD's chords are made inside SYNTH from one note: it sends that one note.
+
 ## Not verified
+
+- **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
+  when, under MUTE and OUT ONLY, a channel changed, MOTION as a CC, the session); the sender's thread and the devices
+  are not. The first time: one lane to the OXI on its MIDI-to-CV, the OXI set to take that channel, and listen to
+  whether it lands with SF-000's own sound (TIMING moves it). If the OXI is set to send what comes in back out (a MIDI
+  thru), a lane's notes would come back into the lane of that channel number: turn its thru off, or pick a channel
+  no lane listens on.
 
 - **The hundred and sixth to tenth builds (788 to 792) are measured, not heard**: GALAXY on a lane,
   TO SPACE, RESONATOR, PHASER, SHIFT. Nothing of them has been listened to.

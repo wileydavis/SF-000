@@ -588,7 +588,7 @@ bool Online::archive (bool sure)
         sessionText = {};
         if (auto* o = st.getDynamicObject())
         {
-            for (auto* gone : { "wrote", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles" }) o->removeProperty (gone);
+            for (auto* gone : { "wrote", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "laneOut" /* (LANE OUT: this machine's gear, by its devices' names) */ }) o->removeProperty (gone);
             auto still = [] (const var& knobs) { if (auto* ks = knobs.getArray()) for (auto& k : *ks) if (auto* ko = k.getDynamicObject()) ko->removeProperty ("at"); };
             still (o->getProperty ("knobs"));
             if (auto* ms = o->getProperty ("modules").getArray()) for (auto& m : *ms) still (m.getProperty ("knobs", var()));

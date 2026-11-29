@@ -5791,6 +5791,150 @@ static void namesTest (int& bad)
     }
 }
 
+// LANE OUT (the hundred and twenty-seventh build). Wiley, Nov 29: "the oxi one has built in 8 gate 8 cv outs", "i also have
+// two moog dfam, a mother-2, and a moog grandmother.", "go". A lane's steps as they play, out on its channel at the moment
+// its own sound is heard; MUTE holds them back; OUT ONLY silences the lane's own sound and not its notes; its channel
+// changed while a note holds lets that note go on the old one; MOTION as a CC; kept with the session and not given to the cue.
+static void laneOutTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("LANE OUT: a lane's notes to gear outside (the hundred and twenty-seventh build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    int bass = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") bass = l;
+    Engine e; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+    for (int l = 0; l < kLanes; ++l) if (l != bass) e.set (cx::lane (l, cx::kMute), 1.0f, 0.0);
+    e.set (cx::kRetMS, 1.0f, 0.0); e.set (cx::kRetMS + 2, 1.0f, 0.0);
+    // four sixteenths: C3, then D#3 with an accent, an octave of ratchets on G3 (two strikes), a rest
+    Pattern p; p.length = 4;
+    p.steps[0].on = true; p.steps[0].note = 0; p.steps[0].octave = 3; p.steps[0].gate = 0.5f; p.steps[0].vel = 0.75f;
+    p.steps[1].on = true; p.steps[1].note = 3; p.steps[1].octave = 3; p.steps[1].gate = 0.5f; p.steps[1].vel = 1.0f;
+    p.steps[2].on = true; p.steps[2].note = 7; p.steps[2].octave = 3; p.steps[2].gate = 1.0f; p.steps[2].ratchet = 2;
+    e.setPattern (bass, p);
+    juce::AudioBuffer<float> b (2, 256);
+    std::vector<Engine::OutMsg> got;
+    std::vector<double> lateBy;          // each message's time against its block's start, less the lane's time to be heard
+    double level = 0.0;
+    long blocks = 0;
+    auto run = [&] (double secs)
+    {
+        got.clear(); lateBy.clear(); level = 0.0;
+        for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i)
+        {
+            const double at = (double) blocks++ * 256.0 * 1000.0 / 48000.0;      // (a test's clock is its samples)
+            e.render (b); level = std::max (level, (double) b.getMagnitude (0, 256));
+            Engine::OutMsg m;
+            while (e.nextOut (m)) { got.push_back (m); lateBy.push_back (m.dueMs - at - (double) e.soundsAfterMs() - (double) e.outTrimMs()); }
+        }
+    };
+    // nothing set: nothing sent
+    e.setRunning (true); run (1.0);
+    check (got.empty() && level > 0.0, "no lane sent: nothing goes out (" + juce::String ((int) got.size()) + "), and BASS is heard");
+    // channel 5, an octave up, velocity as CC 7
+    Session::LaneOut o; o.device = "OXI ONE"; o.channel = 5; o.octave = 1; o.velCc = 7;
+    ses.setLaneOut (bass, o);
+    run (2.0);        // (132 BPM: the four steps come round four and a half times)
+    {
+        int ons = 0, offs = 0, ccs = 0, wrongNote = 0, ccBefore = 0; bool ordered = true; double last = -1.0e12;
+        std::array<int, 128> down {};
+        for (size_t i = 0; i < got.size(); ++i)
+        {
+            const auto& m = got[i];
+            ordered = ordered && m.dueMs >= last - 1.0e-6; last = m.dueMs;
+            if (m.lane != bass) continue;
+            if (m.b0 == 0x94 && m.b2 > 0) { ++ons; ++down[m.b1]; if (m.b1 != 72 && m.b1 != 75 && m.b1 != 79) ++wrongNote; if (i > 0 && got[i - 1].b0 == 0xB4 && got[i - 1].b1 == 7 && got[i - 1].b2 == m.b2) ++ccBefore; }
+            else if (m.b0 == 0x84) { ++offs; down[m.b1] = std::max (0, down[m.b1] - 1); }
+            else if (m.b0 == 0xB4 && m.b1 == 7) ++ccs;
+        }
+        int held = 0; for (int d : down) held += d;
+        check (ons >= 14 && ons <= 18 && wrongNote == 0, "BASS out on channel 5, an octave up: " + juce::String (ons) + " notes in two seconds (four a turn of its four steps, the ratchet's two strikes each), each the step's note and 12");
+        check (ccBefore == ons && ccs == ons, "each with its velocity as CC 7 just before it (" + juce::String (ccBefore) + " of " + juce::String (ons) + ")");
+        check (ordered && held <= 1 && offs >= ons - 1, "in time order, every note let go (" + juce::String (offs) + " releases, " + juce::String (held) + " still sounding at the end)");
+        int acc = 0; for (auto& m : got) if (m.b0 == 0x94 && m.b1 == 75 && m.b2 == 127) ++acc;
+        check (acc >= 3, "the accented step at 127 (" + juce::String (acc) + " times)");
+    }
+    // when: a note's time against the block it was made in is the lane's time to be heard, and where in the block it falls
+    {
+        e.setOutputDelayForTests (5.0f);
+        e.setOutTrim (7.5f);
+        run (1.5);
+        double lo = 1.0e9, hi = -1.0e9;
+        for (double d : lateBy) { lo = std::min (lo, d); hi = std::max (hi, d); }
+        check (! got.empty() && lo > -0.01 && hi < 256.0 * 1000.0 / 48000.0 + 0.01, "each sent when the lane's own sound is heard (" + juce::String (e.soundsAfterMs(), 1) + " ms after its block, 5 of them the interface's), and TIMING on top: "
+               + juce::String (lo, 2) + " to " + juce::String (hi, 2) + " ms past that, its place in the block");
+        double gap = 0.0; int seen = 0; double prev = -1.0;
+        for (auto& m : got) if (m.b0 == 0x94 && m.b1 == 72) { if (prev >= 0.0) { gap = m.dueMs - prev; ++seen; } prev = m.dueMs; }
+        const double turn = 60000.0 / e.tempo();
+        check (seen > 0 && std::abs (gap - turn) < 0.05, "C3 out every turn of the four steps, " + juce::String (gap, 2) + " ms apart (" + juce::String (turn, 2) + " at the tempo)");
+        e.setOutTrim (0.0f);
+    }
+    // MUTE: no new note
+    {
+        e.set (cx::lane (bass, cx::kMute), 1.0f, 0.0);
+        run (0.1); run (1.0);
+        int ons = 0; for (auto& m : got) ons += (m.b0 == 0x94 && m.b2 > 0) ? 1 : 0;
+        check (ons == 0, "MUTE on BASS: no note goes out (" + juce::String (ons) + ")");
+        e.set (cx::lane (bass, cx::kMute), 0.0f, 0.0);
+    }
+    // OUT ONLY: the lane not heard, its notes still out
+    {
+        o.only = true; ses.setLaneOut (bass, o);
+        run (0.1); run (1.0);
+        int ons = 0; for (auto& m : got) ons += (m.b0 == 0x94 && m.b2 > 0) ? 1 : 0;
+        check (level < 1.0e-4 && ons >= 6, "OUT ONLY: BASS is not heard (" + juce::String (juce::Decibels::gainToDecibels (level, -150.0), 1) + " dB) and its notes go out (" + juce::String (ons) + ")");
+        o.only = false; ses.setLaneOut (bass, o);
+        run (0.5);
+        check (level > 1.0e-3, "HERE TOO again: heard (" + juce::String (juce::Decibels::gainToDecibels (level, -150.0), 1) + " dB)");
+    }
+    // the channel changed while a long note holds: let go on the old one
+    {
+        Pattern held; held.length = 16; held.steps[0].on = true; held.steps[0].note = 0; held.steps[0].octave = 3; held.steps[0].gate = 12.0f;
+        e.setPattern (bass, held);
+        e.setRunning (false); run (0.1); e.setRunning (true); run (0.4);
+        int on5 = 0; for (auto& m : got) on5 += (m.b0 == 0x94 && m.b2 > 0) ? 1 : 0;
+        o.channel = 6; ses.setLaneOut (bass, o);
+        run (0.1);
+        int off5 = 0; for (auto& m : got) off5 += m.b0 == 0x84 && m.b1 == 72 ? 1 : 0;
+        check (on5 == 1 && off5 == 1, "a long note sounding on 5 when the lane is moved to 6: let go on 5 at once (" + juce::String (off5) + ")");
+        o.device = {}; ses.setLaneOut (bass, o);
+        e.setPattern (bass, p);
+        run (0.5);
+        check (got.empty() || std::all_of (got.begin(), got.end(), [] (const Engine::OutMsg& m) { return (m.b0 & 0xF0) == 0x80; }), "no device: nothing more goes out (" + juce::String ((int) got.size()) + ")");
+    }
+    // MOTION 1 as CC 20: a sine, every value between, never faster than every 10 ms
+    {
+        const Engine::Target tb { 0, bass, 0 };
+        auto* q = e.processorFor (tb);
+        if (const int i = q->paramIndex ("m1_src"); i >= 0) q->param (i)->setValueNotifyingHost (q->param (i)->convertTo0to1 (1.0f));
+        if (const int i = q->paramIndex ("m1_rate"); i >= 0) q->param (i)->setValueNotifyingHost (q->param (i)->convertTo0to1 (6.0f));
+        o.device = "OXI ONE"; o.channel = 5; o.velCc = 0; o.m1Cc = 20; ses.setLaneOut (bass, o);
+        run (4.0);
+        int lo = 127, hi = 0, n = 0; double closest = 1.0e9, last = -1.0e9;
+        for (auto& m : got) if (m.b0 == 0xB4 && m.b1 == 20) { lo = std::min (lo, (int) m.b2); hi = std::max (hi, (int) m.b2); ++n; closest = std::min (closest, m.dueMs - last); last = m.dueMs; }
+        check (n > 20 && lo < 20 && hi > 107 && closest >= 9.9, "MOTION 1 (SINE) out as CC 20: " + juce::String (n) + " values in four seconds from " + juce::String (lo) + " to " + juce::String (hi) + ", never closer than " + juce::String (closest, 1) + " ms");
+    }
+    // the session keeps it, and the cue's rig is not given it
+    {
+        const juce::var st = ses.stateVar();
+        const auto back = Session::laneOutsFromVar (st.getProperty ("laneOut", juce::var()));
+        check (back[(size_t) bass] == ses.laneOut (bass), "written with the session and read back as it was (" + back[(size_t) bass].device + ", channel " + juce::String (back[(size_t) bass].channel) + ")");
+        const juce::var cue = ses.cueState (0);
+        check (! cue.hasProperty ("laneOut") && st.hasProperty ("laneOut"), "the cue's rig is not given it: it plays every lane's own sound and sends nothing");
+        Engine e2; e2.prepare (48000.0, 256);
+        Session s2 (e2, false);
+        s2.takeState (st);
+        check (s2.laneOut (bass) == ses.laneOut (bass), "a session opened with it has it");
+    }
+    // a print sends nothing
+    {
+        e.setOffline (true);
+        run (1.0);
+        check (got.empty(), "printing: nothing goes out (" + juce::String ((int) got.size()) + ")");
+        e.setOffline (false);
+    }
+}
+
 // (the hundred and twenty-sixth build) Two ways a lane sounded with the transport stopped. SYNTH's SPACE read its delay a
 // hair before the buffer's start, which in float wrapped round to one past its end: a sample of whatever lay beyond, first
 // after 2 minutes 8 seconds at 48 kHz, 4 minutes 47 at 44.1 (CHORD, LEAD and PAD have it up). And a ratchet taken out after its
@@ -6717,7 +6861,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9160,6 +9304,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     namesTest (bad);                    // (the hundred and twenty-fourth)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
+    laneOutTest (bad);                  // (the hundred and twenty-seventh)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -17922,6 +18067,152 @@ public:
 // AUDIO, set once before the set: the interface, its outputs and buffer; and under it MIDI: what is
 // connected, the clock out, and how far ahead of the sound the clock has to run for a follower's
 // notes to land on the beat.
+// LANE OUT (the hundred and twenty-seventh build): where each lane's notes also go, a row a lane. From SETUP.
+class LaneOutPanel : public juce::Component, private juce::Timer
+{
+public:
+    LaneOutPanel (sf0::Session& s, sf0::Midi& m) : ses (s), midi (m)
+    {
+        auto label = [this] (juce::Label& l, const juce::String& t, float size)
+        {
+            addAndMakeVisible (l);
+            l.setText (t, juce::dontSendNotification);
+            l.setColour (juce::Label::textColourId, juce::Colour (0xffE8E5E1));
+            l.setFont (juce::FontOptions (size));
+            l.setMinimumHorizontalScale (0.7f);
+        };
+        const char* heads[] = { "LANE", "DEVICE", "CHANNEL", "OCTAVE", "SOUND", "VELOCITY CC", "MOTION 1 CC", "MOTION 2 CC" };
+        for (int i = 0; i < 8; ++i) label (head[i], heads[i], 12.0f);
+        for (int l = 0; l < sf0::kLanes; ++l)
+        {
+            auto& r = rows[(size_t) l];
+            label (r.name, juce::String (l + 1) + "  " + juce::String (sf0::lanes()[(size_t) l].name), 14.0f);
+            for (auto* c : { &r.device, &r.channel, &r.octave, &r.sound, &r.vel, &r.m1, &r.m2 })
+            {
+                addAndMakeVisible (*c);
+                c->setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff4D514E));
+                c->setColour (juce::ComboBox::textColourId, juce::Colour (0xffE8E5E1));
+                c->onChange = [this, l] { chosen (l); };
+            }
+            for (int ch = 1; ch <= 16; ++ch) r.channel.addItem (juce::String (ch), ch);
+            for (int o = -4; o <= 4; ++o) r.octave.addItem (o == 0 ? juce::String ("0") : (o > 0 ? "+" : "") + juce::String (o), o + 5);
+            r.sound.addItem ("HERE TOO", 1);
+            r.sound.addItem ("OUT ONLY", 2);
+            r.sound.setTooltip ("HERE TOO: the lane's own sound is heard as well. OUT ONLY: only the gear outside; the lane's instrument still plays, unheard, so its MOTION and NOTE ENV run.");
+            for (auto* c : { &r.vel, &r.m1, &r.m2 })
+            {
+                c->addItem ("OFF", 1);
+                for (int cc = 1; cc <= 119; ++cc) c->addItem ("CC " + juce::String (cc), cc + 1);
+            }
+            r.vel.setTooltip ("Each note's velocity also as this CC, just before the note: for a CV (a DFAM's VELOCITY, say).");
+            r.m1.setTooltip ("The lane's MOTION 1 as this CC, 0 to 127 as its SOURCE moves (a bipolar one centred on 64), whatever its TARGET and DEPTH.");
+            r.m2.setTooltip ("The lane's MOTION 2 as this CC, the same way.");
+        }
+        label (trimLabel, "TIMING", 14.0f);
+        addAndMakeVisible (trim);
+        trim.setSliderStyle (juce::Slider::LinearHorizontal);
+        trim.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 22);
+        trim.setTextValueSuffix (" ms");
+        trim.setRange (-40.0, 60.0, 0.5);
+        trim.setDoubleClickReturnValue (true, 0.0);
+        trim.setValue (midi.outTrim(), juce::dontSendNotification);
+        trim.onValueChange = [this] { midi.setOutTrim ((float) trim.getValue()); };
+        label (note, {}, 12.0f);
+        note.setJustificationType (juce::Justification::topLeft);
+        show();
+        setSize (878, 26 + 30 * sf0::kLanes + 12 + 30 + 74);
+        startTimerHz (2);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (16, 8);
+        const int w[] = { 110, 196, 64, 64, 100, 90, 90, 90 };
+        auto cols = [&w] (juce::Rectangle<int> row, std::array<juce::Component*, 8> c)
+        {
+            for (int i = 0; i < 8; ++i) { c[(size_t) i]->setBounds (row.removeFromLeft (w[i])); row.removeFromLeft (i == 0 ? 2 : 6); }
+        };
+        cols (r.removeFromTop (20), { &head[0], &head[1], &head[2], &head[3], &head[4], &head[5], &head[6], &head[7] });
+        r.removeFromTop (4);
+        for (auto& x : rows)
+        {
+            cols (r.removeFromTop (26), { &x.name, &x.device, &x.channel, &x.octave, &x.sound, &x.vel, &x.m1, &x.m2 });
+            r.removeFromTop (4);
+        }
+        r.removeFromTop (8);
+        auto t = r.removeFromTop (26);
+        trimLabel.setBounds (t.removeFromLeft (110));
+        trim.setBounds (t.removeFromLeft (360));
+        r.removeFromTop (6);
+        note.setBounds (r);
+    }
+
+private:
+    struct Row { juce::Label name; juce::ComboBox device, channel, octave, sound, vel, m1, m2; };
+    // every row as the session has it, and the devices as they are now: one that is named but not plugged in stays chosen, marked so
+    void show()
+    {
+        showing = true;
+        names = midi.outNames();
+        for (int l = 0; l < sf0::kLanes; ++l)
+        {
+            auto& r = rows[(size_t) l];
+            const auto& o = ses.laneOut (l);
+            r.device.clear (juce::dontSendNotification);
+            r.device.addItem ("OFF", 1);
+            for (int i = 0; i < names.size(); ++i) r.device.addItem (names[i], i + 2);
+            int id = 1;
+            if (o.device.isNotEmpty())
+            {
+                const int at = names.indexOf (o.device);
+                if (at >= 0) id = at + 2;
+                else { r.device.addItem (o.device + " (NOT PLUGGED IN)", 1000); id = 1000; }
+            }
+            r.device.setSelectedId (id, juce::dontSendNotification);
+            r.channel.setSelectedId (o.channel, juce::dontSendNotification);
+            r.octave.setSelectedId (o.octave + 5, juce::dontSendNotification);
+            r.sound.setSelectedId (o.only ? 2 : 1, juce::dontSendNotification);
+            r.vel.setSelectedId (o.velCc + 1, juce::dontSendNotification);
+            r.m1.setSelectedId (o.m1Cc + 1, juce::dontSendNotification);
+            r.m2.setSelectedId (o.m2Cc + 1, juce::dontSendNotification);
+            const bool on = o.device.isNotEmpty();
+            for (auto* c : { &r.channel, &r.octave, &r.sound, &r.vel, &r.m1, &r.m2 }) c->setEnabled (on);
+        }
+        int n = 0; for (int l = 0; l < sf0::kLanes; ++l) n += ses.laneOut (l).device.isNotEmpty() ? 1 : 0;
+        note.setText ("A LANE'S STEPS AS THEY PLAY (GLIDE, AN ARRANGEMENT, RATCHETS, NUDGE, A BREAK), SENT AT THE MOMENT ITS OWN SOUND IS HEARD. MUTE AND SOLO HOLD BACK ITS NOTES TOO. "
+                      "NOTES PLAYED IN FROM OUTSIDE ARE NOT SENT ON. KEPT WITH THE SESSION, NOT THE SNAPSHOTS. TIMING: LATER (+) OR EARLIER (-) THAN THE LANE'S OWN SOUND, FOR THIS MACHINE'S GEAR."
+                      + (names.isEmpty() ? juce::String ("\nNO MIDI OUTPUT IS PLUGGED IN (THE E16 IS NOT ONE).") : n == 0 ? juce::String() : "\n" + juce::String (n) + (n == 1 ? " LANE GOES" : " LANES GO") + " OUT."),
+                      juce::dontSendNotification);
+        showing = false;
+    }
+    void chosen (int l)
+    {
+        if (showing) return;
+        auto& r = rows[(size_t) l];
+        auto o = ses.laneOut (l);
+        const int id = r.device.getSelectedId();
+        o.device = id == 1 ? juce::String() : id == 1000 ? o.device : names[id - 2];
+        o.channel = juce::jmax (1, r.channel.getSelectedId());
+        o.octave = r.octave.getSelectedId() - 5;
+        o.only = r.sound.getSelectedId() == 2;
+        o.velCc = juce::jmax (0, r.vel.getSelectedId() - 1);
+        o.m1Cc = juce::jmax (0, r.m1.getSelectedId() - 1);
+        o.m2Cc = juce::jmax (0, r.m2.getSelectedId() - 1);
+        if (o.device.isNotEmpty() && ses.laneOut (l).device.isEmpty() && o.channel == 1) o.channel = juce::jlimit (1, 16, l + 1);     // (a lane newly sent: on its own number, as notes in are)
+        ses.setLaneOut (l, o);
+        juce::Component::SafePointer<LaneOutPanel> sp (this);
+        juce::MessageManager::callAsync ([sp] { if (sp != nullptr) sp->show(); });     // (not from within the box's own change)
+    }
+    void timerCallback() override { if (midi.outNames() != names) show(); }
+
+    sf0::Session& ses;
+    sf0::Midi& midi;
+    std::array<Row, sf0::kLanes> rows;
+    juce::Label head[8], trimLabel, note;
+    juce::Slider trim;
+    juce::StringArray names;
+    bool showing = false;
+};
+
 class SetupPanel : public juce::Component, private juce::Timer
 {
 public:
@@ -17999,6 +18290,20 @@ public:
         trim.setValue (midi.trim(), juce::dontSendNotification);
         trim.setDoubleClickReturnValue (true, 0.0);
         trim.onValueChange = [this] { midi.setTrim ((float) trim.getValue()); };
+        // ---- LANE OUT (the hundred and twenty-seventh build): its own window, and here what it does now
+        for (auto* l : { &laneOutLabel, &laneOutNote })
+        {
+            addAndMakeVisible (*l);
+            l->setColour (juce::Label::textColourId, juce::Colour (0xffE8E5E1));
+            l->setFont (juce::FontOptions (l == &laneOutNote ? 12.0f : 14.0f));
+            l->setMinimumHorizontalScale (0.6f);
+        }
+        laneOutLabel.setText ("LANE OUT", juce::dontSendNotification);
+        addAndMakeVisible (laneOutKey);
+        laneOutKey.setButtonText ("LANES...");
+        laneOutKey.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff4D514E));
+        laneOutKey.setColour (juce::TextButton::textColourOffId, juce::Colour (0xffE8E5E1));
+        laneOutKey.onClick = [this] { if (onLaneOut) onLaneOut(); };
         // ---- the look: full screen, and the glow under the case (the 3D stage)
         for (auto* l : { &lookLabel, &hueLabel, &brightLabel })
         {
@@ -18061,7 +18366,7 @@ public:
         libChoose.onClick = [this] { choose (true); };
         recChoose.onClick = [this] { choose (false); };
         showFiles();
-        setSize (520, 882 + 98 + 22 + 62);
+        setSize (520, 882 + 98 + 22 + 62 + 30);
         show();
         startTimerHz (4);
     }
@@ -18105,6 +18410,11 @@ public:
         row = r.removeFromTop (28);
         knobLabel.setBounds (row.removeFromLeft (110));
         lead.setBounds (row); trim.setBounds (row);
+        r.removeFromTop (4);
+        row = r.removeFromTop (26);
+        laneOutLabel.setBounds (row.removeFromLeft (110));
+        laneOutKey.setBounds (row.removeFromLeft (96)); row.removeFromLeft (8);
+        laneOutNote.setBounds (row);
         r.removeFromTop (2);
         {
             // FILES, at the foot: the library's folder, the takes' folder, and a line about them
@@ -18139,6 +18449,9 @@ public:
         glowPulse.setBounds (knobs.removeFromLeft (52));
         pulseLabel.setBounds (knobs);
     }
+    // LANE OUT: the window that sets it, and what it does now (a line)
+    std::function<void()> onLaneOut;
+    std::function<juce::String()> laneOutSays;
     // the cue's row: which way is chosen, what choosing does, and what the second rig says of itself
     std::function<void (bool rig)> onCue;
     std::function<juce::String()> cueSays;
@@ -18192,6 +18505,7 @@ private:
                                                      : cueSays ? cueSays() : juce::String(),
                          juce::dontSendNotification);
         ins.setText ("MIDI IN: " + list (midi.inputNames()) + "   (A LANE'S NUMBER IS ITS CHANNEL)", juce::dontSendNotification);
+        laneOutNote.setText (laneOutSays ? laneOutSays() : juce::String(), juce::dontSendNotification);
         e16.setText ("E16: " + (midi.e16Name().isNotEmpty() ? midi.e16Name() : juce::String ("NOT FOUND")) + (midi.pageNote().isNotEmpty() ? "   (" + midi.pageNote() + ")" : juce::String()), juce::dontSendNotification);
         const bool fol = midi.followsClock(), snd = ! fol && midi.sendsClock();
         const int n = engine.notesHeard();
@@ -18224,6 +18538,8 @@ private:
     sf0::Engine& engine;
     sf0::Midi& midi;
     juce::Label load, ins, e16, delay, clockLabel, status, stepsLabel, late, knobLabel, pagesLabel, slotsLabel, cueLabel, cueNote;
+    juce::Label laneOutLabel, laneOutNote;
+    juce::TextButton laneOutKey;
     juce::ComboBox pcBox, slotA, slotB;
     juce::TextButton off, send, follow, onBeat, withNotes, cueRigKey, cueClipKey;
     juce::Slider lead, trim;
@@ -18346,7 +18662,25 @@ static int shotSetup (const juce::StringArray& args)
     }
     int other = 0;
     if (mode == "follow") m.clockFrom (&other, "OXI ONE", 0xFE, juce::Time::getMillisecondCounterHiRes());     // (so the panel finds a source still sending)
+    // (--laneout: LANE OUT's window, a DFAM on each of KICK and PERC through the OXI and the Grandmother on BASS, none plugged in here)
+    if (args.contains ("--laneout"))
+    {
+        auto with = [&ses] (int lane, const char* dev, int ch, bool only, int vel, int m1)
+        { Session::LaneOut o; o.device = dev; o.channel = ch; o.only = only; o.velCc = vel; o.m1Cc = m1; ses.setLaneOut (lane, o); };
+        with (0, "OXI ONE", 1, true, 20, 21); with (4, "OXI ONE", 2, true, 22, 23); with (5, "Moog Grandmother", 6, false, 0, 74);
+        LaneOutPanel lp (ses, m);
+        const float scale = (float) juce::jlimit (0.25, 4.0, arg ("--scale", "2").getDoubleValue());
+        juce::Image img (juce::Image::ARGB, juce::roundToInt ((float) lp.getWidth() * scale), juce::roundToInt ((float) lp.getHeight() * scale), true);
+        { juce::Graphics g (img); g.fillAll (juce::Colour (0xff2B2B28)); g.addTransform (juce::AffineTransform::scale (scale)); lp.paintEntireComponent (g, true); }
+        juce::File f (arg ("--shot", "sf000-laneout.png"));
+        f.deleteFile();
+        juce::FileOutputStream out (f);
+        if (! out.openedOk() || ! juce::PNGImageFormat().writeImageToStream (img, out)) return 1;
+        std::printf ("wrote %s (%d x %d)\n", f.getFullPathName().toRawUTF8(), img.getWidth(), img.getHeight());
+        return 0;
+    }
     SetupPanel panel (dm, e, m);
+    panel.laneOutSays = [] { return juce::String ("KICK > OXI ONE 1 ONLY, PERC > OXI ONE 2 ONLY, BASS > MOOG GRANDMOTHER 6 (NOT HERE)"); };
     // (the cue's row, as it reads with a second rig up; --cueclips: with THE CLIPS chosen)
     panel.cueSays = [] { return juce::String ("A SECOND RIG IS UP: A CUE IS THE RIG AS ITS RECALL WOULD LEAVE IT. THE LAST ONE WAS READY IN 140 MS, AND TAKES 21 % OF A CORE OF ITS OWN"); };
     panel.setCue (! args.contains ("--cueclips"));
@@ -19983,6 +20317,8 @@ public:
         if (err.isNotEmpty()) juce::Logger::writeToLog ("SF-000 audio: " + err);
         devices.addAudioCallback (engine.get());
         midi = std::make_unique<sf0::Midi> (*engine, *session);
+        session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
+        session->applyLaneOuts();          // (LANE OUT: the devices the session names, now there is someone to send to them)
         recorder = std::make_unique<sf0::Recorder> (*engine);
         recorder->root = sf0::Session::recordingsDir();
         recorder->stateAtStart = [this] { session->save(); return sf0::Session::stateFile(); };
@@ -20160,6 +20496,15 @@ private:
             sel->onInk = [screen] (int which) { screen->setInk (which); if (screen->onLook) screen->onLook(); };
         }
         sel->onRecordings = [this] { if (recorder != nullptr) recorder->root = sf0::Session::recordingsDir(); };       // (from the next take)
+        sel->onLaneOut = [this] { laneOutSetup(); };
+        sel->laneOutSays = [this]
+        {
+            juce::StringArray said;
+            for (int l = 0; l < sf0::kLanes; ++l)
+                if (const auto& o = session->laneOut (l); o.device.isNotEmpty())
+                    said.add (juce::String (sf0::lanes()[(size_t) l].name) + " > " + o.device.toUpperCase() + " " + juce::String (o.channel) + (o.only ? " ONLY" : "") + (midi->laneDeviceThere (l) ? "" : " (NOT HERE)"));
+            return said.isEmpty() ? juce::String ("NO LANE IS SENT OUT") : said.joinIntoString (", ");
+        };
         juce::DialogWindow::LaunchOptions o;
         o.content.setOwned (sel);
         o.dialogTitle = "SF-000 SETUP";
@@ -20168,6 +20513,19 @@ private:
         o.useNativeTitleBar = true;
         o.resizable = false;
         setup = o.launchAsync();
+    }
+
+    void laneOutSetup()
+    {
+        if (laneOutDialog != nullptr) { laneOutDialog->toFront (true); return; }
+        juce::DialogWindow::LaunchOptions o;
+        o.content.setOwned (new LaneOutPanel (*session, *midi));
+        o.dialogTitle = "SF-000 LANE OUT";
+        o.dialogBackgroundColour = juce::Colour (0xff2B2B28);
+        o.escapeKeyTriggersCloseButton = true;
+        o.useNativeTitleBar = true;
+        o.resizable = false;
+        laneOutDialog = o.launchAsync();
     }
 
     void onlineSetup()
@@ -20187,7 +20545,7 @@ private:
     std::unique_ptr<sf0::Engine> engine;
     std::unique_ptr<sf0::Session> session;
     std::unique_ptr<sf0::Online> online;
-    juce::Component::SafePointer<juce::DialogWindow> onlineDialog;
+    juce::Component::SafePointer<juce::DialogWindow> onlineDialog, laneOutDialog;
     std::unique_ptr<sf0::Midi> midi;
     std::unique_ptr<sf0::Recorder> recorder;
     std::unique_ptr<sf0::CueRig> cueRig;

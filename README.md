@@ -947,6 +947,25 @@ outside still sound. It ends on the bar line where the next part begins: whole b
 and a quarter, a half or three quarters come off the end of the part before, so the next part
 lands on its downbeat (DECISIONS 799).
 
+### LANE OUT: a lane's notes to gear outside (hundred and twenty-seventh build)
+
+SETUP → **LANE OUT** → **LANES...**: a row for each lane. Give it a **DEVICE** (any MIDI output but the
+E16's: the OXI One, a Grandmother over USB, a MIDI interface for a Mother-32), a **CHANNEL** and an
+**OCTAVE**, and its steps go out as they play (GLIDE's and an arrangement's notes, ratchets, NUDGE, a
+BREAK) at the moment the lane's own sound is heard. **SOUND**: HERE TOO, or OUT ONLY (the lane's own
+instrument still plays, unheard, so its MOTION and NOTE ENV run). **VELOCITY CC** sends each note's
+velocity as a CC just before it; **MOTION 1 CC** and **MOTION 2 CC** send the lane's MOTIONs as CCs, 0
+to 127 as each SOURCE moves (a bipolar one centred on 64). MUTE and SOLO hold back its notes as they
+do its sound. Notes played in from outside are not sent on. Kept with the session, not the snapshots;
+**TIMING** (+ later, - earlier) is this machine's. With the OXI One converting MIDI to CV, a lane can
+play a DFAM's TRIGGER and VCO CV, and a MOTION can move its DECAY (DECISIONS 810).
+
+### What sounded with the transport stopped (hundred and twenty-sixth build)
+
+SYNTH's SPACE read one sample past its buffer every few minutes, a spike on CHORD, LEAD and PAD; and
+a ratchet taken out mid-strike left a key held that a MOTION on GATE struck again. Both mended
+(DECISIONS 809).
+
 ### MOTION's envelopes, and snapshots by name (hundred and twenty-fourth and fifth builds)
 
 MOTION has three more SOURCES. **NOTE ENV** is an envelope each note sets off, with its own **ENV

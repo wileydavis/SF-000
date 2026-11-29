@@ -636,6 +636,20 @@ public:
     // goes by it: a tap in the library, a snapshot knob's press, a sequencer's RECALL.
     bool recallNotes = true;
     void setRecallNotes (bool on)       { if (on != recallNotes) { recallNotes = on; touch(); if (onChange) onChange(); } }
+    // LANE OUT (the hundred and twenty-seventh build): where each lane's notes also go. The session's, and no snapshot's: a
+    // set's lanes are wired to the same gear whatever it recalls. device: a MIDI output's name (empty: none); channel 1 to
+    // 16; octave -4 to 4; only: the lane's own sound is not heard; the CCs 0 (none) or 1 to 119 (Engine::setLaneOut).
+    struct LaneOut
+    {
+        juce::String device; int channel = 1, octave = 0; bool only = false; int velCc = 0, m1Cc = 0, m2Cc = 0;
+        bool operator== (const LaneOut& o) const { return device == o.device && channel == o.channel && octave == o.octave && only == o.only && velCc == o.velCc && m1Cc == o.m1Cc && m2Cc == o.m2Cc; }
+    };
+    const LaneOut& laneOut (int lane) const     { return laneOuts[(size_t) juce::jlimit (0, kLanes - 1, lane)]; }
+    void setLaneOut (int lane, const LaneOut&);
+    std::function<void (const std::array<juce::String, kLanes>&)> onLaneDevices;     // (the app's: to Midi)
+    void applyLaneOuts();
+    static juce::var laneOutsToVar (const std::array<LaneOut, kLanes>&);
+    static std::array<LaneOut, kLanes> laneOutsFromVar (const juce::var&);
     // What a recall with notes gives a lane's sequencer: its own steps as the snapshot holds
     // them; or, if notes were coming in from outside, those as steps (over its own steps where
     // both were sounding, alone if its own sequencer was muted).
@@ -858,6 +872,7 @@ public:
     bool samplesMoved = false;
     static void backUp();               // a dated copy of the session as it was found, the last twenty kept
     std::function<void()> onChange;
+    std::array<LaneOut, kLanes> laneOuts;
     // ---- for the online library (the message thread, or with its lock)
     std::function<void()> onLibrary;                    // a snapshot was taken or renamed
     juce::var written (const Snapshot&) const;          // a snapshot as the session file holds it
