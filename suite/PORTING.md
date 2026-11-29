@@ -339,3 +339,7 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   (an ADSR each note sets off; a ramp from a bar line); `core/Processor.h`, `.cpp`: ENV ATTACK, DECAY, SUSTAIN, RELEASE
   appended after the system parameters, the keys held and struck, `motionRestart`. Marked `(SF-000, the hundred and
   twenty-fifth build)` (DECISIONS 808).
+
+- **The hundred and twenty-sixth build: SPACE's read.** `modules/SynthEngine.cpp`: the ensemble's read position in double,
+  and an index at the buffer's length wrapped to nought (in float it read one past the end, minutes apart). SF-Live-Suite
+  has no SYNTH engine of this kind: nothing to carry back. Marked `(SF-000, the hundred and twenty-sixth build)` (DECISIONS 809).

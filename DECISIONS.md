@@ -6870,6 +6870,24 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - A SOURCE kept as a place before snapshots named it is read on the list it was taken on (twelve, or ten before
        STEPS and ENVELOPE).
 
+## What sounded with the transport stopped (Nov 29): the hundred and twenty-sixth build
+
+809. **You**, Nov 29, 10:35, passing on another reader's findings on Build 125: SYNTH's SPACE "keeps its three modulated
+     delays running even when zero voices are sounding. Occasionally a delay read sits just below the beginning of its
+     circular buffer. Wrapping it around can round the position up to exactly the buffer's length, one sample beyond the
+     valid range." And a ratchet deleted after its first hit, then STOP: "The remaining ratchet strikes had lost their
+     matching note-offs. Each time GATE crossed back into its held range, the lane struck the remembered key again."
+     - **Both are so.** SPACE's read was in float; a hair below nought wrapped to exactly the length, one past the end,
+       and read whatever lay beyond it. Counted here over ten minutes: first at 2:08.5 at 48 kHz, 4:46.6 at 44.1, every
+       few seconds at 96. CHORD, LEAD and PAD have SPACE up as they come: the crackle on lane 9 (804) and the bursts on
+       PAD and LEAD (803) are most likely this. Now in double, and held inside the buffer.
+     - A step taken out (or given another note) while its ratchet was still striking ended what sounded, and left its
+       other strikes to come with no release after them. What it was still to strike is now dropped with it.
+     - *Mine:* a note and its release go into a lane's queue together or not at all. A full queue (64) took a strike and
+       lost its release, and that key was held for good. Not seen to happen; the same kind of stuck key.
+     - Checked: CHORD on SYNTH with SPACE at 25 %, five minutes with no note at 44.1 and 48 kHz, silent to the bit; a note
+       still widened by it. The ratchet and the full queue fail on the old code and pass now.
+
 ## Not verified
 
 - **The hundred and sixth to tenth builds (788 to 792) are measured, not heard**: GALAXY on a lane,

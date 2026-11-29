@@ -5791,6 +5791,91 @@ static void namesTest (int& bad)
     }
 }
 
+// (the hundred and twenty-sixth build) Two ways a lane sounded with the transport stopped. SYNTH's SPACE read its delay a
+// hair before the buffer's start, which in float wrapped round to one past its end: a sample of whatever lay beyond, first
+// after 2 minutes 8 seconds at 48 kHz, 4 minutes 47 at 44.1 (CHORD, LEAD and PAD have it up). And a ratchet taken out after its
+// first hit kept its other strikes waiting while their releases were sent at once: a key held that nothing let go, struck
+// again by a MOTION on GATE every time round. Both found by another reader of the code (Wiley, Nov 29, passing it on).
+static void stoppedSoundsTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("what sounded with the transport stopped: SYNTH's SPACE and a ratchet taken out (the hundred and twenty-sixth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    // 1. CHORD as the rig has it (SPACE up), no notes: nothing at all, for five minutes, at 44.1 and 48 kHz
+    int chord = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "chord") chord = l;
+    auto quiet = [&] (double rate, double seconds, const std::vector<synthcheck::Note>& notes, std::vector<float>* L, std::vector<float>* R)
+    {
+        const auto& lane = lanes()[(size_t) chord];
+        SFProcessor q (sf::makeModule (lane.module));
+        auto setPlain = [&q] (const char* id, float v) { if (const int i = q.paramIndex (id); i >= 0) q.param (i)->setValueNotifyingHost (q.param (i)->convertTo0to1 (v)); };
+        for (auto& f : lane.fixed) setPlain (f.param, f.value);
+        if (const int mi = q.paramIndex ("model"); mi >= 0) { const auto& ch = q.allSpecs()[(size_t) mi].choices; for (int k = 0; k < (int) ch.size(); ++k) if (ch[(size_t) k] == "SYNTH") setPlain ("model", (float) k); }
+        setPlain ("sy_space", 0.25f);
+        const int bs = 256;
+        q.setRateAndBufferSizeDetails (rate, bs); q.prepareToPlay (rate, bs);
+        juce::AudioBuffer<float> b (2, bs);
+        double most = 0.0;
+        const int blocks = (int) (seconds * rate / bs);
+        for (int i = 0; i < blocks; ++i)
+        {
+            juce::MidiBuffer midi;
+            for (auto& n : notes) if (n.at / bs == i) midi.addEvent (n.on ? juce::MidiMessage::noteOn (1, n.key, n.vel) : juce::MidiMessage::noteOff (1, n.key), n.at % bs);
+            b.clear(); q.processBlock (b, midi);
+            for (int k = 0; k < bs; ++k)
+            {
+                most = std::max (most, (double) std::max (std::abs (b.getSample (0, k)), std::abs (b.getSample (1, k))));
+                if (L != nullptr) { L->push_back (b.getSample (0, k)); R->push_back (b.getSample (1, k)); }
+            }
+        }
+        return most;
+    };
+    for (double rate : { 44100.0, 48000.0 })
+    {
+        const double most = quiet (rate, 300.0, {}, nullptr, nullptr);
+        check (most == 0.0, "CHORD on SYNTH, SPACE at 25 %, no note for five minutes at " + juce::String (rate / 1000.0, 1) + " kHz: silent to the bit (" + juce::String (most, 9) + " at most; the old read went out of range at 2:08 and 4:47)");
+    }
+    {
+        std::vector<float> L, R;
+        quiet (48000.0, 0.5, { { 0, 57, 0.8f, true }, { 12000, 57, 0.0f, false } }, &L, &R);
+        double apart = 0.0, level = 0.0;
+        for (size_t i = 2400; i < 9600 && i < L.size(); ++i) { apart = std::max (apart, (double) std::abs (L[i] - R[i])); level = std::max (level, (double) std::abs (L[i])); }
+        check (level > 0.01 && apart > 0.1 * level, "and SPACE still widens a note played: left and right " + juce::String (apart, 3) + " apart at a level of " + juce::String (level, 3));
+    }
+    // 2. a ratchet of four taken out after its first strike: no strike left waiting, and every key struck let go
+    {
+        auto run = [] (bool takeOut, int& ons, int& offs, bool& downAtEnd)
+        {
+            Pattern pat; pat.length = 16;
+            pat.steps[0].on = true; pat.steps[0].ratchet = 4; pat.steps[0].gate = 1.0f; pat.steps[0].note = 0; pat.steps[0].octave = 3;
+            LanePlayer pl; pl.pitched = true; pl.pat = pat;
+            const double spb = 48000.0 * 60.0 / 132.0;
+            std::array<bool, 128> down {};
+            ons = offs = 0;
+            auto take = [&] (const juce::MidiBuffer& out) { for (const auto m : out) { const auto& mm = m.getMessage(); if (mm.isNoteOn()) { ++ons; down[(size_t) mm.getNoteNumber()] = true; } else if (mm.isNoteOff()) { ++offs; down[(size_t) mm.getNoteNumber()] = false; } } };
+            const double cut = 0.03;           // (the first strike sounding, the other three to come)
+            { juce::MidiBuffer out; pl.render (0.0, cut, spb, (int) std::ceil (cut * spb), out, 0.0); take (out); }
+            if (takeOut) { pl.pat.steps[0].on = false; juce::MidiBuffer out; pl.chase (cut, false, out); take (out); }
+            for (double q = cut; q < 2.0; q += 0.02) { juce::MidiBuffer out; pl.render (q, q + 0.02, spb, (int) std::ceil (0.02 * spb), out, q); take (out); }
+            downAtEnd = false; for (bool d : down) downAtEnd = downAtEnd || d;
+        };
+        int on = 0, off = 0; bool held = true;
+        run (true, on, off, held);
+        check (on == 1 && ! held, "a ratchet of four taken out after its first strike: struck " + juce::String (on) + " time (the other three are not), and no key is left down (" + juce::String (off) + " releases)");
+        run (false, on, off, held);
+        check (on == 4 && ! held, "left in, it strikes its four as before (" + juce::String (on) + "), each let go");
+    }
+    // 3. a full queue takes no strike whose release it has no room for
+    {
+        LanePlayer pl; pl.pitched = true;
+        pl.pat.length = 16; pl.pat.steps[0].on = true; pl.pat.steps[0].note = 0; pl.pat.steps[0].octave = 4;
+        int live = 0;
+        for (auto& e : pl.q) if (live < (int) pl.q.size() - 1) { e = { 100.0, 40, 0, false, true, false }; ++live; }
+        juce::MidiBuffer out; pl.render (0.0, 0.1, 48000.0 * 60.0 / 132.0, 64, out, 0.0);
+        int ons = 0; for (const auto m : out) ons += m.getMessage().isNoteOn() ? 1 : 0;
+        check (ons == 0, "with one place left in the queue a step is not struck (" + juce::String (ons) + " strikes): it once took the strike and lost its release");
+    }
+}
+
 // (the hundred and twenty-fifth build) Wiley, Nov 29: "would it make sense to add envelopes as a motion type?", "I mean for the
 // lfos that can be assigned to targets, in that system having envelopes that can modulate any target in the lane." and "With
 // adjustable adsr": MOTION's NOTE ENV (an ADSR each note sets off, ENV ATTACK, DECAY, SUSTAIN, RELEASE), RISE and FALL (once
@@ -6632,7 +6717,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9074,6 +9159,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     westCoastTest (bad);                // (the hundred and twenty-third build)
     namesTest (bad);                    // (the hundred and twenty-fourth)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
+    stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)

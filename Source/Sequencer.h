@@ -178,6 +178,14 @@ struct LanePlayer
     {
         for (auto& e : q) if (! e.live) { e = { ppq, note, vel, on, true, tieable }; return; }
     }
+    // (the hundred and twenty-sixth build) a note and its release go in together or not at all: a full queue took the strike
+    // and lost the release, and the key was held for good
+    bool room (int k) const { int f = 0; for (auto& e : q) f += e.live ? 0 : 1; return f >= k; }
+    void pair (double on, double off, int note, int vel, bool tieable = false)
+    {
+        if (! room (2)) return;
+        push (on, note, vel, true); push (off, note, 0, false, tieable);
+    }
 
     // Every sounding note off now; nothing left waiting.
     void stop (juce::MidiBuffer& out, int sample)
@@ -218,11 +226,14 @@ struct LanePlayer
             bool sounding = false;
             for (auto& e : q) if (e.live && ! e.on && e.note == note && e.ppq > ppq) { sounding = true; break; }
             if (sounding) continue;
-            push (ppq, note, juce::jlimit (1, 127, (int) std::lround (st.vel * 127.0f)), true);
-            push (end, note, 0, false, reaches);
+            pair (ppq, end, note, juce::jlimit (1, 127, (int) std::lround (st.vel * 127.0f)), reaches);
         }
         // a note sounding that the pattern no longer holds here (its step taken out, or given another note) ends now
         for (auto& e : q) if (e.live && ! e.on && e.ppq > ppq && ! held[(size_t) juce::jlimit (0, 127, e.note)]) { e.ppq = ppq; e.tieable = false; }
+        // (the hundred and twenty-sixth build) and what it was still to strike is not struck: a ratchet taken out after its first
+        // hit kept its other strikes waiting, while their releases had just been sent. Each struck a key that nothing let go,
+        // and a MOTION on GATE struck that key again every time round, with the transport stopped.
+        for (auto& e : q) if (e.live && e.on && e.ppq > ppq && ! held[(size_t) juce::jlimit (0, 127, e.note)]) e.live = false;
     }
 
     // The events of [q0, q1), in a block of n samples at spb samples a beat that starts at block
@@ -244,7 +255,7 @@ struct LanePlayer
             if (r > 1)
             {
                 const double sub = kStepBeats / r, g = juce::jlimit (0.05, 1.0, (double) st.gate) * sub;
-                for (int j = 0; j < r; ++j) { push (tq + j * sub, note, vel, true); push (tq + j * sub + g, note, 0, false); }
+                for (int j = 0; j < r; ++j) pair (tq + j * sub, tq + j * sub + g, note, vel);
                 continue;
             }
             const int dist = stepsToNext (pat, i);
@@ -267,8 +278,7 @@ struct LanePlayer
                     if (e.live && ! e.on && e.tieable && e.note == note && e.ppq > tq) { e.ppq = end; e.tieable = reaches; tied = true; break; }
             if (tied) continue;
             for (auto& e : q) if (e.live && ! e.on && e.note == note && e.ppq > tq) { e.ppq = tq; e.tieable = false; }      // (the same note still held: it ends as this one strikes, not after)
-            push (tq, note, vel, true);
-            push (end, note, 0, false, reaches);
+            pair (tq, end, note, vel, reaches);
         }
         // Send what is due, offs before ons on the same sample.
         for (int pass = 0; pass < 2; ++pass)

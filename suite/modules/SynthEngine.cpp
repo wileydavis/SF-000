@@ -1004,8 +1004,12 @@ void SynthEngine::render (const Ctx& c, float* L, float* R, int n, float layerGa
             {
                 const float lfo = std::sin (kTwoPi * (ens.ph + (float) k / 3.0f)) + 0.15f * std::sin (kTwoPi * (ens.ph * 9.0f + (float) k / 3.0f));
                 const float ds = (7.0f + 4.0f * lfo) * 0.001f * (float) sr;
-                float rp = (float) ens.w - ds; while (rp < 0.0f) rp += (float) ens.size;
-                const int ia = (int) rp; const float fr = rp - (float) ia;
+                // (SF-000, the hundred and twenty-sixth build) a read a hair before the buffer's start wrapped round to exactly
+                // its length in float, one past its end: a sample of whatever lay beyond, now and then, minutes apart. In double,
+                // and held inside.
+                double rp = (double) ens.w - (double) ds; while (rp < 0.0) rp += (double) ens.size;
+                int ia = (int) rp; if (ia >= ens.size) { ia -= ens.size; rp -= (double) ens.size; }
+                const float fr = juce::jlimit (0.0f, 1.0f, (float) (rp - (double) ia));
                 const float yv = ens.buf[(size_t) ia] + fr * (ens.buf[(size_t) ((ia + 1) % ens.size)] - ens.buf[(size_t) ia]);
                 if (k == 0) wl += yv; else if (k == 1) wr += yv; else { wl += 0.5f * yv; wr += 0.5f * yv; }
             }
