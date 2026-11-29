@@ -563,6 +563,9 @@ public:
     // (the hundred and twenty-first build) every processor in the rig, with where it is, for the fault watch (message thread)
     struct ProcAt { SFProcessor* proc; juce::String where; };
     std::vector<ProcAt> allProcessors() const;
+    // (the hundred and twenty-fifth build) MOTION's RISE and FALL set off again in every processor of the rig: from the next
+    // bar line (a snapshot come), or now (PLAY). Any thread: nothing is made.
+    void restartMotions (bool now) const;
     juce::String faultSaid;                     // (message thread) the fault watch's last, as SETUP says it (Session::faultWatch)
     // (SF-000) how a change of a lane instrument's parameter reaches a note that is sounding, on the model the lane has
     // now (the suite's Module.h, Reach). Not the lane's instrument's (an effect's, the mix's): LIVE.

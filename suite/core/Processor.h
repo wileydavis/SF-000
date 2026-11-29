@@ -34,7 +34,8 @@ public:
     // System parameters appended after the module's own (order fixed: saved sets depend on ids).
     enum { SYS_GLIDE = 0, SYS_MACRO_SRC, SYS_MACRO_AMT,
            SYS_M1_SRC, SYS_M1_RATE, SYS_M1_TARGET, SYS_M1_DEPTH,
-           SYS_M2_SRC, SYS_M2_RATE, SYS_M2_TARGET, SYS_M2_DEPTH, kNumSys };
+           SYS_M2_SRC, SYS_M2_RATE, SYS_M2_TARGET, SYS_M2_DEPTH,
+           SYS_ENV_ATTACK, SYS_ENV_DECAY, SYS_ENV_SUSTAIN, SYS_ENV_RELEASE, kNumSys };       // (SF-000, the hundred and twenty-fifth build: NOTE ENV's)
     // SLOW: CONTROL (follow SF CONTROL's SLOW ALL; it was OFF before SLOW ALL, and sets saved then
     // keep their old sound while SLOW ALL is OFF), this plugin's own length, or OFF (appended, so
     // saved sets keep their lengths); 128 BAR after OFF [Nov 5], appended for the same reason.
@@ -90,6 +91,9 @@ public:
     float baseValue (int i) const { return base[(size_t) i]; }       // after SLOW, before MACRO / MOTION
     bool isModulated (int i) const { return std::abs (cur[(size_t) i] - base[(size_t) i]) > 1e-4f * (1.0f + std::abs (base[(size_t) i])); }
     float motionValue (int k) const { return motionOut[(size_t) k].load(); }
+    // (SF-000, the hundred and twenty-fifth build) RISE and FALL set off again: from the next bar line (a snapshot come), or
+    // from now (PLAY). Any thread.
+    void motionRestart (bool now) { (now ? restartNow : restartBar).fetch_add (1); }
     void storeSong();                       // store current values into the active song slot
     int activeSong() const { return songIndex.load(); }
     bool songStored (int s) const { return s >= 0 && s < sf::kSongs && songHas[(size_t) s].load(); }
@@ -209,6 +213,9 @@ private:
     // MOTION
     std::array<sf::Motion, kMotions> motion;
     std::array<std::atomic<float>, kMotions> motionOut {};
+    std::atomic<int> restartNow { 0 }, restartBar { 0 };       // (SF-000: RISE and FALL, motionRestart)
+    int restartNowSeen = 0, restartBarSeen = 0; double restartFrom = -1.0e18, restartBefore = -1.0e18;
+    std::array<bool, 128> keysHeld {}; int heldCount = 0; bool struckNow = false;      // (NOTE ENV: the notes this one has been given)
     uint32_t motionSeed = 1;
     float noteVel = 0.0f;
 

@@ -8,6 +8,8 @@
 //   INPUT (effects) / NOTES (instr.)   input level / note velocity; RATE sets the release
 //   STEPS [Nov 10]                     bipolar: eight seeded steps of RATE each, looping (a pattern)
 //   ENVELOPE [Nov 10]                  unipolar: up in 2 % of RATE, falling over the rest, every RATE
+//   NOTE ENV (SF-000, Nov 29)          unipolar: an ADSR each note sets off, held while a note is (M1/M2 ATTACK, DECAY, SUSTAIN, RELEASE)
+//   RISE / FALL (SF-000, Nov 29)       unipolar: once over RATE from the bar line after a snapshot comes or PLAY, then held
 #include "Bus.h"
 #include "Module.h"
 #include <cmath>
@@ -18,11 +20,12 @@ namespace sf
 {
 // STEPS and ENVELOPE are appended: a saved source keeps its number.
 enum MotionSrc { MOT_OFF = 0, MOT_SINE, MOT_TRI, MOT_SQUARE, MOT_RAMP_UP, MOT_RAMP_DOWN, MOT_RANDOM, MOT_DRIFT, MOT_KICK, MOT_INPUT,
-                 MOT_STEPS, MOT_ENV, kNumMotionSrc };
+                 MOT_STEPS, MOT_ENV, MOT_NOTE_ENV, MOT_RISE, MOT_FALL, kNumMotionSrc };      // (SF-000: the last three; snapshots name a source)
 
 inline std::vector<std::string> motionSourceNames (bool instrument)
 {
-    return { "OFF", "SINE", "TRIANGLE", "SQUARE", "RAMP UP", "RAMP DOWN", "RANDOM", "DRIFT", "KICK", instrument ? "NOTES" : "INPUT", "STEPS", "ENVELOPE" };
+    return { "OFF", "SINE", "TRIANGLE", "SQUARE", "RAMP UP", "RAMP DOWN", "RANDOM", "DRIFT", "KICK", instrument ? "NOTES" : "INPUT", "STEPS", "ENVELOPE",
+             "NOTE ENV", "RISE", "FALL" };
 }
 // Rates 0-10 are straight; 11-20 (appended, so saved rates keep their place) run against the bar:
 // 3/16 5/16 7/16 cycle across the beat, 1/4D 1/2D (dotted) and 1/4T 1/2T (triplet) across the bar,
@@ -53,7 +56,11 @@ class Motion
 {
 public:
     void prepare (double rate, uint32_t s) { sr = rate; seed = s; reset(); }
-    void reset() { out = 0.0f; env = 0.0f; primed = false; }
+    void reset() { out = 0.0f; env = 0.0f; primed = false; adsr = 0.0f; stage = 0; }
+    // (SF-000, the hundred and twenty-fifth build) what NOTE ENV and RISE / FALL go by: whether a note began in this chunk,
+    // whether one is held; the four times and the level (ms, ms, 0 to 1, ms); the bar line RISE and FALL set off from
+    struct Envelope { bool struck = false, held = false; float a = 5.0f, d = 300.0f, s = 0.0f, r = 300.0f; double from = -1.0e18, before = -1.0e18; };    // (before: where it set off the time before, till from comes)
+    Envelope envIn;
     void setSeed (uint32_t s) { seed = s; }
 
     // Value at ppqEnd (the end of the chunk being prepared). n = chunk length in samples.
@@ -126,6 +133,30 @@ public:
                 target = e;
                 break;
             }
+            // NOTE ENV: an ADSR. A note sets it off from where it is (a straight rise over ATTACK), it falls to SUSTAIN over
+            // DECAY and stays while a note is held, and when none is it falls over RELEASE (each fall a curve, 1 % left at its end)
+            case MOT_NOTE_ENV:
+            {
+                const Envelope& e = envIn;
+                const float secs = (float) n / (float) sr;
+                if (e.struck) stage = 1;
+                if (stage == 1) { adsr += secs / std::max (0.0005f, e.a * 0.001f); if (adsr >= 1.0f) { adsr = 1.0f; stage = 2; } }
+                else if (stage == 2) { adsr = e.s + (adsr - e.s) * std::exp (-secs * 4.6f / std::max (0.001f, e.d * 0.001f)); if (! e.held) stage = 3; }
+                if (stage == 3 || (stage == 2 && ! e.held)) { stage = 3; adsr *= std::exp (-secs * 4.6f / std::max (0.001f, e.r * 0.001f)); if (adsr < 1.0e-4f) { adsr = 0.0f; stage = 0; } }
+                target = adsr;
+                out = adsr; primed = true;          // (its own times: no slew on it)
+                return out;
+            }
+            // RISE / FALL: once over RATE, from the bar line after a snapshot came (or PLAY), and held at its end
+            case MOT_RISE:
+            case MOT_FALL:
+            {
+                // (set off again from a bar line still to come: on as it was till then)
+                const double from = ppqEnd < envIn.from ? envIn.before : envIn.from;
+                const double x = from < -1.0e17 ? 1.0 : std::max (0.0, std::min (1.0, (ppqEnd - from) / period));
+                target = (float) (src == MOT_RISE ? x : 1.0 - x);
+                break;
+            }
             case MOT_INPUT:
             {
                 const float tau = (float) (period * secPerBeat * 0.25);
@@ -165,7 +196,8 @@ private:
     }
     double sr = 48000.0;
     uint32_t seed = 1;
-    float out = 0.0f, env = 0.0f;
+    float out = 0.0f, env = 0.0f, adsr = 0.0f;
+    int stage = 0;                  // (NOTE ENV: 0 still, 1 attack, 2 decay and sustain, 3 release)
     bool primed = false;
 };
 } // namespace sf

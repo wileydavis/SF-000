@@ -5738,7 +5738,7 @@ static void namesTest (int& bad)
         const float susPlace = (float) (sus + 1) / (float) t.size();
         const juce::var tv = Engine::namedOf (lead, "m1_target", susPlace);
         const bool tOk = tv.toString() == "sy_sustain" && Engine::fromName (lead, "m1_target", "sy_sustain", target) && std::abs (target - susPlace) < 1.0e-5f;
-        const juce::var sv = Engine::namedOf (lead, "m1_src", 1.0f / 11.0f);
+        const juce::var sv = Engine::namedOf (lead, "m1_src", 1.0f / (float) (sf::kNumMotionSrc - 1));
         const bool sOk = sv.toString() == "SINE" && Engine::fromName (lead, "m1_src", "SINE", src);
         float nope = -1.0f;
         const bool unknown = ! Engine::fromName (lead, "sy_circuit", "NO SUCH CIRCUIT", nope);
@@ -5788,6 +5788,98 @@ static void namesTest (int& bad)
             check (copy != 0 && std::lround (plainOf ("sy_circuit")) == 4 && std::lround (plainOf ("m1_src")) == 1 && tCopy == sus,
                    "and read from its JSON, as from the library: CIRCUIT " + juce::String (plainOf ("sy_circuit")) + ", M1 SOURCE " + juce::String (plainOf ("m1_src")) + ", M1 TARGET " + juce::String (tCopy) + " of " + juce::String (sus));
         }
+    }
+}
+
+// (the hundred and twenty-fifth build) Wiley, Nov 29: "would it make sense to add envelopes as a motion type?", "I mean for the
+// lfos that can be assigned to targets, in that system having envelopes that can modulate any target in the lane." and "With
+// adjustable adsr": MOTION's NOTE ENV (an ADSR each note sets off, ENV ATTACK, DECAY, SUSTAIN, RELEASE), RISE and FALL (once
+// over RATE from the bar line after a snapshot comes, or from PLAY)
+static void motionEnvTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("MOTION's NOTE ENV, RISE and FALL (the hundred and twenty-fifth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    int lead = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "lead") lead = l;
+    struct Head : juce::AudioPlayHead
+    {
+        int64_t at = 0;
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo p; p.setIsPlaying (true); p.setBpm (120.0); p.setTimeInSamples (at); p.setPpqPosition ((double) at / 24000.0);
+            p.setPpqPositionOfLastBarStart (std::floor ((double) at / 24000.0 / 4.0) * 4.0); p.setTimeSignature (juce::AudioPlayHead::TimeSignature { 4, 4 });
+            return p;
+        }
+    };
+    auto srcOf = [] (const char* name) { const auto names = sf::motionSourceNames (true); for (size_t k = 0; k < names.size(); ++k) if (names[k] == name) return (float) k; return 0.0f; };
+    // a lane's instrument on its own, its M1 on a source, M1 TARGET on CUTOFF; what M1 gives, every 10 ms
+    auto run = [&] (std::vector<std::pair<const char*, float>> set, std::vector<std::pair<double, bool>> notes, double secs, std::function<void (SFProcessor&, double)> at = {})
+    {
+        const auto& ln = lanes()[(size_t) lead];
+        SFProcessor q (sf::makeModule (ln.module));
+        auto setPlain = [&q] (const char* id, float v) { if (const int i = q.paramIndex (id); i >= 0) q.param (i)->setValueNotifyingHost (q.param (i)->convertTo0to1 (v)); };
+        for (auto& kv : set) setPlain (kv.first, kv.second);
+        if (const int ti = q.paramIndex ("m1_target"); ti >= 0) q.param (ti)->setValueNotifyingHost (1.0f / (float) q.motionTargetParams().size());
+        Head head; q.setPlayHead (&head);
+        q.setRateAndBufferSizeDetails (48000.0, 240); q.prepareToPlay (48000.0, 240);
+        juce::AudioBuffer<float> b (2, 240);
+        std::vector<float> m;
+        for (int i = 0; i < (int) (secs * 200.0); ++i)
+        {
+            juce::MidiBuffer midi;
+            const double t0 = i / 200.0, t1 = (i + 1) / 200.0;
+            for (auto& nt : notes) if (nt.first >= t0 && nt.first < t1) midi.addEvent (nt.second ? juce::MidiMessage::noteOn (1, 57, 0.8f) : juce::MidiMessage::noteOff (1, 57), (int) ((nt.first - t0) * 48000.0));
+            if (at) at (q, t0);
+            head.at = (int64_t) i * 240;
+            b.clear(); q.processBlock (b, midi);
+            m.push_back (q.motionValue (0));
+        }
+        q.setPlayHead (nullptr);
+        return m;
+    };
+    auto at = [] (const std::vector<float>& m, double t) { return m[(size_t) std::min ((double) m.size() - 1, std::max (0.0, t * 200.0))]; };
+    auto f2 = [] (float v) { return juce::String (v, 2); };
+    // 1. NOTE ENV: ATTACK 50 ms, DECAY 100, SUSTAIN half, RELEASE 200; a note held half a second
+    {
+        const std::vector<std::pair<const char*, float>> adsr { { "m1_src", srcOf ("NOTE ENV") }, { "m1_depth", 1.0f }, { "env_attack", 50.0f }, { "env_decay", 100.0f }, { "env_sustain", 0.5f }, { "env_release", 200.0f } };
+        const auto m = run (adsr, { { 0.1, true }, { 0.6, false } }, 1.2);
+        const float before = at (m, 0.09), rising = at (m, 0.125), top = std::max ({ at (m, 0.15), at (m, 0.155), at (m, 0.16) }), held = at (m, 0.55), fell = at (m, 0.72), gone = at (m, 1.1);
+        check (before < 0.01f && rising > 0.35f && rising < 0.65f && top > 0.9f && std::abs (held - 0.5f) < 0.03f && fell < 0.12f && fell > 0.01f && gone < 0.01f,
+               "NOTE ENV (50, 100, half, 200): nothing before the note (" + f2 (before) + "), half up 25 ms in (" + f2 (rising) + "), at the top at 50 (" + f2 (top) + "), at SUSTAIN while held (" + f2 (held)
+               + "), most of the way down 120 ms after it is let go (" + f2 (fell) + "), gone (" + f2 (gone) + ")");
+        // a short note, SUSTAIN at nought: the rise finished, then a fall; a second note in the fall sets it rising from there
+        const std::vector<std::pair<const char*, float>> pluck { { "m1_src", srcOf ("NOTE ENV") }, { "m1_depth", 1.0f }, { "env_attack", 40.0f }, { "env_decay", 150.0f }, { "env_sustain", 0.0f }, { "env_release", 150.0f } };
+        const auto p = run (pluck, { { 0.1, true }, { 0.105, false }, { 0.3, true }, { 0.31, false } }, 0.6);
+        const float top1 = std::max (at (p, 0.14), at (p, 0.145)), low = at (p, 0.295), up2 = at (p, 0.32);
+        check (top1 > 0.8f && low < 0.2f && up2 > low + 0.2f, "a note of 5 ms still brings it to the top (" + f2 (top1) + "); fallen (" + f2 (low) + "), the next note sets it rising from there (" + f2 (up2) + ")");
+    }
+    // 2. RISE and FALL over 1 BAR (two seconds at 120): from PLAY, then from the bar line after a snapshot came
+    {
+        for (const char* which : { "RISE", "FALL" })
+        {
+            const bool rise = juce::String (which) == "RISE";
+            const std::vector<std::pair<const char*, float>> set { { "m1_src", srcOf (which) }, { "m1_depth", 1.0f }, { "m1_rate", 4.0f } };
+            const auto m = run (set, {}, 9.0, [] (SFProcessor& q, double t)
+            {
+                if (t == 0.0) q.motionRestart (true);                      // (PLAY)
+                if (std::abs (t - 4.6) < 1.0e-6) q.motionRestart (false);  // (a snapshot come at beat 9.2: the next bar line is beat 12, 6 s)
+            });
+            auto v = [&] (double t) { const float x = at (m, t); return rise ? x : 1.0f - x; };
+            const bool ok = std::abs (v (1.0) - 0.5f) < 0.05f && v (3.0) > 0.98f && v (5.0) > 0.98f && v (5.9) > 0.98f && std::abs (v (7.0) - 0.5f) < 0.06f && v (8.5) > 0.98f;
+            check (ok, juce::String (which) + " over 1 BAR: from PLAY half way at 1 s (" + f2 (at (m, 1.0)) + ") and there at 3 (" + f2 (at (m, 3.0)) + "); a snapshot come at 4.6 s holds it till the bar line at 6 (" + f2 (at (m, 5.9))
+                       + "), half way again at 7 (" + f2 (at (m, 7.0)) + "), there at 8.5 (" + f2 (at (m, 8.5)) + ")");
+        }
+    }
+    // 3. by name: NOTE ENV written as it is called; a SOURCE kept as a place on the list of twelve (ENVELOPE, the last) still ENVELOPE
+    {
+        const juce::String module (lanes()[(size_t) lead].module);
+        const int n = sf::kNumMotionSrc;
+        const juce::var named = Engine::namedOf (module, "m1_src", srcOf ("NOTE ENV") / (float) (n - 1));
+        Engine::SetupState st { { "m1_src", 11.0f / 11.0f }, { "m2_src", 1.0f / 9.0f } };
+        Engine::motionRead (st, module, 1795000000000LL, 9);
+        float s1 = -1.0f, s2 = -1.0f; for (auto& kv : st) { if (kv.first == "m1_src") s1 = kv.second; if (kv.first == "m2_src") s2 = kv.second; }
+        const juce::String n1 = Engine::namedOf (module, "m1_src", s1).toString(), n2 = Engine::namedOf (module, "m2_src", s2).toString();
+        check (named.toString() == "NOTE ENV" && n1 == "ENVELOPE" && n2 == "SINE", "NOTE ENV is written by its name (" + named.toString() + "); a SOURCE kept as the last of twelve is ENVELOPE still (" + n1 + "), one of ten SINE (" + n2 + ")");
     }
 }
 
@@ -6540,7 +6632,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -8587,14 +8679,14 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
                     }
                     // what a snapshot holds of MOTION, everywhere it can be set: a lane's, an insert's, a return's, to the file and back
                     {
-                        e7.setSetup (bass, "m1_src", 1.0f / 11.0f);                 // the bass: MOTION 1 a sine again
-                        e7.setSetup ({ 2, 0, 0 }, "m2_src", 3.0f / 11.0f);          // return A: MOTION 2 a square (the kick's DELAY has its sine from above)
+                        e7.setSetup (bass, "m1_src", 1.0f / (float) (sf::kNumMotionSrc - 1));                 // the bass: MOTION 1 a sine again
+                        e7.setSetup ({ 2, 0, 0 }, "m2_src", 3.0f / (float) (sf::kNumMotionSrc - 1));          // return A: MOTION 2 a square (the kick's DELAY has its sine from above)
                         const auto all = s7.take(); s7.finishTakes (true);
                         const auto* sn = s7.findSnap (all);
                         auto has = [] (const Engine::SetupState& st, const char* id) { for (auto& kv : st) if (kv.first == id) return kv.second; return -1.0f; };
-                        const bool lane = sn != nullptr && std::abs (has (sn->setup[5], "m1_src") - 1.0f / 11.0f) < 1.0e-4f && has (sn->setup[5], "m1_depth") >= 0.0f && has (sn->setup[5], "m2_target") >= 0.0f;
-                        const bool ret = sn != nullptr && std::abs (has (sn->retSetup[0], "m2_src") - 3.0f / 11.0f) < 1.0e-4f;
-                        const bool ins = sn != nullptr && std::abs (has (sn->insSetup[0][0], "m1_src") - 1.0f / 11.0f) < 1.0e-4f;
+                        const bool lane = sn != nullptr && std::abs (has (sn->setup[5], "m1_src") - 1.0f / (float) (sf::kNumMotionSrc - 1)) < 1.0e-4f && has (sn->setup[5], "m1_depth") >= 0.0f && has (sn->setup[5], "m2_target") >= 0.0f;
+                        const bool ret = sn != nullptr && std::abs (has (sn->retSetup[0], "m2_src") - 3.0f / (float) (sf::kNumMotionSrc - 1)) < 1.0e-4f;
+                        const bool ins = sn != nullptr && std::abs (has (sn->insSetup[0][0], "m1_src") - 1.0f / (float) (sf::kNumMotionSrc - 1)) < 1.0e-4f;
                         // (as the session file and the library on the web are given it: by name, like every other CONFIG value)
                         const juce::String asWritten = sn != nullptr ? juce::JSON::toString (s7.written (*sn)) : juce::String();
                         const bool file = asWritten.contains ("m1_src") && asWritten.contains ("m1_rate") && asWritten.contains ("m1_target") && asWritten.contains ("m1_depth") && asWritten.contains ("m2_src");
@@ -8981,6 +9073,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     wavetableTest (bad);                // (the hundred and nineteenth build)
     westCoastTest (bad);                // (the hundred and twenty-third build)
     namesTest (bad);                    // (the hundred and twenty-fourth)
+    motionEnvTest (bad);                // (the hundred and twenty-fifth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)

@@ -947,6 +947,15 @@ outside still sound. It ends on the bar line where the next part begins: whole b
 and a quarter, a half or three quarters come off the end of the part before, so the next part
 lands on its downbeat (DECISIONS 799).
 
+### MOTION's envelopes, and snapshots by name (hundred and twenty-fourth and fifth builds)
+
+MOTION has three more SOURCES. **NOTE ENV** is an envelope each note sets off, with its own **ENV
+ATTACK, DECAY, SUSTAIN** and **RELEASE** (the MOTION grid's third row, one for both MOTIONs), through
+any TARGET by DEPTH. **RISE** and **FALL** go once over SPEED from the bar line after a snapshot
+comes (or from PLAY), then hold: a build that lands with its part. Snapshots now name each menu's
+choice and each MOTION's TARGET, so menus and lists can grow without moving them; Source/names.lock
+and its check keep every name ever used meaning something (DECISIONS 807, 808).
+
 ### SYNTH's TIMBRE AND GATE: the Buchla 261e and 292 (hundred and twenty-third build)
 
 A fifth SYNTH grid on CONFIG. **TIMBRE** folds A over on itself (sine-like folds, up to about six),

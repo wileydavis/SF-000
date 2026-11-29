@@ -2439,6 +2439,9 @@ static Engine::SetupState withMotion (const Engine& engine, Engine::Target t, En
     bool motion = false, own = false;
     for (auto& kv : st) { motion = motion || Engine::isMotionId (kv.first); own = own || kv.first == "smp_gain"; }
     if (! motion) for (auto& kv : engine.motionOff (t)) st.push_back (kv);
+    // (and one from before NOTE ENV's ENVELOPE, the hundred and twenty-fifth build: it as it opens)
+    else if (std::none_of (st.begin(), st.end(), [] (const auto& kv) { return kv.first.startsWith ("env_"); }))
+        for (auto& kv : engine.motionOff (t)) if (kv.first.startsWith ("env_")) st.push_back (kv);
     // (and one taken before a sample had controls of its own means them as they open: no gain, HELD, no envelope)
     if (! own) for (auto& kv : engine.sampleOwnOff (t)) st.push_back (kv);
     // (and what came later still, where the state does not name it: LOOP, PERC's sample, the slice markers. A marker
@@ -2703,6 +2706,9 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
     //    a copy of it takes its place to be changed by what follows
     //    (with the audio not yet started there is nothing playing to leave: the change is simply made)
     settleHolds();                  // (a lane a stack knob was holding between two instruments: the one that arrived is its instrument)
+    // (the hundred and twenty-fifth build) MOTION's RISE and FALL set off again, from the next bar line: a snapshot's build
+    // starts with it. A lane given a fresh instrument below is told too, once it is in (the end of this)
+    engine.restartMotions (false);
     // (the notes, and what goes with them: at the end of a travel of a bar or more; with a shorter one, or none, on the next bar line)
     // (an arrangement's part: at its MORPH's end too, but a bar before the part ends at the latest. The hundred and sixteenth
     // build had them on the part's line, whatever its MORPH: a MORPH as long as the part had its notes due on the next
@@ -2777,6 +2783,7 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
     if (s.hasBus) engine.applySetup ({ 3, 0, 0 }, s.busSetup);
     if (learning >= 0) learnBase = base;            // (a recall while a knob is being taught: what it is shown is measured from the recalled scene)
     applyMorph (glide);
+    engine.restartMotions (false);                  // (and the instruments put in fresh above)
 }
 void Session::recall (juce::int64 id)
 {

@@ -82,6 +82,16 @@ static std::vector<ParamSpec> withSystem (std::vector<ParamSpec> s, bool instrum
         dp.glide = false;
         s.push_back (dp);
     }
+    // (SF-000, the hundred and twenty-fifth build) the ENVELOPE NOTE ENV follows, one for both MOTIONs (each its own TARGET
+    // and DEPTH, an amount either way): after all the rest, so that what was before keeps its place
+    for (auto [id, name, def, mx, mid] : { std::tuple<const char*, const char*, float, float, float> { "env_attack", "ENV ATTACK", 5.0f, 10000.0f, 150.0f },
+                                           { "env_decay", "ENV DECAY", 300.0f, 10000.0f, 400.0f }, { "env_sustain", "ENV SUSTAIN", 0.0f, 1.0f, NAN },
+                                           { "env_release", "ENV RELEASE", 300.0f, 10000.0f, 400.0f } })
+    {
+        auto p = std::string (id) == "env_sustain" ? knob (id, name, 0.0f, 1.0f, def, "%") : knob (id, name, 1.0f, mx, def, "ms", mid);
+        p.glide = false;
+        s.push_back (p);
+    }
     return s;
 }
 
@@ -656,11 +666,26 @@ void SFProcessor::updateParams (const Ctx& c, int n, float motionInput)
     // MOTION, evaluated at the end of this chunk (the module ramps from the previous value).
     std::fill (modAmt.begin(), modAmt.end(), 0.0f);
     const double ppqEnd = c.ppq + chunkBeats;
+    // (SF-000, the hundred and twenty-fifth build) RISE and FALL set off again: now, or from the next bar line
+    if (const int g = restartNow.load(); g != restartNowSeen) { restartNowSeen = g; restartFrom = restartBefore = c.ppq; }
+    if (const int g = restartBar.load(); g != restartBarSeen)
+    {
+        restartBarSeen = g;
+        const double bar = std::max (1.0, (double) c.beatsPerBar), next = std::ceil (c.ppq / bar - 1.0e-6) * bar;
+        if (c.ppq >= restartFrom) restartBefore = restartFrom;         // (two before the line: the first's before is kept)
+        restartFrom = next;
+    }
+    const bool struck = struckNow; struckNow = false;
     for (int k = 0; k < kMotions; ++k)
     {
         const size_t base0 = (size_t) (numModParams + SYS_M1_SRC + k * 4);
         const int src = (int) std::lround (cur[base0]);
         if (src <= MOT_OFF || src >= kNumMotionSrc) { motion[(size_t) k].reset(); motionOut[(size_t) k] = 0.0f; continue; }
+        {
+            auto& e = motion[(size_t) k].envIn;
+            const size_t a0 = (size_t) (numModParams + SYS_ENV_ATTACK);
+            e.struck = struck; e.held = heldCount > 0; e.a = cur[a0]; e.d = cur[a0 + 1]; e.s = cur[a0 + 2]; e.r = cur[a0 + 3]; e.from = restartFrom; e.before = restartBefore;
+        }
         const float m = motion[(size_t) k].tick (src, (int) std::lround (cur[base0 + 1]), c, ppqEnd, n, motionInput);
         motionOut[(size_t) k] = m;
         const int tgt = (int) std::lround (cur[base0 + 2]);
@@ -771,6 +796,14 @@ void SFProcessor::processChunk (juce::AudioBuffer<float>& buffer, juce::AudioBuf
         if (noteOn && muteIn) continue;
         chunkMidi.addEvent (m.data, m.numBytes, juce::jlimit (0, n - 1, m.samplePosition - start));
         if (noteOn) noteIn = std::max (noteIn, m.data[2] / 127.0f);
+        // (SF-000, the hundred and twenty-fifth build) NOTE ENV: which keys are down, and whether one came down here
+        if (m.numBytes >= 3)
+        {
+            const int st = m.data[0] & 0xf0, key = m.data[1] & 0x7f;
+            if (noteOn) { struckNow = true; if (! keysHeld[(size_t) key]) { keysHeld[(size_t) key] = true; ++heldCount; } }
+            else if ((st == 0x80 || (st == 0x90 && m.data[2] == 0)) && keysHeld[(size_t) key]) { keysHeld[(size_t) key] = false; --heldCount; }
+            else if (st == 0xb0 && (m.data[1] == 123 || m.data[1] == 120)) { keysHeld.fill (false); heldCount = 0; }
+        }
     }
 
     // MOTION input: effects follow their input level, instruments their note velocities.

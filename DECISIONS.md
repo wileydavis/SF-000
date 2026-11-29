@@ -6836,6 +6836,40 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      lane MOTION is read on the list it was taken on: the one on which its TARGET and its `to` (the control by its place in
      the instrument) agree, its own time's first. Snapshots taken from now say so (their `lists` is 9).
 
+## Snapshots name what they mean (Nov 29): the hundred and twenty-fourth build
+
+807. **You**, Nov 29, 06:44: "Would it make sense to use uuids as parameter references so that snapshots always retain
+     valid references even an we add or change parameter lists?" Told that the controls' ids already are such names,
+     and that what breaks is what points by place, and asked whether to go ahead, then (06:48) "With adjustable adsr".
+     - A snapshot names **each menu's choice** ("sy_circuit": "DIODE") and **each MOTION's TARGET** by the control it
+       moves ("m1_target": "sy_sustain"), and keeps no `to` beside it; a menu or a list may grow or be reordered and a
+       snapshot means the same. Numbers are still read as before (with 806's lists); snapshots taken now say `lists` 10.
+     - *Mine:* **names, not UUIDs**: readable in the files and on the web, and no table to keep. A name that changes goes
+       in Engine::aliasOf (RUMBLE's `pump` is its `pocket_depth`).
+     - *Mine:* **the names check**: Source/names.lock lists every control and every choice there has been (10,499 now);
+       a check fails if one is gone without an alias. `--nameslock` adds what is new; nothing is taken out of it.
+     - Still by place, as they were: stack and module knob links and the panel's own knobs (their places change rarely,
+       and with a conversion when they do: the hundred and sixth build's inserts).
+
+## MOTION's envelopes (Nov 29): the hundred and twenty-fifth build
+
+808. **You**, Nov 29, 06:44 to 06:48: "Also, would it make sense to add envelopes as a motion type?", "I mean for the lfos
+     that can be assigned to targets, in that system having envelopes that can modulate any target in the lane." and
+     "With adjustable adsr".
+     - **NOTE ENV** (a new SOURCE): an ADSR each note sets off, held while a note is, through any TARGET at its DEPTH.
+       **ENV ATTACK, ENV DECAY, ENV SUSTAIN, ENV RELEASE**, the third row of the MOTION grid.
+     - **RISE** and **FALL** (new SOURCES): once over SPEED (RATE), from the bar line after a snapshot comes, or from
+       PLAY, then held; till that bar line it stays where it was.
+     - *Mine:* **one ENVELOPE for both MOTIONs**: each still moves its own TARGET by its own DEPTH (one up, one down, say).
+       The grid had room for one row of four (RUMBLE's SOURCE has its last row's first cell).
+     - *Mine:* a note sets it rising from where it is, and **its rise is always finished**: a note too short for ATTACK
+       still brings it to the top, as a trigger does; then DECAY to SUSTAIN, and RELEASE once no note is held. Each fall a
+       curve with 1 % left at its end. ATTACK 5 ms, DECAY and RELEASE 300 ms, SUSTAIN nought to start: a pluck.
+     - Per lane, not per voice: a chord's notes share it (SYNTH's own MOD envelope is per voice). On an effect, which is
+       given no notes, NOTE ENV stays at nought.
+     - A SOURCE kept as a place before snapshots named it is read on the list it was taken on (twelve, or ten before
+       STEPS and ENVELOPE).
+
 ## Not verified
 
 - **The hundred and sixth to tenth builds (788 to 792) are measured, not heard**: GALAXY on a lane,

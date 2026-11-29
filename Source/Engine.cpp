@@ -1548,6 +1548,19 @@ SFProcessor* Engine::processorFor (Target t) const
     return t.slot == 0 ? retA.get() : space[(size_t) spaceWant.load()].get();
 }
 
+void Engine::restartMotions (bool now) const
+{
+    for (int l = 0; l < kLanes; ++l)
+    {
+        if (auto* vc = lane[(size_t) l].voice.load(); vc != nullptr && vc->proc) vc->proc->motionRestart (now);
+        for (int k = 0; k < kSlots; ++k) if (auto* in = lane[(size_t) l].ins[k].load(); in != nullptr && in->proc) in->proc->motionRestart (now);
+    }
+    if (retA) retA->motionRestart (now);
+    for (auto& sp : space) if (sp) sp->motionRestart (now);
+    if (busProc) busProc->motionRestart (now);
+    for (auto& m : master) if (m) m->motionRestart (now);
+}
+
 std::vector<Engine::ProcAt> Engine::allProcessors() const
 {
     std::vector<ProcAt> v;
@@ -1896,6 +1909,16 @@ Engine::SetupPage Engine::setupPage (Target t) const
                 out.push_back (sp);         // (TARGET's list is made at the foot, once it is known what the page lists)
             }
         }
+        // (the hundred and twenty-fifth build) NOTE ENV's ENVELOPE, one for both: the third row
+        static const char* const envIds[4] = { "env_attack", "env_decay", "env_sustain", "env_release" };
+        static const char* const envNames[4] = { "ENV ATTACK", "ENV DECAY", "ENV SUSTAIN", "ENV RELEASE" };
+        for (int j = 0; j < 4; ++j)
+            if (const int i = p->paramIndex (envIds[j]); i >= 0)
+            {
+                auto sp = made (i);
+                sp.name = envNames[j]; sp.group = "MOTION"; sp.section = 1;
+                out.push_back (sp);
+            }
     }
     boxes ({ "BANDS", "LOW BAND", "MID BAND", "HIGH BAND" }, 2);
     // (the hundred and seventh build) DUB's TO SPACE: how much of what DUB sounds goes on into SPACE, the echoes into the
@@ -1965,6 +1988,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
         auto placeOf = [&] (const juce::String& id, const juce::String& group) -> At
         {
             juce::ignoreUnused (group);
+            if (id.startsWith ("env_")) return { lane ? 1 : 5, 8 + (id == "env_attack" ? 0 : id == "env_decay" ? 1 : id == "env_sustain" ? 2 : 3) };      // (the third row: NOTE ENV's ADSR)
             if (isMotionId (id)) return { lane ? 1 : 5, (id[1] == '2' ? 4 : 0) + (id.endsWith ("_src") ? 0 : id.endsWith ("_rate") ? 1 : id.endsWith ("_target") ? 2 : 3) };
             if (lane)
             {
@@ -2102,6 +2126,8 @@ std::vector<int> Engine::shownParams (SFProcessor& p, const std::vector<std::str
 
 bool Engine::isMotionId (const juce::String& id)
 {
+    // (and, from the hundred and twenty-fifth build, the ENVELOPE NOTE ENV follows: ENV ATTACK, DECAY, SUSTAIN, RELEASE)
+    if (id == "env_attack" || id == "env_decay" || id == "env_sustain" || id == "env_release") return true;
     return id.length() >= 5 && id[0] == 'm' && (id[1] == '1' || id[1] == '2') && id[2] == '_'
         && (id.endsWith ("_src") || id.endsWith ("_rate") || id.endsWith ("_target") || id.endsWith ("_depth"));
 }
@@ -2320,6 +2346,20 @@ void Engine::motionRead (SetupState& st, const juce::String& module, juce::int64
     for (int k = 1; k <= SFProcessor::kMotions; ++k)
     {
         const juce::String id = "m" + juce::String (k) + "_target", to = "m" + juce::String (k) + "_to";
+        // (the hundred and twenty-fifth build) SOURCE's list grew by NOTE ENV, RISE and FALL: one kept as a place before
+        // snapshots named it (lists 9 and before) is read on the list it was taken on, of twelve (or ten, before STEPS and
+        // ENVELOPE)
+        if (lists < 10)
+            for (auto& kv : st)
+                if (kv.first == "m" + juce::String (k) + "_src" && kv.second > 0.0f)
+                    for (const int was : { 12, 10 })
+                    {
+                        const float x = kv.second * (float) (was - 1);
+                        const int c = (int) std::lround (x);
+                        if (std::abs (x - (float) c) > 0.004f || c < 1 || c >= was) continue;
+                        kv.second = (float) c / (float) (sf::kNumMotionSrc - 1);
+                        break;
+                    }
         if (gone) { for (auto it = st.begin(); it != st.end(); ++it) if (it->first == to) { st.erase (it); break; } for (auto& kv : st) if (kv.first == id) kv.second = 0.0f; continue; }
         float said = -1.0f;
         for (auto it = st.begin(); it != st.end(); ++it) if (it->first == to) { said = it->second; st.erase (it); break; }
@@ -2363,9 +2403,13 @@ Engine::SetupState Engine::motionOff (Target t) const
 {
     SetupState st;
     if (auto* p = processorFor (t))
+    {
         for (int k = 1; k <= SFProcessor::kMotions; ++k)
             for (const char* tail : { "_src", "_rate", "_target", "_depth" })
                 if (const int i = p->paramIndex ("m" + std::to_string (k) + tail); i >= 0) st.push_back ({ juce::String ("m" + std::to_string (k) + tail), p->param (i)->getDefaultValue() });
+        for (const char* id : { "env_attack", "env_decay", "env_sustain", "env_release" })
+            if (const int i = p->paramIndex (id); i >= 0) st.push_back ({ juce::String (id), p->param (i)->getDefaultValue() });
+    }
     return st;
 }
 
@@ -3356,7 +3400,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
 
     // Where a bar line falls in this buffer, noted against the tape: its sound leaves the master
     // chain that much later than it is made.
-    if (starting) startsV.fetch_add (1);
+    if (starting) { startsV.fetch_add (1); restartMotions (true); }        // (RISE and FALL from PLAY: the hundred and twenty-fifth build)
     if (starting || again) { ++runCount; barMoved = true; pushHeard ({ ppq, 0, 0, 0, 2 }); }
     // Has the rig held still? A change colours the sound for as long as the lanes and the master
     // hold it back; a knob still travelling is a change all the way.
