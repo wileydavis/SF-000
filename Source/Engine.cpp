@@ -1723,7 +1723,9 @@ const CfgCell kSynCells[] = { { "sy_table_a", 0 }, { "sy_shape", 1 }, { "sy_warp
                               { "sy_voices", 48 }, { "sy_glide", 49 }, { "sy_slide", 50 }, { "sy_chord", 51 },
                               { "sy_unison", 52 }, { "sy_detune", 53 }, { "sy_width", 54 }, { "sy_drift", 55 },
                               { "sy_body", 56 }, { "sy_body_mix", 57 }, { "sy_body_decay", 58 }, { "sy_body_tone", 59 },
-                              { "sy_patch", 60 }, { "sy_space", 61 }, { "sy_gain", 62 }, { "sy_wkey", 63 } };
+                              { "sy_patch", 60 }, { "sy_space", 61 }, { "sy_gain", 62 }, { "sy_wkey", 63 },
+                              // (the hundred and twenty-third build) TIMBRE AND GATE, a fifth grid: the 261e's and the 292's
+                              { "sy_timbre", 64 }, { "sy_symmetry", 65 }, { "sy_am", 66 }, { "sy_lpg", 67 } };
 // an effect or a return, the second grid, TIME: what the delays and reverbs share
 const CfgCell kTimeCells[] = { { "__model", 0 }, { "throw", 1 }, { "freeze", 2 }, { "mix", 3 },
                                { "width", 4 }, { "lo_cut", 5 }, { "input", 6 }, { "dry", 7 },
@@ -1940,7 +1942,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
         // SAMPLE: SOURCE, PLAY, and SOUND (its panel's eight, as the layer). KICK FORGE: BODY, IMPACT AND GROUND.
         // (SAMPLE's third, SOUND, is its panel's eight, which are on the panel while it is the model: it has the grid only as
         // the layer, so that no view is cells kept and nothing to turn)
-        auto gridsOf = [] (const juce::String& e, bool layer) { return e == "SYNTH" ? 4 : e == "SAMPLE" ? (layer ? 3 : 2) : e == "KICK FORGE" ? 2 : 0; };
+        auto gridsOf = [] (const juce::String& e, bool layer) { return e == "SYNTH" ? 5 : e == "SAMPLE" ? (layer ? 3 : 2) : e == "KICK FORGE" ? 2 : 0; };
         const int modelAt = 2, layerAt = modelAt + (gridsOf (model, false) + 1) / 2 * 2;
         auto unitCell = [] (const juce::String& e, const juce::String& id) -> int       // (grid within the unit * 16 + cell)
         {
@@ -2046,7 +2048,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
             page.title[0] = "LANE"; page.title[1] = "MOTION";
             auto unitTitles = [&] (const juce::String& e, int base, bool layer)
             {
-                static const char* const syn[] = { "OSCILLATORS", "WAVE MOTION", "FILTER AND ENVELOPES", "VOICE AND BODY" };
+                static const char* const syn[] = { "OSCILLATORS", "WAVE MOTION", "FILTER AND ENVELOPES", "VOICE AND BODY", "TIMBRE AND GATE" };
                 static const char* const smp[] = { "SOURCE", "PLAY", "SOUND" };
                 static const char* const frg[] = { "BODY", "IMPACT AND GROUND" };
                 const char* const* names = e == "SYNTH" ? syn : e == "SAMPLE" ? smp : frg;
@@ -2186,6 +2188,52 @@ float Engine::motionPlaceFrom (const juce::String& module, float place, juce::in
     return place;
 }
 
+// (SF-000, the hundred and twenty-third build) A lane's instrument is one list of controls: its own, then SAMPLE's, SYNTH's and
+// KICK FORGE's. A control added to one of them moves every one after it: PLAYS (the hundred and twelfth build) moved all
+// the engines' by one, SPAN, SCAN SYNC and FRAMES (the hundred and nineteenth) KICK FORGE's by three, and TIMBRE, SYMMETRY,
+// AM and LOW-PASS GATE (the hundred and twenty-third) KICK FORGE's by four; and MOTION's TARGET, a place in the list of
+// what it can move, came to name another control (SUSTAIN, taken before the hundred and nineteenth, read as RELEASE). A
+// MOTION kept before this build is read on the list it was taken on: the one whose TARGET and whose `to` (the control
+// itself, by its place in the instrument) agree, the latest of its time first. Each list is today's with what came after
+// it taken out.
+namespace
+{
+struct LaneList { std::vector<int> nowOf; std::vector<int> targets; juce::int64 since = 0; };       // (nowOf: each control's place now)
+const std::vector<LaneList>* laneListsOf (const juce::String& module)
+{
+    bool lane = false; for (auto& d : lanes()) if (module == d.module) lane = true;
+    if (! lane) return nullptr;
+    static std::mutex lock;
+    static std::map<juce::String, std::vector<LaneList>> known;
+    const std::lock_guard<std::mutex> g (lock);
+    if (const auto it = known.find (module); it != known.end()) return &it->second;
+    SFProcessor p (sf::makeModule (module.toRawUTF8()));
+    const auto& specs = p.allSpecs();
+    const int n = p.numModuleParams();
+    // what each build added, the latest last; and from when (the second its build went out)
+    static const std::vector<std::pair<juce::int64, std::vector<std::string>>> growth {
+        { 1795455480, { "plays" } },
+        { 1795634280, { "sy_span", "sy_scan_sync", "sy_frames" } },
+        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg" } } };
+    std::vector<LaneList> lists;
+    for (size_t upTo = 0; upTo <= growth.size(); ++upTo)      // (upTo: how many of the additions it had)
+    {
+        LaneList l;
+        l.since = upTo == 0 ? 0 : growth[upTo - 1].first;
+        for (int i = 0; i < n; ++i)
+        {
+            bool later = false;
+            for (size_t gi = upTo; gi < growth.size(); ++gi) for (auto& id : growth[gi].second) if (id == specs[(size_t) i].id) later = true;
+            if (later) continue;
+            if (specs[(size_t) i].type == sf::PType::Float && ! specs[(size_t) i].hidden) l.targets.push_back ((int) l.nowOf.size());
+            l.nowOf.push_back (i);
+        }
+        lists.push_back (std::move (l));
+    }
+    return &(known[module] = std::move (lists));
+}
+}
+
 void Engine::motionWrite (SetupState& st, const juce::String& module)
 {
     if (module.isEmpty()) return;
@@ -2210,6 +2258,37 @@ void Engine::motionRead (SetupState& st, const juce::String& module, juce::int64
         if (gone) { for (auto it = st.begin(); it != st.end(); ++it) if (it->first == to) { st.erase (it); break; } for (auto& kv : st) if (kv.first == id) kv.second = 0.0f; continue; }
         float said = -1.0f;
         for (auto it = st.begin(); it != st.end(); ++it) if (it->first == to) { said = it->second; st.erase (it); break; }
+        // (a lane's, taken before the hundred and twenty-third build: on the list it was taken on)
+        if (lists < 9)
+            if (const auto* ll = laneListsOf (module))
+            {
+                for (auto& kv : st)
+                {
+                    if (kv.first != id || kv.second <= 0.0f) continue;
+                    const auto& now = motionParamsOf (module);
+                    const juce::int64 when = takenMs > 0 ? takenMs / 1000 : 0;
+                    int found = -1;
+                    for (int pass = 0; pass < 2 && found < 0; ++pass)
+                        for (auto l = ll->rbegin() + 1; l != ll->rend() && found < 0; ++l)     // (not today's: none was taken on it)
+                        {
+                            if ((pass == 0) != (l->since <= when)) continue;
+                            const float x = kv.second * (float) l->targets.size();
+                            const int c = (int) std::lround (x);
+                            if (std::abs (x - (float) c) > 0.004f || c < 1 || c > (int) l->targets.size()) continue;
+                            const int at = l->targets[(size_t) c - 1];
+                            if (said >= 0.0f && (int) std::lround (said * 1024.0f) - 1 != at) continue;      // (its `to` names another)
+                            found = l->nowOf[(size_t) at];
+                        }
+                    if (found >= 0)
+                    {
+                        float place = 0.0f;
+                        for (size_t c = 0; c < now.size(); ++c) if (now[c] == found) place = (float) (c + 1) / (float) now.size();
+                        kv.second = place;
+                    }
+                    else kv.second = said >= 0.0f ? motionPlaceOfTo (module, said) : motionPlaceFrom (module, kv.second, takenMs, lists);
+                }
+                continue;
+            }
         for (auto& kv : st)
             if (kv.first == id) kv.second = said >= 0.0f ? motionPlaceOfTo (module, said) : motionPlaceFrom (module, kv.second, takenMs, lists);
     }

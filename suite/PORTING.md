@@ -330,3 +330,7 @@ To take newer suite code: copy the three folders again and re-apply the changes 
 - **The hundred and twenty-second build: at the clamp.** `core/Processor.h`, `.cpp`: `clampCount`, `clampPeak`,
   `clampQuiet`; the module's `faultCapture` asked the first block at the clamp after a quiet second. `modules/Lane.cpp`:
   a ring of the last twelve blocks, kept with it. All marked `(SF-000, the hundred and twenty-second build)` (DECISIONS 804).
+
+- **The hundred and twenty-third build: TIMBRE, SYMMETRY, AM, LOW-PASS GATE.** `modules/SynthEngine.h`, `.cpp`: the four
+  appended (kParamCount 69); A folded and moved by B in the oscillator loop, the voice's 4x for them, a vactrol gate after
+  the filter. Marked `(SF-000, the hundred and twenty-third build)` (DECISIONS 805).

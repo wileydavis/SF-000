@@ -6813,6 +6813,29 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        it comes from, and whether a voice was sounding.
      - `--idlesession` takes `SF000_IDLE_HOLD` (notes held); `--idlefuzz` `SF000_FUZZ_HOLD` and `SF000_FUZZ_WAV`.
 
+## The Buchla 261e and 292 in SYNTH (Nov 28): the hundred and twenty-third build
+
+805. **You**, Nov 28, 22:16 and 22:32: "can the wavetable synth produce sounds similar to the buchla 261e?" and, offered a
+     folder, AM and a low-pass gate, "yes".
+     - **TIMBRE** (new): A folded over on itself, up to some six folds at full: a triangle fold with its corners rounded,
+       so the folds are sine-like, as the 261e's are; faded in over its first tenth. *Mine:* after FM and AM, before MIX
+       (A folded, B not), as the 261e folds its principal oscillator.
+     - **SYMMETRY** (new, the middle by default): where the folds fall. In the middle only odd harmonics; to either side
+       the even ones come in. The steady part a tilted fold makes is taken out (a 10 Hz high-pass on the voice).
+     - **AM** (new): A's level moved by B. *Mine:* at full it is B times A, ring modulation, A itself gone.
+     - **LOW-PASS GATE** (new): after the filter, the amp envelope through a vactrol that opens in about 3 ms and closes
+       over some 60 ms, slower as it nears shut, closing the level and the brightness (from beyond hearing to 30 Hz)
+       together, as the 292 does. At full the envelope's level is the vactrol's; a voice rings on until the gate is shut.
+     - *Mine:* TIMBRE and AM play at 4x, as FM does. The four are a fifth SYNTH grid on CONFIG, **TIMBRE AND GATE**, after
+       VOICE AND BODY (the E16's CONFIG has a page more). At nought the sound is as it was (checked: the same to the sample).
+
+806. *Mine:* **MOTION's targets on a lane, mended.** A lane's instrument lists its own controls, then SAMPLE's, SYNTH's and
+     KICK FORGE's, and MOTION's TARGET is a place in the list of the ones it can move. PLAYS (112) moved every engine's
+     control a place, SPAN, SCAN SYNC and FRAMES (119) KICK FORGE's by three, and these four by four more: a MOTION kept
+     before them could move the next control along (SUSTAIN, taken before 119, came back as RELEASE). Now each snapshot's
+     lane MOTION is read on the list it was taken on: the one on which its TARGET and its `to` (the control by its place in
+     the instrument) agree, its own time's first. Snapshots taken from now say so (their `lists` is 9).
+
 ## Not verified
 
 - **The hundred and sixth to tenth builds (788 to 792) are measured, not heard**: GALAXY on a lane,

@@ -92,6 +92,14 @@ std::vector<ParamSpec> params()
     add (pct ("sy_span", "SPAN", 1.0f));
     add (choice ("sy_scan_sync", "SCAN SYNC", { "FREE", "1/32", "1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BARS", "4 BARS" }, 0));
     add (choice ("sy_frames", "FRAMES", { "PITCH", "CHOP" }, 0).hide());      // (CONFIG's CHOP key, beside the file)
+    // (SF-000, the hundred and twenty-third build) Wiley, Nov 28: "can the wavetable synth produce sounds similar to the buchla
+    // 261e?" and "yes": the 261e's TIMBRE (A folded over on itself, again and again, SYMMETRY tilting where it folds), its AM
+    // (A's level moved by B), and the 292's LOW-PASS GATE after the filter (level and brightness closing together, as a
+    // vactrol does: a quick rise, a slow, rounded fall)
+    add (pct ("sy_timbre", "TIMBRE", 0.0f));
+    add (pct ("sy_symmetry", "SYMMETRY", 0.5f));
+    add (pct ("sy_am", "AM", 0.0f));
+    add (pct ("sy_lpg", "LOW-PASS GATE", 0.0f));
     jassert ((int) v.size() == kParamCount);
     return v;
 }
@@ -332,6 +340,7 @@ void SynthEngine::bind (const std::vector<ParamSpec>& specs, bool pitchedLane, E
     ids.body = at ("sy_body"); ids.bodyMix = at ("sy_body_mix"); ids.bodyDecay = at ("sy_body_decay"); ids.bodyTone = at ("sy_body_tone");
     ids.patch = at ("sy_patch"); ids.space = at ("sy_space"); ids.gain = at ("sy_gain"); ids.scan = at ("sy_scan");
     ids.span = at ("sy_span"); ids.scanSync = at ("sy_scan_sync"); ids.frames = at ("sy_frames");
+    ids.timbre = at ("sy_timbre"); ids.symmetry = at ("sy_symmetry"); ids.am = at ("sy_am"); ids.lpg = at ("sy_lpg");
     ids.scanEnd = at ("sy_scan_end"); ids.steps = at ("sy_steps"); ids.wdepth = at ("sy_wdepth"); ids.wloop = at ("sy_wloop"); ids.wvel = at ("sy_wvel"); ids.wkey = at ("sy_wkey");
     for (int k = 0; k < 4; ++k) { ids.wt[k] = at (("sy_wt" + std::to_string (k + 1)).c_str()); ids.wp[k] = at (("sy_wp" + std::to_string (k + 1)).c_str()); }
 }
@@ -359,6 +368,7 @@ SynthEngine::Block SynthEngine::blockOf (const Ids& d, const std::function<float
     b.body = juce::jlimit (0, 6, ci (d.body, 0)); b.bodyMix = v (d.bodyMix, 0.6f); b.bodyDecay = v (d.bodyDecay, 0.5f); b.bodyTone = v (d.bodyTone, 0.5f);
     b.space = v (d.space, 0); b.gain = v (d.gain, 0); b.scan = v (d.scan, 0.5f);
     b.span = v (d.span, 1.0f); b.scanSync = juce::jlimit (0, 8, ci (d.scanSync, 0)); b.frames = juce::jlimit (0, 1, ci (d.frames, 0));
+    b.timbre = clamp01 (v (d.timbre, 0.0f)); b.symmetry = clamp01 (v (d.symmetry, 0.5f)); b.am = clamp01 (v (d.am, 0.0f)); b.lpg = clamp01 (v (d.lpg, 0.0f));
     b.scanEnd = juce::jlimit (0, 2, ci (d.scanEnd, 0)); b.steps = ci (d.steps, 0) == 1; b.wdepth = v (d.wdepth, 0); b.wloop = juce::jlimit (0, 3, ci (d.wloop, 0));
     b.wvel = v (d.wvel, 0.5f); b.wkey = v (d.wkey, 0.5f);
     for (int k = 0; k < 4; ++k) { b.wt[k] = v (d.wt[k], 500.0f); b.wp[k] = v (d.wp[k], 0.25f * (float) (k + 1)); }
@@ -581,7 +591,7 @@ void SynthEngine::start (const Pending& p)
     v.vel = lerp (1.0f, clamp01 (p.vel), 0.6f); v.gain = p.gain;
     v.accent = p.vel > 0.85f && p.gen == 0 && blk.accent > 0.001f;      // (SF-000, the hundred and fourth build: ACCENT at nought is none of it, its faster fall too)
     // 4x: the driven ladders, the 303's filter, the MS-20, FM and hard sync; 2x else
-    v.os = (blk.circuit >= kLadder || blk.fm > 0.001f || blk.sync) ? 4 : 2;
+    v.os = (blk.circuit >= kLadder || blk.fm > 0.001f || blk.sync || blk.timbre > 0.001f || blk.am > 0.001f) ? 4 : 2;     // (TIMBRE's folds and AM: 4x too)
     v.sync = blk.sync; v.bursts = blk.bursts; v.burstGap = blk.burstGap;      // (SF-000) kept for the note, as their NEXT says (SYNC chose its 4x here)
     const float target = noteHz (v.pitch + blk.tune + bendNow + (float) keyShiftNow);
     v.target = target;
@@ -662,7 +672,16 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
     const int nA = ta->frames(), nB = tb->frames();
     const bool levA = b.tableA == kTableRecording && ta != basic.get(), levB = b.tableB == kTableRecording && tb != basic.get();
     const int U = b.unison;
-    const bool useB = b.mix > 0.001f || b.fm > 0.001f || v.sync;
+    const bool useB = b.mix > 0.001f || b.fm > 0.001f || v.sync || b.am > 0.001f;
+    // TIMBRE: A folded (a triangle fold, its corners rounded: sine-like folds, as the 261e's), up to some six folds; SYMMETRY
+    // moves where it folds, which brings in the even harmonics. Faded in over its first tenth, so that a touch of it is a touch
+    const bool foldOn = b.timbre > 0.001f;
+    const float foldG = 1.0f + 11.0f * b.timbre * std::sqrt (b.timbre), foldO = (b.symmetry - 0.5f) * 2.0f, foldW = std::min (1.0f, b.timbre * 10.0f);
+    const bool dcOn = foldOn && std::abs (foldO) > 0.001f;
+    const float dcR = 1.0f - (float) (kTwoPi * 10.0) * invVr;
+    // the LOW-PASS GATE's vactrol: it opens in a few milliseconds and closes slowly, slower still as it nears shut
+    const bool lpgOn = b.lpg > 0.001f;
+    const float vacUp = 1.0f - std::exp (-1.0f / (0.003f * (float) vr)), vacDown = 1.0f - std::exp (-1.0f / (0.06f * (float) vr));
     const float wk = b.warp > 0.001f ? warpK (b.warpAs, b.warp) : 1.0f, foldIn = std::min (1.0f, b.warp * 10.0f);
     const bool warpOn = b.warp > 0.001f;
     const float ratioB = semis (b.pitchB + b.fineB * 0.01f);
@@ -724,7 +743,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
         if (v.modStage == 0) { v.mod += mattK; if (v.mod >= 1.0f) { v.mod = 1.0f; v.modStage = 1; } }
         else v.mod *= v.accent ? std::sqrt (decK) * decK : decK;
         v.meg *= megK;
-        if (v.ampStage == 4 && (v.nModes == 0 || v.bodyEnergy < 1.0e-6f)) { v.on = false; return; }
+        if (v.ampStage == 4 && (v.nModes == 0 || v.bodyEnergy < 1.0e-6f) && (! lpgOn || v.vac < 1.0e-5f)) { v.on = false; return; }     // (the gate's fall rings out too)
         ++v.lived;
         if (v.holdLeft > 0 && --v.holdLeft == 0) release (v);
         float g = v.amp;
@@ -801,8 +820,17 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             }
             const double pa = b.fm > 0.001f ? v.pa[u] + (double) (b.fm * 1.2f * bv) : v.pa[u];
             double pr = pa; wrap (pr);
-            const float av = (warpOn ? warped (*ta, pA, octA0 >= Mipmap::kOct ? octA0 : octAW, pr, b.warpAs, wk, foldIn)
-                                     : ta->at (pA, octA0, pr)) * gA;
+            float av = (warpOn ? warped (*ta, pA, octA0 >= Mipmap::kOct ? octA0 : octAW, pr, b.warpAs, wk, foldIn)
+                               : ta->at (pA, octA0, pr)) * gA;
+            // AM: A's level moved by B (at full, B times A: ring modulation)
+            if (b.am > 0.001f) av *= 1.0f - b.am + b.am * bv;
+            if (foldOn)
+            {
+                float t = av * foldG + foldO + 1.0f;
+                t -= 4.0f * std::floor (t * 0.25f);
+                const float tri = t < 2.0f ? t - 1.0f : 3.0f - t;
+                av += foldW * (tri * (1.5f - 0.5f * tri * tri) - av);
+            }
             v.pa[u] += ia;
             if (v.pa[u] >= 1.0) { v.pa[u] -= 1.0; if (v.sync) v.pb[u] = v.pa[u] * ratioB; }
             const float s = av * (1.0f - b.mix) + bv * b.mix;
@@ -837,6 +865,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             }
             mono += b.noise * nz;
         }
+        if (dcOn) { const float x = 0.5f * (l + r); const float y = x - v.dcX + dcR * v.dcY; v.dcX = x; v.dcY = y; const float d = x - y; l -= d; r -= d; }     // (SYMMETRY's steady part let go)
         float mid = 0.5f * (l + r) + mono, side = 0.5f * (l - r);
         // DRIVE, then the filter
         if (b.drive > 0.001f) { const float d = fastTanh (mid * driveG) * driveN; mid += driveW * (d - mid); }
@@ -866,6 +895,21 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
         else if (b.circuit == kCleanBP) side = v.svfS.tickBP (side) * (0.6f + b.res * 2.0f);
         else side *= v.sideK;
         float outM = y * g, outS = side * g;
+        // the LOW-PASS GATE: the envelope through a vactrol, which closes the level and the brightness together (at full, the
+        // envelope's level is the vactrol's, and its brightness from 30 Hz shut to beyond hearing open)
+        if (lpgOn)
+        {
+            const float to = g;
+            v.vac += (to - v.vac) * (to > v.vac ? vacUp : vacDown * (0.25f + 0.75f * v.vac));
+            if ((v.lpgAt++ & 7) == 0)
+            {
+                const float hz = std::exp (std::log (30.0f) + (std::log (std::min (18000.0f, 0.4f * (float) vr)) - std::log (30.0f)) * std::sqrt (v.vac));
+                const float cut = std::exp (std::log (std::min (18000.0f, 0.4f * (float) vr)) + (std::log (hz) - std::log (std::min (18000.0f, 0.4f * (float) vr))) * b.lpg);
+                v.lpgM.set (cut, 0.6f, vr); v.lpgS.set (cut, 0.6f, vr);
+            }
+            const float lv = g + (v.vac - g) * b.lpg;
+            outM = v.lpgM.tickLP (y) * lv; outS = v.lpgS.tickLP (side) * lv;
+        }
         // BODY: rung by what the envelope lets through, and ringing on after it
         if (v.nModes > 0)
         {

@@ -25,7 +25,7 @@ constexpr int kUnison = 7;
 constexpr int kModes = 16;          // BODY's resonators, at most
 enum Circuit { kCleanLP = 0, kCleanBP, kCleanHP, kLadder, kDiode, kMs20 };
 enum Table { kBasic = 0, kTableFile = 12, kTableSample = 13, kTableRecording = 14 };     // 1..11: the instrument's other tables (WavetableSet's, CLASSIC first)
-constexpr int kParamCount = 65;      // how many params() appends
+constexpr int kParamCount = 69;      // how many params() appends
 
 // The parameters, in the order they are appended (never moved: a snapshot is read by id, a session by place).
 std::vector<ParamSpec> params();
@@ -114,6 +114,7 @@ public:
         int body = -1, bodyMix = -1, bodyDecay = -1, bodyTone = -1, patch = -1, space = -1, gain = -1, scan = -1;
         int scanEnd = -1, steps = -1, wdepth = -1, wloop = -1, wvel = -1, wkey = -1, wt[4] = { -1, -1, -1, -1 }, wp[4] = { -1, -1, -1, -1 };
         int span = -1, scanSync = -1, frames = -1;           // (the hundred and nineteenth build)
+        int timbre = -1, symmetry = -1, am = -1, lpg = -1;    // (the hundred and twenty-third)
         bool ok() const { return tune >= 0 && gain >= 0 && body >= 0; }
     } ids;
 
@@ -128,6 +129,7 @@ public:
         float glide = 0, slide = 0.3f, detune = 0.3f, width = 0.5f, drift = 0.1f, bodyMix = 0.6f, bodyDecay = 0.5f, bodyTone = 0.5f, space = 0, gain = 0, scan = 0.5f;
         int scanEnd = 0, wloop = 0; bool steps = false;
         float span = 1.0f; int scanSync = 0, frames = 0;
+        float timbre = 0.0f, symmetry = 0.5f, am = 0.0f, lpg = 0.0f;
         float wdepth = 0, wvel = 0.5f, wkey = 0.5f, wt[4] = { 500, 500, 500, 500 }, wp[4] = { 0.25f, 0.5f, 0.75f, 1.0f };
     } blk;
     static Block blockOf (const Ids& ids, const std::function<float (int)>& P);
@@ -154,6 +156,9 @@ private:
         // the filter
         Svf svf, svf2; Ladder ladder; DiodeLadder303 dl;
         Svf svfS;                       // (SF-000, the hundred and fourth build) CLEAN BP and HP on the side too: the unison's width stays, filtered
+        // (the hundred and twenty-third build) the LOW-PASS GATE: its vactrol (how far open), its two filters (mid, side);
+        // TIMBRE's fold freed of the steady part SYMMETRY gives it
+        float vac = 0.0f; Svf lpgM, lpgS; int lpgAt = 0; float dcX = 0.0f, dcY = 0.0f;
         float cutNow = 1000.0f, sideK = 1.0f;
         bool driveOn = false;
         // noise

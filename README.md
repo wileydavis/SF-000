@@ -947,6 +947,16 @@ outside still sound. It ends on the bar line where the next part begins: whole b
 and a quarter, a half or three quarters come off the end of the part before, so the next part
 lands on its downbeat (DECISIONS 799).
 
+### SYNTH's TIMBRE AND GATE: the Buchla 261e and 292 (hundred and twenty-third build)
+
+A fifth SYNTH grid on CONFIG. **TIMBRE** folds A over on itself (sine-like folds, up to about six),
+**SYMMETRY** tilts where it folds (even harmonics), **AM** moves A's level by B (ring modulation at
+full), and the **LOW-PASS GATE** closes level and brightness together through a vactrol: a quick
+rise and a slow, rounded fall. For the Buchla pluck: TABLE A on BASIC, SHAPE at nought, TIMBRE about
+half, B a fifth or a twelfth up with a little FM or AM, the GATE full, ATTACK and SUSTAIN at nought and
+a short DECAY; a MOTION wave on TIMBRE for the sweep (DECISIONS 805). A lane's MOTION from an older
+snapshot now moves the control it was set to (DECISIONS 806).
+
 ### The fault watch (hundred and twenty-first build)
 
 When the guard resets a module (a sound that went to +12 dB and stayed, or broke), the log says

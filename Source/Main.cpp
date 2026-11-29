@@ -5581,6 +5581,99 @@ static int rigFuzz (int seeds, int firstSeed)
     return 0;
 }
 
+// (the hundred and twenty-third build) Wiley, Nov 28: "can the wavetable synth produce sounds similar to the buchla 261e?" and
+// "yes": TIMBRE (A folded, the 261e's), SYMMETRY, AM (A's level moved by B) and the LOW-PASS GATE (the 292's); and a lane's
+// MOTION taken before it read on the list it was taken on (the controls before KICK FORGE's grew by four, as they grew by
+// one at PLAYS and three at SPAN)
+static void westCoastTest (int& bad)
+{
+    using namespace synthcheck;
+    using namespace sf0;
+    std::printf ("SYNTH's TIMBRE, SYMMETRY, AM and LOW-PASS GATE; MOTION's targets read on their own lists (the hundred and twenty-third build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    int lead = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "lead") lead = l;
+    // a sine: BASIC at nought, nothing after it but the filter open
+    const std::vector<std::pair<const char*, float>> sine { { "sy_table_a", 0.0f }, { "sy_shape", 0.0f }, { "sy_mix", 0.0f }, { "sy_noise", 0.0f }, { "sy_sub", 0.0f },
+                                                            { "sy_cutoff", 1.0f }, { "sy_res", 0.0f }, { "sy_envamt", 0.0f }, { "sy_attack", 0.0f }, { "sy_sustain", 1.0f },
+                                                            { "sy_unison", 1.0f }, { "sy_drive", 0.0f }, { "sy_circuit", 0.0f }, { "sy_drift", 0.0f }, { "sy_space", 0.0f } };
+    auto with = [&] (std::vector<std::pair<const char*, float>> more) { auto v = sine; for (auto& kv : more) v.push_back (kv); return v; };
+    const std::vector<Note> held { { 0, 57, 0.8f, true } };
+    auto db = [] (double v) { return juce::String (v, 1); };
+    // 1. TIMBRE: the sine folded; the odd harmonics come, and with SYMMETRY in the middle the even ones do not
+    {
+        const auto plain = play (lead, "SYNTH", sine, held, 0.6);
+        const auto folded = play (lead, "SYNTH", with ({ { "sy_timbre", 0.6f } }), held, 0.6);
+        const auto tilted = play (lead, "SYNTH", with ({ { "sy_timbre", 0.6f }, { "sy_symmetry", 0.85f } }), held, 0.6);
+        const auto p = shapeOf (plain, 0.3, 0.2, 220.0), f = shapeOf (folded, 0.3, 0.2, 220.0), t = shapeOf (tilted, 0.3, 0.2, 220.0);
+        double oddF = -99.0, oddP = -99.0; for (int k : { 2, 4, 6 }) { oddF = std::max (oddF, f[(size_t) k]); oddP = std::max (oddP, p[(size_t) k]); }
+        double evenF = -99.0, evenT = -99.0; for (int k : { 1, 3, 5 }) { evenF = std::max (evenF, f[(size_t) k]); evenT = std::max (evenT, t[(size_t) k]); }
+        check (oddP < -40.0 && oddF > -20.0 && evenF < -35.0, "TIMBRE folds the sine: its 3rd, 5th and 7th harmonics come up from " + db (oddP) + " to " + db (oddF) + " dB, the even ones stay down (" + db (evenF) + " dB)");
+        check (evenT > -25.0, "SYMMETRY tilts the folds: the even harmonics come in (" + db (evenT) + " dB)");
+        const auto none = play (lead, "SYNTH", with ({ { "sy_timbre", 0.0f }, { "sy_symmetry", 0.9f }, { "sy_am", 0.0f }, { "sy_lpg", 0.0f } }), held, 0.6);
+        double most = 0.0; for (size_t i = 0; i < plain.size() && i < none.size(); ++i) most = std::max (most, (double) std::abs (plain[i] - none[i]));
+        check (most < 1.0e-6, "at nought (TIMBRE, AM, the GATE) the sound is as it was, SYMMETRY wherever it is (" + juce::String (most, 9) + " apart at most)");
+    }
+    // 2. AM at full, B a fifth up: B times A, A gone and its sum and difference with B there
+    {
+        auto tone = [] (const std::vector<float>& x, double hz) { double re = 0.0, im = 0.0; const size_t a = (size_t) (0.3 * 48000.0), n = 9600; for (size_t i = 0; i < n && a + i < x.size(); ++i) { const double w = 0.5 - 0.5 * std::cos (6.283185307179586 * (double) i / (double) n), ph = 6.283185307179586 * hz * (double) i / 48000.0; re += w * x[a + i] * std::cos (ph); im += w * x[a + i] * std::sin (ph); } return 10.0 * std::log10 ((re * re + im * im) / (double) (n * n) + 1.0e-30); };
+        const auto ring = play (lead, "SYNTH", with ({ { "sy_table_b", 0.0f }, { "sy_shape_b", 0.0f }, { "sy_pitch_b", 7.0f }, { "sy_am", 1.0f } }), held, 0.6);
+        const double b = 220.0 * std::pow (2.0, 7.0 / 12.0);
+        const double a = tone (ring, 220.0), sum = tone (ring, 220.0 + b), diff = tone (ring, b - 220.0);
+        check (sum > a + 25.0 && diff > a + 25.0, "AM at full, B a fifth up: A (" + db (a) + " dB) is gone and B's sum (" + db (sum) + ") and difference (" + db (diff) + ") with it are there: ring modulation");
+    }
+    // 3. the LOW-PASS GATE: a pluck (no attack, a short decay, no sustain); through the gate it rings on longer, and darkens as it falls
+    {
+        const std::vector<std::pair<const char*, float>> pluck { { "sy_sustain", 0.0f }, { "sy_decay", 0.15f }, { "sy_release", 30.0f }, { "sy_shape", 0.5f } };
+        auto pl = with (pluck);
+        const std::vector<Note> hit { { 0, 57, 0.9f, true }, { 2400, 57, 0.0f, false } };
+        const auto plain = play (lead, "SYNTH", pl, hit, 1.0);
+        auto gp = pl; gp.push_back ({ "sy_lpg", 1.0f });
+        const auto gated = play (lead, "SYNTH", gp, hit, 1.0);
+        const double tailP = dbOf (plain, 0.25, 0.3), tailG = dbOf (gated, 0.25, 0.3);
+        auto bright = [] (const std::vector<float>& x, double at) { const auto h = shapeOf (x, at, 0.03, 220.0); return h[4] - h[0]; };      // (the 5th against the first)
+        const double earlyG = bright (gated, 0.01), lateG = bright (gated, 0.15), earlyP = bright (plain, 0.01), lateP = bright (plain, 0.15);
+        check (tailG > tailP + 6.0, "the LOW-PASS GATE's vactrol closes slowly: a quarter of a second on, the pluck is at " + db (tailG) + " dB through it, " + db (tailP) + " without");
+        check ((earlyG - lateG) > (earlyP - lateP) + 10.0, "and it closes the brightness with the level: the 5th harmonic falls " + db (earlyG - lateG) + " dB against the first as it dies, " + db (earlyP - lateP) + " without");
+    }
+    // 4. a lane's MOTION from before: on the list it was taken on
+    {
+        const juce::String module (lanes()[(size_t) lead].module);
+        SFProcessor q (sf::makeModule (module.toRawUTF8()));
+        const auto& specs = q.allSpecs();
+        const int n = q.numModuleParams();
+        auto listWithout = [&] (const std::vector<std::string>& gone)
+        {
+            std::vector<std::string> ids; std::vector<int> targets;
+            for (int i = 0; i < n; ++i)
+            {
+                if (std::find (gone.begin(), gone.end(), specs[(size_t) i].id) != gone.end()) continue;
+                if (specs[(size_t) i].type == sf::PType::Float && ! specs[(size_t) i].hidden) targets.push_back ((int) ids.size());
+                ids.push_back (specs[(size_t) i].id);
+            }
+            return std::make_pair (ids, targets);
+        };
+        const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg" };
+        auto before119 = new123; for (const char* id : { "sy_span", "sy_scan_sync", "sy_frames" }) before119.push_back (id);
+        auto as = [&] (const std::pair<std::vector<std::string>, std::vector<int>>& l, const char* id) -> std::pair<float, float>
+        {
+            for (size_t c = 0; c < l.second.size(); ++c) if (l.first[(size_t) l.second[c]] == id) return { (float) (c + 1) / (float) l.second.size(), (float) (l.second[c] + 1) / 1024.0f };
+            return { -1.0f, -1.0f };
+        };
+        auto readAs = [&] (std::pair<float, float> kept, juce::int64 takenMs, int lists) { Engine::SetupState st { { "m1_target", kept.first }, { "m1_to", kept.second } }; Engine::motionRead (st, module, takenMs, lists); for (auto& kv : st) if (kv.first == "m1_target") return kv.second; return -2.0f; };
+        auto nameAt = [&] (float place) { const auto& t = q.motionTargetParams(); const int c = (int) std::lround (place * (float) t.size()); return c >= 1 && c <= (int) t.size() ? juce::String (specs[(size_t) t[(size_t) c - 1]].id) : juce::String ("OFF"); };
+        const auto old = listWithout (before119), mid = listWithout (new123);
+        const juce::String a = nameAt (readAs (as (old, "sy_sustain"), 1795500000000LL, 8)), b = nameAt (readAs (as (old, "fg_click"), 1795500000000LL, 8)),
+                           c = nameAt (readAs (as (mid, "sy_sustain"), 1795640000000LL, 8)), d = nameAt (readAs (as (mid, "fg_click"), 1795640000000LL, 8)),
+                           e = nameAt (readAs (as (mid, "sy_span"), 1795640000000LL, 8));
+        check (a == "sy_sustain" && b == "fg_click" && c == "sy_sustain" && d == "fg_click" && e == "sy_span",
+               "MOTION on SUSTAIN and on CLICK, taken before the hundred and nineteenth build, moves them still (" + a + ", " + b + "); taken on it, SUSTAIN, CLICK and SPAN (" + c + ", " + d + ", " + e + ")");
+        // (the time a snapshot says is only a first guess: one taken on the hundred and nineteenth's list a while before it
+        // went out, a clock that was wrong, is read on the list its TARGET and its `to` agree on)
+        const juce::String f = nameAt (readAs (as (mid, "fg_click"), 1795500000000LL, 8));
+        check (f == "fg_click", "and one whose time says before but whose TARGET and `to` agree on the later list is read on that (" + f + ")");
+    }
+}
+
 static void synthEngineTest (int& bad)
 {
     using namespace synthcheck;
@@ -6330,7 +6423,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -8769,6 +8862,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     breakTest (bad);                    // (the hundred and seventeenth build)
     transLevelTest (bad);               // (the hundred and eighteenth build)
     wavetableTest (bad);                // (the hundred and nineteenth build)
+    westCoastTest (bad);                // (the hundred and twenty-third build)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
