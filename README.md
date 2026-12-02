@@ -947,15 +947,16 @@ outside still sound. It ends on the bar line where the next part begins: whole b
 and a quarter, a half or three quarters come off the end of the part before, so the next part
 lands on its downbeat (DECISIONS 799).
 
-### GROOVE: where each sound lands in the bar (hundred and twenty-ninth build)
+### GROOVE: where each sound lands in the bar (hundred and twenty-ninth and thirtieth builds)
 
-The key beside POCKETS on the master (or B): every lane and both returns across the last bar, a bin
-about a millisecond wide. Each note has a pale tick where it is struck, a bright one where it is heard
-(with how many ms later) and a low one where it is gone. Down the left, each lane's figures over the
-last eight bars: GRID (ms from the nearest sixteenth, ± how much it moves), STEP (how long after it is
-struck it is heard), and how long before the next kick it is gone. LOW shows only under 200 Hz; 2 BARS,
-1 BAR and 1 BEAT zoom; HISTORY shows the last eight bars' spread behind each row; FREEZE holds a bar
-in amber to compare; MAP shows one row's last 48 bars (DECISIONS 812).
+In a lane's CONFIG, the GROOVE key on its EQ (where LOW END was) puts the last bar in the graph's
+place, at the foot of CONFIG whichever view is up: every lane and both returns over one another, a bin
+about a millisecond wide, this lane in white. The keys down the left (1 to 11, A for DUB, B for SPACE)
+show or hide a row. This lane's notes have a pale tick where struck, a bright one where heard (+ms) and
+one where gone; its figures are in the title: GRID (ms from the nearest sixteenth, ± how much it moves),
+STEP (how long after it is struck) and how long before the next kick it is gone. Under the graph: AFTER
+FX, LOW (only under 200 Hz), BEAT (one beat across the graph, 1 to 4), HISTORY (its last eight bars'
+spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ back (DECISIONS 812, 813).
 
 ### VEL SENS over a real range (hundred and twenty-eighth build)
 

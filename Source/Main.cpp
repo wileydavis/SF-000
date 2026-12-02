@@ -10984,7 +10984,7 @@ static int uiTest()
     // (the designer has the same rack as its right-hand third: walked there too, shelf by shelf, and then the designer's own)
     const std::vector<Walk> walks { { Screen::pMain, -1, -1 }, { Screen::pLibrary, 0, 0 }, { Screen::pLibrary, 1, 0 }, { Screen::pLibrary, 2, 0 }, { Screen::pLibrary, 3, 0 },
                                     { Screen::pLibrary, -1, -1 }, { Screen::pMacros, 0, 0 }, { Screen::pMacros, 1, 0 }, { Screen::pMacros, 2, 0 }, { Screen::pMacros, 3, 0 },
-                                    { Screen::pMacros, -1, -1 }, { Screen::pPockets, -1, -1 }, { Screen::pGroove, -1, -1 } };
+                                    { Screen::pMacros, -1, -1 }, { Screen::pPockets, -1, -1 } };
     int shelfClicks = 0;
     for (auto& w : walks)
     {
@@ -11389,61 +11389,61 @@ static int uiTest()
         check (cut > 2.0f && ! e.pocketsForTests().working(), ("with AMOUNT at full the playing rig is carved (up to " + juce::String (cut, 1) + " dB in a band); back at nought, once the last bell has let go, POCKETS is doing nothing again").toRawUTF8());
     }
 
-    // GROOVE (the hundred and twenty-ninth build): its key on the master and B on the keyboard; a row for every lane and
-    // both returns; the bars it takes as they finish, and each lane's figures from them; its keys; FREEZE and MAP; shut,
-    // it measures nothing
+    // GROOVE (the hundred and thirtieth build: in a lane's CONFIG, in the EQ's place, where LOW END was): every row's key down
+    // the left; the bars it takes as they finish while it is up, and this lane's figures from them; its keys; shut, it
+    // measures nothing
     {
-        const juce::KeyPress bKey ('b', juce::ModifierKeys(), 'b');
-        int kickLane = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "kick") kickLane = l;
+        int kickLane = 0, bassLane = 5; for (int l = 0; l < kLanes; ++l) { if (juce::String (lanes()[(size_t) l].slug) == "kick") kickLane = l; if (juce::String (lanes()[(size_t) l].slug) == "bass") bassLane = l; }
         Pattern four; four.length = 16;
         for (int st : { 0, 4, 8, 12 }) four.steps[(size_t) st].on = true;
         ses.setPattern (kickLane, four);
-        sc.setPage (Screen::pMain); audio (4); draw();
-        int keys = 0; juce::Point<float> keyAt;
-        for (auto& h : sc.testHits()) if (Screen::testIsGrooveKey (h)) { ++keys; keyAt = h.r.getCentre(); }
+        sc.setPage (Screen::pMain); sc.testLowView (false); sc.showConfig ({ 0, kickLane, 0 }); audio (4); sc.testTick(); draw();
         const bool idle = ! e.grooveWatched();
-        click (keyAt); draw();
-        const bool opened = sc.testPage() == Screen::pGroove && e.grooveWatched();
-        sc.testGroove (1, 0, false, false, 0); draw();     // (a bar, not the map: the walk above left it as its last click did)
+        juce::Point<float> grooveKey; int grooveKeys = 0;
+        for (auto& h : sc.testHits()) if (Screen::testIsEqKey (h, -2)) { ++grooveKeys; grooveKey = h.r.getCentre(); }
+        click (grooveKey); sc.testTick(); draw();
+        const bool opened = e.grooveWatched();
+        sc.testGroove (1, 0, false, false); draw();
         const int perBar = (int) (4.0 * 60.0 / e.tempo() * 48000.0 / 512.0) + 1;
         for (int k = 0; k < 3 * perBar; ++k) { audio (1); if (k % 6 == 0) sc.testTick(); }
         sc.testTick(); draw();
-        int rows = 0, own = 0;
-        std::array<juce::Point<float>, 12> keyOf {};
+        int rows = 0, own = 0; juce::Point<float> dubKey;
+        std::array<juce::Point<float>, 10> keyOf {};
         for (auto& h : sc.testHits())
         {
-            for (int r = 0; r < Engine::kGrooveRows; ++r) if (Screen::testIsGrooveRow (h, r)) ++rows;
-            for (int w = 1; w <= 11; ++w) if (Screen::testIsGrooveKey (h, w)) { ++own; keyOf[(size_t) w] = h.r.getCentre(); }
+            for (int r = 0; r < Engine::kGrooveRows; ++r) if (r != kickLane && Screen::testIsEqKey (h, r)) { ++rows; if (r == kLanes) dubKey = h.r.getCentre(); }
+            for (int w = 1; w <= 9; ++w) if (Screen::testIsGrooveKey (h, w)) { ++own; keyOf[(size_t) w] = h.r.getCentre(); }
         }
-        check (keys == 1 && idle && opened && rows == Engine::kGrooveRows && own == 7 && sc.testGrooveBars() >= 2,
-               ("GROOVE: a key on the master opens its page, and only then does it measure; a row for each lane and both returns, its keys (the beats only at 1 BEAT), and the bars it has taken ("
-                + juce::String (sc.testGrooveBars()) + " bars; " + juce::String (rows) + " rows, " + juce::String (own) + " keys)").toRawUTF8());
+        check (grooveKeys == 1 && idle && opened && rows == Engine::kGrooveRows - 1 && own == 5 && sc.testGrooveBars() >= 2,
+               ("GROOVE in KICK's CONFIG: its key on the EQ puts it up, and only then does it measure; a key for every other row (the lanes, DUB, SPACE) and its own five (the beats only with BEAT); "
+                + juce::String (sc.testGrooveBars()) + " bars taken").toRawUTF8());
         const auto st = sc.testGrooveStat (kickLane);
         check (st.n >= 4 && std::abs (st.grid) < 3.0 && st.spread < 2.0 && st.lag > -1.0 && st.lag < 5.0,
                ("its figures: KICK heard " + juce::String (st.grid, 2) + " ms from the grid, ±" + juce::String (st.spread, 2) + ", " + juce::String (st.lag, 2) + " ms after its step (" + juce::String (st.n) + " notes)").toRawUTF8());
-        // its keys: 1 BEAT brings the beats; each beat, 2 BARS, LOW, HISTORY, MAP and FREEZE drawn without a fault
-        click (keyOf[4]); draw();
-        int beats = 0; for (auto& h : sc.testHits()) for (int w = 5; w <= 8; ++w) if (Screen::testIsGrooveKey (h, w)) ++beats;
-        for (auto& h : sc.testHits()) if (Screen::testIsGrooveKey (h, 7)) { click (h.r.getCentre()); break; }
+        // a row's key shows it or hides it; BEAT brings the beats; each key drawn
+        const auto shownWas = sc.testLowShown();
+        click (dubKey); draw();
+        const bool dubShown = (sc.testLowShown() & (1u << kLanes)) != 0 && (shownWas & (1u << kLanes)) == 0;
+        click (dubKey); draw();
+        click (keyOf[2]); draw();
+        int beats = 0; for (auto& h : sc.testHits()) for (int w = 3; w <= 6; ++w) if (Screen::testIsGrooveKey (h, w)) ++beats;
+        for (auto& h : sc.testHits()) if (Screen::testIsGrooveKey (h, 5)) { click (h.r.getCentre()); break; }
         draw();
-        click (keyOf[2]); draw(); click (keyOf[1]); draw(); click (keyOf[9]); draw(); click (keyOf[1]); draw(); click (keyOf[9]); draw();
-        click (keyOf[11]); draw();
+        click (keyOf[1]); draw(); click (keyOf[7]); draw(); click (keyOf[1]); draw(); click (keyOf[7]); draw();
+        click (keyOf[9]); draw();
         for (int k = 0; k < perBar; ++k) { audio (1); if (k % 6 == 0) sc.testTick(); }
         sc.testTick(); draw();
-        click (keyOf[10]); draw();
-        juce::Point<float> bassRow;
-        for (auto& h : sc.testHits()) if (Screen::testIsGrooveRow (h, 5)) bassRow = h.r.getCentre();
-        click (bassRow); draw();
-        click (keyOf[10]); draw(); click (keyOf[11]); draw(); click (keyOf[3]); draw();
-        check (beats == 4, "1 BEAT puts its four beats up; every key, FREEZE and the map drawn");
-        sc.keyPressed (bKey); draw();
-        const bool shut = sc.testPage() == Screen::pMain && ! e.grooveWatched();
-        sc.keyPressed (bKey); draw();
-        const bool again = sc.testPage() == Screen::pGroove && e.grooveWatched();
-        sc.setPage (Screen::pMain); draw();
-        check (shut && again && ! e.grooveWatched(), "B shuts it and opens it again; MAIN shuts it, and it measures nothing more");
+        click (keyOf[8]); draw(); click (keyOf[8]); draw(); click (keyOf[9]); draw();
+        sc.testGroove (1, 0, false, false); draw();
+        check (dubShown && beats == 4 && sc.testLowShown() == shownWas, "DUB's key puts its row in the graph and takes it out again; BEAT puts its four beats up; LOW, HISTORY, FREEZE and MAP drawn");
+        // this lane on another: BASS's CONFIG, the same rows, its own figures
+        sc.showConfig ({ 0, bassLane, 0 }); sc.testTick(); draw();
+        const bool still = e.grooveWatched();
+        sc.testLowView (false); sc.testTick(); draw();
+        const bool eqBack = ! e.grooveWatched();
+        sc.hideConfig(); sc.testTick(); draw();
+        check (still && eqBack && ! e.grooveWatched(), "it stays up on another lane's CONFIG; the EQ back, or CONFIG shut, and it measures nothing more");
     }
-
     // 2a'. The master's TRIM plate and CLIP knob; and, in a lane's CONFIG, LOW END in the EQ's place: the lane's pocket
     // dragged there, and made after its effects.
     {
@@ -11479,9 +11479,9 @@ static int uiTest()
         const bool down = ! sc.testLowIsUp() && e.lowWatched() < 0 && e.eqWatched() == 5;
         sc.hideConfig(); sc.testTick(); draw();
         check (lowKeys == 1 && graphs == 1 && up && lows == 1 && afters == 1 && eqLeft == 0 && std::abs (d1 - (d0 - 0.25f)) < 0.01f && std::abs (s1 - s0) < 1.0e-4f && std::abs (d2 - (d1 + 0.125f)) < 0.01f && std::abs (s2 - (s1 + 0.25f)) < 0.01f
-               && after && before && lowTip.contains ("THE LOW END") && back == 1 && down && e.eqWatched() < 0,
-               ("in the bass's CONFIG, LOW END puts the bar's low end in the EQ's place (and only then is it looked at): dragged up a quarter of the graph its pocket is that much shallower (" + juce::String (d0, 2) + " to " + juce::String (d1, 2)
-                + "), down and to the right deeper and longer (" + juce::String (d2, 2) + ", its shape " + juce::String (s1, 2) + " to " + juce::String (s2, 2) + "); AFTER FX switches where it is made; LOW END again, and the EQ is back").toRawUTF8());
+               && after && before && lowTip.contains ("GROOVE") && back == 1 && down && e.eqWatched() < 0,
+               ("in the bass's CONFIG, GROOVE (LOW END before the hundred and thirtieth build) puts the bar in the EQ's place (and only then is it looked at): dragged up a quarter of the graph its pocket is that much shallower (" + juce::String (d0, 2) + " to " + juce::String (d1, 2)
+                + "), down and to the right deeper and longer (" + juce::String (d2, 2) + ", its shape " + juce::String (s1, 2) + " to " + juce::String (s2, 2) + "); AFTER FX switches where it is made; its key again, and the EQ is back").toRawUTF8());
     }
 
     // 2a''. CONFIG: nothing shares a place, and nothing moves under the hand (configStays, above)
@@ -11493,7 +11493,7 @@ static int uiTest()
         int looked = 0;
         auto look = [&] { draw(); sc.testTick(); draw(); ++looked; };
         sc.hideConfig();
-        for (auto pg : { Screen::pMain, Screen::pLibrary, Screen::pMacros, Screen::pPockets, Screen::pArrange, Screen::pGroove }) { sc.setPage (pg); look(); }
+        for (auto pg : { Screen::pMain, Screen::pLibrary, Screen::pMacros, Screen::pPockets, Screen::pArrange }) { sc.setPage (pg); look(); }
         sc.setPage (Screen::pMain);
         for (int l : { 0, 1, 5, 9, 10 })
         {
@@ -14839,16 +14839,7 @@ static int shot (const juce::StringArray& args)
         std::printf ("wrote %s: %s\n", tf.getFullPathName().toRawUTF8(), sc.testTagText (cx::kSnap + 4).toRawUTF8());
     }
     const auto page = arg ("--page", "main");
-    sc.setPage (page == "library" ? Screen::pLibrary : page == "macros" ? Screen::pMacros : page == "pockets" ? Screen::pPockets : page == "arrange" ? Screen::pArrange : page == "groove" ? Screen::pGroove : Screen::pMain);
-    if (page == "groove")
-    {
-        // (GROOVE: four bars played and taken as they finish; --grzoom 0/1/2, --grbeat N, --grlow, --grmap, --grrow N)
-        e.setRunning (true);
-        const int perBar = (int) (4.0 * 60.0 / e.tempo() * e.sampleRate() / (double) b.getNumSamples()) + 1;
-        for (int k = 0; k < 4 * perBar; ++k) { e.render (b); if (k % 4 == 0) sc.testTick(); }
-        sc.testTick();
-        sc.testGroove (arg ("--grzoom", "1").getIntValue(), arg ("--grbeat", "1").getIntValue() - 1, args.contains ("--grlow"), args.contains ("--grmap"), arg ("--grrow", "1").getIntValue() - 1);
-    }
+    sc.setPage (page == "library" ? Screen::pLibrary : page == "macros" ? Screen::pMacros : page == "pockets" ? Screen::pPockets : page == "arrange" ? Screen::pArrange : Screen::pMain);
     if ((page == "library" || page == "macros") && arg ("--libtab", "").isNotEmpty())
     {
         // (the rack, on the library or as the designer's third, with some of each kind kept)
@@ -15177,8 +15168,10 @@ static int shot (const juce::StringArray& args)
             sc.testTick();
             e.setRunning (true);
             juce::AudioBuffer<float> pb (2, 256);
-            for (int i = 0; i < (int) (secs * 187.5); ++i) { pb.clear(); e.render (pb); }
+            for (int i = 0; i < (int) (secs * 187.5); ++i) { pb.clear(); e.render (pb); if (i % 16 == 0) sc.testTick(); }      // (the timer as it goes: GROOVE takes each bar as it ends)
             sc.testTick();
+            if (args.contains ("--grbeat")) sc.testGroove (2, arg ("--grbeat", "1").getIntValue() - 1, args.contains ("--grlow"), false);
+            else if (args.contains ("--grlow") || args.contains ("--grmap")) sc.testGroove (1, 0, args.contains ("--grlow"), args.contains ("--grmap"));
         }
         img = sc.createComponentSnapshot (sc.getLocalBounds(), false, scale);
     }

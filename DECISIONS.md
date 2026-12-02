@@ -6959,6 +6959,24 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - **FREEZE** holds a bar, drawn in amber under every bar after it. **MAP**: one row's last 48 bars, a line a bar.
      - LOW END in a lane's EQ stays as it was.
 
+## GROOVE in CONFIG (Dec 2): the hundred and thirtieth build
+
+813. **You**, Dec 2, 14:30: "two things: 1, I actually like being able to see them overlapping like in the low edn or
+     eq view. With the ability to toggle which layers I'm seeing. Also, i need the ability to adjust the config and
+     panel of an instrument while watching the view, so the full screen doesn't really work. Maybe we just make it part
+     of the config view."
+     - **GROOVE is now in a lane's CONFIG, in the EQ's place, where LOW END was** (its key on the EQ, renamed from LOW
+       END). The page of its own (812), its key on the master and B are gone. The graph stays at the foot of CONFIG
+       whichever of its views is up, beside the lane's panel.
+     - **Over one another**, as LOW END and the EQ have them: every lane and DUB and SPACE across the last bar, each in
+       its colour, this lane in white on top. The keys down the left (1 to 11, A, B) show or hide a row; KICK, BASS and
+       RUMBLE are shown to start with, as LOW END had them.
+     - This lane's notes' ticks (struck, heard +ms, gone) and its figures in the title; another row's figures in its
+       key's tip (INFO).
+     - Under the graph: AFTER FX (as LOW END had it), LOW, BEAT (and 1 to 4), HISTORY, FREEZE, MAP, all for this lane.
+       The pocket hangs from the top and is dragged as it was.
+     - *Mine:* 2 BARS went with the page (no room under the graph); the bar or a beat of it. MAP is this lane's.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
