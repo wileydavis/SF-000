@@ -347,3 +347,8 @@ To take newer suite code: copy the three folders again and re-apply the changes 
 - **The hundred and twenty-seventh build: LANE OUT.** `core/Processor.h`, `.cpp`: `motionUnit (k)`, a MOTION's value nought
   to one whatever its source (a bipolar one centred on a half), and the source each MOTION had in its last block, for
   SF-000's lanes to send as CCs. Marked `(SF-000, the hundred and twenty-seventh build)` (DECISIONS 810).
+
+- **The hundred and twenty-eighth build: VEL SENS.** `modules/Lane.cpp`: a played note's level over 40 dB at VEL SENS all
+  the way (the square of how far below 127), the engine's own velocity floor undone by the gain given with the note;
+  a key restruck on a MODEL change goes through VEL SENS. Marked `(SF-000, the hundred and twenty-eighth build)`
+  (DECISIONS 811).

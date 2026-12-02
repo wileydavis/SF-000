@@ -175,6 +175,7 @@ public:
         holds.store (holdsOn (mA) || (layerOn && holdsOn (mB)));
         // MODEL or LAYER MODEL changed (or LAYER brought up or down): what sounds on the old one lets go, and the keys still
         // down start again on the new, each at its own velocity (a held chord goes on in the new sound)
+        const float velSens = c.v (VELSENS);
         if (lastA < 0) { lastA = mA; lastB = mB; layerWas = layerOn; }
         if (mA != lastA || mB != lastB || layerOn != layerWas)
         {
@@ -186,8 +187,8 @@ public:
             if (notes)
                 for (int k = 0; k < numDown; ++k)
                 {
-                    if (aChanged) strike (mA, 0, 0, down[(size_t) k].note, down[(size_t) k].vel, 1.0f, 0, autoOff, keyOn, c);
-                    if (bChanged && layerOn) strike (mB, 0, 1, down[(size_t) k].note, down[(size_t) k].vel, 1.0f, 0, autoOff, keyOn, c);
+                    if (aChanged) played (mA, 0, 0, down[(size_t) k].note, down[(size_t) k].vel, velSens, autoOff, keyOn, c);
+                    if (bChanged && layerOn) played (mB, 0, 1, down[(size_t) k].note, down[(size_t) k].vel, velSens, autoOff, keyOn, c);
                 }
         }
         // GATE turned as notes sound (the ninety-second and ninety-third builds, on every engine that holds a key): its lower
@@ -205,12 +206,11 @@ public:
                     if (mono && k != numDown - 1) continue;           // (one voice: the newest key stands for them all)
                     const int key = down[(size_t) k].note;
                     auto plays = [&] (int e, int part) { return e == kSample ? eng.keySounding (key, part) : e == kSynth ? sy.keySounding (key, part) : true; };
-                    if (! plays (mA, 0)) strike (mA, 0, 0, key, down[(size_t) k].vel, 1.0f, 0, autoOff, keyOn, c);
-                    if (layerOn && mB != mA && ! plays (mB, 1)) strike (mB, 0, 1, key, down[(size_t) k].vel, 1.0f, 0, autoOff, keyOn, c);
+                    if (! plays (mA, 0)) played (mA, 0, 0, key, down[(size_t) k].vel, velSens, autoOff, keyOn, c);
+                    if (layerOn && mB != mA && ! plays (mB, 1)) played (mB, 0, 1, key, down[(size_t) k].vel, velSens, autoOff, keyOn, c);
                 }
         }
         autoOffWas = autoOff;
-        const float velSens = c.v (VELSENS);
         for (const auto& ev : events)
         {
             if (ev.gen == 0 && notes)
@@ -222,8 +222,16 @@ public:
             if (ev.on)
             {
                 const float vel = ev.gen == 0 ? lerp (1.0f, ev.vel, velSens) : ev.vel;
-                strike (mA, ev.offset, 0, ev.note, vel, ev.gain, ev.gen, autoOff, keyOn, c);
-                if (layerOn) strike (mB, ev.offset, 1, ev.note, vel, ev.gain, ev.gen, autoOff, keyOn, c);
+                if (ev.gen == 0)
+                {
+                    played (mA, ev.offset, 0, ev.note, ev.vel, velSens, autoOff, keyOn, c);
+                    if (layerOn) played (mB, ev.offset, 1, ev.note, ev.vel, velSens, autoOff, keyOn, c);
+                }
+                else
+                {
+                    strike (mA, ev.offset, 0, ev.note, vel, ev.gain, ev.gen, autoOff, keyOn, c);
+                    if (layerOn) strike (mB, ev.offset, 1, ev.note, vel, ev.gain, ev.gen, autoOff, keyOn, c);
+                }
                 if (role.publishes) publish (c, mA, ev.offset, ev.note, vel * ev.gain, ev.gen, keyOn, smp);
             }
             else
@@ -349,6 +357,23 @@ private:
         if (e == kSynth) sy.noteOff (0, -1, 0);
     }
     // one note on one engine: its pitch (a drum lane with KEY FOLLOW: moved to the key's nearest note, as the kick's was)
+    // (SF-000, the hundred and twenty-eighth build) A note played (not a DENSITY echo) at VEL SENS: Wiley, Dec 2: "the
+    // instrument doesn't seem to be very sensitive to velocity from the sequencer, even with vel sensitivity all the way
+    // up. I would assume a velocity set to almost zero would barely be perceptible." SYNTH held its quietest note at four
+    // tenths of its loudest and SAMPLE at three: VEL SENS all the way up spanned 8 and 10 dB. Now its level goes as the
+    // square of how far below the top it is, over kVelRangeDb at VEL SENS all the way: 127 as it was, 96 about 2.5 dB
+    // down, 64 about 10, 32 about 22, 1 about 39. VEL SENS scales the range; at nought velocity is not heard, as before.
+    // What velocity does to the sound itself (W VEL, VEL START, ACCENT) goes as it did; the engine's own floor is undone
+    // by the gain given with the note.
+    static constexpr float kVelRangeDb = 40.0f;
+    void played (int e, int offset, int part, int note, float raw, float sens, int autoOff, bool keyOn, const Ctx& c)
+    {
+        const float v = lerp (1.0f, clamp01 (raw), sens);
+        const float own = e == kSynth ? lerp (1.0f, v, 0.6f) : e == kSample ? lerp (1.0f, v, 0.7f) : v;      // (as each engine takes it)
+        const float u = 1.0f - clamp01 (raw);
+        const float want = dbToGain (-kVelRangeDb * sens * u * u);
+        strike (e, offset, part, note, v, own > 1.0e-4f ? want / own : 1.0f, 0, autoOff, keyOn, c);
+    }
     void strike (int e, int offset, int part, int note, float vel, float gain, int gen, int autoOff, bool keyOn, const Ctx& c)
     {
         float pitch = (float) note;

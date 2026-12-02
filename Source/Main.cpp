@@ -362,7 +362,9 @@ static void pocketsTest (int& bad)
         const double gives = differ (a.t[6], b.t[6]), bassCut = cutSeen[5];
         run ({ { AMOUNT, 1.0f }, { CLEAR, 1.0f }, { cx::pk (5, 3), 1.0f } }, { 5 }, false, c);
         Tap alone; run ({}, { 5 }, false, alone);
-        const bool ok = gives > -40.0 && bassCut > 3.0 && same (alone.t[6], c.t[6]);
+        // (the hundred and twenty-eighth build: VEL SENS over 40 dB puts the default bass's unaccented steps a dB lower, so
+        // further under the kick already, and it has less to give: 0.7 dB in a band, where it was 3.2)
+        const bool ok = gives > -70.0 && bassCut > 0.4 && same (alone.t[6], c.t[6]);
         std::printf ("  %s: the kick and the bass alone: the bass gives under the kick (up to %.1f dB in a band; its stem differs by %.0f dB); with the kick muted the bass is the bass as it came, to the last bit\n",
                      ok ? "ok  " : "FAIL", bassCut, gives);
         if (! ok) ++bad;
@@ -5791,6 +5793,72 @@ static void namesTest (int& bad)
     }
 }
 
+// (the hundred and twenty-eighth build) VEL SENS heard over a real range. Wiley, Dec 2: "the instrument doesn't seem to be
+// very sensitive to velocity from the sequencer, even with vel sensitivity all the way up. I would assume a velocity set to
+// almost zero would barely be perceptible." A note at 127, 96, 64, 32 and 1 on each model, VEL SENS all the way up and at
+// nought: how loud against the one at 127.
+static void velocityTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("VEL SENS: how much quieter a softer note is (the hundred and twenty-eighth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    // the loudest a note gets, on that lane's own sound with MODEL as named and VEL SENS as given
+    auto peak = [] (int lane, const char* model, float sens, int vel, int key)
+    {
+        const auto& ln = lanes()[(size_t) lane];
+        SFProcessor q (sf::makeModule (ln.module));
+        auto setPlain = [&q] (const char* id, float v) { if (const int i = q.paramIndex (id); i >= 0) q.param (i)->setValueNotifyingHost (q.param (i)->convertTo0to1 (v)); };
+        for (auto& f : ln.fixed) setPlain (f.param, f.value);
+        if (const int mi = q.paramIndex ("model"); mi >= 0) { const auto& ch = q.allSpecs()[(size_t) mi].choices; for (int k = 0; k < (int) ch.size(); ++k) if (ch[(size_t) k] == model) setPlain ("model", (float) k); }
+        setPlain ("vel_sens", sens);
+        setPlain ("density", 0.0f);
+        const int bs = 256; const double rate = 48000.0;
+        q.setRateAndBufferSizeDetails (rate, bs); q.prepareToPlay (rate, bs);
+        if (juce::String (model) == "SAMPLE")
+        {
+            // (a tone of its own: SAMPLE plays a file)
+            const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000-vel.wav");
+            if (! f.existsAsFile())
+            {
+                juce::AudioBuffer<float> t (2, 24000);
+                for (int i = 0; i < 24000; ++i) { const float v = 0.5f * std::exp (-(float) i / 6000.0f) * (float) std::sin (i * 0.0435); t.setSample (0, i, v); t.setSample (1, i, v); }
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> w { wav.createWriterFor (new juce::FileOutputStream (f), rate, 2, 24, {}, 0) };
+                if (w != nullptr) w->writeFromAudioSampleBuffer (t, 0, t.getNumSamples());
+            }
+            q.mod().loadFiles (juce::StringArray (f.getFullPathName()));
+        }
+        juce::AudioBuffer<float> b (2, bs);
+        double most = 0.0;
+        for (int i = 0; i < 120; ++i)          // (0.64 s)
+        {
+            juce::MidiBuffer midi;
+            if (i == 4) midi.addEvent (juce::MidiMessage::noteOn (1, key, (juce::uint8) vel), 0);
+            if (i == 40) midi.addEvent (juce::MidiMessage::noteOff (1, key), 0);
+            b.clear(); q.processBlock (b, midi);
+            most = std::max (most, (double) b.getMagnitude (0, bs));
+        }
+        return most;
+    };
+    struct Case { const char* slug; const char* model; int key; };
+    for (const Case& k : { Case { "lead", "SYNTH", 60 }, Case { "bass", "SYNTH", 36 }, Case { "closed_hat", "SAMPLE", 60 }, Case { "kick", "FORGE", 36 } })
+    {
+        const int l = laneOf (k.slug);
+        const double top = peak (l, k.model, 1.0f, 127, k.key);
+        auto db = [top] (double p) { return juce::Decibels::gainToDecibels (p / std::max (1.0e-9, top), -150.0); };
+        const double d96 = db (peak (l, k.model, 1.0f, 96, k.key)), d64 = db (peak (l, k.model, 1.0f, 64, k.key)), d32 = db (peak (l, k.model, 1.0f, 32, k.key)), d1 = db (peak (l, k.model, 1.0f, 1, k.key));
+        const juce::String name = juce::String (lanes()[(size_t) l].name) + " on " + k.model;
+        if (juce::String (k.model) == "SAMPLE") juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000-vel.wav").deleteFile();
+        check (top > 1.0e-3, name + ": a note at 127 is heard (" + juce::String (juce::Decibels::gainToDecibels (top), 1) + " dB)");
+        // (127 is above ACCENT's line on SYNTH, and FORGE's drive rounds its loudest: so 96 is 0.5 to 7 dB down)
+        check (d96 < -0.5 && d96 > -7.0 && d64 < -6.0 && d64 > -16.0 && d32 < -15.0 && d1 < -30.0 && d1 < d32 && d32 < d64 && d64 < d96,
+               name + ", VEL SENS all the way: 96 " + juce::String (d96, 1) + " dB, 64 " + juce::String (d64, 1) + ", 32 " + juce::String (d32, 1) + ", 1 " + juce::String (d1, 1) + " (it was about -1, -3, -5 and -8 on SYNTH, -10 at most on SAMPLE)");
+        const double flat = db (peak (l, k.model, 0.0f, 1, k.key)) - db (peak (l, k.model, 0.0f, 127, k.key));
+        check (std::abs (flat) < 0.5, name + ", VEL SENS at nought: a note at 1 as loud as one at 127 (" + juce::String (flat, 2) + " dB)");
+    }
+}
+
 // LANE OUT (the hundred and twenty-seventh build). Wiley, Nov 29: "the oxi one has built in 8 gate 8 cv outs", "i also have
 // two moog dfam, a mother-2, and a moog grandmother.", "go". A lane's steps as they play, out on its channel at the moment
 // its own sound is heard; MUTE holds them back; OUT ONLY silences the lane's own sound and not its notes; its channel
@@ -6861,7 +6929,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9305,6 +9373,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
+    velocityTest (bad);                 // (the hundred and twenty-eighth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)

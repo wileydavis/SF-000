@@ -947,6 +947,12 @@ outside still sound. It ends on the bar line where the next part begins: whole b
 and a quarter, a half or three quarters come off the end of the part before, so the next part
 lands on its downbeat (DECISIONS 799).
 
+### VEL SENS over a real range (hundred and twenty-eighth build)
+
+With VEL SENS all the way up a step's velocity now spans 40 dB: 96 is about 2.5 dB down, 64 about 10, 32
+about 22, 1 about 39 (it spanned 8 to 10 dB). VEL SENS at half gives half the range; at nought velocity
+is not heard (DECISIONS 811).
+
 ### LANE OUT: a lane's notes to gear outside (hundred and twenty-seventh build)
 
 SETUP → **LANE OUT** → **LANES...**: a row for each lane. Give it a **DEVICE** (any MIDI output but the

@@ -6916,6 +6916,22 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        PERC to the other, each on its own channel. A drum lane sends its hits as the note it plays them at (C3).
      - CHORD's chords are made inside SYNTH from one note: it sends that one note.
 
+## VEL SENS over a real range (Dec 2): the hundred and twenty-eighth build
+
+811. **You**, Dec 2, 10:53: "the instrument doesn't seem to be very sensitive to velocity from the sequencer, even with
+     vel sensitivity all the way up. I would assume a velocity set to almost zero would barely be perceptible."
+     - **So it was.** SYNTH held its quietest note at four tenths of its loudest and SAMPLE at three tenths, whatever
+       VEL SENS said: all the way up, a step at 1 was 8 dB under one at 127 on SYNTH, 10 on SAMPLE.
+     - *Mine:* a played note's level now goes as the square of how far below the top its velocity is, over 40 dB with
+       VEL SENS all the way: 96 about 2.5 dB down, 64 about 10, 32 about 22, 1 about 39. VEL SENS scales the range
+       (at half, 20 dB); at nought velocity changes nothing, as before. The square keeps the top where it was (a step at
+       its 96 is 1 dB quieter on SYNTH than it was, under 1 on SAMPLE; an accent at 127 is as it was) and opens the
+       bottom.
+     - What velocity does to the sound itself is as it was: W VEL, VEL START, ACCENT (above 108). FORGE was already
+       straight in velocity; it follows the same curve now. DENSITY's echoes keep their own softer levels.
+     - A key restruck when MODEL changes under it now goes through VEL SENS too (it went in at its raw velocity).
+     - Checked: LEAD and BASS on SYNTH, CLOSED HAT on SAMPLE, KICK on FORGE at 127, 96, 64, 32 and 1; at nought, flat.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
