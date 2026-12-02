@@ -63,7 +63,7 @@ Screen::Screen (Session& s)
     startTimerHz (30);
 }
 
-Screen::~Screen() { cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchLow (-1); }
+Screen::~Screen() { cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchLow (-1); eng.watchGroove (false); }
 
 void Screen::setPage (Page p)
 {
@@ -73,6 +73,7 @@ void Screen::setPage (Page p)
     if (p != page) { kbOn = false; kbSeekKind = 0; }       // (the keyboard's mark is put away with the page it was on)
     page = p; ses.showing = (int) p;
     eng.watchPockets (p == pPockets);           // (POCKETS looks at the lanes while its page is up, whatever AMOUNT is)
+    eng.watchGroove (p == pGroove);             // (GROOVE: measured while its page is up)
     pkSig.fill (0);
     repaint();
 }
@@ -788,6 +789,13 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                    "A SNAPSHOT KEEPS ALL OF IT, AND THE E16 HAS IT ON THE LAST PAGES OF CONFIG.";
             below = true;
             break;
+        case hGrRow:
+            t.title = h.a < kLanes ? String (h.a + 1) + " " + lanes()[(size_t) h.a].name : String (h.a == kLanes ? "A DUB" : "B SPACE");
+            body = h.a < kLanes ? "GRID: HOW FAR FROM THE NEAREST SIXTEENTH ITS NOTES ARE HEARD, ON AVERAGE OVER THE LAST EIGHT BARS, AND ± HOW MUCH THAT MOVES. STEP: HOW LONG AFTER IT IS STRUCK A NOTE IS HEARD (HALF WAY UP TO ITS LOUDEST). "
+                                  "GONE: HOW LONG BEFORE THE NEXT KICK IS HEARD ITS NOTE IS 30 DB DOWN; INTO THE KICK: IT IS STILL SOUNDING WHEN THE KICK COMES. CLICK: THE ROW MAP SHOWS."
+                                : "THE RETURN AS IT GOES INTO THE MIX, WITH ITS FADER: WHERE ITS ECHOES AND ITS TAIL LAND AGAINST THE GRID. CLICK: THE ROW MAP SHOWS.";
+            below = true;
+            break;
         case hPocket:
             t.title = String (h.a + 1) + " " + lanes()[(size_t) h.a].name + ": ITS POCKET";
             body = "THE YELLOW SHAPE IS THE PART OF THE SPECTRUM THAT IS THIS LANE'S OWN: AS TALL AS ITS HOLD. DRAG IT LEFT AND RIGHT TO MOVE IT (HOME), UP AND DOWN TO WIDEN IT (WIDTH); DOUBLE-CLICK: BACK TO WHERE IT STARTS. "
@@ -984,6 +992,18 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 { aPockets, "POCKETS", "THE MASTER'S PAGE FOR WHO HAS WHICH PART OF THE SPECTRUM: EVERY LANE'S POCKET ON A MAP OF THE MIX, WHAT EACH IS PLAYING AND WHAT IS BEING TAKEN FROM IT. P ON THE KEYBOARD TOO; ON THE E16, OPEN TWICE WITH THE MASTER IN FRONT (ITS CONFIG PAGES THEN HOLD EVERY LANE'S HOME, WIDTH, YIELD AND HOLD). THE NUMBER ON ITS KEY IS AMOUNT." },
                 { aPkAuto, "AUTO", "PLACES THE POCKETS FROM WHAT IS PLAYING. EVERY LANE HEARD IN THE LAST SECONDS IS GIVEN A HOME AND A WIDTH: THE LANES WITH MOST HOLD CHOOSE FIRST, EACH TAKING THE STRETCH THAT HAS MOST OF ITS OWN SOUND AND LEAST OF WHAT THOSE BEFORE IT TOOK. HOLD AND YIELD STAY AS THEY ARE. THE POCKETS TRAVEL THERE OVER THE GLIDE TIME." },
                 { aPkReset, "RESET", "EVERY LANE'S POCKET BACK TO WHERE THE RIG STARTS IT: HOME, WIDTH, HOLD AND YIELD. AMOUNT, CLEAR, SPEED AND RETURNS STAY." },
+                { aGroove, "GROOVE", "THE PAGE FOR WHERE EACH SOUND LANDS IN THE BAR (B ON THE KEYBOARD): EVERY LANE AND BOTH RETURNS ACROSS THE LAST BAR, FINE ENOUGH FOR A MILLISECOND. EACH NOTE WHERE IT IS STRUCK, WHERE IT IS HEARD AND WHERE IT IS GONE; EACH LANE'S PLACE ON THE GRID AND HOW MUCH IT MOVES. IT MEASURES ONLY WHILE ITS PAGE IS UP." },
+                { aGrLow, "LOW", "LIT: ONLY WHAT IS UNDER 200 HZ, AS LOW END IN A LANE'S EQ HAS IT. OUT: ALL OF EACH SOUND. THE FIGURES ARE WORKED OUT FROM WHICHEVER IS SHOWN." },
+                { aGrZoom0, "2 BARS", "THE LAST TWO BARS, SIDE BY SIDE." },
+                { aGrZoom1, "1 BAR", "THE LAST BAR, WITH THE EIGHT BEFORE IT BEHIND IT (HISTORY)." },
+                { aGrZoom2, "1 BEAT", "ONE BEAT OF THE LAST BAR, ACROSS THE WHOLE WIDTH: A MARK EVERY 10 MS AT THE FOOT. THE KEYS 1 TO 4 CHOOSE THE BEAT." },
+                { aGrBeat0, "BEAT 1", "AT 1 BEAT: THE FIRST BEAT OF THE BAR." },
+                { aGrBeat1, "BEAT 2", "AT 1 BEAT: THE SECOND BEAT OF THE BAR." },
+                { aGrBeat2, "BEAT 3", "AT 1 BEAT: THE THIRD BEAT OF THE BAR." },
+                { aGrBeat3, "BEAT 4", "AT 1 BEAT: THE FOURTH BEAT OF THE BAR." },
+                { aGrHist, "HISTORY", "LIT: BEHIND EACH ROW, PALE, THE SPREAD OF THE LAST EIGHT BARS: FROM THE QUIETEST ANY OF THEM WAS TO THE LOUDEST, AT EACH MOMENT. A THIN BAND IS A STEADY GROOVE; A WIDE ONE MOVES (SWING, MOTION, RATCHETS, A RANDOM PATTERN)." },
+                { aGrMap, "MAP", "ONE ROW'S LAST 48 BARS, A LINE A BAR, THE NEWEST AT THE FOOT: HOW IT CHANGES OVER A BUILD. CHOOSE THE ROW BY ITS NAME ON THE LEFT." },
+                { aGrFreeze, "FREEZE", "HOLDS THE LAST BAR, DRAWN IN AMBER UNDER EVERY BAR AFTER IT: CHANGE A KNOB AND SEE WHAT IT MOVED. PRESS AGAIN TO LET IT GO." },
                 { aResample, "RESAMPLE", "THE LAST FOUR BARS THE RIG PLAYED BECOME THIS LANE'S SAMPLE: THE WHOLE OUTPUT, FROM A BAR LINE, WRITTEN INTO THE LIBRARY'S SAMPLES AS \"RESAMPLE\" AND THE TIME, AND LOADED AS LOAD WOULD. WHAT THE RIG JUST PLAYED IS THEN SOMETHING TO SLICE (SAMPLE, NOTES: SLICES), LOOP (SAMPLE, REPITCH), STRETCH TO THE TEMPO (STRETCH, BARS ON 4 BARS), OR MAKE GRAINS OF (GRAIN). THE LANE'S MODEL IS LEFT AS IT IS: ON SAMPLE IT IS HEARD." },
                 { aChop, "CHOP", "HOW SYNTH'S SAMPLE AND RECORDING TABLES CUT THEIR FRAMES FROM THIS LANE'S RECORDING. LIT: ABLETON'S WAY, SLICES OF 1024 SAMPLES ONE AFTER ANOTHER FROM WHERE ITS SOUND BEGINS (UP TO 256), SILENCE PASSED OVER, EDGES FADED, PHASES BROUGHT TOGETHER, EACH AS LOUD: NO PITCH MEASURED, SO EACH FRAME HAS THE RECORDING'S GRIT AND MOVING ALONG THEM FOLLOWS ITS RHYTHM. NOT LIT: FOUR PERIODS OF ITS PITCH WHERE EACH IS CUT, CLEAN AND IN TUNE. KEPT WITH THE LANE IN A SNAPSHOT." },
                 { aSamplePlain, "PLAIN", "SETS THIS LANE TO PLAY ITS SAMPLE AS IT WAS RECORDED: THE FILTER OPEN, NO LAYER AND NO CROSSOVER (SPLIT TAKES THE SAMPLE'S OWN LOWS OUT), THE WHOLE NOTE, NO DRIVE, THE LANE'S EQ FLAT. WHERE THE NOTE IS THE PITCH (BASS, LEAD, CHORD, PAD), TUNE IS SET SO THAT THE FIRST LIT STEP PLAYS IT AT ITS OWN. LEVEL, THE SENDS AND THE LANE'S INSERTS ARE LEFT AS THEY ARE. A SAMPLE IS AS LOUD AS ITS FILE: PEAK, HERE, SAYS HOW LOUD THAT IS." },
@@ -1154,6 +1174,7 @@ void Screen::drawAll (G& g)
     else if (page == pLibrary) drawLibrary (g);
     else if (page == pPockets) drawPockets (g);
     else if (page == pArrange) drawArrange (g);
+    else if (page == pGroove) drawGroove (g);
     else drawMacros (g);
     if (rackPage()) drawKb (g); else kbOn = false;
     keysDrawn = false;
@@ -1177,7 +1198,7 @@ void Screen::drawBar (G& g)
             g.fillRect (R (23, 17.5f, w, 40));
             text (g, "SF-000", R (23, 17.5f, w, 40), fFlag, col::lit);
         }
-        if (page != pMain) title (g, 23 + w + 12, 24.5f, page == pLibrary ? "LIBRARY" : page == pPockets ? "POCKETS" : page == pArrange ? "ARRANGEMENT" : "MACRO DESIGNER");
+        if (page != pMain) title (g, 23 + w + 12, 24.5f, page == pLibrary ? "LIBRARY" : page == pPockets ? "POCKETS" : page == pArrange ? "ARRANGEMENT" : page == pGroove ? "GROOVE" : "MACRO DESIGNER");
         else if (ses.learning >= 0)
         {
             // LEARN: which knob is being taught, how many knobs it has been shown, and the two ways out
@@ -2042,6 +2063,428 @@ void Screen::drawLow (G& g, R r)
     }
 }
 
+// ---- GROOVE (the hundred and twenty-ninth build). Wiley, Dec 2: "I find the low end meter visualization very useful for
+// seeing the timing relationships between the elements (e.g. how things like attack, release, etc. affect where a note is
+// heard in relation to other elements and the bars themselves.) How can we make this even more useful for this purpose...
+// i.e. visualizing the groove and microtimings." Offered seven ways; "build 1-7". Every lane and both returns, all of
+// their sound or under 200 Hz, a bin a little over a millisecond; each note where it was struck and where it is heard,
+// and where it is gone; two bars, a bar or a beat; the last eight bars behind it; each lane's figures; a bar held to
+// compare; a map of the last 48 bars; a page of its own.
+namespace groove
+{
+    static Colour colourOf (int row)
+    {
+        if (row == kLanes) return Colour (0xff9fb8c8);         // DUB
+        if (row == kLanes + 1) return Colour (0xffc0a8d8);     // SPACE
+        return Colour::fromHSV ((float) row / (float) kLanes, 0.60f, 1.0f, 1.0f);
+    }
+    static constexpr float kSpanDb = 48.0f;
+    // a time in ms as written: a place under 10, whole above
+    static String figure (double v) { return v < 9.95 ? String (v, 1) : String ((int) std::lround (v)); }
+    static float dbOf (float a) { return juce::Decibels::gainToDecibels (a, -120.0f); }
+    // a row's level drawn as it is heard: each bin the loudest within a few of either side where the row's sound is mostly
+    // low (a 50 Hz wave's peaks are 10 ms apart: its level is not a comb), its own bin where it is not
+    static int holdOf (const Engine::GrooveCopy& c, int row, double binMs)
+    {
+        float f = 0.0f, l = 0.0f;
+        for (int b = 0; b < Engine::kGrooveBins; ++b) { f = std::max (f, c.full[(size_t) row][(size_t) b]); l = std::max (l, c.low[(size_t) row][(size_t) b]); }
+        return l > 0.5f * f ? std::max (1, (int) std::lround (5.0 / std::max (0.1, binMs))) : 0;
+    }
+    static void held (const std::array<float, Engine::kGrooveBins>& raw, int h, std::array<float, Engine::kGrooveBins>& out)
+    {
+        for (int b = 0; b < Engine::kGrooveBins; ++b)
+        {
+            float m = 0.0f;
+            for (int k = std::max (0, b - h); k <= std::min (Engine::kGrooveBins - 1, b + h); ++k) m = std::max (m, raw[(size_t) k]);
+            out[(size_t) b] = m;
+        }
+    }
+    // one note in one bar: where it is heard (half way from what was sounding before it to its loudest, within 80 ms and
+    // before the next note), and where it is gone (30 dB under its loudest, before the next note); -1: not found
+    struct Note { double struck = 0.0; int heard = -1, gone = -1, peakAt = -1; float vel = 0.0f; };
+    // (a note whose loudest is 30 dB under the row's loudest in the bar does not count, nor one under the foot of the row's
+    // scale (48 dB down): what is not drawn is not counted. Under 200 Hz, a hat's own breath)
+    static float floorOf (const std::array<float, Engine::kGrooveBins>& raw) { float m = 0.0f; for (float v : raw) m = std::max (m, v); return std::max (m * 0.0316f, juce::Decibels::decibelsToGain (-kSpanDb)); }
+    static void find (const std::array<float, Engine::kGrooveBins>& raw, const std::array<float, Engine::kGrooveBins>& env, double binMs, Note& n, double nextAt, float least)
+    {
+        const int kB = Engine::kGrooveBins;
+        const int tb = (int) std::floor (n.struck);
+        const int nb = std::min (kB, (int) std::floor (nextAt));
+        const int from = std::max (0, tb - 2), to = std::min (nb, tb + (int) std::ceil (80.0 / binMs));
+        float pre = 0.0f;
+        for (int b = std::max (0, tb - (int) std::ceil (6.0 / binMs)); b < std::max (0, tb - 1); ++b) pre = std::max (pre, raw[(size_t) b]);
+        float peak = 0.0f; int pb = -1;
+        for (int b = from; b < to; ++b) if (raw[(size_t) b] > peak) { peak = raw[(size_t) b]; pb = b; }
+        if (pb < 0 || peak < std::max (1.0e-4f, least) || peak < 1.5f * pre) return;
+        const float thr = pre + 0.5f * (peak - pre);
+        for (int b = from; b <= pb; ++b) if (raw[(size_t) b] >= thr) { n.heard = b; break; }
+        n.peakAt = pb;
+        for (int b = pb + 1; b < nb; ++b) if (env[(size_t) b] < peak * 0.0316f) { n.gone = b; break; }
+    }
+}
+
+void Screen::grooveTook()
+{
+    // the bar just taken, onto the last eight, and onto the map coarser
+    if (grTake == nullptr) return;
+    if (! grHist.empty() && grHist.back()->bar == grTake->bar) grHist.pop_back();      // (the same bar again: the newer)
+    grHist.push_back (std::move (grTake));
+    while ((int) grHist.size() > kGrHist) grHist.erase (grHist.begin());
+    grooveMapRow (*grHist.back());
+    grooveFigures();
+}
+
+// a bar onto the map, coarser: the level each row is drawn at (smoothed as its row is), the loudest of each four bins
+void Screen::grooveMapRow (const Engine::GrooveCopy& c)
+{
+    GrMapRow m; m.bar = c.bar;
+    const int per = Engine::kGrooveBins / kGrMapBins;
+    std::array<float, Engine::kGrooveBins> env {};
+    for (int r = 0; r < Engine::kGrooveRows; ++r)
+    {
+        groove::held ((grLowOnly ? c.low : c.full)[(size_t) r], groove::holdOf (c, r, c.barMs / (double) Engine::kGrooveBins), env);
+        for (int k = 0; k < kGrMapBins; ++k)
+        {
+            float v = 0.0f;
+            for (int j = 0; j < per; ++j) v = std::max (v, env[(size_t) (k * per + j)]);
+            m.lv[(size_t) r][(size_t) k] = v;
+        }
+    }
+    grMap.push_back (m);
+    while ((int) grMap.size() > kGrMapBars) grMap.erase (grMap.begin());
+}
+
+// LOW in or out: the map again from the bars there are, and the figures from what is now shown
+void Screen::grooveLow (bool on)
+{
+    grLowOnly = on;
+    grMap.clear();
+    for (const auto& c : grHist) grooveMapRow (*c);
+    grooveFigures();
+}
+
+void Screen::grooveFigures()
+{
+    // each lane's notes, and its figures over the last eight bars: where on the grid it is heard (and how far that moves),
+    // how long after it is struck, and how far it is gone before the next kick is heard
+    std::array<Engine::GrooveHit, Engine::kGrooveHits> got {};
+    for (int l = 0; l < kLanes; ++l)
+    {
+        const int n = eng.grooveHits (l, got.data(), Engine::kGrooveHits);
+        grHits[(size_t) l].assign (got.begin(), got.begin() + n);
+    }
+    int kick = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "kick") kick = l;
+    std::array<double, Engine::kGrooveRows> sum {}, sq {}, lag {}, clear {};
+    std::array<int, Engine::kGrooveRows> cnt {}, clearN {};
+    std::array<float, Engine::kGrooveBins> env {};
+    for (const auto& cp : grHist)
+    {
+        const auto& c = *cp;
+        const double binMs = c.barMs / (double) Engine::kGrooveBins, stepMs = c.barMs / 16.0;
+        auto notesOf = [&] (int row)
+        {
+            std::vector<groove::Note> v;
+            for (const auto& h : grHits[(size_t) row]) if ((juce::int64) std::floor (h.at + 1.0e-4) == c.bar) v.push_back ({ (h.at - (double) c.bar) * (double) Engine::kGrooveBins, -1, -1, -1, h.vel });
+            const auto& raw = (grLowOnly ? c.low : c.full)[(size_t) row];
+            groove::held (raw, groove::holdOf (c, row, binMs), env);
+            const float least = groove::floorOf (raw);
+            for (size_t i = 0; i < v.size(); ++i) groove::find (raw, env, binMs, v[i], i + 1 < v.size() ? v[i + 1].struck : (double) Engine::kGrooveBins, least);
+            return v;
+        };
+        const auto kicks = notesOf (kick);
+        for (int row = 0; row < kLanes; ++row)
+        {
+            const auto v = row == kick ? kicks : notesOf (row);
+            for (const auto& nt : v)
+            {
+                if (nt.heard < 0) continue;
+                const double at = ((double) nt.heard + 0.5) / (double) Engine::kGrooveBins * 16.0;
+                const double off = (at - std::round (at)) * stepMs;
+                sum[(size_t) row] += off; sq[(size_t) row] += off * off; ++cnt[(size_t) row];
+                lag[(size_t) row] += ((double) nt.heard + 0.5 - nt.struck) * binMs;
+                if (row != kick && nt.gone >= 0)
+                    for (const auto& k : kicks)
+                        if (k.heard > nt.heard) { clear[(size_t) row] += (double) (k.heard - nt.gone) * binMs; ++clearN[(size_t) row]; break; }
+            }
+        }
+    }
+    for (int r = 0; r < Engine::kGrooveRows; ++r)
+    {
+        auto& st = grStat[(size_t) r];
+        st = {};
+        if (cnt[(size_t) r] == 0) continue;
+        st.n = cnt[(size_t) r];
+        st.grid = sum[(size_t) r] / st.n;
+        st.spread = std::sqrt (std::max (0.0, sq[(size_t) r] / st.n - st.grid * st.grid));
+        st.lag = lag[(size_t) r] / st.n;
+        st.clearN = clearN[(size_t) r];
+        if (st.clearN > 0) st.clear = clear[(size_t) r] / st.clearN;
+    }
+}
+
+void Screen::drawGroove (G& g)
+{
+    // ---- the strip: what it is, its keys, and how to read it
+    const R strip (23, 78, 1682, 96);
+    const float keysX = 190.0f;
+    if (vis (g, strip))
+    {
+        panel (g, strip, col::grey);
+        const float x0 = strip.getX() + 5, y0 = strip.getY() + 5;
+        title (g, x0, y0, "GROOVE");
+        text (g, "WHERE EACH SOUND", R (x0, y0 + 30, 160, 16), fLbl, col::black, juce::Justification::centredLeft);
+        text (g, "LANDS IN THE BAR", R (x0, y0 + 46, 160, 16), fLbl, col::black, juce::Justification::centredLeft);
+        const float wx = keysX + 12 * 60 + 16;
+        const R words (wx, y0 + 2, strip.getRight() - wx - 8, 54);
+        const String bars = grHist.empty() ? String ("NOTHING YET: IT SHOWS EACH BAR AS IT ENDS, WHILE THE RIG RUNS.")
+                                           : "BAR " + String (grHist.back()->bar + 1) + " (" + String ((int) std::lround (grHist.back()->barMs)) + " MS)" + (grFrozen != nullptr ? "   FROZEN: BAR " + String (grFrozen->bar + 1) + " (AMBER)" : String());
+        text (g, "PALE TICK: WHERE A NOTE IS STRUCK. BRIGHT TICK: WHERE IT IS HEARD (+MS AFTER IT). LOW TICK: WHERE IT IS GONE (30 DB DOWN).", R (words.getX(), y0 + 2, words.getWidth(), 16), fLbl, col::black, juce::Justification::centredLeft);
+        text (g, String (juce::CharPointer_UTF8 ("GRID: HOW FAR FROM THE NEAREST SIXTEENTH IT IS HEARD, \xc2\xb1 HOW MUCH THAT MOVES. HISTORY: THE LAST EIGHT BARS, PALE BEHIND.")), R (words.getX(), y0 + 19, words.getWidth(), 16), fLbl, col::black, juce::Justification::centredLeft);
+        text (g, bars, R (words.getX(), y0 + 36, words.getWidth(), 16), fLbl, col::black, juce::Justification::centredLeft);
+    }
+    {
+        const float y0 = strip.getY() + 7;
+        float x = keysX;
+        auto k = [&] (int a, const String& label, Colour fill, bool present, bool on) { actKey (g, a, x, y0, 54, label, fill, 3, present, on); x += 60; };
+        auto lit = [] (bool on) { return on ? col::yellow : col::white; };
+        k (aGrLow, "LOW", lit (grLowOnly), true, grLowOnly);
+        k (aGrZoom0, "2 BARS", lit (grZoom == 0), true, grZoom == 0);
+        k (aGrZoom1, "1 BAR", lit (grZoom == 1), true, grZoom == 1);
+        k (aGrZoom2, "1 BEAT", lit (grZoom == 2), true, grZoom == 2);
+        for (int b = 0; b < 4; ++b) k (aGrBeat0 + b, String (b + 1), lit (grBeat == b), grZoom == 2, grZoom == 2 && grBeat == b);
+        k (aGrHist, "HISTORY", lit (grHistOn), true, grHistOn);
+        k (aGrMap, "MAP", lit (grMapOn), true, grMapOn);
+        k (aGrFreeze, "FREEZE", grFrozen != nullptr ? col::amber : col::white, true, grFrozen != nullptr);
+        actKey (g, aMain, x, y0, 54, "MAIN", col::white, 3);
+    }
+    grRows = R (23, 180, 1682, (float) Engine::kGrooveRows * 68.0f - 4.0f);
+    if (grMapOn) { drawGrooveMap (g, grRows); return; }
+    for (int q = 0; q < Engine::kGrooveRows; ++q) drawGrooveRow (g, q, R (23.0f, 180.0f + (float) q * 68.0f, 1682.0f, 64.0f));
+}
+
+// A row's name and figures, and the row itself (its key: chosen, the one the map shows)
+void Screen::drawGrooveRow (G& g, int q, R r)
+{
+    const float x0 = r.getX() + 5, y0 = r.getY() + 5;
+    const R name (x0, y0, 180, 24);
+    hit (name, hGrRow, q, 0);
+    if (! vis (g, r)) return;
+    panel (g, r, col::putty);
+    {
+        const bool lane = q < kLanes, chosen = q == grRow;
+        const String num = lane ? String (q + 1) : String (q == kLanes ? "A" : "B"), nm = lane ? String (lanes()[(size_t) q].name) : String (q == kLanes ? "DUB" : "SPACE");
+        window (g, name, chosen ? col::lit : col::black);
+        g.setColour (groove::colourOf (q)); g.fillRect (R (name.getRight() - 10, name.getY() + 4, 6, name.getHeight() - 8));
+        textRaw (g, num, R (x0 + 2, y0, 26, 24), fLegend, chosen ? col::black : col::lit);
+        textRaw (g, nm, R (x0 + 32, y0, 136, 24), fLegend, chosen ? col::black : col::lit, juce::Justification::centredLeft);
+        const auto& st = grStat[(size_t) q];
+        auto ms = [] (double v, bool sign) { const String t = groove::figure (std::abs (v)); return (sign ? (v < -0.05 ? String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) : String ("+")) : String()) + t; };
+        String a, b;
+        bool struck = false;
+        if (lane && ! grHist.empty()) for (const auto& h : grHits[(size_t) q]) struck = struck || (juce::int64) std::floor (h.at + 1.0e-4) >= grHist.front()->bar;
+        if (! lane) a = "ITS ECHOES AND TAILS";
+        else if (st.n == 0) a = struck ? "NO NOTE STANDS OUT" : "NO NOTE STRUCK";
+        else
+        {
+            a = "GRID " + ms (st.grid, true) + String (juce::CharPointer_UTF8 (" \xc2\xb1")) + ms (st.spread, false) + "   STEP " + ms (st.lag, true) + " MS";
+            if (st.clearN > 0) b = st.clear >= 0.0 ? "GONE " + ms (st.clear, false) + " MS BEFORE KICK" : "INTO THE KICK BY " + ms (-st.clear, false) + " MS";
+        }
+        text (g, a, R (x0, y0 + 27, 188, 14), fLbl, col::black, juce::Justification::centredLeft);
+        if (b.isNotEmpty()) text (g, b, R (x0, y0 + 41, 188, 14), fLbl, col::black, juce::Justification::centredLeft);
+    }
+    const R tr (220.0f, r.getY() + 2, r.getRight() - 225.0f, r.getHeight() - 4);
+    const juce::Graphics::ScopedSaveState state (g);
+    g.setColour (Colour (0xff0b0c0b)); g.fillRoundedRectangle (tr, 3.0f);
+    g.reduceClipRegion (tr.getSmallestIntegerContainer());
+    const int kB = Engine::kGrooveBins;
+    // what is shown: two bars (the last two finished), a bar (the last), or a beat of it
+    const int nBars = grZoom == 0 ? 2 : 1;
+    const double from = grZoom == 2 ? (double) grBeat * kB / 4.0 : 0.0, span = grZoom == 0 ? 2.0 * kB : grZoom == 1 ? (double) kB : (double) kB / 4.0;
+    auto xOf = [&] (double binPos) { return tr.getX() + tr.getWidth() * (float) ((binPos - from) / span); };
+    auto yOf = [&] (float a) { return tr.getBottom() - (tr.getHeight() - 2.0f) * juce::jlimit (0.0f, 1.0f, (groove::dbOf (a) + groove::kSpanDb) / groove::kSpanDb); };
+    // the grid: sixteenths, beats, bars (and in a beat, every 10 ms)
+    {
+        const double barMs = grHist.empty() ? 4.0 * 60000.0 / 132.0 : grHist.back()->barMs;
+        for (int s = 0; s <= 16 * nBars; ++s)
+        {
+            const double bp = (double) s * kB / 16.0;
+            if (bp < from - 1 || bp > from + span + 1) continue;
+            const float gx = xOf (bp);
+            g.setColour (juce::Colours::white.withAlpha (s % 16 == 0 ? 0.40f : s % 4 == 0 ? 0.22f : 0.08f));
+            g.fillRect (R (gx, tr.getY(), s % 16 == 0 ? 2.0f : 1.0f, tr.getHeight()));
+        }
+        if (grZoom == 2)
+            for (double t = 10.0; t < barMs / 4.0; t += 10.0)
+            {
+                const float gx = xOf (from + t / barMs * kB);
+                g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRect (R (gx, tr.getBottom() - 6, 1.0f, 6.0f));
+            }
+    }
+    if (grHist.empty()) return;
+    const Colour c = groove::colourOf (q);
+    const int nh = (int) grHist.size();
+    // a bar's level as a path, by the pixel (the loudest of the bins a pixel covers)
+    std::array<float, Engine::kGrooveBins> env {};
+    auto levelPath = [&] (const Engine::GrooveCopy& cp, int barSlot, bool fill) -> juce::Path
+    {
+        const double binMs = cp.barMs / (double) kB;
+        groove::held ((grLowOnly ? cp.low : cp.full)[(size_t) q], groove::holdOf (cp, q, binMs), env);
+        juce::Path p;
+        const int px = std::max (1, (int) tr.getWidth());
+        bool started = false;
+        for (int x = 0; x <= px; ++x)
+        {
+            const double b0 = from + span * (double) x / px, b1 = from + span * (double) (x + 1) / px;
+            float m = 0.0f; bool any = false;
+            for (int b = (int) std::floor (b0); b < (int) std::ceil (b1); ++b)
+            {
+                const int bar = b / kB, bin = b - bar * kB;
+                if (bar != barSlot || bin < 0 || bin >= kB) continue;
+                m = std::max (m, env[(size_t) bin]); any = true;
+            }
+            if (! any) continue;
+            const float X = tr.getX() + (float) x * tr.getWidth() / (float) px, Y = yOf (m);
+            if (! started) { if (fill) { p.startNewSubPath (X, tr.getBottom()); p.lineTo (X, Y); } else p.startNewSubPath (X, Y); started = true; }
+            else p.lineTo (X, Y);
+        }
+        if (fill && started) { p.lineTo (p.getCurrentPosition().x, tr.getBottom()); p.closeSubPath(); }
+        return p;
+    };
+    // HISTORY: the last eight bars' spread, pale: from the quietest any of them was to the loudest, at each moment
+    if (grHistOn && nh > 1 && grZoom != 0)
+    {
+        std::array<float, Engine::kGrooveBins> lo, hi;
+        lo.fill (1.0e9f); hi.fill (0.0f);
+        for (const auto& cp : grHist)
+        {
+            groove::held ((grLowOnly ? cp->low : cp->full)[(size_t) q], groove::holdOf (*cp, q, cp->barMs / (double) kB), env);
+            for (int b = 0; b < kB; ++b) { lo[(size_t) b] = std::min (lo[(size_t) b], env[(size_t) b]); hi[(size_t) b] = std::max (hi[(size_t) b], env[(size_t) b]); }
+        }
+        juce::Path band;
+        const int px = std::max (1, (int) tr.getWidth());
+        std::vector<juce::Point<float>> under;
+        for (int x = 0; x <= px; ++x)
+        {
+            const int b0 = (int) std::floor (from + span * (double) x / px), b1 = std::max (b0 + 1, (int) std::ceil (from + span * (double) (x + 1) / px));
+            float h = 0.0f, l = 1.0e9f;
+            for (int b = b0; b < b1 && b < kB; ++b) { h = std::max (h, hi[(size_t) b]); l = std::min (l, lo[(size_t) b]); }
+            const float X = tr.getX() + (float) x * tr.getWidth() / (float) px;
+            if (x == 0) band.startNewSubPath (X, yOf (h)); else band.lineTo (X, yOf (h));
+            under.push_back ({ X, yOf (l) });
+        }
+        for (auto it = under.rbegin(); it != under.rend(); ++it) band.lineTo (*it);
+        band.closeSubPath();
+        g.setColour (juce::Colours::white.withAlpha (0.13f)); g.fillPath (band);
+    }
+    // FREEZE: the bar held, an amber line
+    if (grFrozen != nullptr)
+        for (int k = 0; k < nBars; ++k)
+        {
+            g.setColour (col::amber.withAlpha (0.95f));
+            g.strokePath (levelPath (*grFrozen, k, false), juce::PathStrokeType (1.4f));
+        }
+    // the bar (or two): its level, then each note's ticks
+    for (int k = 0; k < nBars; ++k)
+    {
+        const int idx = nh - nBars + k;
+        if (idx < 0) continue;
+        const auto& cp = *grHist[(size_t) idx];
+        g.setColour (c.withAlpha (0.24f)); g.fillPath (levelPath (cp, k, true));
+        g.setColour (c.withAlpha (0.95f)); g.strokePath (levelPath (cp, k, false), juce::PathStrokeType (1.3f));
+        if (q >= kLanes) continue;
+        const double binMs = cp.barMs / (double) kB;
+        std::vector<groove::Note> v;
+        for (const auto& h : grHits[(size_t) q]) if ((juce::int64) std::floor (h.at + 1.0e-4) == cp.bar) v.push_back ({ (h.at - (double) cp.bar) * (double) kB, -1, -1, -1, h.vel });
+        const auto& raw = (grLowOnly ? cp.low : cp.full)[(size_t) q];
+        groove::held (raw, groove::holdOf (cp, q, binMs), env);
+        float lastLabel = -1.0e9f;
+        const float least = groove::floorOf (raw);
+        g.setFont (fLbl);
+        for (size_t i = 0; i < v.size(); ++i)
+        {
+            auto& nt = v[i];
+            groove::find (raw, env, binMs, nt, i + 1 < v.size() ? v[i + 1].struck : (double) kB, least);
+            const double base = (double) k * kB;
+            const float xs = xOf (base + nt.struck);
+            g.setColour (juce::Colours::white.withAlpha (0.45f)); g.fillRect (R (xs - 0.5f, tr.getY(), 1.0f, 12.0f));
+            if (nt.heard >= 0)
+            {
+                const float xh = xOf (base + nt.heard + 0.5);
+                g.setColour (c); g.fillRect (R (xh - 1.0f, tr.getY(), 2.0f, 18.0f));
+                const double lagMs = ((double) nt.heard + 0.5 - nt.struck) * binMs;
+                if (xh - lastLabel > 46.0f && (grZoom > 0 || xh - lastLabel > 60.0f))
+                {
+                    g.setColour (juce::Colours::white.withAlpha (0.85f));
+                    g.drawText ((lagMs < -0.05 ? String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) : String ("+")) + groove::figure (std::abs (lagMs)), R (xh + 3, tr.getY() + 1, 44, 12), juce::Justification::centredLeft, false);
+                    lastLabel = xh;
+                }
+            }
+            if (nt.gone >= 0)
+            {
+                const float xg = xOf (base + nt.gone + 0.5);
+                g.setColour (c.withAlpha (0.9f)); g.fillRect (R (xg - 1.0f, tr.getBottom() - 10, 2.0f, 10.0f));
+                g.fillRect (R (xg - 5.0f, tr.getBottom() - 2, 5.0f, 2.0f));
+            }
+        }
+    }
+}
+
+// MAP: the chosen row's last 48 bars, a line a bar (the newest at the foot), its level across the bar as brightness; down
+// the left, the rows to choose from, and the chosen one's figures
+void Screen::drawGrooveMap (G& g, R area)
+{
+    for (int q = 0; q < Engine::kGrooveRows; ++q)
+    {
+        const R name (area.getX() + 5, area.getY() + 5 + (float) q * 30.0f, 180, 26);
+        hit (name, hGrRow, q, 0);
+        if (! vis (g, name.expanded (4))) continue;
+        const bool lane = q < kLanes, chosen = q == grRow;
+        window (g, name, chosen ? col::lit : col::black);
+        g.setColour (groove::colourOf (q)); g.fillRect (R (name.getRight() - 10, name.getY() + 4, 6, name.getHeight() - 8));
+        textRaw (g, lane ? String (q + 1) : String (q == kLanes ? "A" : "B"), R (name.getX() + 2, name.getY(), 26, 26), fLegend, chosen ? col::black : col::lit);
+        textRaw (g, lane ? String (lanes()[(size_t) q].name) : String (q == kLanes ? "DUB" : "SPACE"), R (name.getX() + 32, name.getY(), 136, 26), fLegend, chosen ? col::black : col::lit, juce::Justification::centredLeft);
+    }
+    {
+        const auto& st = grStat[(size_t) grRow];
+        const R fr (area.getX() + 5, area.getY() + 5 + (float) Engine::kGrooveRows * 30.0f + 8.0f, 190, 46);
+        if (vis (g, fr) && grRow < kLanes && st.n > 0)
+        {
+            auto sign = [] (double v) { return v < -0.05 ? String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) : String ("+"); };
+            text (g, "GRID " + sign (st.grid) + groove::figure (std::abs (st.grid)) + String (juce::CharPointer_UTF8 (" \xc2\xb1")) + groove::figure (st.spread) + " MS", R (fr.getX(), fr.getY(), fr.getWidth(), 14), fLbl, col::black, juce::Justification::centredLeft);
+            text (g, "STEP " + sign (st.lag) + groove::figure (std::abs (st.lag)) + " MS, " + String (st.n) + " NOTES", R (fr.getX(), fr.getY() + 15, fr.getWidth(), 14), fLbl, col::black, juce::Justification::centredLeft);
+        }
+    }
+    const R mr (220.0f, area.getY(), area.getRight() - 225.0f, area.getHeight());
+    if (! vis (g, mr)) return;
+    const juce::Graphics::ScopedSaveState state (g);
+    g.setColour (Colour (0xff0b0c0b)); g.fillRoundedRectangle (mr, 3.0f);
+    g.reduceClipRegion (mr.getSmallestIntegerContainer());
+    const int rows = kGrMapBars;
+    const float rh = mr.getHeight() / (float) rows, cw = mr.getWidth() / (float) kGrMapBins;
+    const Colour c = groove::colourOf (grRow);
+    const int have = (int) grMap.size();
+    for (int i = 0; i < have; ++i)
+    {
+        const auto& m = grMap[(size_t) i];
+        const float y = mr.getBottom() - (float) (have - i) * rh;
+        for (int k = 0; k < kGrMapBins; ++k)
+        {
+            const float t = juce::jlimit (0.0f, 1.0f, (groove::dbOf (m.lv[(size_t) grRow][(size_t) k]) + groove::kSpanDb) / groove::kSpanDb);
+            if (t <= 0.02f) continue;
+            g.setColour (Colour (0xff0b0c0b).interpolatedWith (c, t * t));       // (opaque: cells that touch do not add up into lines)
+            g.fillRect (R (mr.getX() + (float) k * cw, y, cw + 0.6f, rh - 0.5f));
+        }
+    }
+    for (int s = 0; s <= 16; ++s)
+    {
+        g.setColour (juce::Colours::white.withAlpha (s % 4 == 0 ? 0.30f : 0.08f));
+        g.fillRect (R (mr.getX() + mr.getWidth() * (float) s / 16.0f, mr.getY(), 1.0f, mr.getHeight()));
+    }
+    g.setFont (fLbl);
+    g.setColour (juce::Colours::white.withAlpha (0.6f));
+    g.drawText (have == 0 ? String ("NOTHING YET") : "BARS " + String (grMap.front().bar + 1) + " TO " + String (grMap.back().bar + 1) + ", THE NEWEST AT THE FOOT", R (mr.getX() + 8, mr.getY() + 4, 600, 14), juce::Justification::centredLeft, false);
+}
+
 // ---- LOAD: folders and sound files, in CONFIG's panel
 void Screen::openLoad()
 {
@@ -2383,6 +2826,13 @@ void Screen::drawMaster (G& g, R r)
         if (on && vis (g, kr)) textRaw (g, eng.valueText (cx::kPkG).retainCharacters ("0123456789"), kr, fNote, inkOn (cap (col::green), col::black));
         text (g, "POCKETS", R (x0 + 155, fy + 38, 56, 22), fLbl, col::black, juce::Justification::centredLeft);
         hit (R (x0 + 128, fy + 36, 75, 26), hAct, aPockets, 0);
+    }
+    // GROOVE (the hundred and twenty-ninth build): its page
+    {
+        const R kr (x0 + 214, fy + 38, 22, 22);
+        key (g, kr, col::white, pressed (aGroove) ? 6.0f : 2.0f);
+        text (g, "GROOVE", R (x0 + 239, fy + 38, 56, 22), fLbl, col::black, juce::Justification::centredLeft);
+        hit (R (x0 + 212, fy + 36, 84, 26), hAct, aGroove, 0);
     }
     // meters: every lane as it reaches the mix, then the mix itself. Over them the figures: the set's loudness, and what
     // the limiter and its clipper are each taking off (the limiter's own figures, not a guess from the levels)
@@ -4702,6 +5152,13 @@ void Screen::act (int a)
         case aTransSpace: ses.transStep (Session::tSpace); repaint(); break;
         case aNotes:    ses.setRecallNotes (! ses.recallNotes); repaint(); break;
         case aPockets:  setPage (page == pPockets ? pMain : pPockets); break;
+        case aGroove:   setPage (page == pGroove ? pMain : pGroove); break;
+        case aGrLow:    grooveLow (! grLowOnly); repaint(); break;
+        case aGrZoom0: case aGrZoom1: case aGrZoom2: grZoom = a - aGrZoom0; repaint(); break;
+        case aGrBeat0: case aGrBeat1: case aGrBeat2: case aGrBeat3: grBeat = a - aGrBeat0; repaint(); break;
+        case aGrHist:   grHistOn = ! grHistOn; repaint(); break;
+        case aGrMap:    grMapOn = ! grMapOn; repaint(); break;
+        case aGrFreeze: if (grFrozen != nullptr) grFrozen.reset(); else if (! grHist.empty()) grFrozen = std::make_unique<Engine::GrooveCopy> (*grHist.back()); repaint(); break;
         case aArrange:  setPage (page == pArrange ? pMain : pArrange); break;
         case aArrPlay:  if (ses.arrPlaying()) ses.arrStop(); else ses.arrPlay (0); break;
         case aArrHere:  ses.arrPlay (std::max (0, selPart)); break;
@@ -4972,6 +5429,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         case hKnob: case hRead: drag.v0 = ses.handValue (h->a); break;        // (a step at LEARN: from where the step has the knob)
         case hLock: drag.v0 = h->r.getX(); drag.g0 = h->r.getWidth(); lockAt (h->a, p.x, h->r); break;      // (and dragged along it: mouseDrag)
         case hPocket:   drag.v0 = ses.value (cx::pk (h->a, 0)); drag.g0 = ses.value (cx::pk (h->a, 1)); break;
+        case hGrRow:    grRow = h->a; repaint(); break;
         case hEq:
             if (cfgOpen && eqPage() && h->a >= 0 && h->a < Engine::kEqBands)
             {
@@ -5673,6 +6131,7 @@ bool Screen::keyPressed (const juce::KeyPress& k)
     if (k.getTextCharacter() == 'g' || k.getTextCharacter() == 'G') { act (aTransArm); return true; }       //             ARM
     if (k.getTextCharacter() == 'n' || k.getTextCharacter() == 'N') { act (aNotes); return true; }
     if (k.getTextCharacter() == 'p' || k.getTextCharacter() == 'P') { act (aPockets); return true; }
+    if (k.getTextCharacter() == 'b' || k.getTextCharacter() == 'B') { act (aGroove); return true; }     // (GROOVE: the beat)
     if (k.getTextCharacter() == 'a' || k.getTextCharacter() == 'A') { act (aArrange); return true; }
     if (k.getTextCharacter() == 'd' || k.getTextCharacter() == 'D')
     {
@@ -6714,6 +7173,16 @@ void Screen::timerCallback()
         {
             for (int q = 0; q < kLanes; ++q) for (int b = 0; b < Engine::kLowBins; ++b) lowSeen[(size_t) q][(size_t) b] = eng.lowSeen (q, b);
             for (int b = 0; b < Engine::kLowBins; ++b) lowPkSeen[(size_t) b] = eng.lowPocket (b);
+        }
+    }
+    if (page == pGroove)
+    {
+        // GROOVE: a bar finished is taken (and taken again next time if one finished while it was copied)
+        if (! eng.grooveWatched()) eng.watchGroove (true);
+        if (const auto d = eng.grooveDone(); d != grSeen)
+        {
+            if (grTake == nullptr) grTake = std::make_unique<Engine::GrooveCopy>();
+            if (eng.grooveTake (*grTake) && grTake->bar >= 0) { grSeen = d; grooveTook(); repaint(); }
         }
     }
     if (page == pPockets)

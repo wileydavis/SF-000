@@ -199,6 +199,24 @@ public:
     void watchLow (int lane)                    { lowWatch = lane; }
     float lowSeen (int lane, int bin) const     { return lowBins[(size_t) lane][(size_t) bin].load (std::memory_order_relaxed); }
     float lowPocket (int bin) const             { return lowPk[(size_t) bin].load (std::memory_order_relaxed); }
+    // ---- GROOVE (the hundred and twenty-ninth build): every lane and both returns across the bar, finely, while its page
+    // is up: each row's loudest in each bin (all of it, and under 200 Hz) as it reaches the mix, kGrooveBins to the bar
+    // (a little over a millisecond at 132), the bar going on and the one before it; and where each lane's notes were
+    // struck, by the bar, as they went into its instrument. Rows: the lanes, then DUB and SPACE.
+    static constexpr int kGrooveRows = kLanes + 2, kGrooveBins = 1536, kGrooveHits = 512;
+    void watchGroove (bool on)                  { grooveOn = on; }
+    bool grooveWatched() const                  { return grooveOn.load(); }
+    juce::uint32 grooveDone() const             { return grSeq.load() / 2u; }  // bars finished since the start: one more each bar
+    struct GrooveCopy
+    {
+        juce::int64 bar = -1;                   // which bar of the song (from nought at RUN)
+        double barMs = 0.0;                     // how long it was
+        std::array<std::array<float, kGrooveBins>, kGrooveRows> full {}, low {};
+    };
+    bool grooveTake (GrooveCopy& into) const;   // the bar last finished; false if a bar finished while it was copied
+    double groovePlace() const                  { return grPlace.load(); }     // where in it the sound has got to: bar and place, as a number
+    struct GrooveHit { double at = 0.0; float vel = 0.0f; };   // a note struck: its bar and its place in it, as a number (one on a bar line may come a sample under it: floor it with a ten-thousandth added); its velocity
+    int grooveHits (int row, GrooveHit* into, int most) const; // the last of a lane's (most at most), the oldest first
     // Whether a lane has a pocket, and its two: the ids of its DEPTH and SHAPE (nullptr: none)
     static const char* pocketDepthId (int lane);
     // GAIN: what the whole mix is turned by on its way into the master chain (dB, 24 either way; 0 in the middle)
@@ -872,6 +890,29 @@ public:
 private:
     float mixGainWas = 1.0f;            // GAIN, at the last block's end
     std::atomic<int> eqWatch { -1 }, lowWatch { -1 };
+    // GROOVE: the two bars' bins ([which][row][bin]), which is the bar going on, the count of bars finished; each row's own
+    // as the audio thread fills a bin; this block's bin and bar for each sample; each lane's notes struck (a ring)
+    std::atomic<bool> grooveOn { false };
+    // (the bins and the notes on the heap: in place they made an engine 400 KB bigger, too big for the tests' stacks)
+    struct GrooveStore
+    {
+        std::array<std::array<std::array<std::atomic<float>, kGrooveBins>, kGrooveRows>, 2> full {}, low {};
+        std::array<std::array<std::atomic<double>, kGrooveHits>, kLanes> hitAt {};
+        std::array<std::array<std::atomic<float>, kGrooveHits>, kLanes> hitVel {};
+    };
+    std::unique_ptr<GrooveStore> gr { std::make_unique<GrooveStore>() };
+    std::atomic<int> grCur { 0 };
+    std::atomic<juce::uint32> grSeq { 0 };
+    std::array<std::atomic<juce::int64>, 2> grBarOf {};
+    std::array<std::atomic<double>, 2> grMsOf {};
+    std::atomic<double> grPlace { 0.0 };
+    struct GrRt { float z[2] = { 0.0f, 0.0f }; int bin = -1, buf = 0; float accF = 0.0f, accL = 0.0f; };
+    std::array<GrRt, kGrooveRows> grRt;
+    std::vector<int> grBinOf, grBufOf;
+    juce::int64 grBarNow = std::numeric_limits<juce::int64>::min();
+    bool grTurned = false, grLive = false;
+    std::array<std::atomic<juce::uint32>, kLanes> grHitN {};
+    void grooveMeasure (int row, const float* a, const float* b, float gain, int n);
     std::atomic<float> eqCostDb { 0.0f };
     int eqCostLane = -1; double eqPre = 0.0, eqPost = 0.0;
     std::array<std::array<std::atomic<float>, kLowBins>, kLanes> lowBins {};

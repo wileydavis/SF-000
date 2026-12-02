@@ -17,7 +17,7 @@ public:
     explicit Screen (Session&);
     ~Screen() override;
 
-    enum Page { pMain, pLibrary, pMacros, pPockets, pArrange };
+    enum Page { pMain, pLibrary, pMacros, pPockets, pArrange, pGroove };
     void setPage (Page);
     std::function<void()> onAudioSetup, onFullScreen, onOnlineSetup;
     std::function<void()> onLeaveFullScreen;    // Esc, with nothing else open: out of full screen (never into it)
@@ -301,6 +301,18 @@ public:
     static bool testIsConfigKey (const TestHit& h, int lane) { return h.kind == hConfig && h.a == 0 && h.b == lane * 8; }
     static bool testIsBusConfigKey (const TestHit& h) { return h.kind == hConfig && h.a == 3; }      // the master's C: its drum bus's CONFIG
     static bool testIsPocketsKey (const TestHit& h, int which = 0) { return h.kind == hAct && h.a == (which == 0 ? aPockets : which == 1 ? aPkAuto : aPkReset); }      // POCKETS (on the master); on its page AUTO, RESET
+    // GROOVE (the hundred and twenty-ninth build): its key on the master, and on its page each of its own (which: 0 the page's key,
+    // 1 LOW, 2-4 the zooms, 5-8 the beats, 9 HISTORY, 10 MAP, 11 FREEZE), and a row's name (row: which)
+    static bool testIsGrooveKey (const TestHit& h, int which = 0)
+    {
+        static const int acts[] = { aGroove, aGrLow, aGrZoom0, aGrZoom1, aGrZoom2, aGrBeat0, aGrBeat1, aGrBeat2, aGrBeat3, aGrHist, aGrMap, aGrFreeze };
+        return h.kind == hAct && h.a == acts[juce::jlimit (0, 11, which)];
+    }
+    static bool testIsGrooveRow (const TestHit& h, int row) { return h.kind == hGrRow && h.a == row; }
+    struct GrooveStat { int n = 0; double grid = 0.0, spread = 0.0, lag = 0.0, clear = 0.0; int clearN = 0; };     // (each lane's figures: GROOVE)
+    GrooveStat testGrooveStat (int row) const { return grStat[(size_t) juce::jlimit (0, Engine::kGrooveRows - 1, row)]; }
+    int testGrooveBars() const { return (int) grHist.size(); }
+    void testGroove (int zoom, int beat, bool low, bool map, int row) { grZoom = zoom; grBeat = beat; if (low != grLowOnly) grooveLow (low); grMapOn = map; grRow = row; repaint(); }
     static bool testIsPocket (const TestHit& h, int lane) { return h.kind == hPocket && h.a == lane; }      // a lane's pocket on the map
     Page testPage() const { return page; }
     double testPrintMs() const { return printMs; }
@@ -355,7 +367,9 @@ private:
                    hModKnob,        // a knob of the open module (a: which of the sixteen): its pile, or what it is tied to, under the row
                    hArrTrans,       // a part's TRANSITION plate (a: the part)
                    hTie,
-                   hLow };          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hLow,            // (hLow, below)
+                   hGrRow };        // (the hundred and twenty-ninth build) GROOVE: a row's name (a: the row), chosen: the one MAP shows
+                   // hLow: the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aChop,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -372,7 +386,8 @@ private:
                aRowAdd, aRowOut, aRowEarlier, aRowLater, aAddTo, aOpenLoad, aOpenNew, aOpenCopy, aOpenDelete,
                aTrimHold,       // the master's TRIM plate: the limiter's trim learnt and held, or let go
                aCfgView1, aCfgView2, aCfgView3, aCfgView4, aCfgView5, aCfgView6,
-               aLufsReset };    // the mix page's loudness readout: the integrated figure from now     // the master's TRIM plate: the limiter's trim learnt and held, or let go
+               aLufsReset,      // the mix page's loudness readout: the integrated figure from now
+               aGroove, aGrLow, aGrZoom0, aGrZoom1, aGrZoom2, aGrBeat0, aGrBeat1, aGrBeat2, aGrBeat3, aGrHist, aGrMap, aGrFreeze };     // GROOVE: its page, and its keys
 
     void timerCallback() override;
     void handleAsyncUpdate() override;
@@ -799,6 +814,27 @@ private:
     std::array<juce::uint64, Pockets::kParts> pkSig {};
     std::array<float, kLanes> pkSaid {};        // each lane's HOME and WIDTH as last written beside its name
     juce::uint64 pocketSig (int part) const;
+    // GROOVE (the hundred and twenty-ninth build): the last bars finished (oldest first; kGrHist at most), each lane's notes
+    // struck, the bar FREEZE holds, the map's rows (a bar each, coarser), what it shows, and each row's figures
+    static constexpr int kGrHist = 8, kGrMapBars = 48, kGrMapBins = 384;
+    std::vector<std::unique_ptr<Engine::GrooveCopy>> grHist;
+    std::unique_ptr<Engine::GrooveCopy> grFrozen, grTake;
+    struct GrMapRow { juce::int64 bar = -1; std::array<std::array<float, kGrMapBins>, Engine::kGrooveRows> lv {}; };
+    std::vector<GrMapRow> grMap;
+    std::array<std::vector<Engine::GrooveHit>, kLanes> grHits;
+    juce::uint32 grSeen = 0;
+    int grZoom = 1, grBeat = 0, grRow = 0;      // zoom: 0 two bars, 1 a bar, 2 a beat (grBeat which)
+    bool grLowOnly = false, grHistOn = true, grMapOn = false;
+    std::array<GrooveStat, Engine::kGrooveRows> grStat {};
+    R grRows;                                   // where the rows (or the map) are drawn, for the timer
+    double grPlaceWas = -1.0;
+    void drawGroove (G&);
+    void drawGrooveRow (G&, int row, R area);
+    void drawGrooveMap (G&, R area);
+    void grooveTook();                          // a bar finished: kept, and the figures worked out again
+    void grooveMapRow (const Engine::GrooveCopy&);
+    void grooveLow (bool on);
+    void grooveFigures();
     juce::String pkNote;                // what AUTO last had to say, for a few seconds
     juce::uint32 pkNoteAt = 0;
     juce::String cfgName, cfgNote, cfgStatus;

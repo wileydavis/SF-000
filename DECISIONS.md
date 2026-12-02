@@ -6932,6 +6932,33 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - A key restruck when MODEL changes under it now goes through VEL SENS too (it went in at its raw velocity).
      - Checked: LEAD and BASS on SYNTH, CLOSED HAT on SAMPLE, KICK on FORGE at 127, 96, 64, 32 and 1; at nought, flat.
 
+## GROOVE: where each sound lands in the bar (Dec 2): the hundred and twenty-ninth build
+
+812. **You**, Dec 2, 11:12: "I find the low end meter visualization very useful for seeing the timing relationships
+     between the elements (e.g. how things like attack, release, etc. affect where a note is heard in relation to other
+     elements and the bars themselves.) How can we make this even more useful for this purpose... i.e. visualizing the
+     groove and microtimings." Offered seven: every lane and the returns; struck against heard; a finer trace and a zoom;
+     history; each lane's figures; FREEZE; a page of its own. **You**, 11:19: "build 1-7".
+     - **GROOVE**, a page of its own: its key beside POCKETS on the master, and B on the keyboard. It measures only while
+       it is up.
+     - A row for every lane and for DUB and SPACE, each as it reaches the mix (the returns with their faders), all of
+       its sound or, with **LOW**, under 200 Hz. Bins of 1/1536 of a bar: 1.2 ms at 132. The bar as it is heard (behind
+       the sequencer by the lanes' look-ahead, as LOW END has it).
+     - Each note: a pale tick where it is struck, a bright one where it is heard (half way from what sounded before it
+       to its loudest, within 80 ms) with how long after (+MS), and a low one where it is gone (30 dB under its
+       loudest, before the next note).
+     - *Mine:* the trace is the loudest within 5 ms either side where a row is mostly low (a 50 Hz wave's peaks are
+       10 ms apart: its level is otherwise a comb), its own bin where it is not. The ticks are worked out from the bins
+       themselves.
+     - *Mine:* a note 30 dB under its row's loudest in the bar, or under the foot of the row's 48 dB, is not counted.
+     - **2 BARS, 1 BAR, 1 BEAT** (the keys 1 to 4 choose the beat; a mark every 10 ms). It shows the last bar finished,
+       not the bar going on: it stands still to be read, and changes a bar at a time.
+     - **HISTORY**: the spread of the last eight bars behind each row, from the quietest any was to the loudest.
+     - Each lane's figures over the last eight bars: **GRID** (how far from the nearest sixteenth it is heard, ± how
+       much that moves), **STEP** (how long after it is struck), and **GONE ... BEFORE KICK** or **INTO THE KICK BY**.
+     - **FREEZE** holds a bar, drawn in amber under every bar after it. **MAP**: one row's last 48 bars, a line a bar.
+     - LOW END in a lane's EQ stays as it was.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,

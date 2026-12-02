@@ -947,6 +947,16 @@ outside still sound. It ends on the bar line where the next part begins: whole b
 and a quarter, a half or three quarters come off the end of the part before, so the next part
 lands on its downbeat (DECISIONS 799).
 
+### GROOVE: where each sound lands in the bar (hundred and twenty-ninth build)
+
+The key beside POCKETS on the master (or B): every lane and both returns across the last bar, a bin
+about a millisecond wide. Each note has a pale tick where it is struck, a bright one where it is heard
+(with how many ms later) and a low one where it is gone. Down the left, each lane's figures over the
+last eight bars: GRID (ms from the nearest sixteenth, ± how much it moves), STEP (how long after it is
+struck it is heard), and how long before the next kick it is gone. LOW shows only under 200 Hz; 2 BARS,
+1 BAR and 1 BEAT zoom; HISTORY shows the last eight bars' spread behind each row; FREEZE holds a bar
+in amber to compare; MAP shows one row's last 48 bars (DECISIONS 812).
+
 ### VEL SENS over a real range (hundred and twenty-eighth build)
 
 With VEL SENS all the way up a step's velocity now spans 40 dB: 96 is about 2.5 dB down, 64 about 10, 32

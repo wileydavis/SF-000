@@ -982,6 +982,58 @@ void Engine::pushClock (juce::uint8 byte, double dueMs, juce::int64 sample)
     if (w.blockSize1 > 0) clockQ[(size_t) w.startIndex1] = { dueMs, sample, byte };
 }
 
+// ---- GROOVE (the hundred and twenty-ninth build)
+// A row's block into its bins: the loudest of either side, and of the two sides together under 200 Hz (two poles, as LOW
+// END has it), each bin's as the bin is left and the one it is in at the end of the block. Audio thread.
+void Engine::grooveMeasure (int row, const float* a, const float* b, float gain, int n)
+{
+    auto& rt = grRt[(size_t) row];
+    const float k = 1.0f - std::exp (-6.2831853f * 200.0f / (float) sr);
+    auto put = [&]
+    {
+        if (rt.bin < 0) return;
+        gr->full[(size_t) rt.buf][(size_t) row][(size_t) rt.bin].store (rt.accF * gain, std::memory_order_relaxed);
+        gr->low[(size_t) rt.buf][(size_t) row][(size_t) rt.bin].store (std::abs (rt.accL) * gain, std::memory_order_relaxed);
+    };
+    for (int i = 0; i < n; ++i)
+    {
+        const int bin = grBinOf[(size_t) i], buf = grBufOf[(size_t) i];
+        if (bin != rt.bin || buf != rt.buf) { put(); rt.bin = bin; rt.buf = buf; rt.accF = rt.accL = 0.0f; }
+        rt.z[0] += k * (0.5f * (a[i] + b[i]) - rt.z[0]); rt.z[1] += k * (rt.z[0] - rt.z[1]);
+        rt.accF = std::max (rt.accF, std::max (std::abs (a[i]), std::abs (b[i])));
+        rt.accL = std::max (rt.accL, std::abs (rt.z[1]));
+    }
+    put();
+}
+
+bool Engine::grooveTake (GrooveCopy& into) const
+{
+    const auto seq = grSeq.load (std::memory_order_acquire);
+    if ((seq & 1u) != 0) return false;
+    const int done = grCur.load (std::memory_order_acquire) ^ 1;
+    into.bar = grBarOf[(size_t) done].load(); into.barMs = grMsOf[(size_t) done].load();
+    for (int r = 0; r < kGrooveRows; ++r)
+        for (int b = 0; b < kGrooveBins; ++b)
+        {
+            into.full[(size_t) r][(size_t) b] = gr->full[(size_t) done][(size_t) r][(size_t) b].load (std::memory_order_relaxed);
+            into.low[(size_t) r][(size_t) b] = gr->low[(size_t) done][(size_t) r][(size_t) b].load (std::memory_order_relaxed);
+        }
+    return grSeq.load (std::memory_order_acquire) == seq;
+}
+
+int Engine::grooveHits (int row, GrooveHit* into, int most) const
+{
+    if (row < 0 || row >= kLanes) return 0;
+    const auto k = grHitN[(size_t) row].load (std::memory_order_acquire);
+    const int got = (int) std::min<juce::uint32> ({ k, (juce::uint32) kGrooveHits, (juce::uint32) most });
+    for (int i = 0; i < got; ++i)
+    {
+        const auto at = (k - (juce::uint32) got + (juce::uint32) i) % (juce::uint32) kGrooveHits;
+        into[i] = { gr->hitAt[(size_t) row][(size_t) at].load (std::memory_order_relaxed), gr->hitVel[(size_t) row][(size_t) at].load (std::memory_order_relaxed) };
+    }
+    return got;
+}
+
 // ---- LANE OUT (the hundred and twenty-seventh build)
 void Engine::setLaneOut (int lane, int channel, int octave, bool only, int velCc, int m1Cc, int m2Cc)
 {
@@ -3522,6 +3574,39 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const bool anyRetSolo = retSolo[0] || retSolo[1];
     const float dryNow = anyRetSolo ? 0.0f : 1.0f;
     const float fall = (float) (30.0 * n / sr);      // meters fall 30 dB a second
+    // GROOVE: which bin of which bar each sample of this block is heard in at the mix (the lanes leave as late as the latest:
+    // the bar as it is heard is maxLat behind where the sequencer is); a new bar empties the other half and is it from there
+    grLive = grooveOn.load (std::memory_order_relaxed) && run && ! offline;
+    grTurned = false;
+    if (grLive)
+    {
+        if ((int) grBinOf.size() < n) { grBinOf.resize ((size_t) n); grBufOf.resize ((size_t) n); }      // (only when the block is longer than any before)
+        const double bps = blockBpm / 60.0 / sr, t0 = ppq - (double) maxLat.load() * bps;
+        int cur = grCur.load (std::memory_order_relaxed);
+        for (int i = 0; i < n; ++i)
+        {
+            const double q = (t0 + (double) i * bps) * 0.25;
+            const juce::int64 bar = (juce::int64) std::floor (q);
+            if (bar != grBarNow)
+            {
+                if (grBarNow != std::numeric_limits<juce::int64>::min())
+                {
+                    grTurned = true;
+                    grSeq.fetch_add (1, std::memory_order_acq_rel);       // (odd: the bar that was last finished is being emptied)
+                    cur ^= 1;
+                    for (auto& row : gr->full[(size_t) cur]) for (auto& x : row) x.store (0.0f, std::memory_order_relaxed);
+                    for (auto& row : gr->low[(size_t) cur]) for (auto& x : row) x.store (0.0f, std::memory_order_relaxed);
+                }
+                grBarNow = bar;
+                grBarOf[(size_t) cur].store (bar);
+                grMsOf[(size_t) cur].store (4.0 * 60000.0 / blockBpm);
+            }
+            grBinOf[(size_t) i] = juce::jlimit (0, kGrooveBins - 1, (int) ((q - (double) bar) * (double) kGrooveBins));
+            grBufOf[(size_t) i] = cur;
+        }
+        grPlace.store ((t0 + (double) n * bps) * 0.25);
+    }
+    else if (! (grooveOn.load (std::memory_order_relaxed) && ! offline)) grBarNow = std::numeric_limits<juce::int64>::min();      // (closed: the next look starts afresh)
     // LANE OUT: when this block's first sample is heard (as a note from outside would be: the wait, the way out, the look-ahead)
     const double outBase = blockMs + waitNow + (double) outMs.load() + insideNow + (double) outTrim.load();
     outBlkN = 0;
@@ -3640,6 +3725,20 @@ void Engine::render (juce::AudioBuffer<float>& out)
                 ln.midi.addEvent (m, meta.samplePosition);
             }
 
+        if (grLive)
+        {
+            // GROOVE: where each note is struck (the instrument's notes as it is given them: steps and notes from outside)
+            const double bps = blockBpm / 60.0 / sr;
+            for (const auto meta : ln.midi)
+            {
+                const auto& m = meta.getMessage();
+                if (! m.isNoteOn()) continue;
+                const auto k = grHitN[(size_t) l].load (std::memory_order_relaxed);
+                gr->hitAt[(size_t) l][(size_t) (k % (juce::uint32) kGrooveHits)].store ((ppq + (double) meta.samplePosition * bps) * 0.25, std::memory_order_relaxed);
+                gr->hitVel[(size_t) l][(size_t) (k % (juce::uint32) kGrooveHits)].store (m.getFloatVelocity(), std::memory_order_relaxed);
+                grHitN[(size_t) l].store (k + 1, std::memory_order_release);
+            }
+        }
         b2.clear();
         auto tp = clock();
         {
@@ -3808,6 +3907,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
             auto& m = loud->lane[l];
             for (int i = 0; i < n; ++i) m.push (a[i], b[i]);
             laneLufs[(size_t) l] = m.shortTerm;
+            if (grLive) grooveMeasure (l, a, b, 1.0f, n);
             if (lowWatch.load (std::memory_order_relaxed) >= 0)
             {
                 const double bps = blockBpm / 60.0 / sr, t0 = ppq - (double) maxLat.load() * bps;
@@ -3986,6 +4086,14 @@ void Engine::render (juce::AudioBuffer<float>& out)
         stemOut (rec, 1 + kLanes + k, recBuf.getReadPointer (0), recBuf.getReadPointer (1), n);
     }
     retGainWas[0] = rg[0]; retGainWas[1] = rg[1];
+    if (grLive)
+    {
+        // GROOVE: DUB and SPACE as they go into the mix (their faders, MUTE and SOLO with them); and a bar finished in this
+        // block is the one to look at now
+        grooveMeasure (kLanes, a2.getReadPointer (0), a2.getReadPointer (1), rg[0], n);
+        grooveMeasure (kLanes + 1, bb2.getReadPointer (0), bb2.getReadPointer (1), rg[1], n);
+        if (grTurned) { grCur.store (grBufOf[(size_t) n - 1], std::memory_order_release); grSeq.fetch_add (1, std::memory_order_acq_rel); }
+    }
 
     float inPk = 0.0f;
     tr = clock();

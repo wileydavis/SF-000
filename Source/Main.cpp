@@ -5793,6 +5793,92 @@ static void namesTest (int& bad)
     }
 }
 
+// GROOVE (the hundred and twenty-ninth build): what the engine measures for the page. Each lane's notes where they were
+// struck; each row's level in bins of a little over a millisecond, on the timeline the sound is heard on (the kick's own
+// attack lands in the bin its step is in); a bar a time; DUB's echoes in their row; nothing while the page is shut or a
+// print is made.
+static void grooveTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("GROOVE: where each sound lands in the bar (the hundred and twenty-ninth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    int kick = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "kick") kick = l;
+    auto ep = std::make_unique<Engine>();       // (on the heap: with GROOVE's bins an engine is too big for the stack beside the rest)
+    Engine& e = *ep; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    for (int l = 0; l < kLanes; ++l) { e.setPattern (l, Pattern()); if (l != kick) e.set (cx::lane (l, cx::kMute), 1.0f, 0.0); }
+    e.set (cx::kRetMS + 2, 1.0f, 0.0);      // (SPACE muted; DUB as it is)
+    Pattern p; p.length = 16;
+    for (int s : { 0, 4, 8, 12 }) { p.steps[(size_t) s].on = true; p.steps[(size_t) s].vel = s == 0 ? 1.0f : 0.75f; }
+    p.steps[6].on = true; p.steps[6].vel = 0.5f;        // (and one off the beat, softer)
+    e.setPattern (kick, p);
+    juce::AudioBuffer<float> b (2, 256);
+    auto run = [&] (double secs) { for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i) e.render (b); };
+    e.setRunning (true);
+    run (2.0);
+    check (e.grooveDone() == 0 && ! e.grooveWatched(), "with its page shut nothing is measured (" + juce::String ((int) e.grooveDone()) + " bars)");
+    e.watchGroove (true);
+    const double barS = 4.0 * 60.0 / e.tempo();
+    run (barS * 3.2);
+    const auto done = e.grooveDone();
+    auto cp = std::make_unique<Engine::GrooveCopy>();
+    auto& c = *cp;
+    const bool took = e.grooveTake (c);
+    check (done >= 2 && done <= 4 && took && c.bar >= 0 && std::abs (c.barMs - barS * 1000.0) < 0.5, "a bar a time: " + juce::String ((int) done) + " finished in 3.2 bars, the last bar " + juce::String (c.bar + 1) + ", " + juce::String (c.barMs, 1) + " ms long");
+    // the kick's notes where they were struck
+    std::array<Engine::GrooveHit, Engine::kGrooveHits> hits {};
+    const int nh = e.grooveHits (kick, hits.data(), Engine::kGrooveHits);
+    std::vector<Engine::GrooveHit> inBar;
+    for (int i = 0; i < nh; ++i) if ((juce::int64) std::floor (hits[(size_t) i].at + 1.0e-4) == c.bar) inBar.push_back (hits[(size_t) i]);
+    bool placed = inBar.size() == 5;
+    const double want[] = { 0.0, 4.0, 6.0, 8.0, 12.0 };
+    for (size_t i = 0; i < inBar.size() && i < 5; ++i) placed = placed && std::abs ((inBar[i].at - (double) c.bar) * 16.0 - want[i]) < 1.0e-3;
+    juce::String said;
+    for (auto& h : inBar) said << juce::String ((h.at - (double) c.bar) * 16.0 + 1.0, 2) << " at " << juce::String (h.vel, 2) << ", ";
+    check (placed && std::abs (inBar[0].vel - 1.0f) < 0.01f && std::abs (inBar[2].vel - 0.5f) < 0.01f, "KICK's five notes in that bar, struck on steps 1, 5, 7, 9 and 13, with their velocities (" + said.dropLastCharacters (2) + ")");
+    // each heard in the bin its step is in: the first bin 20 dB under the kick's loudest is no more than 3 ms after the step
+    float most = 0.0f; for (float v : c.full[(size_t) kick]) most = std::max (most, v);
+    double worst = 0.0; int found = 0;
+    for (double s : want)
+    {
+        const int b0 = (int) std::floor (s / 16.0 * Engine::kGrooveBins);
+        for (int k = std::max (0, b0 - 20); k < b0 + 60 && k < Engine::kGrooveBins; ++k)
+            if (c.full[(size_t) kick][(size_t) k] > most * 0.1f) { worst = std::max (worst, std::abs ((double) (k - b0) * c.barMs / Engine::kGrooveBins)); ++found; break; }
+    }
+    check (most > 0.05f && found == 5 && worst < 3.0, "each heard where its step is: the first bin of each within " + juce::String (worst, 2) + " ms of its step (the kick's loudest " + juce::String (juce::Decibels::gainToDecibels (most), 1) + " dB)");
+    // the bins between: quiet before the first note (a bin before step 1 holds the last of the previous bar's kick at most)
+    float before6 = 0.0f; for (int k = (int) (5.5 / 16.0 * Engine::kGrooveBins); k < (int) (5.9 / 16.0 * Engine::kGrooveBins); ++k) before6 = std::max (before6, c.full[(size_t) kick][(size_t) k]);
+    float at6 = 0.0f; for (int k = (int) (6.0 / 16.0 * Engine::kGrooveBins); k < (int) (6.3 / 16.0 * Engine::kGrooveBins); ++k) at6 = std::max (at6, c.full[(size_t) kick][(size_t) k]);
+    check (at6 > before6 * 2.0f, "the softer one off the beat stands out from what was sounding before it (" + juce::String (juce::Decibels::gainToDecibels (at6 / std::max (1.0e-9f, before6)), 1) + " dB)");
+    // under 200 Hz too, and the muted lanes and SPACE silent
+    float low = 0.0f, others = 0.0f;
+    for (float v : c.low[(size_t) kick]) low = std::max (low, v);
+    for (int r = 0; r < Engine::kGrooveRows; ++r) if (r != kick && r != kLanes) for (float v : c.full[(size_t) r]) others = std::max (others, v);
+    check (low > 0.02f && others == 0.0f, "the kick under 200 Hz has its row too (" + juce::String (juce::Decibels::gainToDecibels (low), 1) + " dB); the muted lanes and SPACE are silent");
+    // DUB: the kick sent to it, its echoes in its row between the kick's notes
+    {
+        e.set (cx::lane (kick, cx::kSendA), 1.0f, 0.0);
+        run (barS * 3.0);
+        auto dp = std::make_unique<Engine::GrooveCopy>();
+        auto& d = *dp;
+        bool ok = false;
+        for (int t = 0; t < 4 && ! ok; ++t) ok = e.grooveTake (d);
+        float dub = 0.0f; for (float v : d.full[(size_t) kLanes]) dub = std::max (dub, v);
+        check (ok && dub > 1.0e-3f, "the kick sent to DUB: DUB's row has its echoes (" + juce::String (juce::Decibels::gainToDecibels (dub), 1) + " dB)");
+        e.set (cx::lane (kick, cx::kSendA), 0.0f, 0.0);
+    }
+    // shut, nothing more; a print, nothing
+    e.watchGroove (false);
+    const auto shut = e.grooveDone();
+    run (barS * 2.0);
+    check (e.grooveDone() == shut, "the page shut: no bar more is measured");
+    e.watchGroove (true); e.setOffline (true);
+    const auto printing = e.grooveDone();
+    run (barS * 2.0);
+    check (e.grooveDone() == printing, "printing: none either");
+    e.setOffline (false);
+}
+
 // (the hundred and twenty-eighth build) VEL SENS heard over a real range. Wiley, Dec 2: "the instrument doesn't seem to be
 // very sensitive to velocity from the sequencer, even with vel sensitivity all the way up. I would assume a velocity set to
 // almost zero would barely be perceptible." A note at 127, 96, 64, 32 and 1 on each model, VEL SENS all the way up and at
@@ -6929,7 +7015,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9374,6 +9460,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
     velocityTest (bad);                 // (the hundred and twenty-eighth)
+    grooveTest (bad);                   // (the hundred and twenty-ninth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -10897,7 +10984,7 @@ static int uiTest()
     // (the designer has the same rack as its right-hand third: walked there too, shelf by shelf, and then the designer's own)
     const std::vector<Walk> walks { { Screen::pMain, -1, -1 }, { Screen::pLibrary, 0, 0 }, { Screen::pLibrary, 1, 0 }, { Screen::pLibrary, 2, 0 }, { Screen::pLibrary, 3, 0 },
                                     { Screen::pLibrary, -1, -1 }, { Screen::pMacros, 0, 0 }, { Screen::pMacros, 1, 0 }, { Screen::pMacros, 2, 0 }, { Screen::pMacros, 3, 0 },
-                                    { Screen::pMacros, -1, -1 }, { Screen::pPockets, -1, -1 } };
+                                    { Screen::pMacros, -1, -1 }, { Screen::pPockets, -1, -1 }, { Screen::pGroove, -1, -1 } };
     int shelfClicks = 0;
     for (auto& w : walks)
     {
@@ -10947,6 +11034,7 @@ static int uiTest()
     ses.learnDrop();        // (LEARN was among the keys clicked: whatever it was left teaching is dropped)
     sc.testPlain();        // (and MODULES, STACKS, KNOBS, the finders and a stack's OPEN were: the designer shows the knob and every snapshot again)
     e.setPhones (false);   // (and PHONES, which is on every page's bar)
+    if (! e.isRunning()) e.setRunning (true);       // (and RUN, on every page's bar too: pressed once a page, an odd number of pages leaves it stopped)
     for (int i = cx::kMot; i < cx::kSnap; ++i) ses.userSet (i, ses.engine.control (i).def);       // (and MOTION's knobs were among those dragged: off again)
     // every CONFIG panel: each lane, the lead's two inserts, both returns
     std::vector<Engine::Target> targets;
@@ -11301,6 +11389,61 @@ static int uiTest()
         check (cut > 2.0f && ! e.pocketsForTests().working(), ("with AMOUNT at full the playing rig is carved (up to " + juce::String (cut, 1) + " dB in a band); back at nought, once the last bell has let go, POCKETS is doing nothing again").toRawUTF8());
     }
 
+    // GROOVE (the hundred and twenty-ninth build): its key on the master and B on the keyboard; a row for every lane and
+    // both returns; the bars it takes as they finish, and each lane's figures from them; its keys; FREEZE and MAP; shut,
+    // it measures nothing
+    {
+        const juce::KeyPress bKey ('b', juce::ModifierKeys(), 'b');
+        int kickLane = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "kick") kickLane = l;
+        Pattern four; four.length = 16;
+        for (int st : { 0, 4, 8, 12 }) four.steps[(size_t) st].on = true;
+        ses.setPattern (kickLane, four);
+        sc.setPage (Screen::pMain); audio (4); draw();
+        int keys = 0; juce::Point<float> keyAt;
+        for (auto& h : sc.testHits()) if (Screen::testIsGrooveKey (h)) { ++keys; keyAt = h.r.getCentre(); }
+        const bool idle = ! e.grooveWatched();
+        click (keyAt); draw();
+        const bool opened = sc.testPage() == Screen::pGroove && e.grooveWatched();
+        sc.testGroove (1, 0, false, false, 0); draw();     // (a bar, not the map: the walk above left it as its last click did)
+        const int perBar = (int) (4.0 * 60.0 / e.tempo() * 48000.0 / 512.0) + 1;
+        for (int k = 0; k < 3 * perBar; ++k) { audio (1); if (k % 6 == 0) sc.testTick(); }
+        sc.testTick(); draw();
+        int rows = 0, own = 0;
+        std::array<juce::Point<float>, 12> keyOf {};
+        for (auto& h : sc.testHits())
+        {
+            for (int r = 0; r < Engine::kGrooveRows; ++r) if (Screen::testIsGrooveRow (h, r)) ++rows;
+            for (int w = 1; w <= 11; ++w) if (Screen::testIsGrooveKey (h, w)) { ++own; keyOf[(size_t) w] = h.r.getCentre(); }
+        }
+        check (keys == 1 && idle && opened && rows == Engine::kGrooveRows && own == 7 && sc.testGrooveBars() >= 2,
+               ("GROOVE: a key on the master opens its page, and only then does it measure; a row for each lane and both returns, its keys (the beats only at 1 BEAT), and the bars it has taken ("
+                + juce::String (sc.testGrooveBars()) + " bars; " + juce::String (rows) + " rows, " + juce::String (own) + " keys)").toRawUTF8());
+        const auto st = sc.testGrooveStat (kickLane);
+        check (st.n >= 4 && std::abs (st.grid) < 3.0 && st.spread < 2.0 && st.lag > -1.0 && st.lag < 5.0,
+               ("its figures: KICK heard " + juce::String (st.grid, 2) + " ms from the grid, ±" + juce::String (st.spread, 2) + ", " + juce::String (st.lag, 2) + " ms after its step (" + juce::String (st.n) + " notes)").toRawUTF8());
+        // its keys: 1 BEAT brings the beats; each beat, 2 BARS, LOW, HISTORY, MAP and FREEZE drawn without a fault
+        click (keyOf[4]); draw();
+        int beats = 0; for (auto& h : sc.testHits()) for (int w = 5; w <= 8; ++w) if (Screen::testIsGrooveKey (h, w)) ++beats;
+        for (auto& h : sc.testHits()) if (Screen::testIsGrooveKey (h, 7)) { click (h.r.getCentre()); break; }
+        draw();
+        click (keyOf[2]); draw(); click (keyOf[1]); draw(); click (keyOf[9]); draw(); click (keyOf[1]); draw(); click (keyOf[9]); draw();
+        click (keyOf[11]); draw();
+        for (int k = 0; k < perBar; ++k) { audio (1); if (k % 6 == 0) sc.testTick(); }
+        sc.testTick(); draw();
+        click (keyOf[10]); draw();
+        juce::Point<float> bassRow;
+        for (auto& h : sc.testHits()) if (Screen::testIsGrooveRow (h, 5)) bassRow = h.r.getCentre();
+        click (bassRow); draw();
+        click (keyOf[10]); draw(); click (keyOf[11]); draw(); click (keyOf[3]); draw();
+        check (beats == 4, "1 BEAT puts its four beats up; every key, FREEZE and the map drawn");
+        sc.keyPressed (bKey); draw();
+        const bool shut = sc.testPage() == Screen::pMain && ! e.grooveWatched();
+        sc.keyPressed (bKey); draw();
+        const bool again = sc.testPage() == Screen::pGroove && e.grooveWatched();
+        sc.setPage (Screen::pMain); draw();
+        check (shut && again && ! e.grooveWatched(), "B shuts it and opens it again; MAIN shuts it, and it measures nothing more");
+    }
+
     // 2a'. The master's TRIM plate and CLIP knob; and, in a lane's CONFIG, LOW END in the EQ's place: the lane's pocket
     // dragged there, and made after its effects.
     {
@@ -11350,7 +11493,7 @@ static int uiTest()
         int looked = 0;
         auto look = [&] { draw(); sc.testTick(); draw(); ++looked; };
         sc.hideConfig();
-        for (auto pg : { Screen::pMain, Screen::pLibrary, Screen::pMacros, Screen::pPockets, Screen::pArrange }) { sc.setPage (pg); look(); }
+        for (auto pg : { Screen::pMain, Screen::pLibrary, Screen::pMacros, Screen::pPockets, Screen::pArrange, Screen::pGroove }) { sc.setPage (pg); look(); }
         sc.setPage (Screen::pMain);
         for (int l : { 0, 1, 5, 9, 10 })
         {
@@ -14696,7 +14839,16 @@ static int shot (const juce::StringArray& args)
         std::printf ("wrote %s: %s\n", tf.getFullPathName().toRawUTF8(), sc.testTagText (cx::kSnap + 4).toRawUTF8());
     }
     const auto page = arg ("--page", "main");
-    sc.setPage (page == "library" ? Screen::pLibrary : page == "macros" ? Screen::pMacros : page == "pockets" ? Screen::pPockets : page == "arrange" ? Screen::pArrange : Screen::pMain);
+    sc.setPage (page == "library" ? Screen::pLibrary : page == "macros" ? Screen::pMacros : page == "pockets" ? Screen::pPockets : page == "arrange" ? Screen::pArrange : page == "groove" ? Screen::pGroove : Screen::pMain);
+    if (page == "groove")
+    {
+        // (GROOVE: four bars played and taken as they finish; --grzoom 0/1/2, --grbeat N, --grlow, --grmap, --grrow N)
+        e.setRunning (true);
+        const int perBar = (int) (4.0 * 60.0 / e.tempo() * e.sampleRate() / (double) b.getNumSamples()) + 1;
+        for (int k = 0; k < 4 * perBar; ++k) { e.render (b); if (k % 4 == 0) sc.testTick(); }
+        sc.testTick();
+        sc.testGroove (arg ("--grzoom", "1").getIntValue(), arg ("--grbeat", "1").getIntValue() - 1, args.contains ("--grlow"), args.contains ("--grmap"), arg ("--grrow", "1").getIntValue() - 1);
+    }
     if ((page == "library" || page == "macros") && arg ("--libtab", "").isNotEmpty())
     {
         // (the rack, on the library or as the designer's third, with some of each kind kept)
