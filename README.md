@@ -956,7 +956,9 @@ show or hide a row. This lane's notes have a pale tick where struck, a bright on
 one where gone; its figures are in the title: GRID (ms from the nearest sixteenth, ± how much it moves),
 STEP (how long after it is struck) and how long before the next kick it is gone. Under the graph: AFTER
 FX, LOW (only under 200 Hz), BEAT (one beat across the graph, 1 to 4), HISTORY (its last eight bars'
-spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ back (DECISIONS 812, 813).
+spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ back. While the rig runs
+the graph sweeps with the bar: behind the line is this bar as it is now, ahead of it the last one, so a
+knob turned shows within the bar (DECISIONS 812 to 814).
 
 ### VEL SENS over a real range (hundred and twenty-eighth build)
 

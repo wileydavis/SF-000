@@ -206,6 +206,7 @@ public:
     static constexpr int kGrooveRows = kLanes + 2, kGrooveBins = 1536, kGrooveHits = 512;
     void watchGroove (bool on)                  { grooveOn = on; }
     bool grooveWatched() const                  { return grooveOn.load(); }
+    void moveForTests (double beats)            { ppq += beats; }      // (the song's place moved between blocks, as a followed clock or a jump moves it)
     juce::uint32 grooveDone() const             { return grSeq.load() / 2u; }  // bars finished since the start: one more each bar
     struct GrooveCopy
     {
@@ -214,6 +215,9 @@ public:
         std::array<std::array<float, kGrooveBins>, kGrooveRows> full {}, low {};
     };
     bool grooveTake (GrooveCopy& into) const;   // the bar last finished; false if a bar finished while it was copied
+    // (the hundred and thirty-first build) the bar going on, as far as it has got (the bins not reached yet are nought), and
+    // how far that is (0 to 1); false if a bar finished while it was copied
+    bool grooveNow (GrooveCopy& into, double& place) const;
     double groovePlace() const                  { return grPlace.load(); }     // where in it the sound has got to: bar and place, as a number
     struct GrooveHit { double at = 0.0; float vel = 0.0f; };   // a note struck: its bar and its place in it, as a number (one on a bar line may come a sample under it: floor it with a ten-thousandth added); its velocity
     int grooveHits (int row, GrooveHit* into, int most) const; // the last of a lane's (most at most), the oldest first

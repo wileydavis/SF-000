@@ -6977,6 +6977,22 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        The pocket hangs from the top and is dragged as it was.
      - *Mine:* 2 BARS went with the page (no room under the graph); the bar or a beat of it. MAP is this lane's.
 
+## GROOVE sweeps, and no longer stops (Dec 2): the hundred and thirty-first build
+
+814. **You**, Dec 2, 16:14: "graph stops updating while playing and changes are made". 16:19: "and could the graph drawl
+     left to right along with the playhead, updating as it sweeps". 16:25: "essentially I weant to be able to fine tune
+     knobs and watch as the graphs move for real-time visual feedback for knob tweaking."
+     - **Why it stopped:** the bar's count is odd while the bar last finished is being emptied, and the page takes
+       nothing while it is odd. When the song's place stepped a hair back over a bar line and crossed it again in one
+       block (a followed clock set right, a jump), the bar turned twice and the count was left odd for good. Now a
+       step a hair back (under a fiftieth of a bar) is still the bar it is in, and the count is always even again at
+       the end of a block. The check steps it back twelve times: stuck from the first on the old code, a bar taken
+       each time now.
+     - **The sweep:** while the rig runs, the graph is the bar going on as far as it has got (a line there, a little
+       dark ahead of it) and the last bar from there on, drawn again thirty times a second: a knob turned shows behind
+       the line within the bar. Stopped, it is the last bar finished. HISTORY, FREEZE, MAP and the figures are still of
+       finished bars. A note is ticked behind the line once 80 ms have passed since it was struck.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,

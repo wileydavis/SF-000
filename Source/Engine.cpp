@@ -1021,6 +1021,23 @@ bool Engine::grooveTake (GrooveCopy& into) const
     return grSeq.load (std::memory_order_acquire) == seq;
 }
 
+bool Engine::grooveNow (GrooveCopy& into, double& place) const
+{
+    const auto seq = grSeq.load (std::memory_order_acquire);
+    if ((seq & 1u) != 0) return false;
+    const int cur = grCur.load (std::memory_order_acquire);
+    into.bar = grBarOf[(size_t) cur].load(); into.barMs = grMsOf[(size_t) cur].load();
+    const double p = grPlace.load();
+    place = juce::jlimit (0.0, 1.0, p - (double) into.bar);
+    for (int r = 0; r < kGrooveRows; ++r)
+        for (int b = 0; b < kGrooveBins; ++b)
+        {
+            into.full[(size_t) r][(size_t) b] = gr->full[(size_t) cur][(size_t) r][(size_t) b].load (std::memory_order_relaxed);
+            into.low[(size_t) r][(size_t) b] = gr->low[(size_t) cur][(size_t) r][(size_t) b].load (std::memory_order_relaxed);
+        }
+    return grSeq.load (std::memory_order_acquire) == seq && grCur.load (std::memory_order_acquire) == cur;
+}
+
 int Engine::grooveHits (int row, GrooveHit* into, int most) const
 {
     if (row < 0 || row >= kLanes) return 0;
@@ -3587,12 +3604,20 @@ void Engine::render (juce::AudioBuffer<float>& out)
         {
             const double q = (t0 + (double) i * bps) * 0.25;
             const juce::int64 bar = (juce::int64) std::floor (q);
+            // (the hundred and thirty-first build) a hair back over the line it has just crossed (a followed clock set right,
+            // a nudge): still the bar it is in, at its start. It turned twice in a block, and the count was left odd: the
+            // page waited on it for good. "graph stops updating while playing and changes are made"
+            if (grBarNow != std::numeric_limits<juce::int64>::min() && bar == grBarNow - 1 && (double) grBarNow - q < 0.02)
+            {
+                grBinOf[(size_t) i] = 0; grBufOf[(size_t) i] = cur;
+                continue;
+            }
             if (bar != grBarNow)
             {
                 if (grBarNow != std::numeric_limits<juce::int64>::min())
                 {
                     grTurned = true;
-                    grSeq.fetch_add (1, std::memory_order_acq_rel);       // (odd: the bar that was last finished is being emptied)
+                    if ((grSeq.load (std::memory_order_relaxed) & 1u) == 0) grSeq.fetch_add (1, std::memory_order_acq_rel);       // (odd: the bar that was last finished is being emptied; once, however often it turns)
                     cur ^= 1;
                     for (auto& row : gr->full[(size_t) cur]) for (auto& x : row) x.store (0.0f, std::memory_order_relaxed);
                     for (auto& row : gr->low[(size_t) cur]) for (auto& x : row) x.store (0.0f, std::memory_order_relaxed);
@@ -4092,7 +4117,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
         // block is the one to look at now
         grooveMeasure (kLanes, a2.getReadPointer (0), a2.getReadPointer (1), rg[0], n);
         grooveMeasure (kLanes + 1, bb2.getReadPointer (0), bb2.getReadPointer (1), rg[1], n);
-        if (grTurned) { grCur.store (grBufOf[(size_t) n - 1], std::memory_order_release); grSeq.fetch_add (1, std::memory_order_acq_rel); }
+        if (grTurned) { grCur.store (grBufOf[(size_t) n - 1], std::memory_order_release); if ((grSeq.load (std::memory_order_relaxed) & 1u) != 0) grSeq.fetch_add (1, std::memory_order_acq_rel); }      // (even again: always, at the end of the block)
     }
 
     float inPk = 0.0f;

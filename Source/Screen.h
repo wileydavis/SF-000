@@ -311,6 +311,9 @@ public:
     struct GrooveStat { int n = 0; double grid = 0.0, spread = 0.0, lag = 0.0, clear = 0.0; int clearN = 0; };     // (each lane's figures: GROOVE)
     GrooveStat testGrooveStat (int row) const { return grStat[(size_t) juce::jlimit (0, Engine::kGrooveRows - 1, row)]; }
     int testGrooveBars() const { return (int) grHist.size(); }
+    bool testGrooveSweeping (double& at) const { at = grViewAt; return grSweeping; }
+    float testGrooveView (int row, int from, int to) const      // the loudest drawn in those bins of a row, as the sweep has it
+    { float m = 0.0f; if (grView != nullptr) for (int b = std::max (0, from); b < std::min (Engine::kGrooveBins, to); ++b) m = std::max (m, grView->full[(size_t) row][(size_t) b]); return m; }
     void testGroove (int zoom, int beat, bool low, bool map) { grZoom = zoom; grBeat = beat; if (low != grLowOnly) grooveLow (low); grMapOn = map; repaint(); }
     juce::uint32 testLowShown() const { return lowShown; }
     static bool testIsPocket (const TestHit& h, int lane) { return h.kind == hPocket && h.a == lane; }      // a lane's pocket on the map
@@ -816,6 +819,11 @@ private:
     static constexpr int kGrHist = 8, kGrMapBars = 48, kGrMapBins = 384;
     std::vector<std::unique_ptr<Engine::GrooveCopy>> grHist;
     std::unique_ptr<Engine::GrooveCopy> grFrozen, grTake;
+    // (the hundred and thirty-first build) the sweep: the bar going on as far as it has got (grNow), and what is drawn
+    // (grView): that, up to where it has got, and the bar before it from there on
+    std::unique_ptr<Engine::GrooveCopy> grNow, grView;
+    double grViewAt = 0.0;                      // where the sweep is (0 to 1)
+    bool grSweeping = false;                    // the rig running and the sweep drawn
     struct GrMapRow { juce::int64 bar = -1; std::array<std::array<float, kGrMapBins>, Engine::kGrooveRows> lv {}; };
     std::vector<GrMapRow> grMap;
     std::array<std::vector<Engine::GrooveHit>, kLanes> grHits;

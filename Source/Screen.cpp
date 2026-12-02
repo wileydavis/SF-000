@@ -2256,16 +2256,20 @@ void Screen::drawLow (G& g, R r)
                 if (fill) { p.lineTo (gr.getRight(), gr.getBottom()); p.closeSubPath(); }
                 return p;
             };
-            if (grHist.empty())
+            if (grHist.empty() && ! grSweeping)
             {
                 g.setColour (juce::Colours::white.withAlpha (0.6f));
                 g.drawText ("NOTHING YET: A BAR AT A TIME WHILE THE RIG RUNS", R (gr.getX() + 6, gr.getY() + 3, gr.getWidth() - 12, 12), juce::Justification::centredLeft, false);
             }
             else
             {
-                const auto& cp = *grHist.back();
+                // what is drawn: while it runs, the sweep (this bar up to where it has got, the last bar from there on);
+                // stopped, the last bar finished
+                const auto& cp = grSweeping ? *grView : *grHist.back();
+                const Engine::GrooveCopy* last = grHist.empty() ? nullptr : grHist.back().get();
+                const int sweepBin = grSweeping ? juce::jlimit (0, kB, (int) (grViewAt * kB)) : kB;
                 // HISTORY: this lane's last eight bars, from the quietest any of them was to the loudest, pale
-                if (grHistOn && grHist.size() > 1)
+                if (grHistOn && grHist.size() > 1 && last != nullptr)
                 {
                     std::array<float, Engine::kGrooveBins> lo, hi;
                     lo.fill (1.0e9f); hi.fill (0.0f);
@@ -2304,8 +2308,19 @@ void Screen::drawLow (G& g, R r)
                 if (grFrozen != nullptr) { g.setColour (col::amber.withAlpha (0.95f)); g.strokePath (levelPath (*grFrozen, l, false), juce::PathStrokeType (1.4f)); }
                 // this lane's notes: where struck (pale), heard (bright, +ms) and gone (at the foot)
                 const double binMs = cp.barMs / (double) kB;
+                // (sweeping: this bar's notes struck far enough before where it has got to be heard, 80 ms; the last bar's from
+                // there on; no note is looked for across the sweep)
+                const int settled = std::max (0, sweepBin - (int) std::ceil (80.0 / binMs));
                 std::vector<groove::Note> v;
-                for (const auto& h : grHits[(size_t) l]) if ((juce::int64) std::floor (h.at + 1.0e-4) == cp.bar) v.push_back ({ (h.at - (double) cp.bar) * (double) kB, -1, -1, -1, h.vel });
+                std::vector<double> limit;
+                if (grSweeping)
+                {
+                    for (const auto& h : grHits[(size_t) l]) if ((juce::int64) std::floor (h.at + 1.0e-4) == cp.bar) { const double st = (h.at - (double) cp.bar) * (double) kB; if (st < settled) { v.push_back ({ st, -1, -1, -1, h.vel }); limit.push_back ((double) sweepBin); } }
+                    if (last != nullptr)
+                        for (const auto& h : grHits[(size_t) l]) if ((juce::int64) std::floor (h.at + 1.0e-4) == last->bar) { const double st = (h.at - (double) last->bar) * (double) kB; if (st >= sweepBin + 4) { v.push_back ({ st, -1, -1, -1, h.vel }); limit.push_back ((double) kB); } }
+                }
+                else
+                    for (const auto& h : grHits[(size_t) l]) if ((juce::int64) std::floor (h.at + 1.0e-4) == cp.bar) { v.push_back ({ (h.at - (double) cp.bar) * (double) kB, -1, -1, -1, h.vel }); limit.push_back ((double) kB); }
                 const auto& raw = (grLowOnly ? cp.low : cp.full)[(size_t) l];
                 groove::held (raw, groove::holdOf (cp, l, binMs), env);
                 const float least = groove::floorOf (raw);
@@ -2313,7 +2328,7 @@ void Screen::drawLow (G& g, R r)
                 for (size_t i = 0; i < v.size(); ++i)
                 {
                     auto& nt = v[i];
-                    groove::find (raw, env, binMs, nt, i + 1 < v.size() ? v[i + 1].struck : (double) kB, least);
+                    groove::find (raw, env, binMs, nt, std::min (limit[i], i + 1 < v.size() ? v[i + 1].struck : (double) kB), least);
                     g.setColour (juce::Colours::white.withAlpha (0.45f)); g.fillRect (R (xOf (nt.struck) - 0.5f, gr.getY(), 1.0f, 10.0f));
                     if (nt.heard >= 0)
                     {
@@ -2331,6 +2346,17 @@ void Screen::drawLow (G& g, R r)
                         const float xg = xOf (nt.gone + 0.5);
                         g.setColour (juce::Colours::white.withAlpha (0.9f)); g.fillRect (R (xg - 1.0f, gr.getBottom() - 9, 2.0f, 9.0f)); g.fillRect (R (xg - 5.0f, gr.getBottom() - 2, 5.0f, 2.0f));
                     }
+                }
+            }
+            if (grSweeping)
+            {
+                // the sweep's edge: a line where it has got to, and a little dark ahead of it
+                const double at = grViewAt * kB;
+                if (at >= from && at <= from + span)
+                {
+                    const float xs = xOf (at);
+                    g.setColour (Colour (0xff0b0c0b)); g.fillRect (R (xs + 1.0f, gr.getY(), 5.0f, gr.getHeight()));
+                    g.setColour (juce::Colours::white.withAlpha (0.55f)); g.fillRect (R (xs - 0.5f, gr.getY(), 1.5f, gr.getHeight()));
                 }
             }
             if (has)
@@ -7069,6 +7095,29 @@ void Screen::timerCallback()
             {
                 if (grTake == nullptr) grTake = std::make_unique<Engine::GrooveCopy>();
                 if (eng.grooveTake (*grTake) && grTake->bar >= 0) { grSeen = d; grooveTook(); }
+            }
+            // the sweep (Wiley, Dec 2: "could the graph drawl left to right along with the playhead, updating as it sweeps"):
+            // while the rig runs, the bar going on up to where it has got, the bar before it from there on
+            grSweeping = false;
+            if (eng.isRunning())
+            {
+                if (grNow == nullptr) { grNow = std::make_unique<Engine::GrooveCopy>(); grView = std::make_unique<Engine::GrooveCopy>(); }
+                double at = 0.0;
+                if (eng.grooveNow (*grNow, at) && grNow->bar >= 0)
+                {
+                    const int upTo = juce::jlimit (0, Engine::kGrooveBins, (int) (at * Engine::kGrooveBins));
+                    const Engine::GrooveCopy* before = grHist.empty() ? nullptr : grHist.back().get();
+                    grView->bar = grNow->bar; grView->barMs = grNow->barMs;
+                    for (int r = 0; r < Engine::kGrooveRows; ++r)
+                        for (int b = 0; b < Engine::kGrooveBins; ++b)
+                        {
+                            const bool now = b < upTo;
+                            grView->full[(size_t) r][(size_t) b] = now ? grNow->full[(size_t) r][(size_t) b] : before != nullptr ? before->full[(size_t) r][(size_t) b] : 0.0f;
+                            grView->low[(size_t) r][(size_t) b] = now ? grNow->low[(size_t) r][(size_t) b] : before != nullptr ? before->low[(size_t) r][(size_t) b] : 0.0f;
+                        }
+                    grViewAt = at; grSweeping = true;
+                }
+                else if (grView != nullptr && grView->bar >= 0) grSweeping = true;     // (a bar finishing as it was copied: the last view, once more)
             }
         }
     }

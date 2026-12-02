@@ -5867,6 +5867,31 @@ static void grooveTest (int& bad)
         check (ok && dub > 1.0e-3f, "the kick sent to DUB: DUB's row has its echoes (" + juce::String (juce::Decibels::gainToDecibels (dub), 1) + " dB)");
         e.set (cx::lane (kick, cx::kSendA), 0.0f, 0.0);
     }
+    // (the hundred and thirty-first build) the song's place set back a hair over a bar line, and moved about, many times: a
+    // bar is still taken every bar. It turned twice in a block and left its count odd, and nothing more was taken.
+    {
+        auto takeNow = [&] { auto t = std::make_unique<Engine::GrooveCopy>(); return e.grooveTake (*t) ? t->bar : (juce::int64) -1; };
+        const double barBeats = 4.0, blockBeats = 256.0 / 48000.0 * e.tempo() / 60.0;
+        int stuckAt = -1, taken = 0;
+        juce::int64 last = takeNow();
+        for (int k = 0; k < 12; ++k)
+        {
+            // to just past the next bar line, then a hair back over it (and, every third time, a jump of a few beats on)
+            const auto d0 = e.grooveDone();
+            for (int i = 0; i < (int) (barBeats / blockBeats) + 2 && e.grooveDone() == d0; ++i) e.render (b);
+            // (back so that the next block starts 100 samples before the line it has just crossed, and crosses it again)
+            const double past = e.groovePlace() - std::floor (e.groovePlace());
+            e.moveForTests (-(past * barBeats + 100.0 * blockBeats / 256.0));
+            run (0.05);
+            if (k % 3 == 2) e.moveForTests (2.5);
+            run (0.05);
+            const auto now = takeNow();
+            if (now < 0 && stuckAt < 0) stuckAt = k;
+            if (now >= 0 && now != last) { ++taken; last = now; }
+        }
+        check (stuckAt < 0 && taken >= 10, "the song's place set back a hair over a bar line twelve times, and jumped on four: a bar still taken each time (" + juce::String (taken) + " of 12"
+               + (stuckAt >= 0 ? ", stuck from the " + juce::String (stuckAt + 1) + ")" : juce::String (")")));
+    }
     // shut, nothing more; a print, nothing
     e.watchGroove (false);
     const auto shut = e.grooveDone();
@@ -11436,6 +11461,28 @@ static int uiTest()
         click (keyOf[8]); draw(); click (keyOf[8]); draw(); click (keyOf[9]); draw();
         sc.testGroove (1, 0, false, false); draw();
         check (dubShown && beats == 4 && sc.testLowShown() == shownWas, "DUB's key puts its row in the graph and takes it out again; BEAT puts its four beats up; LOW, HISTORY, FREEZE and MAP drawn");
+        // (the hundred and thirty-first build) the sweep: while it runs the graph is this bar as far as it has got, and the
+        // last from there on. Wiley, Dec 2: "essentially I weant to be able to fine tune knobs and watch as the graphs move
+        // for real-time visual feedback for knob tweaking." KICK muted part of the way through a bar: before the bar is out,
+        // the graph has it silent behind the sweep and as it was ahead of it
+        {
+            const int kB = Engine::kGrooveBins;
+            // to a quarter of the way into a bar
+            for (int k = 0; k < 4 * perBar; ++k) { audio (1); sc.testTick(); double at = 0.0; if (sc.testGrooveSweeping (at) && at > 0.20 && at < 0.30) break; }
+            double at0 = 0.0; const bool sweeping = sc.testGrooveSweeping (at0);
+            ses.userSet (cx::lane (kickLane, cx::kMute), 1.0f);
+            for (int k = 0; k < perBar / 2; ++k) { audio (1); if (k % 3 == 0) sc.testTick(); }
+            sc.testTick();
+            double at1 = 0.0; sc.testGrooveSweeping (at1);
+            const int muteBin = (int) (at0 * kB), nowBin = (int) (at1 * kB);
+            const float behind = sc.testGrooveView (kickLane, muteBin + 80, nowBin - 2);      // (80 bins: the kick that was sounding let go)
+            const float ahead = sc.testGrooveView (kickLane, nowBin + 8, kB);
+            ses.userSet (cx::lane (kickLane, cx::kMute), 0.0f);
+            check (sweeping && at1 > at0 + 0.3 && at1 < 1.0 && behind < 1.0e-3f && ahead > 0.05f,
+                   ("the graph sweeps with the bar: KICK muted " + juce::String ((int) std::lround (at0 * 100.0)) + " % of the way through a bar, and by " + juce::String ((int) std::lround (at1 * 100.0)) + " % it is silent behind the sweep ("
+                    + juce::String (juce::Decibels::gainToDecibels (behind, -150.0f), 0) + " dB) and as the last bar had it ahead (" + juce::String (juce::Decibels::gainToDecibels (ahead), 1) + " dB), before the bar is out").toRawUTF8());
+            draw();
+        }
         // this lane on another: BASS's CONFIG, the same rows, its own figures
         sc.showConfig ({ 0, bassLane, 0 }); sc.testTick(); draw();
         const bool still = e.grooveWatched();
