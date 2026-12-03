@@ -936,7 +936,7 @@ bool Engine::heard (Heard& h, int wantBars, bool heldOnly, juce::uint32 stamp, b
     // stopped rig idles at -40 dB, the lead's lane)
     if (h.audio.getMagnitude (0, len) < 1.0e-4f) return false;
     if (bars == 0 && h.audio.getRMSLevel (0, 0, len) < 0.03f) return false;
-    if (withStems && bars > 0 && from - masterLat.load() >= 0 && end - (from - masterLat.load()) <= kTape - 65536)
+    if (withStems && from - masterLat.load() >= 0 && end - (from - masterLat.load()) <= kTape - 65536)      // (and its last seconds where no clock ran: RESAMPLE's lane)
     {
         // (a stem goes into the mix the master's delay before its sound leaves the master: its bars are that much earlier on its tape)
         const int sat = (int) ((from - masterLat.load()) & (kTape - 1)), sfirst = std::min (len, kTape - sat);
@@ -980,6 +980,53 @@ void Engine::pushClock (juce::uint8 byte, double dueMs, juce::int64 sample)
 {
     const auto w = clockFifo.write (1);
     if (w.blockSize1 > 0) clockQ[(size_t) w.startIndex1] = { dueMs, sample, byte };
+}
+
+// ---- RECORD (the hundred and thirty-second build)
+bool Engine::takeStart()
+{
+    if (inOpen.load() <= 0 || takeOn.load()) return false;
+    const auto most = (size_t) (sr * kTakeMostSec);
+    if (takeL.size() != most) { takeL.assign (most, 0.0f); takeR.assign (most, 0.0f); }
+    takeLen = 0; takeFrom = -1; takeBarN = 0; takeEnded = false;
+    takeOn = true;
+    return true;
+}
+
+// What came in this block, onto the take while it runs (where it started marked on the first); full, it stops itself.
+void Engine::takeIn (const float* l, const float* r, int n, int)
+{
+    if (! takeOn.load (std::memory_order_acquire)) return;
+    if (takeFrom.load (std::memory_order_relaxed) < 0) takeFrom.store (devCount.load (std::memory_order_relaxed));
+    const juce::int64 at = takeLen.load (std::memory_order_relaxed);
+    const int fits = (int) std::min<juce::int64> ((juce::int64) n, (juce::int64) takeL.size() - at);
+    if (fits > 0)
+    {
+        std::copy (l, l + fits, takeL.data() + at);
+        std::copy (r, r + fits, takeR.data() + at);
+        takeLen.store (at + fits, std::memory_order_release);
+    }
+    if (fits < n) { takeEnded = true; takeOn = false; }
+}
+
+// The take, once stopped: from the first bar line it holds to the last, as the player heard them (each line the sound's
+// way out and the way back in later among what came in); fewer than two lines in it, all of it as it came.
+bool Engine::takeGet (Take& into)
+{
+    into = Take(); into.sampleRate = sr;
+    if (takeOn.load()) return false;
+    const juce::int64 len = takeLen.load(), from = takeFrom.load();
+    if (len < (juce::int64) (sr * 0.05) || from < 0) return false;
+    const juce::int64 lag = (juce::int64) std::llround ((double) soundsAfterMs() * sr / 1000.0) + (juce::int64) inLat.load();
+    std::vector<juce::int64> at;
+    for (int k = 0; k < takeBarN.load(); ++k) { const juce::int64 x = takeBars[(size_t) k].load() + lag - from; if (x >= 0 && x <= len) at.push_back (x); }
+    juce::int64 a = 0, b = len;
+    if (at.size() >= 2) { a = at.front(); b = at.back(); into.bars = (int) at.size() - 1; }
+    const int n = (int) (b - a);
+    into.audio.setSize (2, n);
+    into.audio.copyFrom (0, 0, takeL.data() + a, n);
+    into.audio.copyFrom (1, 0, takeR.data() + a, n);
+    return true;
 }
 
 // ---- GROOVE (the hundred and twenty-ninth build)
@@ -3591,6 +3638,17 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const bool anyRetSolo = retSolo[0] || retSolo[1];
     const float dryNow = anyRetSolo ? 0.0f : 1.0f;
     const float fall = (float) (30.0 * n / sr);      // meters fall 30 dB a second
+    // RECORD: a bar line in this block, while a take runs, marked where it falls among the samples the device has played
+    if (takeOn.load (std::memory_order_relaxed) && run)
+    {
+        const double bps = blockBpm / 60.0 / sr;
+        const double line = std::ceil (ppq / 4.0) * 4.0;         // (the next bar line, or the one it is on)
+        if (line < ppq + (double) n * bps)
+        {
+            const int k = takeBarN.load (std::memory_order_relaxed);
+            if (k < kTakeBars) { takeBars[(size_t) k].store (devCount.load (std::memory_order_relaxed) + (juce::int64) std::llround ((line - ppq) / bps)); takeBarN.store (k + 1, std::memory_order_release); }
+        }
+    }
     // GROOVE: which bin of which bar each sample of this block is heard in at the mix (the lanes leave as late as the latest:
     // the bar as it is heard is maxLat behind where the sequencer is); a new bar empties the other half and is it from there
     grLive = grooveOn.load (std::memory_order_relaxed) && run && ! offline;
@@ -4234,10 +4292,21 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* d)
     devBufMs = (double) d->getCurrentBufferSizeSamples() * 1000.0 / d->getCurrentSampleRate();
     devBlock = d->getCurrentBufferSizeSamples();
     outMs = (float) ((double) d->getOutputLatencyInSamples() * 1000.0 / d->getCurrentSampleRate());
+    inLat = d->getInputLatencyInSamples();                  // (RECORD: the way back in)
+    inOpen = d->getActiveInputChannels().countNumberOfSetBits();
 }
 
-void Engine::audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outData, int numOut, int numSamples, const juce::AudioIODeviceCallbackContext&)
+void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int numIn, float* const* outData, int numOut, int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
+    // RECORD: the inputs (the first one alone is both sides), and how loud they are
+    const float* inL = numIn > 0 ? inData[0] : nullptr;
+    const float* inR = numIn > 1 && inData[1] != nullptr ? inData[1] : inL;
+    if (inL != nullptr)
+    {
+        float m = 0.0f;
+        for (int i = 0; i < numSamples; ++i) m = std::max (m, std::max (std::abs (inL[i]), std::abs (inR[i])));
+        if (m > inPeak.load (std::memory_order_relaxed)) inPeak.store (m, std::memory_order_relaxed);
+    }
     const auto t0 = juce::Time::getHighResolutionTicks();
     const double calledMs = juce::Time::getMillisecondCounterHiRes();
     int done = 0;
@@ -4247,6 +4316,8 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const*, int, float* 
         juce::AudioBuffer<float> w (work.getArrayOfWritePointers(), 2, n);
         wallMs = calledMs + (double) done * 1000.0 / sr;
         render (w);
+        if (inL != nullptr) takeIn (inL + done, inR + done, n, 0);
+        devCount.fetch_add (n, std::memory_order_relaxed);
         for (int ch = 0; ch < numOut; ++ch)
             if (outData[ch] != nullptr)
             {

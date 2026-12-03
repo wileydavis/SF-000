@@ -6993,6 +6993,22 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        the line within the bar. Stopped, it is the last bar finished. HISTORY, FREEZE, MAP and the figures are still of
        finished bars. A note is ticked behind the line once 80 ms have passed since it was struck.
 
+## RESAMPLE takes its lane; RECORD takes what comes in (Dec 2): the hundred and thirty-second build
+
+815. **You**, Dec 2, 19:08: "for resample, it seems to capture all the lanes, when it should probably just capture thae
+     lane and ny effects on that lane." and "also, let's add a way to record directly into the sampler."
+     - **RESAMPLE** now takes the lane alone, from the tape each lane keeps of its last bars: as it went into the mix,
+       after its inserts, its EQ and its fader. The sends' returns (DUB, SPACE) and the master are not in it. *Mine:*
+       after the fader, so what you take is what you were hearing of it; a muted lane has nothing, and says so.
+     - **RECORD**, a key left of RESAMPLE in a lane's CONFIG: press to start, press again to keep it. It takes the
+       inputs chosen in SETUP (a new INPUT row there; macOS asks once for the microphone, which is how it names any
+       input). *Mine:* with the rig running the take is cut to whole bars, from its first bar line to its last, as the
+       bar lines were heard and came back in: the way out (the look-ahead, a buffer's wait, the interface's output
+       latency) and the way back in (its input latency) allowed for, so a loop played along with the rig lands on the
+       grid. Under two bar lines, or stopped, it keeps all of it. At most two minutes, then it keeps itself. Closing
+       CONFIG or going to another panel keeps what came in so far. Written into the library's samples as RECORD and
+       the time, loaded as LOAD would; silence is not kept.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
@@ -7644,4 +7660,7 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
   step holds and says with KEY OFF, at A and at D, with KEY FOLLOW on and off, lit by the
   mouse, by the E16's STEP and VEL, and by a generator. Not on the Mac, and I have not heard
   that what a step says is the note that plays: the suite's code does the moving, unchanged.
+- **RECORD (815)** is checked with made-up inputs (their bar lines, the way out and back in), and the key on the drawn
+  screen. Not with an interface: whether a loop played along lands on the grid depends on the latencies your
+  interface reports. If takes come in early or late by the same amount each time, tell me by how much.
 - The mix is balanced by measurement: levels, loudness, peak. It needs ears.

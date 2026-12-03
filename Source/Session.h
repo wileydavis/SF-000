@@ -463,6 +463,14 @@ public:
     // loaded as LOAD would. What the rig just played is then something to slice, loop and make grains of. What it did,
     // in a few words (they are shown on one line).
     juce::String resampleInto (int lane);
+    // (the hundred and thirty-second build) RESAMPLE takes this lane alone: Wiley, Dec 2: "for resample, it seems to capture
+    // all the lanes, when it should probably just capture thae lane and ny effects on that lane." Its last four bars as it
+    // went into the mix (its instrument, inserts, EQ and fader; not the returns or the master). RECORD: Wiley, Dec 2:
+    // "also, let's add a way to record directly into the sampler." What came in at the inputs, from when RECORD was
+    // pressed to when it was pressed again, cut to whole bars of the rig as the player heard them (if it ran), becomes
+    // the lane's sample, kept in the library as RECORD and the time.
+    juce::String recordInto (int lane);
+    juce::String sampleFrom (int lane, juce::AudioBuffer<float>& audio, double rate, const juce::String& name);       // (written, kept and loaded: what went wrong, or empty)
     // A snapshot's sound is the bars the rig held its state through. Taken while something had just
     // moved (or was still travelling), it waits for four such bars; this looks whether they have
     // come. If the rig moves on first it takes what was held, or failing that the bars it was taken

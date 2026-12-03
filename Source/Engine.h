@@ -285,6 +285,25 @@ public:
     float insidePartMs() const                  { return insideMs.load(); }
     void setOutputDelayForTests (float ms)      { outMs = ms; }
 
+    // ---- RECORD (the hundred and thirty-second build): what comes in at the inputs (SETUP: an input pair), taken into a lane's
+    // sampler. Started and stopped by hand; while it runs the bar lines are marked as the player heard them, so the take
+    // can be cut to whole bars of what was played along to them: the sound's way out to the ear (the wait, the interface,
+    // the look-ahead) and the way back in (the interface's input) are both allowed for.
+    static constexpr double kTakeMostSec = 120.0;
+    bool takeStart();                            // message thread: false if nothing comes in (no input open)
+    void takeStop()                             { takeOn = false; }
+    bool taking() const                         { return takeOn.load(); }
+    bool takeFull() const                       { return takeEnded.load() && ! takeOn.load() && takeLen.load() > 0; }      // (it stopped itself: as long as a take can be)
+    double takeSeconds() const                  { return (double) takeLen.load() / sr; }
+    int inputsOpen() const                      { return inOpen.load(); }
+    float inputPeak()                           { return inPeak.exchange (0.0f); }      // the loudest in since it was last asked
+    struct Take { juce::AudioBuffer<float> audio; double sampleRate = 48000.0; int bars = 0; };
+    bool takeGet (Take& into);                  // message thread, once stopped: whole bars of it where the rig ran, else as it came
+    void setInputLatencyForTests (int samples)  { inLat = samples; }
+    void takeInputForTests (const float* l, const float* r, int n) { takeIn (l, r, n, 0); devCount += n; }
+    void setInputsForTests (int open)           { inOpen = open; }
+    std::vector<juce::int64> takeBarsForTests() const { std::vector<juce::int64> v; for (int k = 0; k < takeBarN.load(); ++k) v.push_back (takeBars[(size_t) k].load()); return v; }
+
     // ---- the last bars as they were heard: a snapshot takes its sound and its profile from here.
     // The output is kept on a tape that goes round (some twenty seconds), with where the bar lines
     // fell and how much of each lane and return there was.
@@ -989,6 +1008,18 @@ private:
     bool wasRunning = false;
     double ppq = 0.0, gClock = 0.0, blockBpm = 132.0;
     double devBufMs = 0.0;                      // the device's buffer; 0 with no device (a test: the block it renders)
+    // RECORD: the take (made room for when it starts), how much of it there is, where it started and where the bar lines
+    // fell (in samples the device has played since it started), the inputs open and their loudest
+    std::vector<float> takeL, takeR;
+    std::atomic<juce::int64> takeLen { 0 }, takeFrom { -1 };
+    std::atomic<bool> takeOn { false }, takeEnded { false };
+    static constexpr int kTakeBars = 1024;
+    std::array<std::atomic<juce::int64>, kTakeBars> takeBars {};
+    std::atomic<int> takeBarN { 0 };
+    std::atomic<int> inOpen { 0 }, inLat { 0 };
+    std::atomic<float> inPeak { 0.0f };
+    std::atomic<juce::int64> devCount { 0 };    // samples rendered for the device (or a test) since it started
+    void takeIn (const float* l, const float* r, int n, int at);       // audio thread
     int64_t samplesDone = 0;
     std::atomic<double> ppqShown { 0.0 };
     std::atomic<uint64_t> blockCount { 0 };

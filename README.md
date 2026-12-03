@@ -626,9 +626,14 @@ the mix, and it names every one of those that still acts.** A file longer than t
 its lit steps never plays through, since every lit step starts it again: PLAIN says so, and
 how long a sequence plays all of it.
 
-**RESAMPLE**, a key beside LOAD: the last four bars the rig played (its whole output, from a bar
-line) become this lane's sample, written into the library's samples as RESAMPLE and the date
-and time. Every lane reads **five minutes** of a file; a file is read whole into memory as it
+**RESAMPLE**, a key beside LOAD: this lane's last four bars (the lane alone, after its inserts,
+EQ and fader; not the returns or the master), from a bar line, become its sample, written into
+the library's samples as RESAMPLE and the date and time.
+
+**RECORD**, left of RESAMPLE: what comes in (the inputs chosen in SETUP) into this lane's
+sampler. Press to start, press again to keep it. With the rig running it is cut to whole bars as
+the bar lines were heard, the interface's way out and back in allowed for; otherwise all of it.
+Two minutes at most. Written as RECORD and the time, loaded as LOAD would. Every lane reads **five minutes** of a file; a file is read whole into memory as it
 is loaded: five minutes is about a quarter of a gigabyte and a moment's pause.
 
 **The lane EQ** (eightieth build), at the foot of every lane's CONFIG: eight bands, on a graph.

@@ -2225,33 +2225,52 @@ juce::String Session::loopSays (int lane, const SampleSays& says) const
 juce::String Session::resampleInto (int lane)
 {
     if (lane < 0 || lane >= kLanes) return {};
-    // the last four bars the rig played, from a bar line, as they left the master (the engine's own tape of them, which
-    // is what a snapshot's bars are taken from): or its last seconds, where no clock was running
+    // this lane's last four bars as it went into the mix, from a bar line (the engine's own tapes of what the mix is made
+    // of, which is what a snapshot's bars are taken with): or its last seconds, where no clock was running
     Engine::Heard h;
-    if (! engine.lastHeard (h, 4) || h.audio.getNumSamples() < 2 || h.sampleRate <= 0.0) return "NOTHING HAS PLAYED YET TO RESAMPLE";
+    if (! engine.lastHeard (h, 4, true) || h.sampleRate <= 0.0 || (int) h.stems.size() <= lane) return "NOTHING HAS PLAYED YET TO RESAMPLE";
     juce::AudioBuffer<float> bars;
-    bars.makeCopyOf (h.audio);
-    if (bars.getNumChannels() < 2) return "NOTHING HAS PLAYED YET TO RESAMPLE";
-    // (a file holds no more than full scale: bars that ran over it are written that much quieter)
-    if (const float peak = bars.getMagnitude (0, bars.getNumSamples()); peak > 0.98f) bars.applyGain (0.98f / peak);
+    bars.makeCopyOf (h.stems[(size_t) lane]);
+    if (bars.getNumChannels() < 2 || bars.getNumSamples() < 2) return "NOTHING HAS PLAYED YET TO RESAMPLE";
+    if (bars.getMagnitude (0, bars.getNumSamples()) < 1.0e-4f) return "THIS LANE PLAYED NOTHING IN " + juce::String (h.bars > 0 ? "ITS LAST " + juce::String (h.bars) + " BARS" : juce::String ("ITS LAST SECONDS")) + " (A MUTED LANE PLAYS NOTHING INTO THE MIX)";
+    if (const auto bad = sampleFrom (lane, bars, h.sampleRate, "RESAMPLE"); bad.isNotEmpty()) return bad;
+    return h.bars > 0 ? "THIS LANE'S LAST " + juce::String (h.bars) + (h.bars == 1 ? " BAR IS" : " BARS ARE") + " ITS SAMPLE" : juce::String ("THIS LANE'S LAST SECONDS ARE ITS SAMPLE");
+}
+
+juce::String Session::recordInto (int lane)
+{
+    if (lane < 0 || lane >= kLanes) return {};
+    Engine::Take t;
+    if (! engine.takeGet (t) || t.audio.getNumSamples() < 2) return "NOTHING CAME IN TO RECORD";
+    if (t.audio.getMagnitude (0, t.audio.getNumSamples()) < 1.0e-4f) return "WHAT CAME IN WAS SILENT: NOTHING KEPT (SETUP: WHICH INPUT)";
+    if (const auto bad = sampleFrom (lane, t.audio, t.sampleRate, "RECORD"); bad.isNotEmpty()) return bad;
+    const juce::String secs = juce::String (t.audio.getNumSamples() / t.sampleRate, 1);
+    return t.bars > 0 ? juce::String (t.bars) + (t.bars == 1 ? " BAR" : " BARS") + " RECORDED (" + secs + " S): THIS LANE'S SAMPLE" : secs + " S RECORDED: THIS LANE'S SAMPLE";
+}
+
+// Written as a file into the library's samples (the name and the time), and the lane given it.
+juce::String Session::sampleFrom (int lane, juce::AudioBuffer<float>& audio, double rate, const juce::String& name)
+{
+    // (a file holds no more than full scale: what ran over it is written that much quieter)
+    if (const float peak = audio.getMagnitude (0, audio.getNumSamples()); peak > 0.98f) audio.applyGain (0.98f / peak);
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SF-000 resample");
     dir.createDirectory();
-    const auto file = dir.getChildFile ("RESAMPLE " + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".wav");
+    const auto file = dir.getChildFile (name + " " + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".wav");
     file.deleteFile();
     {
         juce::WavAudioFormat wav;
         auto out = file.createOutputStream();
-        if (out == nullptr) return "COULD NOT WRITE THE RESAMPLE";
-        std::unique_ptr<juce::AudioFormatWriter> w { wav.createWriterFor (out.get(), h.sampleRate, 2, 24, {}, 0) };
-        if (w == nullptr) return "COULD NOT WRITE THE RESAMPLE";
+        if (out == nullptr) return "COULD NOT WRITE THE " + name;
+        std::unique_ptr<juce::AudioFormatWriter> w { wav.createWriterFor (out.get(), rate, 2, 24, {}, 0) };
+        if (w == nullptr) return "COULD NOT WRITE THE " + name;
         out.release();
-        w->writeFromAudioSampleBuffer (bars, 0, bars.getNumSamples());
+        w->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
     }
     const juce::String kept = keepSample (file.getFullPathName());
-    if (! engine.loadFile (lane, juce::File (kept))) return "COULD NOT READ THE RESAMPLE BACK";
+    if (! engine.loadFile (lane, juce::File (kept))) return "COULD NOT READ THE " + name + " BACK";
     if (kept != file.getFullPathName()) file.deleteFile();          // (the library has its copy)
     touch();
-    return h.bars > 0 ? "THE LAST " + juce::String (h.bars) + (h.bars == 1 ? " BAR IS" : " BARS ARE") + " THIS LANE'S SAMPLE" : juce::String ("THE LAST SECONDS ARE THIS LANE'S SAMPLE");
+    return {};
 }
 
 juce::String Session::samplePlain (int lane)

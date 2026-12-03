@@ -4213,7 +4213,7 @@ static void samplerTest (int& bad)
         choose (lead, "sp_notes", "PITCH");
         Pattern one; one.steps[0].on = true; one.steps[0].gate = 4.0f; one.steps[0].octave = says.rootNote / 12 - 2; one.steps[0].note = says.rootNote % 12;
         const auto x = bar (lead, one);
-        resampleSays = none && did.contains ("THE LAST 4 BARS ARE THIS LANE'S SAMPLE") && now.getFileName().startsWith ("RESAMPLE ") && now.existsAsFile() && says.has && std::abs (seconds - due) < 0.05 && tone (x, 480, 4800) == 1;
+        resampleSays = none && did.contains ("THIS LANE'S LAST 4 BARS ARE ITS SAMPLE") && now.getFileName().startsWith ("RESAMPLE ") && now.existsAsFile() && says.has && std::abs (seconds - due) < 0.05 && tone (x, 480, 4800) == 1;
         if (! resampleSays) std::printf ("    (resample: with nothing played \"%s\"; then \"%s\", file %s, %.2f s of a due %.2f, tone %d)\n", told.toRawUTF8(), did.toRawUTF8(), now.getFullPathName().toRawUTF8(), seconds, due, tone (x, 480, 4800));
         now.deleteFile();
     }
@@ -5793,6 +5793,91 @@ static void namesTest (int& bad)
     }
 }
 
+// (the hundred and thirty-second build) RESAMPLE takes its lane alone, and RECORD takes what comes in. Wiley, Dec 2: "for
+// resample, it seems to capture all the lanes, when it should probably just capture thae lane and ny effects on that
+// lane." and "also, let's add a way to record directly into the sampler."
+static void recordTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("RESAMPLE takes its lane alone; RECORD takes what comes in (the hundred and thirty-second build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    const int bass = laneOf ("bass"), lead = laneOf ("lead");
+    auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    juce::AudioBuffer<float> b (2, 256);
+    auto run = [&] (double secs) { for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i) e.render (b); };
+    // only BASS plays: RESAMPLE into LEAD finds nothing of LEAD's own; LEAD plays too: its last four bars, and the bass not in them
+    for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+    Pattern low; low.length = 16; for (int st = 0; st < 16; st += 4) { low.steps[(size_t) st].on = true; low.steps[(size_t) st].octave = 1; low.steps[(size_t) st].gate = 3.0f; }
+    e.setPattern (bass, low);
+    e.setRunning (true); run (9.0);
+    const auto alone = ses.resampleInto (lead);
+    const bool leadEmpty = e.laneFile (lead).isEmpty() || ! juce::File (e.laneFile (lead)).getFileName().startsWith ("RESAMPLE");
+    check (alone.contains ("THIS LANE PLAYED NOTHING") && leadEmpty, "BASS alone playing: RESAMPLE on LEAD keeps nothing (\"" + alone + "\")");
+    {
+        Engine::Heard h;
+        const bool got = e.lastHeard (h, 4, true);
+        const float bassIn = got && (int) h.stems.size() > bass ? h.stems[(size_t) bass].getMagnitude (0, h.stems[(size_t) bass].getNumSamples()) : 0.0f;
+        const float leadIn = got && (int) h.stems.size() > lead ? h.stems[(size_t) lead].getMagnitude (0, h.stems[(size_t) lead].getNumSamples()) : 1.0f;
+        check (got && bassIn > 0.01f && leadIn < 1.0e-4f, "each lane's bars on its own tape: BASS's " + juce::String (juce::Decibels::gainToDecibels (bassIn), 1) + " dB, LEAD's silent");
+    }
+    // RECORD: nothing open, nothing taken
+    check (! e.takeStart(), "with no input open RECORD starts nothing");
+    // the inputs: each sample's value is which sample it is (so the take says where it was cut); the way back in 100
+    // samples, the way out 5 ms (and the look-ahead, and the wait for a buffer, as the rig has them)
+    e.setInputsForTests (2); e.setInputLatencyForTests (100); e.setOutputDelayForTests (5.0f);
+    juce::int64 count = 0;
+    std::vector<float> in (256);
+    auto runIn = [&] (double secs)
+    {
+        for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i)
+        {
+            e.render (b);
+            for (int k = 0; k < 256; ++k) in[(size_t) k] = (float) (count + k);
+            e.takeInputForTests (in.data(), in.data(), 256);
+            count += 256;
+        }
+    };
+    runIn (1.0);
+    const bool started = e.takeStart() && e.taking();
+    const double barS = 4.0 * 60.0 / e.tempo();
+    runIn (barS * 3.4);
+    e.takeStop();
+    const auto marks = e.takeBarsForTests();
+    Engine::Take t;
+    const bool got = e.takeGet (t);
+    const juce::int64 lag = (juce::int64) std::llround ((double) e.soundsAfterMs() * 48000.0 / 1000.0) + 100;
+    bool spaced = marks.size() >= 3;
+    for (size_t k = 1; k < marks.size(); ++k) spaced = spaced && std::abs ((double) (marks[k] - marks[k - 1]) - barS * 48000.0) <= 1.0;
+    const double first = got && t.audio.getNumSamples() > 0 ? (double) t.audio.getSample (0, 0) : -1.0;
+    bool onMark = false; for (auto m : marks) onMark = onMark || std::abs (first - (double) (m + lag)) < 0.5;
+    const double lenBars = got ? (double) t.audio.getNumSamples() / (barS * 48000.0) : 0.0;
+    check (started && got && spaced && onMark && t.bars >= 2 && std::abs (lenBars - std::round (lenBars)) < 0.001 && (int) std::round (lenBars) == t.bars,
+           "RECORD for 3.4 bars: " + juce::String (t.bars) + " whole bars kept (" + juce::String (lenBars, 3) + "), from a bar line as it was heard and came back in, the way out and back in ("
+           + juce::String ((int) lag) + " samples) allowed for; the bar lines a bar apart");
+    // into the lane: its sample, kept as RECORD
+    {
+        // (a tone in, so it is not silent)
+        auto tone = [&] (double secs) { for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i) { e.render (b); for (int k = 0; k < 256; ++k) in[(size_t) k] = 0.3f * (float) std::sin ((double) (count + k) * 0.0576); e.takeInputForTests (in.data(), in.data(), 256); count += 256; } };
+        e.takeStart(); tone (barS * 2.5); e.takeStop();
+        const auto said = ses.recordInto (lead);
+        const juce::File f (e.laneFile (lead));
+        check (said.contains ("RECORDED") && f.getFileName().startsWith ("RECORD ") && f.existsAsFile(), "and into LEAD's sampler: \"" + said + "\", kept as " + f.getFileName());
+        f.deleteFile();
+        // silence in: nothing kept
+        e.takeStart(); runIn (0.0); for (int i = 0; i < 200; ++i) { e.render (b); std::fill (in.begin(), in.end(), 0.0f); e.takeInputForTests (in.data(), in.data(), 256); }
+        e.takeStop();
+        check (ses.recordInto (lead).contains ("SILENT"), "silence in: nothing kept, and it says so");
+    }
+    // full: it stops itself
+    {
+        e.takeStart();
+        for (int i = 0; i < (int) (Engine::kTakeMostSec * 48000.0 / 256.0) + 4; ++i) { for (int k = 0; k < 256; ++k) in[(size_t) k] = 0.1f; e.takeInputForTests (in.data(), in.data(), 256); }
+        check (! e.taking() && e.takeFull() && std::abs (e.takeSeconds() - Engine::kTakeMostSec) < 0.01, "a take as long as one can be (" + juce::String (Engine::kTakeMostSec, 0) + " s) stops itself");
+    }
+}
+
 // GROOVE (the hundred and twenty-ninth build): what the engine measures for the page. Each lane's notes where they were
 // struck; each row's level in bins of a little over a millisecond, on the timeline the sound is heard on (the kick's own
 // attack lands in the bin its step is in); a bar a time; DUB's echoes in their row; nothing while the page is shut or a
@@ -7040,7 +7125,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9486,6 +9571,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
     velocityTest (bad);                 // (the hundred and twenty-eighth)
     grooveTest (bad);                   // (the hundred and twenty-ninth)
+    recordTest (bad);                   // (the hundred and thirty-second)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -11111,6 +11197,29 @@ static int uiTest()
         click (first (Screen::testIsFile)); draw();     // the file
         const bool loaded = ! sc.testLoadOpen() && juce::File (e.laneFile (10)) == phrase && sc.loadFolder (false) == phrase.getParentDirectory().getFullPathName();
         check (keyThere && listed && inside && loaded, "LOAD on a lane that takes a file lists folders and sound files in CONFIG's own panel; a click goes into a folder, a click on a file loads it, and it opens there next time");
+        // RECORD (the hundred and thirty-second build): beside RESAMPLE, clear of it and of LOAD; with no input open it
+        // says where to choose one; with one, a press starts a take (lit), going to another panel keeps it
+        {
+            sc.showConfig ({ 0, 10, 0 }); sc.testTick(); draw();
+            juce::Rectangle<float> recR, resR, loadR;
+            for (auto& h : sc.testHits()) { if (Screen::testIsRecordKey (h)) recR = h.r; if (Screen::testIsResampleKey (h)) resR = h.r; if (Screen::testIsLoadKey (h)) loadR = h.r; }
+            const bool apart = ! recR.isEmpty() && ! recR.intersects (resR.reduced (2)) && ! recR.intersects (loadR.reduced (2)) && recR.getRight() < resR.getX();
+            const int inOpen = e.inputsOpen();
+            e.setInputsForTests (0);
+            click (recR.getCentre()); sc.testTick(); draw();
+            const bool saysSetup = sc.testCfgNote().contains ("SETUP") && ! sc.testRecording();
+            e.setInputsForTests (2);
+            click (recR.getCentre()); sc.testTick(); draw();
+            const bool takes = sc.testRecording() && e.taking() && sc.testCfgNote().startsWith ("RECORDING");
+            sc.showConfig ({ 0, 9, 0 }); sc.testTick(); draw();
+            const bool kept = ! sc.testRecording() && ! e.taking();
+            sc.showConfig ({ 0, 10, 0 }); sc.testTick(); draw();
+            click (recR.getCentre()); sc.testTick(); draw();
+            click (recR.getCentre()); sc.testTick(); draw();
+            const bool stops = ! sc.testRecording() && ! e.taking();
+            e.setInputsForTests (inOpen);
+            check (apart && saysSetup && takes && kept && stops, "RECORD in CONFIG, left of RESAMPLE: no input open, it says choose one in SETUP; a press takes (lit, CONFIG's line counting), going to another panel keeps it, a second press keeps it too");
+        }
         tmp.deleteRecursively();
     }
     // what is in front: a press on a module's own plate off its controls, TAB, C, and what a controller asks for
@@ -18478,7 +18587,7 @@ class SetupPanel : public juce::Component, private juce::Timer
 {
 public:
     SetupPanel (juce::AudioDeviceManager& dm, sf0::Engine& e, sf0::Midi& m)
-        : audio (dm, 0, 0, 2, 4, false, false, true, false), devices (dm), engine (e), midi (m)
+        : audio (dm, 0, 2, 2, 4, false, false, true, false), devices (dm), engine (e), midi (m)
     {
         addAndMakeVisible (audio);
         for (auto* l : { &load, &ins, &e16, &delay, &clockLabel, &status, &stepsLabel, &late, &knobLabel, &pagesLabel, &slotsLabel, &cueLabel, &cueNote })
@@ -18627,14 +18736,14 @@ public:
         libChoose.onClick = [this] { choose (true); };
         recChoose.onClick = [this] { choose (false); };
         showFiles();
-        setSize (520, 882 + 98 + 22 + 62 + 30);
+        setSize (520, 882 + 98 + 22 + 62 + 30 + 110);       // (+110, the hundred and thirty-second build: the inputs RECORD takes)
         show();
         startTimerHz (4);
     }
     void resized() override
     {
         auto r = getLocalBounds();
-        audio.setBounds (r.removeFromTop (380));
+        audio.setBounds (r.removeFromTop (380 + 110));
         r = r.reduced (16, 4);
         load.setBounds (r.removeFromTop (46));      // (two lines: its share of a buffer's time, and whether it kept up)
         {
@@ -20574,7 +20683,7 @@ public:
         engine = std::make_unique<sf0::Engine>();
         session = std::make_unique<sf0::Session> (*engine);
         std::unique_ptr<juce::XmlElement> saved (juce::XmlDocument::parse (audioFile()));
-        const auto err = devices.initialise (0, 4, saved.get(), true);       // the set on 1 + 2, the headphones' cue on 3 + 4
+        const auto err = devices.initialise (2, 4, saved.get(), true);       // the set on 1 + 2, the headphones' cue on 3 + 4; in on 1 + 2 (RECORD, the hundred and thirty-second build)
         if (err.isNotEmpty()) juce::Logger::writeToLog ("SF-000 audio: " + err);
         devices.addAudioCallback (engine.get());
         midi = std::make_unique<sf0::Midi> (*engine, *session);

@@ -21,7 +21,8 @@ juce_add_gui_app(SF000
     COMPANY_WEBSITE             "https://strangefrequencies.fm"
     BUNDLE_ID                   "fm.strangefrequencies.sf000"
     ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png"
-    MICROPHONE_PERMISSION_ENABLED FALSE)
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT  "SF-000 records what comes into your audio interface into a lane's sampler (CONFIG, RECORD).")
 
 juce_add_binary_data(SF000Assets SOURCES
     assets/fonts/BarlowCondensed-Medium.ttf

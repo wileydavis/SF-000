@@ -1065,7 +1065,8 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 { aGrHist, "HISTORY", "LIT: BEHIND THIS LANE, PALE, THE SPREAD OF ITS LAST EIGHT BARS: FROM THE QUIETEST ANY OF THEM WAS TO THE LOUDEST, AT EACH MOMENT. A THIN BAND IS A STEADY GROOVE; A WIDE ONE MOVES (SWING, MOTION, RATCHETS, A RANDOM PATTERN)." },
                 { aGrMap, "MAP", "THIS LANE'S LAST 48 BARS IN THE GRAPH'S PLACE, A LINE A BAR, THE NEWEST AT THE FOOT: HOW IT CHANGES OVER A BUILD." },
                 { aGrFreeze, "FREEZE", "HOLDS THIS LANE'S LAST BAR, DRAWN IN AMBER UNDER EVERY BAR AFTER IT: TURN A KNOB AND SEE WHAT IT MOVED. PRESS AGAIN TO LET IT GO." },
-                { aResample, "RESAMPLE", "THE LAST FOUR BARS THE RIG PLAYED BECOME THIS LANE'S SAMPLE: THE WHOLE OUTPUT, FROM A BAR LINE, WRITTEN INTO THE LIBRARY'S SAMPLES AS \"RESAMPLE\" AND THE TIME, AND LOADED AS LOAD WOULD. WHAT THE RIG JUST PLAYED IS THEN SOMETHING TO SLICE (SAMPLE, NOTES: SLICES), LOOP (SAMPLE, REPITCH), STRETCH TO THE TEMPO (STRETCH, BARS ON 4 BARS), OR MAKE GRAINS OF (GRAIN). THE LANE'S MODEL IS LEFT AS IT IS: ON SAMPLE IT IS HEARD." },
+                { aResample, "RESAMPLE", "THIS LANE'S LAST FOUR BARS BECOME ITS SAMPLE: THE LANE ALONE, AS IT WENT INTO THE MIX (AFTER ITS INSERTS, ITS EQ AND ITS FADER; NOT THE SENDS' RETURNS, NOT THE MASTER), FROM A BAR LINE, WRITTEN INTO THE LIBRARY'S SAMPLES AS \"RESAMPLE\" AND THE TIME, AND LOADED AS LOAD WOULD. WHAT IT JUST PLAYED IS THEN SOMETHING TO SLICE (SAMPLE, NOTES: SLICES), LOOP (SAMPLE, REPITCH), STRETCH TO THE TEMPO (STRETCH, BARS ON 4 BARS), OR MAKE GRAINS OF (GRAIN). THE LANE'S MODEL IS LEFT AS IT IS: ON SAMPLE IT IS HEARD. A MUTED LANE PLAYS NOTHING INTO THE MIX, SO IT HAS NOTHING TO TAKE." },
+                { aRecordIn, "RECORD", "RECORDS WHAT COMES IN (THE INPUTS CHOSEN IN SETUP) INTO THIS LANE'S SAMPLER. PRESS TO START, PRESS AGAIN TO KEEP IT. WITH THE RIG RUNNING IT IS CUT TO WHOLE BARS, FROM THE FIRST BAR LINE TO THE LAST, AS THE BAR LINES WERE HEARD (THE WAY OUT TO YOUR SPEAKERS AND BACK IN ALLOWED FOR), SO A LOOP PLAYED ALONG COMES IN ON THE GRID; STOPPED, OR UNDER A BAR, IT KEEPS ALL OF IT. AT MOST 2 MINUTES. CLOSING CONFIG OR GOING TO ANOTHER PANEL KEEPS WHAT CAME IN SO FAR. IT IS WRITTEN INTO THE LIBRARY'S SAMPLES AS \"RECORD\" AND THE TIME, AND LOADED AS LOAD WOULD." },
                 { aChop, "CHOP", "HOW SYNTH'S SAMPLE AND RECORDING TABLES CUT THEIR FRAMES FROM THIS LANE'S RECORDING. LIT: ABLETON'S WAY, SLICES OF 1024 SAMPLES ONE AFTER ANOTHER FROM WHERE ITS SOUND BEGINS (UP TO 256), SILENCE PASSED OVER, EDGES FADED, PHASES BROUGHT TOGETHER, EACH AS LOUD: NO PITCH MEASURED, SO EACH FRAME HAS THE RECORDING'S GRIT AND MOVING ALONG THEM FOLLOWS ITS RHYTHM. NOT LIT: FOUR PERIODS OF ITS PITCH WHERE EACH IS CUT, CLEAN AND IN TUNE. KEPT WITH THE LANE IN A SNAPSHOT." },
                 { aSamplePlain, "PLAIN", "SETS THIS LANE TO PLAY ITS SAMPLE AS IT WAS RECORDED: THE FILTER OPEN, NO LAYER AND NO CROSSOVER (SPLIT TAKES THE SAMPLE'S OWN LOWS OUT), THE WHOLE NOTE, NO DRIVE, THE LANE'S EQ FLAT. WHERE THE NOTE IS THE PITCH (BASS, LEAD, CHORD, PAD), TUNE IS SET SO THAT THE FIRST LIT STEP PLAYS IT AT ITS OWN. LEVEL, THE SENDS AND THE LANE'S INSERTS ARE LEFT AS THEY ARE. A SAMPLE IS AS LOUD AS ITS FILE: PEAK, HERE, SAYS HOW LOUD THAT IS." },
                 { aTransFire, "FIRE", "TRANSITION (T). SETS OFF A LEAD-IN THAT ENDS ON THE NEXT BAR LINE AND A HIT THAT LANDS ON IT, WHENEVER IT IS PRESSED: THE MACHINE KEEPS THE TIME. LINES ARE EVERY 4, 8 OR 16 BARS; UNDER A BEAT FROM ONE, IT IS THE ONE AFTER. WHILE IT IS ON ITS WAY THE KEY IS LIT AND SAYS THE BARS LEFT. WITH THE CLOCK STOPPED THE HIT PLAYS AT ONCE." },
@@ -1574,7 +1575,7 @@ void Screen::drawConfig (G& g, R r)
             if (status.isNotEmpty())
             {
                 const bool resample = takesFile && cfg.kind == 0;         // (RESAMPLE: a lane only)
-                const float most = (plain ? 392.0f : takesFile ? 468.0f : 544.0f) - (resample ? 96.0f : 0.0f) - (chopKey ? 76.0f : 0.0f);     // (and CHOP: SYNTH's)
+                const float most = (plain ? 392.0f : takesFile ? 468.0f : 544.0f) - (resample ? 96.0f + 76.0f : 0.0f) - (chopKey ? 76.0f : 0.0f);     // (and RECORD beside it; and CHOP: SYNTH's)
                 // (The ninety-sixth build: a line too long for its window runs on under the keys, the panel's width, as many
                 // lines as it needs up to three. It was cut off with dots, and what PLAIN says of what still colours a
                 // sample, its inserts and sends, was the part cut.)
@@ -1624,6 +1625,12 @@ void Screen::drawConfig (G& g, R r)
                     key (g, rr, col::white, pressed (aResample) ? 6.0f : 2.0f);
                     text (g, "RESAMPLE", rr, fLbl, col::black);
                     hit (rr.expanded (2), hAct, aResample, 0);
+                    // RECORD (the hundred and thirty-second build): what comes in, into this lane's sampler. Red while it takes.
+                    const bool on = takeLane == cfg.lane;
+                    const R kr ((chopKey ? x0 + 302.0f : rr.getX()) - 76.0f, y - 1, 70, 24);
+                    key (g, kr, on ? col::red : col::white, pressed (aRecordIn) ? 6.0f : 2.0f, on);
+                    text (g, "RECORD", kr, fLbl, on ? col::white : col::black);
+                    hit (kr.expanded (2), hAct, aRecordIn, 0);
                 }
                 if (chopKey)
                 {
@@ -5052,6 +5059,15 @@ void Screen::act (int a)
             }
             repaint();
             break;
+        case aRecordIn:
+            if (cfgOpen && cfg.kind == 0)
+            {
+                if (takeLane >= 0) takeFinish();
+                else if (eng.takeStart()) { takeLane = cfg.lane; takePeakDb = -100.0f; cfgNote = "RECORDING: PRESS RECORD AGAIN TO KEEP IT"; cfgStale = true; }
+                else { cfgNote = eng.inputsOpen() > 0 ? "RECORD COULD NOT START" : "NO INPUT IS OPEN TO RECORD FROM: CHOOSE ONE IN SETUP (INPUT)"; recNote = cfgNote; recNoteAt = juce::Time::getMillisecondCounter(); cfgStale = true; }
+            }
+            repaint();
+            break;
         case aLoadUp:   if (loadDir.getParentDirectory() != loadDir) { loadDir = loadDir.getParentDirectory(); loadScroll = 0; readLoad(); } repaint(); break;
         case aCfgClose: cfgOpen = false; break;
         case aCfgView1: case aCfgView2: case aCfgView3: case aCfgView4: case aCfgView5: case aCfgView6: cfgView = a - aCfgView1; repaint(); break;
@@ -6957,8 +6973,38 @@ void Screen::refreshStage()
     printMs = t1 - t0; sendMs = juce::Time::getMillisecondCounterHiRes() - t1;
 }
 
+void Screen::takeFinish()
+{
+    if (takeLane < 0) return;
+    const int lane = takeLane; takeLane = -1;
+    eng.takeStop();
+    const auto told = ses.recordInto (lane);
+    if (told.isNotEmpty())
+    {
+        recNote = told; recNoteAt = juce::Time::getMillisecondCounter();
+        if (cfgOpen && cfg.kind == 0 && cfg.lane == lane) { cfgNote = told; loadOpen = false; }
+    }
+    cfgStale = true;
+    if (onLook) onLook();
+    repaint();
+}
+
 void Screen::timerCallback()
 {
+    // RECORD (the hundred and thirty-second build): kept when it is full, when CONFIG shuts or goes to another panel;
+    // while it takes, CONFIG's line says how long and how loud
+    if (takeLane >= 0)
+    {
+        if (! eng.taking() || ! cfgOpen || cfg.kind != 0 || cfg.lane != takeLane) takeFinish();
+        else
+        {
+            const float pk = juce::Decibels::gainToDecibels (eng.inputPeak(), -100.0f);
+            takePeakDb = std::max (pk, takePeakDb - 1.5f);
+            const String said = "RECORDING " + String (eng.takeSeconds(), 1) + " S   IN " + (takePeakDb <= -99.0f ? String ("SILENCE") : String ((int) std::lround (takePeakDb)) + " DB")
+                              + (takePeakDb > -0.5f ? String ("   CLIPPING") : String()) + "   PRESS RECORD TO KEEP IT";
+            if (said != cfgNote) { cfgNote = said; dirty (cfgRect); }
+        }
+    }
     // what a controller asked for: another screen; CONFIG opened, shut, or moved to another panel
     if (ses.wantShowing >= 0) { const int w = ses.wantShowing; ses.wantShowing = -1; if (w != (int) page && w <= (int) pArrange) setPage ((Page) w); }
     // A print: rendered here, a slice at a time, so the page can say how far it has got.

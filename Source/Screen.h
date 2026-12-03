@@ -114,6 +114,8 @@ public:
     static bool testIsRecallKey (const TestHit& h) { return h.kind == hAct && h.a == aRecallCue; }
     static bool testIsCard (const TestHit& h)   { return h.kind == hCard; }
     static bool testIsLoadKey (const TestHit& h){ return h.kind == hAct && h.a == aLoad; }
+    static bool testIsRecordKey (const TestHit& h) { return h.kind == hAct && h.a == aRecordIn; }      // (CONFIG's RECORD, the hundred and thirty-second build)
+    static bool testIsResampleKey (const TestHit& h) { return h.kind == hAct && h.a == aResample; }
     static bool testIsControl (const TestHit& h, int ctl) { return (h.kind == hKnob || h.kind == hRead) && h.a == ctl; }
     static bool testIsToggle (const TestHit& h, int ctl) { return h.kind == hToggle && h.a == ctl; }
     static bool testIsRec (const TestHit& h) { return h.kind == hAct && h.a == aRec; }
@@ -372,7 +374,7 @@ private:
                    hTie,
                    hLow };          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
-               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aChop,
+               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
                aFinish,
                aOnline, aOnlineSetup, aPhones, aLoad, aLoadUp, aNotes,
@@ -839,6 +841,10 @@ private:
     juce::String pkNote;                // what AUTO last had to say, for a few seconds
     juce::uint32 pkNoteAt = 0;
     juce::String cfgName, cfgNote, cfgStatus;
+    int takeLane = -1;                          // (the hundred and thirty-second build) the lane RECORD is taking into, or -1
+    void takeFinish();                          // RECORD stopped: what came in becomes that lane's sample
+    float takePeakDb = -100.0f;
+    public: bool testRecording() const { return takeLane >= 0; } private:
     juce::String saysPath; Session::SampleSays saysOf;      // (the lane's file in CONFIG: what it is heard to be, read when the file changes)
     juce::String loopText, loopPath; juce::uint32 loopStamp = 0; int loopLane = -1; double loopTempo = 0.0;      // (and, with LOOP on, its bars and own tempo)
     R cfgDisplay, cfgRect;
