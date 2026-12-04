@@ -7009,6 +7009,37 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        CONFIG or going to another panel keeps what came in so far. Written into the library's samples as RECORD and
        the time, loaded as LOAD would; silence is not kept.
 
+## GROOVE, AMOUNT, LIFE: a table of grooves to sweep (Dec 4): the hundred and thirty-third build
+
+816. **You**, Dec 4, 15:27: "right now we don't have groove, but isntead of just adding a groove method, what if we built a
+     much more robust and smart humanize tool? Something that has maybe 1-3 parameters I ca tune to humanize a sequence by
+     ear. Maybe it adjusts timing groove of the steps, velocities, etc. I don't enjoy selecting from long liosts of
+     grooves... but I do like sweeping knobs to find what works in a particular sequence." 15:31: "what if we analyzed all
+     the known grooves and created almost something like a wavetable of grooves we could sweep through? This is for the
+     built in sequencer. I'm liking using it more and more vs othe oxi." 15:32: "1. per lane 2. rehape 3. this is for
+     buult in sequencer". 15:33: "build it".
+     - **GROOVE, AMOUNT, LIFE** on every lane, and **FEEL** (whose row: KICK, SNARE, HATS, ALL), down the right of the
+       GROOVE graph in CONFIG. LIFE only reshapes: no note is added or taken away.
+     - *Mine:* the table is the Groove MIDI Dataset (Google, CC BY 4.0: 10 drummers, 491 performances in 4/4 that are
+       grooves, not fills) and the MPC's 16th swing. Each performance of eight bars or more is measured per role and 16th
+       of the bar (offset, velocity against the role's middle, the spread of each), its time taken from the kick on the
+       beat (so the kick stays planted). 42 groups of alike performances; from each the one nearest its middle (a real
+       drummer, not an average that cancels itself out). Commercial groove templates (Ableton's, Logic's) are other
+       people's files and are not used.
+     - *Mine:* the order: STRAIGHT, then three bands by strength (subtle, middle, wild), each a path of nearest
+       neighbours, so a sweep morphs and the subtle has the first 40 % of the knob. Between two frames, both in
+       proportion. Offsets are kept as fractions of a 16th (a swing stays a swing at any tempo).
+     - *Mine:* AMOUNT 0 to 150 %, starting at 100 % with GROOVE on STRAIGHT: nothing moves until GROOVE is turned, and the
+       sequencer works exactly as before until then (it does not even look ahead). LIFE 0 to 150 % of the measured spread,
+       with a floor for frames that did not vary (the machines); its drift is pink (equal in each octave from a beat to
+       eight bars), shared by every lane, with a fifth of its power each note's own, and worked out from the song's place
+       so it plays the same from the top every time.
+     - *Mine:* a note moves at most 0.45 of a 16th either way, so notes never cross. The sequencer looks that far ahead to
+       strike early; never past a bar line where a recalled pattern waits (it would strike the old pattern's step). A
+       step's LOCK comes on with its note. A legato note reaches the next where GROOVE puts that one.
+     - *Mine:* FEEL starts KICK on the kick and rumble, SNARE on the clap, HATS on the hats and perc, ALL on the rest.
+     - Not on the E16 or the CCs yet: on the screen, and a snapshot knob can sweep them.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
@@ -7660,6 +7691,9 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
   step holds and says with KEY OFF, at A and at D, with KEY FOLLOW on and off, lit by the
   mouse, by the E16's STEP and VEL, and by a generator. Not on the Mac, and I have not heard
   that what a step says is the note that plays: the suite's code does the moving, unchanged.
+- **GROOVE (816)** is checked on the notes the sequencer sends (to the sample, against the table), every frame and FEEL
+  at the knobs' ends, legato, locks and a recalled pattern; not by ear. Whether the subtle end of the knob is where
+  your techno lives, and whether the order sweeps well, are yours to say: the order can be redone in a minute.
 - **RECORD (815)** is checked with made-up inputs (their bar lines, the way out and back in), and the key on the drawn
   screen. Not with an interface: whether a loop played along lands on the grid depends on the latencies your
   interface reports. If takes come in early or late by the same amount each time, tell me by how much.

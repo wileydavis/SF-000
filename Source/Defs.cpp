@@ -226,7 +226,7 @@ const Engine::Defs& Engine::defs() const
         for (int k = kLaneKnobs; k < cx::kPerLane; ++k)
         {
             if (k >= cx::kIns && k < cx::kGen) continue;                        // an insert's cells: the effect's own
-            if (k >= cx::kPk) continue;                                         // its pocket: POCKETS' own definition
+            if (k >= cx::kPk && k < cx::kGr) continue;                          // its pocket: POCKETS' own definition
             const auto& c = controls[(size_t) cx::lane (0, k)];
             if (c.used && c.snapshot) strip.add (entry (c, c.id.fromFirstOccurrenceOf (own, false, false)));
         }

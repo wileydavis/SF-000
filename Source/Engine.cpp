@@ -434,6 +434,17 @@ Engine::Engine()
             static const char* const pi[kPkLane] = { "pk_home", "pk_width", "pk_hold", "pk_yield" };
             for (int k = 0; k < kPkLane; ++k) named (cx::pk (l, k), slug + "." + pi[k], pn[k], Kind::Knob, pv[k], true, true);
         }
+        {
+            // (the hundred and thirty-third build) its groove: where in the table, how much, how much it wanders, and whose
+            // row of it (Groove.h). A snapshot's, and they travel; a snapshot knob may sweep them.
+            named (cx::gr (l, 0), slug + ".groove", "GROOVE", Kind::Knob, 0.0f, true, true).morph = true;
+            named (cx::gr (l, 1), slug + ".groove_amount", "AMOUNT", Kind::Knob, 1.0f / grv::kAmountMost, true, true).morph = true;
+            named (cx::gr (l, 2), slug + ".groove_life", "LIFE", Kind::Knob, 0.0f, true, true).morph = true;
+            const juce::String sl (d.slug);
+            const int role = sl == "kick" || sl == "rumble" ? 0 : sl == "clap" ? 1 : sl == "closed_hat" || sl == "open_hat" || sl == "perc" ? 2 : 3;
+            auto& f = named (cx::gr (l, 3), slug + ".groove_feel", "FEEL", Kind::List, (float) role / (float) (grv::kRoles - 1), true, false);
+            for (int r = 0; r < grv::kRoles; ++r) f.choices.add (grv::roleName (r));
+        }
         static const char* const gn[] = { "HITS", "ROTATE", "ACCENTS", "SEED" };
         static const char* const gi[] = { "gen_hits", "gen_rotate", "gen_accents", "gen_seed" };
         static const float gd[] = { 0.31f, 0.5f, 0.2f, 0.0f };
@@ -587,6 +598,13 @@ juce::String Engine::valueText (int i) const
     if (i == cx::kGain) { const float db = gainDb (v); return (db > 0.05f ? "+" : "") + juce::String (std::abs (db) < 0.05f ? 0.0f : db, 1) + " DB"; }
     // MOTION's AMOUNT: how much of the knob's turn the wave swings it, and which way
     if (cx::isMot (i) && (i - cx::kMot) % cx::kMotKnobs == 3) { const int a = (int) std::lround ((v - 0.5f) * 200.0f); return a == 0 ? juce::String ("NONE") : (a > 0 ? "+" : "-") + juce::String (std::abs (a)); }
+    if (cx::isGr (i))
+    {
+        const int k = (i % cx::kPerLane) - cx::kGr;
+        if (k == 0) return grv::label (v);
+        if (k == 1) return juce::String ((int) std::lround (v * grv::kAmountMost * 100.0f)) + " %";
+        if (k == 2) return juce::String ((int) std::lround (v * grv::kLifeMost * 100.0f)) + " %";
+    }
     if (cx::isPk (i))
     {
         const int k = i < cx::kRet ? (i % cx::kPerLane) - cx::kPk : 4 + (i - cx::kPkG);
@@ -3174,6 +3192,17 @@ void Engine::knobMotion (double beats, int n)
 // reached that way, slides them back to nought.
 void Engine::stepLocks (double beats)
 {
+    // (the hundred and thirty-third build) each lane's groove for this block, from its knobs as they sound
+    for (int l = 0; l < kLanes; ++l)
+    {
+        auto& g = lane[(size_t) l].player.groove;
+        const float at = snd[(size_t) cx::gr (l, 0)], amt = snd[(size_t) cx::gr (l, 1)] * grv::kAmountMost, life = snd[(size_t) cx::gr (l, 2)] * grv::kLifeMost;
+        const int role = juce::jlimit (0, grv::kRoles - 1, (int) std::lround (snd[(size_t) cx::gr (l, 3)] * (float) (grv::kRoles - 1)));
+        g.on = life > 1.0e-4f || (amt > 1.0e-4f && at > 1.0e-6f);       // (STRAIGHT, with no LIFE: the steps as they always were, not looked at early)
+        g.amt = amt; g.life = life; g.lane = l;
+        auto& was = grShapeOf[(size_t) l];
+        if (was.first != at || was.second != role) { grv::shapeAt (at, role, g.s); was = { at, role }; }
+    }
     lkOn = false;
     const bool run = wasRunning && beats > 1.0e-9;
     const double q0 = ppq, q1 = ppq + beats;
@@ -3200,11 +3229,17 @@ void Engine::stepLocks (double beats)
             for (int c = 0; c < cx::kGen; ++c) out[(size_t) c] = lp.from[(size_t) c] + (lp.to[(size_t) c] - lp.from[(size_t) c]) * t;
         };
         auto go = [&] (const std::array<float, cx::kGen>& to, double from, double over) { std::array<float, cx::kGen> here; at (from, here); lp.from = here; lp.to = to; lp.start = from; lp.len = over; };
-        const auto first = (int64_t) std::ceil (q0 / kStepBeats - 1e-9);
-        for (int64_t k = first; (double) k * kStepBeats < q1 - 1e-12; ++k)
+        // (the hundred and thirty-third build) a step's lock comes on as its note does: where GROOVE plays it
+        const auto& grv0 = lane[(size_t) l].player.groove;
+        const double ahead = grv0.earliest();
+        const auto first = (int64_t) std::ceil ((q0 - ahead) / kStepBeats - 1e-9);
+        for (int64_t k = first; (double) k * kStepBeats < q1 + ahead - 1e-12; ++k)
         {
             if (k < 0) continue;
-            const double tq = (double) k * kStepBeats;
+            double moved = 0.0; float vm;
+            grv0.at (k, moved, vm);
+            const double tq = (double) k * kStepBeats + moved;
+            if (tq < q0 - 1e-12 || tq >= q1 - 1e-12) continue;
             const int i = (int) (k % len);
             const Step& st = pat.steps[(size_t) i];
             std::array<float, cx::kGen> d {};
@@ -3756,16 +3791,20 @@ void Engine::render (juce::AudioBuffer<float>& out)
         }
         // the steps of [a, b), less any of the BREAK: it stops what sounds on its first sample, and what the pattern holds over
         // its end is struck there
+        // (the hundred and thirty-third build) GROOVE looks ahead for the notes it strikes early: never past a bar line a recalled
+        // pattern waits for (it would be the old pattern's step that was struck there)
+        double upTo = 1.0e18;
+        if (ln.patWait.load()) { const double bl = std::ceil (ppq / 4.0 - 1e-9) * 4.0; upTo = bl > ppq + 1.0e-9 ? bl : bl + 4.0; }
         auto steps = [&] (double a, double b2)
         {
-            if (! brkSet || b2 <= bF + 1e-12 || a >= bT - 1e-12) { ln.player.render (a, b2, spb, n, ln.midi, ppq); return; }
-            if (a < bF) ln.player.render (a, bF, spb, n, ln.midi, ppq);
+            if (! brkSet || b2 <= bF + 1e-12 || a >= bT - 1e-12) { ln.player.render (a, b2, spb, n, ln.midi, ppq, upTo); return; }
+            if (a < bF) ln.player.render (a, bF, spb, n, ln.midi, ppq, upTo);
             if (! ln.inBreak) { ln.player.stop (ln.midi, juce::jlimit (0, std::max (0, n - 1), (int) std::floor ((std::max (a, bF) - ppq) * spb + 1e-6))); ln.inBreak = true; }
             if (b2 > bT)
             {
                 ln.inBreak = false;
                 ln.player.chase (bT, false, ln.midi);
-                ln.player.render (bT, b2, spb, n, ln.midi, ppq);
+                ln.player.render (bT, b2, spb, n, ln.midi, ppq, upTo);
             }
         };
         if (! brkSet) ln.inBreak = false;
@@ -3788,6 +3827,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
                     if (g.isLocked()) ln.player.pat = ln.shared; else ln.patDirty = true;      // (the screen is writing it: next block)
                 }
                 ln.patWait = false;
+                upTo = 1.0e18;
                 if (! seqOff) steps (std::max (ppq, bar), to);
             }
             else if (! seqOff) steps (ppq, to);

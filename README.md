@@ -965,6 +965,36 @@ spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ ba
 the graph sweeps with the bar: behind the line is this bar as it is now, ahead of it the last one, so a
 knob turned shows within the bar (DECISIONS 812 to 814).
 
+### GROOVE, AMOUNT, LIFE and FEEL: a table of grooves to sweep (hundred and thirty-third build)
+
+Four knobs down the right of the GROOVE graph in every lane's CONFIG (GROOVE up in the EQ's place). They change
+how the built-in sequencer plays the lane's steps, never the steps themselves.
+
+- **GROOVE** sweeps through a table of 48 grooves, as a wavetable is swept: STRAIGHT at the left, then the
+  subtle, the middle and the wild. 42 are real drummers' playing, one picked from each group of alike
+  performances in the [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove); six are the drum
+  machines' 16th swing (MPC 54 % to 71 %). Each frame says, for each 16th of the bar, how early or late it was
+  played, how hard, and how much each varied. Neighbours are alike, and between two frames it is both in
+  proportion, so a sweep morphs. The line under the graph names the frame nearest; the faint yellow marks at the
+  graph's foot are where it puts each 16th (their height, how hard).
+- **AMOUNT**: none (the grid, your velocities) to 150 %; 100 % is as it was played. It starts at 100 %, with
+  GROOVE on STRAIGHT, so nothing moves until GROOVE is turned.
+- **LIFE**: how much the playing wanders from bar to bar, by as much as the drummer's did at that place in the
+  bar (on a machine frame, as a drummer's would). Most of it is a slow drift every lane shares, so the rig wanders
+  like one player; a little is each note's own. It is worked out from the song's place, so a bar plays the same
+  way every time from the top. Notes are never added or taken away.
+- **FEEL**: whose row of the frame the lane plays: KICK, SNARE, HATS or ALL. The kick and rumble start on
+  KICK (it stays on the beat), the clap on SNARE, the hats and perc on HATS, the rest on ALL.
+
+A note can be played up to 0.45 of a 16th early or late. Early is real: the sequencer looks that far ahead (not
+past a bar line where a recalled pattern waits). A step's LOCK comes on with its note, where GROOVE puts it.
+A legato note still reaches the next. Kept in snapshots and the session; a snapshot knob can sweep them.
+
+The table is made by `tools/groove/` (`frames.py`, `table.py`, `header.py`) from the dataset, into
+`Source/GrooveTable.h`. The Groove MIDI Dataset is Google LLC's, under the Creative Commons Attribution 4.0
+International licence (CC BY 4.0); the frames are measurements of its performances (Gillick, Roberts, Engel,
+Eck and Bamman, "Learning to Groove with Inverse Sequence Transformations", ICML 2019).
+
 ### VEL SENS over a real range (hundred and twenty-eighth build)
 
 With VEL SENS all the way up a step's velocity now spans 40 dB: 96 is about 2.5 dB down, 64 about 10, 32

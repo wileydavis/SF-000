@@ -1,4 +1,5 @@
 #include "Screen.h"
+#include "Groove.h"
 #include "Recorder.h"
 #include "Online.h"
 #include "Midi.h"
@@ -714,6 +715,11 @@ bool Screen::describe (int ctl, String& where, String& label, const char*& what)
         what = (j - cx::kInsMS) % 2 == 0 ? "PASSES THE EFFECT BY." : "PLAYS ONLY WHAT THE EFFECT ADDS.";
     }
     else if (j == cx::kSeqMute) { label = "SEQUENCER MUTE"; what = help::param ("LANE", "seq_mute"); }
+    else if (j >= cx::kGr)
+    {
+        static const char* const ids[cx::kGrLane] = { "groove", "groove_amount", "groove_life", "groove_feel" };
+        where << ", ITS GROOVE"; what = help::param ("LANE", ids[j - cx::kGr]);
+    }
     else
     {
         static const char* const ids[kPkLane] = { "pk_home", "pk_width", "pk_hold", "pk_yield" };
@@ -2169,7 +2175,14 @@ void Screen::drawLow (G& g, R r)
         hit (kr.expanded (1), hEqLane, -2, 0);
     }
     if (lowShown == 0) for (int q = 0; q < kLanes; ++q) { const String m (lanes()[(size_t) q].module); if (m == "KICK" || m == "BASS" || m == "RUMBLE") lowShown |= 1u << q; }
-    const R gr (r.getX() + 32, r.getY() + 32, r.getWidth() - 34, r.getHeight() - 32 - 30);
+    // (the hundred and thirty-third build) the lane's GROOVE, AMOUNT, LIFE and FEEL down the right of the graph: turned while
+    // the bars are watched
+    const R gk (r.getRight() - 50, r.getY() + 30, 50, r.getHeight() - 30 - 28);
+    const R gr (r.getX() + 32, r.getY() + 32, r.getWidth() - 34 - 54, r.getHeight() - 32 - 30);
+    {
+        const float ch = gk.getHeight() / 4.0f;
+        for (int k = 0; k < cx::kGrLane; ++k) control (g, cx::gr (l, k), gk.getX() + 1, gk.getY() + (float) k * ch, 48, col::lit, 30, 12);
+    }
     {
         // the rows' keys: a lane each, then DUB and SPACE
         const int rows = Engine::kGrooveRows;
@@ -2355,6 +2368,23 @@ void Screen::drawLow (G& g, R r)
                     }
                 }
             }
+            {
+                // (the hundred and thirty-third build) where this lane's GROOVE puts each 16th (AMOUNT as it is; LIFE's wander
+                // not shown): a faint yellow mark up from the foot, its height the weight it gives
+                const float amt = eng.target (cx::gr (l, 1)) * grv::kAmountMost;
+                if (amt > 1.0e-3f)
+                {
+                    const int role = juce::jlimit (0, grv::kRoles - 1, (int) std::lround (eng.target (cx::gr (l, 3)) * (float) (grv::kRoles - 1)));
+                    grv::Shape sh; grv::shapeAt (eng.target (cx::gr (l, 0)), role, sh);
+                    for (int i = 0; i < 16; ++i)
+                    {
+                        const double at = ((double) i + (double) juce::jlimit (-grv::kMost, grv::kMost, amt * sh.d[i])) / 16.0 * kB;
+                        if (at < from || at > from + span) continue;
+                        const float hgt = 5.0f + 9.0f * juce::jlimit (0.0f, 2.0f, 1.0f + amt * (sh.v[i] - 1.0f));
+                        g.setColour (col::yellow.withAlpha (0.55f)); g.fillRect (R (xOf (at) - 0.75f, gr.getBottom() - hgt, 1.5f, hgt));
+                    }
+                }
+            }
             if (grSweeping)
             {
                 // the sweep's edge: a line where it has got to, and a little dark ahead of it
@@ -2416,6 +2446,13 @@ void Screen::drawLow (G& g, R r)
     small (aGrHist, "HISTORY", 64, grHistOn, col::yellow);
     small (aGrFreeze, "FREEZE", 58, grFrozen != nullptr, col::amber);
     small (aGrMap, "MAP", 42, grMapOn, col::yellow);
+    {
+        // the groove in words, where there is room: the frame nearest, and whose row
+        const int role = juce::jlimit (0, grv::kRoles - 1, (int) std::lround (eng.target (cx::gr (l, 3)) * (float) (grv::kRoles - 1)));
+        const String says = String (grv::label (eng.target (cx::gr (l, 0)))) + ", " + grv::roleName (role);
+        const float w = gr.getRight() - kx - 4;
+        if (w > 70.0f) text (g, says, R (kx + 4, ky, w, 22), fNote, col::black, juce::Justification::centredLeft);
+    }
 }
 
 // ---- LOAD: folders and sound files, in CONFIG's panel

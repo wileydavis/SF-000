@@ -45,7 +45,9 @@ namespace cx
     constexpr int kInsMS = kSolo + 1;                       // MUTE and SOLO for each insert slot
     constexpr int kSeqMute = kInsMS + kSlots * 2;           // the lane's own sequencer muted: its steps stay, unplayed
     constexpr int kPk = kSeqMute + 1;                       // its pocket: HOME, WIDTH, HOLD, YIELD
-    constexpr int kPerLane = kPk + kPkLane;
+    constexpr int kGr = kPk + kPkLane;                       // (the hundred and thirty-third build) GROOVE, AMOUNT, LIFE, FEEL
+    constexpr int kGrLane = 4;
+    constexpr int kPerLane = kGr + kGrLane;
     constexpr int kRet = kLanes * kPerLane;                 // 4 knobs for A, 4 for B as REVERB, 4 for B as CONVOLUTION
     constexpr int kRetKnobs = 4 + 4 * kSpaceModels;
     constexpr int kBus = kRet + kRetKnobs;                  // the drum bus's four knobs: DRIVE, CRUNCH, PUNCH, BOOM
@@ -68,7 +70,9 @@ namespace cx
     inline int insSolo (int l, int slot)        { return insMute (l, slot) + 1; }
     inline int space (int model, int k)         { return kRet + 4 + model * 4 + k; }      // return B's knob k on that model
     inline int pk (int l, int k)                { return l * kPerLane + kPk + k; }        // a lane's pocket: 0 HOME, 1 WIDTH, 2 HOLD, 3 YIELD
-    inline bool isPk (int i)                    { return i < kRet ? (i % kPerLane) >= kPk : (i >= kPkG && i < kPkG + kPkGlobals); }
+    inline bool isPk (int i)                    { return i < kRet ? (i % kPerLane) >= kPk && (i % kPerLane) < kGr : (i >= kPkG && i < kPkG + kPkGlobals); }
+    inline int gr (int l, int k)                { return l * kPerLane + kGr + k; }        // a lane's groove: 0 GROOVE, 1 AMOUNT, 2 LIFE, 3 FEEL
+    inline bool isGr (int i)                    { return i < kRet && (i % kPerLane) >= kGr; }
 }
 
 double glideBarsFor (float v);      // the GLIDE list: OFF, 1/4 bar ... 256 bars
@@ -1019,6 +1023,7 @@ private:
     std::atomic<int> inOpen { 0 }, inLat { 0 };
     std::atomic<float> inPeak { 0.0f };
     std::atomic<juce::int64> devCount { 0 };    // samples rendered for the device (or a test) since it started
+    std::array<std::pair<float, int>, kLanes> grShapeOf { [] { std::array<std::pair<float, int>, kLanes> a; a.fill ({ -1.0f, -1 }); return a; }() };     // (audio thread, the hundred and thirty-third build: the groove shape each lane has, from where and whose)
     void takeIn (const float* l, const float* r, int n, int at);       // audio thread
     int64_t samplesDone = 0;
     std::atomic<double> ppqShown { 0.0 };

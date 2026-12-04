@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include "Groove.h"
 
 namespace sf0
 {
@@ -171,12 +172,17 @@ struct LanePlayer
     bool selfTie = true;        // the only lit step, longer than the sequence, is tied to itself and held (a drone); false: struck every time round
     int drumNote = 60;
 
-    struct Ev { double ppq = 0; int note = 0, vel = 0; bool on = false, live = false, tieable = false; };
-    std::array<Ev, 64> q {};
+    // (the hundred and thirty-third build) each event knows the step it is of: with GROOVE a step is looked at before its
+    // time (its note may be struck early), and what a step to come has already put here is not the past's to end
+    struct Ev { double ppq = 0; int note = 0, vel = 0; bool on = false, live = false, tieable = false; int64_t step = -1; };
+    std::array<Ev, 96> q {};
+    grv::Lane groove;                       // (the engine sets it each block from the lane's GROOVE, AMOUNT, LIFE and FEEL)
+    double scanned = 0.0, lastEnd = -1.0e18;    // how far the steps have been looked at, and where the last block ended
+    int64_t stepNow = -1;                   // the step being put in (push tags its events with it)
 
     void push (double ppq, int note, int vel, bool on, bool tieable = false)
     {
-        for (auto& e : q) if (! e.live) { e = { ppq, note, vel, on, true, tieable }; return; }
+        for (auto& e : q) if (! e.live) { e = { ppq, note, vel, on, true, tieable, stepNow }; return; }
     }
     // (the hundred and twenty-sixth build) a note and its release go in together or not at all: a full queue took the strike
     // and lost the release, and the key was held for good
@@ -195,6 +201,7 @@ struct LanePlayer
             if (e.live && ! e.on) out.addEvent (juce::MidiMessage::noteOff (1, e.note), sample);
             e.live = false;
         }
+        lastEnd = -1.0e18;      // (and the next block looks at its steps afresh)
     }
 
     // (SF-000, the hundred and fifteenth build) What the pattern holds over the moment ppq that is not sounding, struck now:
@@ -226,31 +233,46 @@ struct LanePlayer
             bool sounding = false;
             for (auto& e : q) if (e.live && ! e.on && e.note == note && e.ppq > ppq) { sounding = true; break; }
             if (sounding) continue;
+            stepNow = (int64_t) std::floor (tq / kStepBeats + 0.5);
             pair (ppq, end, note, juce::jlimit (1, 127, (int) std::lround (st.vel * 127.0f)), reaches);
         }
-        // a note sounding that the pattern no longer holds here (its step taken out, or given another note) ends now
-        for (auto& e : q) if (e.live && ! e.on && e.ppq > ppq && ! held[(size_t) juce::jlimit (0, 127, e.note)]) { e.ppq = ppq; e.tieable = false; }
+        // a note sounding that the pattern no longer holds here (its step taken out, or given another note) ends now; not one
+        // of a step still to come, put here early (GROOVE looks ahead)
+        const auto stepAt = (int64_t) std::floor (ppq / kStepBeats + 1e-9);
+        auto toCome = [stepAt] (const Ev& e) { return e.step > stepAt; };
+        for (auto& e : q) if (e.live && ! e.on && e.ppq > ppq && ! toCome (e) && ! held[(size_t) juce::jlimit (0, 127, e.note)]) { e.ppq = ppq; e.tieable = false; }
         // (the hundred and twenty-sixth build) and what it was still to strike is not struck: a ratchet taken out after its first
         // hit kept its other strikes waiting, while their releases had just been sent. Each struck a key that nothing let go,
         // and a MOTION on GATE struck that key again every time round, with the transport stopped.
-        for (auto& e : q) if (e.live && e.on && e.ppq > ppq && ! held[(size_t) juce::jlimit (0, 127, e.note)]) e.live = false;
+        for (auto& e : q) if (e.live && e.on && e.ppq > ppq && ! toCome (e) && ! held[(size_t) juce::jlimit (0, 127, e.note)]) e.live = false;
     }
 
     // The events of [q0, q1), in a block of n samples at spb samples a beat that starts at block
     // (q0 itself, unless the block is rendered in two parts round a bar line).
-    void render (double q0, double q1, double spb, int n, juce::MidiBuffer& out, double block)
+    // (the hundred and thirty-third build) With GROOVE a step's note may be struck before the step: the steps are looked at
+    // that far ahead (to q1 + groove.earliest(), but never past upTo: a pattern taken up on a bar line is not looked into
+    // before it is there), and each is put where GROOVE plays it.
+    void render (double q0, double q1, double spb, int n, juce::MidiBuffer& out, double block, double upTo = 1.0e18)
     {
         const int len = juce::jlimit (1, kMaxSteps, pat.length);
-        const auto first = (int64_t) std::ceil (q0 / kStepBeats - 1e-9);
-        for (int64_t k = first; (double) k * kStepBeats < q1 - 1e-12; ++k)
+        // where to look from: where the last look ended, if the song has gone straight on from the last block; else here
+        const double from = std::abs (q0 - lastEnd) < 1.0e-6 ? std::max (q0, scanned) : q0;
+        const double to = std::max (from, std::min (q1 + groove.earliest(), std::max (q1, upTo)));
+        lastEnd = q1;
+        scanned = to;
+        auto timeOf = [this] (int64_t k, double& t, float& vm) { double d; groove.at (k, d, vm); t = (double) k * kStepBeats + d; };
+        const auto first = (int64_t) std::ceil (from / kStepBeats - 1e-9);
+        for (int64_t k = first; (double) k * kStepBeats < to - 1e-12; ++k)
         {
             if (k < 0) continue;
-            const double tq = (double) k * kStepBeats;
+            stepNow = k;
             const int i = (int) (k % len);
             const Step& st = pat.steps[(size_t) i];
             if (! st.on) continue;
+            double tq; float vm;
+            timeOf (k, tq, vm);
             const int note = pitched ? juce::jlimit (0, 127, 12 * (st.octave + 2) + st.note) : drumNote;
-            const int vel = juce::jlimit (1, 127, (int) std::lround (st.vel * 127.0f));
+            const int vel = juce::jlimit (1, 127, (int) std::lround (st.vel * vm * 127.0f));
             const int r = juce::jlimit (1, 4, st.ratchet);
             if (r > 1)
             {
@@ -266,8 +288,11 @@ struct LanePlayer
             // sequence was made shorter. Wiley, Nov 20: "why does shortening the sequence lemngth on pad make a sample stop
             // playimg". So only where a held note goes on sounding (selfTie: the engine asks the lane's instrument, and no
             // drum is): otherwise it ends as the sequence comes round and is struck again.)
+            // (With GROOVE a legato note reaches the next lit step where GROOVE puts that one.)
             const bool reaches = (dist < len || selfTie) && st.gate >= (float) dist + kLegatoOver;
-            const double end = reaches ? tq + (dist + 0.12) * kStepBeats
+            double next = 0.0; float nvm;
+            if (reaches) timeOf (k + dist, next, nvm);
+            const double end = reaches ? std::max (tq + 0.05 * kStepBeats, next + 0.12 * kStepBeats)
                                        : tq + juce::jlimit (0.05, (double) dist, (double) st.gate) * kStepBeats;
             // A tie: the note before reached this step and is the same note: it carries on.
             // (the hundred and fifteenth build: not a lone step's own note come round, where it no longer holds as a drone: it
@@ -275,7 +300,7 @@ struct LanePlayer
             bool tied = false;
             if (dist < len || selfTie)
                 for (auto& e : q)
-                    if (e.live && ! e.on && e.tieable && e.note == note && e.ppq > tq) { e.ppq = end; e.tieable = reaches; tied = true; break; }
+                    if (e.live && ! e.on && e.tieable && e.note == note && e.ppq > tq) { e.ppq = end; e.tieable = reaches; e.step = k; tied = true; break; }
             if (tied) continue;
             for (auto& e : q) if (e.live && ! e.on && e.note == note && e.ppq > tq) { e.ppq = tq; e.tieable = false; }      // (the same note still held: it ends as this one strikes, not after)
             pair (tq, end, note, vel, reaches);

@@ -5793,6 +5793,228 @@ static void namesTest (int& bad)
     }
 }
 
+// (the hundred and thirty-third build) GROOVE, AMOUNT, LIFE and FEEL: the steps played from a table of grooves. Wiley, Dec 4:
+// "what if we analyzed all the known grooves and created almost something like a wavetable of grooves we could sweep
+// through? This is for the built in sequencer."
+static void grooveTableTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("GROOVE, AMOUNT, LIFE: the steps played from a table of grooves (the hundred and thirty-third build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto frameNamed = [] (const char* n) { for (int i = 0; i < grv::kFrames; ++i) if (juce::String (grv::frames[i].label) == n) return i; return -1; };
+    auto valueOf = [] (int frame) { return (float) frame / (float) (grv::kFrames - 1); };
+    // the table: STRAIGHT first, the machines in it, and each frame nearer the ones beside it than frames are to each other
+    {
+        bool straight = juce::String (grv::frames[0].label) == "STRAIGHT";
+        for (int r = 0; r < 4; ++r) for (int i = 0; i < 16; ++i) straight = straight && grv::frames[0].d[r][i] == 0.0f && grv::frames[0].v[r][i] == 1.0f;
+        auto dist = [] (int a, int b) { double s = 0; for (int r = 0; r < 4; ++r) for (int i = 0; i < 16; ++i) { const double dd = 4.0 * (grv::frames[a].d[r][i] - grv::frames[b].d[r][i]), dv = 0.5 * (grv::frames[a].v[r][i] - grv::frames[b].v[r][i]); s += dd * dd + dv * dv; } return std::sqrt (s); };
+        std::vector<double> near, any;
+        for (int i = 1; i < grv::kFrames; ++i) near.push_back (dist (i - 1, i));
+        for (int i = 0; i < grv::kFrames; ++i) for (int j = i + 2; j < grv::kFrames; ++j) any.push_back (dist (i, j));
+        std::sort (near.begin(), near.end()); std::sort (any.begin(), any.end());
+        const double mn = near[near.size() / 2], ma = any[any.size() / 2];
+        check (grv::kFrames >= 40 && straight && frameNamed ("MPC 54%") > 0 && frameNamed ("MPC 71%") > 0 && mn < ma * 0.75,
+               juce::String (grv::kFrames) + " frames, STRAIGHT first, the machines' swing among them; a frame and the next are " + juce::String (mn / ma * 100.0, 0) + " % as far apart as two frames are");
+    }
+    // the drift LIFE takes: spread one, as it was scaled; slow (a beat apart it is much the same)
+    {
+        double s = 0, s2 = 0, c = 0; const int n = 40000;
+        for (int i = 0; i < n; ++i) { const double v = grv::drift (i * 0.37, 1), w = grv::drift (i * 0.37 + 0.25, 1); s += v; s2 += v * v; c += v * w; }
+        const double sd = std::sqrt (s2 / n - (s / n) * (s / n)), corr = (c / n) / (s2 / n);
+        check (std::abs (sd - 1.0) < 0.12 && corr > 0.75, "LIFE's drift: spread " + juce::String (sd, 2) + " (one wanted), a 16th later still " + juce::String (corr, 2) + " the same (slow, not a fresh throw)");
+    }
+    // a lane's player alone: what it strikes, when, how hard
+    struct Ev { double at; int note, vel; bool on; };
+    const double spb = 24000.0;     // (120 bpm at 48 kHz)
+    auto play = [&] (LanePlayer& pl, double beats, std::vector<Ev>& out, double startAt = 0.0)
+    {
+        juce::MidiBuffer mb;
+        const double bl = 256.0 / spb;
+        const int blocks = (int) std::lround (beats / bl);
+        for (int b = 0; b < blocks; ++b)
+        {
+            const double q = startAt + b * bl;
+            mb.clear(); pl.render (q, q + bl, spb, 256, mb, q);
+            for (const auto m : mb) { const auto msg = m.getMessage(); out.push_back ({ q + m.samplePosition / spb, msg.getNoteNumber(), msg.getVelocity(), msg.isNoteOn() }); }
+        }
+    };
+    auto setGroove = [] (LanePlayer& pl, int frame, int role, float amt, float life, int lane = 0)
+    {
+        pl.groove.on = amt > 0.0f || life > 0.0f; pl.groove.amt = amt; pl.groove.life = life; pl.groove.lane = lane;
+        grv::shapeAt ((float) frame / (float) (grv::kFrames - 1), role, pl.groove.s);
+    };
+    Pattern hats; hats.length = 16; for (int i = 0; i < 16; ++i) { hats.steps[(size_t) i].on = true; hats.steps[(size_t) i].vel = 0.6f; hats.steps[(size_t) i].gate = 0.5f; }
+    const double sample = 1.0 / spb;
+    {
+        LanePlayer pl; pl.pat = hats; std::vector<Ev> ev; play (pl, 16.0, ev);
+        bool grid = true; int ons = 0;
+        for (auto& x : ev) if (x.on) { grid = grid && std::abs (x.at - ons * 0.25) < sample * 1.01 && x.vel == 76; ++ons; }
+        check (grid && ons == 64, "AMOUNT and LIFE at nought: every 16th on its step to the sample, at its own velocity (" + juce::String (ons) + " notes)");
+    }
+    {
+        const int f = frameNamed ("MPC 62%");
+        LanePlayer pl; pl.pat = hats; setGroove (pl, f, 3, 1.0f, 0.0f); std::vector<Ev> ev; play (pl, 16.0, ev);
+        bool ok = true; int ons = 0; double worst = 0;
+        for (auto& x : ev) if (x.on) { const double want = ons * 0.25 + (ons % 2 == 1 ? 0.24 * 0.25 : 0.0); worst = std::max (worst, std::abs (x.at - want)); ok = ok && x.vel == 76; ++ons; }
+        check (ok && ons == 64 && worst < sample * 1.01, "MPC 62% at 100 %: the second 16th of each pair " + juce::String (0.24 * 0.25 * 500.0, 1) + " ms late, the first on its step, to the sample; velocities as written");
+        // half the AMOUNT: half as late
+        LanePlayer p2; p2.pat = hats; setGroove (p2, f, 3, 0.5f, 0.0f); std::vector<Ev> e2; play (p2, 4.0, e2);
+        double off1 = -1; int k = 0; for (auto& x : e2) if (x.on) { if (k == 1) off1 = x.at - 0.25; ++k; }
+        check (std::abs (off1 - 0.12 * 0.25) < sample * 1.01, "at 50 %, half as late (" + juce::String (off1 * 500.0, 2) + " ms)");
+    }
+    // early: a frame that puts a 16th before its step strikes it before its step, to the sample; and its weight
+    {
+        int f = -1, pos = -1, role = 2; float most = 0;
+        for (int i = 1; i < grv::kFrames && f < 0; ++i) for (int p = 1; p < 16; ++p) if (grv::frames[i].d[role][p] < -0.08f && grv::frames[i].d[role][p] < most) { most = grv::frames[i].d[role][p]; f = i; pos = p; }
+        LanePlayer pl; pl.pat = hats; setGroove (pl, f, role, 1.0f, 0.0f); std::vector<Ev> ev; play (pl, 8.0, ev);
+        bool ok = f > 0; int ons = 0; double worst = 0; int velBad = 0;
+        for (auto& x : ev) if (x.on)
+        {
+            const int i = ons % 16;
+            const double want = ons * 0.25 + (double) juce::jlimit (-grv::kMost, grv::kMost, grv::frames[f].d[role][i]) * 0.25;
+            worst = std::max (worst, std::abs (x.at - want));
+            const int wantVel = juce::jlimit (1, 127, (int) std::lround (0.6f * juce::jlimit (0.05f, 2.5f, grv::frames[f].v[role][i]) * 127.0f));
+            velBad += std::abs (x.vel - wantVel) > 1 ? 1 : 0;
+            ++ons;
+        }
+        check (ok && ons == 32 && worst < sample * 1.01 && velBad == 0, juce::String (grv::frames[f].label) + ", the hats' row: its 16th " + juce::String (pos + 1) + " struck " + juce::String (-most * 0.25 * 500.0, 1)
+               + " ms before its step, every note where the frame puts it and as hard as it says (to a sample, to one of 127)");
+    }
+    // reshaping only, and in order: every frame at 150 % with LIFE at 150 %: as many notes as steps, none out of order, each let go before it comes again
+    {
+        int wrongCount = 0, disorder = 0, stuck = 0;
+        Pattern gap = hats; gap.steps[14].on = gap.steps[15].on = false;      // (the bar's last two out: what is counted before the next bar cannot be its first step, come early)
+        for (int f = 0; f < grv::kFrames; ++f)
+            for (int role = 0; role < 4; ++role)
+            {
+                LanePlayer pl; pl.pat = gap; setGroove (pl, f, role, grv::kAmountMost, grv::kLifeMost); std::vector<Ev> ev; play (pl, 8.0, ev);
+                int ons = 0, open = 0; double last = -1;
+                for (auto& x : ev) { if (x.on) { ons += x.at < 7.85 ? 1 : 0; if (open > 0) ++stuck; ++open; disorder += x.at < last ? 1 : 0; last = x.at; } else open = std::max (0, open - 1); }
+                wrongCount += ons == 28 ? 0 : 1;
+            }
+        check (wrongCount == 0 && disorder == 0 && stuck == 0, "every frame, every FEEL, AMOUNT and LIFE at 150 %: as many notes as lit steps, in their order, each let go before it is struck again ("
+               + juce::String (grv::kFrames * 4) + " ways)");
+    }
+    // LIFE: the same bar the same each time from the top; another bar not; two lanes wandering together
+    {
+        const int f = frameNamed ("MPC 58%");
+        auto offs = [&] (int lane, std::vector<double>& o)
+        {
+            LanePlayer pl; pl.pat = hats; setGroove (pl, f, 2, 1.0f, 1.0f, lane); std::vector<Ev> ev; play (pl, 64.0, ev);
+            int k = 0; for (auto& x : ev) if (x.on) { const double grid = k * 0.25 + (k % 2 == 1 ? 0.16 * 0.25 : 0.0); o.push_back (x.at - grid); ++k; }
+        };
+        std::vector<double> a, a2, b;
+        offs (2, a); offs (2, a2); offs (5, b);
+        double sa = 0, sb = 0, sab = 0, ma = 0, mb2 = 0;
+        for (size_t i = 0; i < a.size(); ++i) { ma += a[i]; mb2 += b[i]; } ma /= (double) a.size(); mb2 /= (double) b.size();
+        for (size_t i = 0; i < a.size(); ++i) { sa += (a[i] - ma) * (a[i] - ma); sb += (b[i] - mb2) * (b[i] - mb2); sab += (a[i] - ma) * (b[i] - mb2); }
+        const double corr = sab / std::sqrt (sa * sb), spreadMs = std::sqrt (sa / (double) a.size()) * 500.0;
+        double barDiff = 0; for (int i = 0; i < 16; ++i) barDiff = std::max (barDiff, std::abs (a[(size_t) i] - a[(size_t) (i + 16 * 7)]));
+        check (a == a2 && barDiff > 0.5 * sample && corr > 0.5 && spreadMs > 1.0 && spreadMs < 15.0,
+               "LIFE at 100 % on MPC 58%: the same from the top every time; bar 8 not bar 1 (as much as " + juce::String (barDiff * 500.0, 1) + " ms apart); a spread of " + juce::String (spreadMs, 1)
+               + " ms; two lanes wandering together (" + juce::String (corr, 2) + ")");
+    }
+    // legato kept: a bass line whose notes reach into the next, under the wildest frame at 150 %: each held into the next
+    {
+        Pattern bl; bl.length = 16;
+        for (int i = 0; i < 16; i += 2) { auto& st = bl.steps[(size_t) i]; st.on = true; st.gate = 2.5f; st.note = (i / 2) % 2 == 0 ? 0 : 3; st.octave = 2; }
+        int f = 0; float strong = 0; for (int i = 0; i < grv::kFrames; ++i) { float sq = 0; for (int p = 0; p < 16; ++p) sq += grv::frames[i].d[3][p] * grv::frames[i].d[3][p]; if (sq > strong) { strong = sq; f = i; } }
+        LanePlayer pl; pl.pat = bl; pl.pitched = true; pl.selfTie = true; setGroove (pl, f, 3, grv::kAmountMost, grv::kLifeMost);
+        std::vector<Ev> ev; play (pl, 8.0, ev);
+        std::vector<double> onAt, offAt;
+        for (auto& x : ev) (x.on ? onAt : offAt).push_back (x.at);
+        int held = 0; for (size_t i = 0; i + 1 < onAt.size() && i < offAt.size(); ++i) held += offAt[i] > onAt[i + 1] ? 1 : 0;
+        check (onAt.size() >= 16 && held == (int) onAt.size() - 1, juce::String (grv::frames[f].label) + " at 150 % with LIFE: a legato line stays legato (" + juce::String (held) + " of " + juce::String ((int) onAt.size() - 1) + " notes held into the next)");
+    }
+    // a pattern taken up on a bar line is not looked into early: the new pattern's first step is struck, not the old one's
+    {
+        int f = -1; for (int i = 1; i < grv::kFrames && f < 0; ++i) if (grv::frames[i].d[3][15] < -0.05f || grv::frames[i].d[3][0] < -0.02f) f = i;
+        Pattern oldP; oldP.length = 16; oldP.steps[0].on = true; oldP.steps[0].note = 0;
+        Pattern newP; newP.length = 16; newP.steps[0].on = true; newP.steps[0].note = 7;
+        for (int capped = 0; capped < 2; ++capped)
+        {
+            LanePlayer pl; pl.pat = oldP; pl.pitched = true; pl.selfTie = false;
+            pl.groove.on = true; pl.groove.amt = 1.0f; pl.groove.life = 0.0f;
+            for (int i = 0; i < 16; ++i) { pl.groove.s.d[i] = i == 0 ? -0.4f : 0.0f; pl.groove.s.v[i] = 1.0f; }
+            juce::MidiBuffer mb; std::vector<int> notesAtBar2;
+            const double bl = 256.0 / spb;
+            for (double q = 0; q < 6.0; q += bl)
+            {
+                const bool swapHere = q < 4.0 && q + bl > 4.0;
+                mb.clear();
+                if (swapHere) { pl.render (q, 4.0, spb, 256, mb, q, capped ? 4.0 : 1.0e18); pl.pat = newP; pl.render (4.0, q + bl, spb, 256, mb, q); }
+                else pl.render (q, q + bl, spb, 256, mb, q, capped && q < 4.0 ? 4.0 : 1.0e18);
+                for (const auto m : mb) if (m.getMessage().isNoteOn() && q + m.samplePosition / spb > 3.5) notesAtBar2.push_back (m.getMessage().getNoteNumber());
+            }
+            const int wantNote = 12 * (2 + 3) + 7;
+            if (capped) check (notesAtBar2.size() == 1 && notesAtBar2[0] == wantNote, "a pattern taken up on a bar line, its first step played early: the new pattern's note is struck there (" + juce::String (notesAtBar2.empty() ? -1 : notesAtBar2[0]) + "), not the old one's");
+            else check (notesAtBar2.size() == 1 && notesAtBar2[0] != wantNote, "(and without the bar line kept it would have been the old one's: what the check above guards)");
+        }
+    }
+    // the knobs: in the engine's table, a snapshot's, on every lane, each lane's FEEL its own; the engine plays them
+    {
+        bool ids = true, feels = true;
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        for (int l = 0; l < kLanes; ++l)
+        {
+            const juce::String sl (lanes()[(size_t) l].slug);
+            for (int k = 0; k < cx::kGrLane; ++k) ids = ids && e.control (cx::gr (l, k)).used && e.control (cx::gr (l, k)).snapshot && e.control (cx::gr (l, k)).id.startsWith (sl + ".groove");
+            const auto feel = e.valueText (cx::gr (l, 3));
+            feels = feels && feel == (sl == "kick" || sl == "rumble" ? "KICK" : sl == "clap" ? "SNARE" : sl == "closed_hat" || sl == "open_hat" || sl == "perc" ? "HATS" : "ALL");
+        }
+        check (ids && feels && e.valueText (cx::gr (0, 0)) == "STRAIGHT" && e.valueText (cx::gr (0, 1)) == "100 %" && e.valueText (cx::gr (0, 2)) == "0 %",
+               "GROOVE, AMOUNT, LIFE and FEEL on every lane, kept in snapshots; it starts STRAIGHT at 100 % with no LIFE (nothing moved); the kick's FEEL is the kick's, the hats' the hats', the bass's all of them");
+        // played: the closed hat's sixteenths on MPC 66%, heard where the table puts them
+        int hat = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "closed_hat") hat = l;
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        Pattern p; p.length = 16; for (int i = 0; i < 16; ++i) p.steps[(size_t) i].on = true;
+        e.setPattern (hat, p);
+        e.set (cx::gr (hat, 0), valueOf (frameNamed ("MPC 66%")));
+        juce::AudioBuffer<float> b (2, 256);
+        e.setRunning (true); e.watchGroove (true);
+        for (int i = 0; i < (int) (4.0 * 4.0 * 60.0 / e.tempo() * 48000.0 / 256.0); ++i) e.render (b);
+        std::array<Engine::GrooveHit, Engine::kGrooveHits> hits {};
+        const int nh = e.grooveHits (hat, hits.data(), Engine::kGrooveHits);
+        int n = 0; double worst = 0;
+        for (int i = 0; i < nh; ++i)
+        {
+            const double pos = (hits[(size_t) i].at - std::floor (hits[(size_t) i].at + 1.0e-4)) * 16.0;
+            const double grid = std::floor (pos + 0.5 - 0.33);      // (the step it is of: a late one is up to 0.32 after it)
+            const double late = pos - grid;
+            const double want = ((int) grid % 2 == 1) ? 0.32 : 0.0;
+            worst = std::max (worst, std::abs (late - want)); ++n;
+        }
+        check (n >= 32 && worst < 0.01, "in the engine: the closed hat's GROOVE on MPC 66%, its sixteenths heard as the table has them (" + juce::String (n) + " notes, within " + juce::String (worst * 100.0, 2) + " % of a 16th)");
+    }
+    // a step's lock comes on as its note does, where GROOVE puts it: the bass's step 6 on MPC 71%, 0.42 of a 16th late
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        int bass = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") bass = l;
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        int k = -1; for (int q = 0; q < kLaneKnobs; ++q) if (const auto& kd = e.laneKnob (bass, q); kd.param != nullptr && juce::String (kd.param) == "sy_cutoff") k = q;
+        const int ctl = cx::lane (bass, k);
+        ses.userSet (cx::kTempo, tempoToValue (120.0)); ses.userSet (cx::kGlide, 0.0f);
+        ses.activeLane = bass;
+        Pattern p; for (auto& st : p.steps) st.octave = 2;
+        for (int i : { 0, 5 }) { p.steps[(size_t) i].on = true; p.steps[(size_t) i].gate = 1.0f; }
+        ses.setPattern (bass, p);
+        ses.userSet (ctl, 0.4f);
+        ses.userSet (cx::gr (bass, 0), valueOf (frameNamed ("MPC 71%")));
+        juce::AudioBuffer<float> buf (2, 256);
+        for (int i = 0; i < 40; ++i) { buf.clear(); e.render (buf); }
+        ses.setStepLock (bass, 5, Session::lkLearn); ses.userSet (ctl, 0.8f); ses.setStepLock (bass, 5, Session::lkLocked);
+        std::vector<std::pair<double, float>> seen;
+        e.setRunning (true);
+        for (;;) { buf.clear(); e.render (buf); const double at = e.songPos(); if (at >= 3.0) break; seen.push_back ({ at, e.shown (ctl) }); }
+        auto about = [&] (double a, double b, float v) { int n = 0; for (auto& r : seen) if (r.first > a && r.first < b) { if (std::abs (r.second - v) > 0.01f) return false; ++n; } return n > 0; };
+        const double at = 1.25 + 0.42 * 0.25;
+        check (about (0.05, at - 0.02, 0.4f) && about (at + 0.01, at + 0.24, 0.8f) && about (at + 0.30, 2.9, 0.4f),
+               "a locked step played late by GROOVE (the bass's step 6 on MPC 71%): its lock comes on with its note, " + juce::String ((int) std::lround (0.42 * 0.25 * 500.0)) + " ms after the step, held for its gate, not before");
+
+    }
+}
+
 // (the hundred and thirty-second build) RESAMPLE takes its lane alone, and RECORD takes what comes in. Wiley, Dec 2: "for
 // resample, it seems to capture all the lanes, when it should probably just capture thae lane and ny effects on that
 // lane." and "also, let's add a way to record directly into the sampler."
@@ -7125,7 +7347,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9572,6 +9794,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     velocityTest (bad);                 // (the hundred and twenty-eighth)
     grooveTest (bad);                   // (the hundred and twenty-ninth)
     recordTest (bad);                   // (the hundred and thirty-second)
+    grooveTableTest (bad);              // (the hundred and thirty-third)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -11591,6 +11814,24 @@ static int uiTest()
                    ("the graph sweeps with the bar: KICK muted " + juce::String ((int) std::lround (at0 * 100.0)) + " % of the way through a bar, and by " + juce::String ((int) std::lround (at1 * 100.0)) + " % it is silent behind the sweep ("
                     + juce::String (juce::Decibels::gainToDecibels (behind, -150.0f), 0) + " dB) and as the last bar had it ahead (" + juce::String (juce::Decibels::gainToDecibels (ahead), 1) + " dB), before the bar is out").toRawUTF8());
             draw();
+        }
+        // (the hundred and thirty-third build) GROOVE, AMOUNT, LIFE and FEEL down the graph's right: there, clear of it, and
+        // turned there
+        {
+            std::array<juce::Rectangle<float>, cx::kGrLane> kr {};
+            const auto graph = sc.testLowGraph();
+            for (auto& h : sc.testHits())
+                if (h.kind == Screen::testKnobKind()) for (int k = 0; k < cx::kGrLane; ++k) if (h.a == cx::gr (kickLane, k)) kr[(size_t) k] = h.r;
+            bool there = ! graph.isEmpty();
+            for (int k = 0; k < cx::kGrLane; ++k) there = there && ! kr[(size_t) k].isEmpty() && kr[(size_t) k].getX() > graph.getRight() && (k == 0 || kr[(size_t) k].getY() > kr[(size_t) k - 1].getBottom() - 4.0f);
+            const float was = e.target (cx::gr (kickLane, 0));
+            if (there) dragBy (kr[0].getCentre(), 0.0f, -60.0f);
+            sc.testTick(); draw();
+            const float now = e.target (cx::gr (kickLane, 0));
+            const bool turned = now > was + 0.05f;
+            ses.userSet (cx::gr (kickLane, 0), 0.0f); sc.testTick(); draw();
+            check (there && turned, ("GROOVE, AMOUNT, LIFE and FEEL down the right of the graph, clear of it, one under another; GROOVE dragged up there moves the lane's groove (to "
+                   + juce::String (grv::label (now)) + ")").toRawUTF8());
         }
         // this lane on another: BASS's CONFIG, the same rows, its own figures
         sc.showConfig ({ 0, bassLane, 0 }); sc.testTick(); draw();
@@ -15314,6 +15555,11 @@ static int shot (const juce::StringArray& args)
             }
         }
         if (args.contains ("--lowend")) sc.testLowView (true);      // (the EQ's graph giving its place to LOW END)
+        if (args.contains ("--grooveknobs"))        // (--grooveknobs G,A,L: every lane's GROOVE, AMOUNT and LIFE, as the knobs' values, nought to one)
+        {
+            const auto v = juce::StringArray::fromTokens (arg ("--grooveknobs", "0,0.667,0"), ",", "");
+            for (int l = 0; l < kLanes; ++l) for (int k = 0; k < 3 && k < v.size(); ++k) ses.userSet (cx::gr (l, k), v[k].getFloatValue());
+        }
         if (args.contains ("--cfgpage")) sc.testCfgScroll (arg ("--cfgpage", "1").getIntValue() - 1);      // (CONFIG scrolled to that row)
         if (args.contains ("--e16cfg")) ses.cfgE16Page = arg ("--e16cfg", "1").getIntValue() - 1;           // (as while the E16 is on that page of CONFIG: its twelve numbered)
         if (const double secs = arg ("--play", "0").getDoubleValue(); secs > 0.0)
