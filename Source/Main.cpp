@@ -5793,6 +5793,62 @@ static void namesTest (int& bad)
     }
 }
 
+// (the hundred and thirty-fifth build) A lane's sound as it was left, kept over a quit and a start: every one of its CONFIG's
+// settings, and a PATCH chosen by hand with the panel knobs it moved. Wiley, Dec 5: "when i quite and reopen, the closed hh
+// lane doesn't retain the patch i set it to. Not sure if bug applies to other lanes."
+static void keptOverRestartTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("A lane's sound kept over a quit and a start: its settings, and a PATCH chosen (the hundred and thirty-fifth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_keep_test");
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        tmp.deleteRecursively(); tmp.createDirectory();
+        Session::stateFileForTests = tmp.getChildFile ("session.json");
+        std::vector<Engine::SetupState> before (kLanes);
+        std::vector<std::vector<float>> ctlBefore (kLanes);
+        {
+            auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+            Session ses (e, true);
+            juce::AudioBuffer<float> b (2, 256);
+            for (int i = 0; i < 20; ++i) e.render (b);
+            for (int l = 0; l < kLanes; ++l)
+            {
+                const Engine::Target t { 0, l, 0 };
+                if (pass == 1) ses.setupByHand (t, "sy_patch", 0.3f + 0.04f * (float) l);
+                else for (auto& [id, v] : e.getSetup (t)) if (id != "model" && id != "layer_model" && id != "sy_patch") ses.setupByHand (t, id, std::fmod (v + 0.31f, 1.0f));
+                for (int i = 0; i < 5; ++i) e.render (b);
+                before[(size_t) l] = e.getSetup (t);
+                for (int k = 0; k < cx::kPerLane; ++k) ctlBefore[(size_t) l].push_back (e.target (l * cx::kPerLane + k));
+            }
+            ses.save();
+        }
+        int setupDiff = 0, knobDiff = 0; juce::String says;
+        {
+            auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+            Session ses (e, true);
+            juce::AudioBuffer<float> b (2, 256);
+            for (int i = 0; i < 40; ++i) e.render (b);
+            for (int l = 0; l < kLanes; ++l)
+            {
+                const auto now = e.getSetup ({ 0, l, 0 });
+                for (auto& [id, v] : before[(size_t) l])
+                {
+                    float w = -9; for (auto& [id2, v2] : now) if (id2 == id) w = v2;
+                    if (std::abs (w - v) > 1e-4f) { ++setupDiff; if (says.length() < 200) says << " " << lanes()[(size_t) l].slug << "." << id; }
+                }
+                for (int k = 0; k < cx::kPerLane; ++k)
+                    if (std::abs (e.target (l * cx::kPerLane + k) - ctlBefore[(size_t) l][(size_t) k]) > 1e-4f) { ++knobDiff; if (says.length() < 200) says << " " << e.control (l * cx::kPerLane + k).id; }
+            }
+        }
+        check (setupDiff == 0 && knobDiff == 0, pass == 0 ? "every lane's CONFIG settings, each moved by hand, as they were after a quit and a start" + (says.isEmpty() ? juce::String() : ": not" + says)
+                                                         : "a PATCH chosen by hand on every lane (CLOSED HAT's among them): it, and the panel's knobs it moved (CUTOFF, RES, ENV AMT, DECAY), as they were after a quit and a start" + (says.isEmpty() ? juce::String() : ": not" + says));
+    }
+    Session::stateFileForTests = juce::File();
+    tmp.deleteRecursively();
+}
+
 // (the hundred and thirty-fourth build) STEP REC: what is played into a lane, taken as one turn of its steps. Wiley, Dec 5:
 // "I'd like the abilit ot record midi from the oxi one while playing live as a quantized loop. That way I can improvise
 // riffs using the oxi as a keyboard" and "especially useful using tyhe appregiator on the oxi."
@@ -5885,6 +5941,46 @@ static void stepRecTest (int& bad)
         const int nh = e.grooveHits (bass, hits.data(), Engine::kGrooveHits);
         int onSteps = 0; for (int i = 0; i < nh; ++i) { const double pos = (hits[(size_t) i].at - std::floor (hits[(size_t) i].at)) * 16.0; onSteps += std::abs (pos - std::round (pos)) < 0.05 ? 1 : 0; }
         check (nh >= 28 && onSteps >= nh - 2 * (nh / 16), "and it loops: the two bars after, " + juce::String (nh) + " of the take's notes heard, " + juce::String (onSteps) + " on their sixteenths (the ratchet's second half between)");
+    }
+    // (the hundred and thirty-fifth build) the take goes on playing: KEY moved and put back, and the clock stopped and RUN
+    // from the top (where its steps had stayed quiet until the song came round to the bar it was made in). Wiley, Dec 5:
+    // "when I changed the global key, the midi notes recorded from the oxi stopped playing, even after changoing the ky back to off"
+    {
+        auto ep = rig(); Engine& e = *ep;
+        Session ses (e, false);
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        e.setRunning (true);
+        runWith (e, {}, 33.0);
+        e.recPress (bass);
+        std::vector<In> ins; for (int st = 0; st < 16; st += 2) { ins.push_back ({ 36.0 + st * 0.25, bass + 1, 36 + st, 100 }); ins.push_back ({ 36.1 + st * 0.25, bass + 1, 36 + st, 0 }); }
+        runWith (e, ins, 41.0);
+        // what the lane strikes from its own steps over a stretch (its player's notes, before the instrument)
+        auto struck = [&] (double untilBeats)
+        {
+            int n = 0;
+            juce::AudioBuffer<float> b (2, 256);
+            for (int guard = 0; guard < 100000 && e.ppqForTests() < untilBeats; ++guard)
+            {
+                const double q0 = e.ppqForTests();
+                b.clear(); e.render (b);
+                const double q1 = e.ppqForTests();
+                // (a lit step the lane does not keep quiet)
+                for (int st = (int) std::ceil (q0 / 0.25 - 1e-9); st * 0.25 < q1 - 1e-9; ++st)
+                    if (st >= 0 && e.pattern (bass).steps[(size_t) (st % 16)].on && st >= e.quietToForTests (bass)) ++n;
+            }
+            return n;
+        };
+        const int afterTake = struck (49.0);
+        ses.userSet (cx::kKey, 3.0f / 12.0f); runWith (e, {}, 53.0);
+        const int keyOn = struck (61.0);
+        ses.userSet (cx::kKey, 0.0f); runWith (e, {}, 65.0);
+        const int keyOff = struck (73.0);
+        e.setRunning (false); { juce::AudioBuffer<float> b (2, 256); for (int i = 0; i < 20; ++i) e.render (b); }
+        e.setRunning (true); { juce::AudioBuffer<float> b (2, 256); for (int i = 0; i < 2; ++i) e.render (b); }
+        const int fromTop = struck (8.0);
+        check (e.recDoneNotes() == 8 && afterTake == 16 && keyOn == 16 && keyOff == 16 && fromTop == 16 && e.quietToForTests (bass) == 0,
+               "a take made at bar 10 goes on playing: the two bars after it (" + juce::String (afterTake) + " notes), with KEY on (" + juce::String (keyOn) + ") and off again (" + juce::String (keyOff)
+               + "), and from the top after the clock is stopped and RUN (" + juce::String (fromTop) + " in its first two bars: its steps not kept quiet until bar 10 came round again)");
     }
     // nothing played: the steps as they were; given up before it begins: the same; a take stopped part way keeps what was played
     {
@@ -7479,7 +7575,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9928,6 +10024,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     recordTest (bad);                   // (the hundred and thirty-second)
     grooveTableTest (bad);              // (the hundred and thirty-third)
     stepRecTest (bad);                  // (the hundred and thirty-fourth)
+    keptOverRestartTest (bad);          // (the hundred and thirty-fifth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)

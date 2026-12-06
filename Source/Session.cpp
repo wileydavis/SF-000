@@ -617,7 +617,12 @@ void Session::setupByHand (Engine::Target t, const juce::String& id, float v)
         for (int k = 0; k < kLaneKnobs; ++k)
             if (const auto& kd = engine.laneKnob (t.lane, k); kd.param != nullptr && juce::String (kd.param) == "decay") userSet (cx::lane (t.lane, k), 1.0f);
     // (another model, with sound knobs of its own: the places it renamed start where those start, and that is where they stand)
-    if (t.kind == 0 && id == "model") for (int k = 0; k < kSoundKnobs; ++k) { const int i = cx::lane (t.lane, k); base[(size_t) i] = engine.target (i) - offset[(size_t) i]; }
+    // (the hundred and thirty-fifth build: and a PATCH, or SYNTH as the layer, which opens on the lane's own patch: the panel's
+    // knobs that reach what the patch sets were moved there by the engine and not taken in here, so the session kept them
+    // where they had been, and a quit and a start put the filter and the envelope back there: "when i quite and reopen, the
+    // closed hh lane doesn't retain the patch i set it to")
+    if (t.kind == 0 && (id == "model" || id == "layer_model" || id == "sy_patch"))
+        for (int k = 0; k < kSoundKnobs; ++k) { const int i = cx::lane (t.lane, k); base[(size_t) i] = engine.target (i) - offset[(size_t) i]; }
 }
 
 // A compressor's three places to start from (Presets.cpp has the same three for the suite's own use). What they set is

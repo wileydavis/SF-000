@@ -7061,6 +7061,21 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine:* pressed again before it begins, it is given up (the steps back); while it takes, it stops and keeps what
        was played; nothing played, nothing replaced. One take at a time. Not on the E16 yet.
 
+## A PATCH kept over a restart; a take goes on playing (Dec 5): the hundred and thirty-fifth build
+
+818. **You**, Dec 5, 23:02: "when i quite and reopen, the closed hh lane doesn't retain the patch i set it to. Not sure if
+     bug applies to other lanes. aklso, when I changed the global key, the midi notes recorded from the oxi stopped
+     playing, even after changoing the ky back to off."
+     - **PATCH**, on every lane with SYNTH: choosing one moved the panel knobs that reach what it sets (CUTOFF, RES,
+       ENV AMT, DECAY) in the engine, but the session kept them where they had been, so a quit and a start put those
+       four back and the patch sounded wrong. The session now takes them in, as it already did for MODEL (and SYNTH as
+       the layer, which opens on the lane's own patch, the same). Every lane's CONFIG settings are now checked over a
+       save and a load, each moved by hand, and a PATCH on every lane.
+     - **REC**: a take's steps were kept quiet up to where it was made, and that stayed: RUN from the top and the lane was
+       silent until the song came round to that bar again. *Mine:* once the take is over, its steps play as soon as the
+       song is past it or the clock stops. KEY itself does not stop it (checked: on and off again, the take plays); stopping
+       and starting the clock did.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,

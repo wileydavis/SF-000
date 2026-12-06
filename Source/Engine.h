@@ -255,6 +255,7 @@ public:
     int recDoneLane() const                     { return recDoneLaneA.load(); }
     double recLagMs() const;                    // how late a note played in time lands, which the take takes off
     double ppqForTests() const                  { return ppq; }
+    juce::int64 quietToForTests (int l) const   { return (juce::int64) lane[(size_t) l].player.quietTo; }      // (STEP REC: where a lane's quiet steps end)
     float notesLateMs() const                   { return lateMs.load(); }   // incoming notes against the sixteenths, averaged (+ late)
     int notesHeard() const                      { return lateCount.load(); }
     // The notes that came in from outside while the clock ran, each at the song position it was

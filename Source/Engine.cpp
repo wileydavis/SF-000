@@ -1276,6 +1276,15 @@ void Engine::recTick (double spb, int n, bool run)
     }
     if (srec.state == recTaking && ! run) recEnd (true);       // (the clock stopped: what was played is kept)
     if (srec.tail && (! run || heardNow >= (double) (srec.start + 2 * srec.len))) srec.tail = false;      // (held a whole turn more: as it is)
+    // (the hundred and thirty-fifth build) the take's steps were kept quiet up to where it ended, and that stayed: RUN from the
+    // top, and the lane was silent until the song came back round to the bar the take was made in. Once the take is over, the
+    // steps play again as soon as the song is past it, or the clock stops. "the midi notes recorded from the oxi stopped
+    // playing, even after changoing the ky back to off"
+    if (srec.state == recIdle && srec.lane >= 0 && srec.lane < kLanes)
+    {
+        auto& pl = lane[(size_t) srec.lane].player;
+        if ((pl.quietFrom != 0 || pl.quietTo != 0) && (! run || ppq / kStepBeats >= (double) pl.quietTo)) pl.quietFrom = pl.quietTo = 0;
+    }
     recStateA.store (srec.state); recLaneA.store (srec.state == recIdle ? -1 : srec.lane);
     if (srec.state != recIdle && srec.startSet)
     {
