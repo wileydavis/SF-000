@@ -1216,6 +1216,158 @@ int Engine::takeHeardNotes (HeardNote* into, int most)
     return got;
 }
 
+// -------------------------------------------------------------------------------------- STEP REC
+// (the hundred and thirty-fourth build) A take of what is played into a lane, as one turn of its sequence on its sixteenths.
+// Where a note was meant is where it was heard against the rig: it lands as late as notes from outside land (measured, NOTES
+// IN LAND x MS LATE in SETUP, once enough have come; until then, the wait, the way out and the look-ahead), and that is
+// taken off before it is put on the nearest sixteenth. A note in the last half of a sixteenth before the take begins is its
+// first step's (a downbeat played a hair early); one in the last half of its last is the next turn's, not the take's.
+double Engine::recLagMs() const
+{
+    return lateCount.load() >= 16 ? (double) juce::jlimit (-40.0f, 40.0f, lateMs.load()) : (double) soundsAfterMs();
+}
+
+void Engine::recWrite (int l)
+{
+    auto& ln = lane[(size_t) l];
+    const juce::SpinLock::ScopedTryLockType g (patLock);
+    if (g.isLocked()) { ln.shared = ln.player.pat; ln.recSync = false; stateMoved(); }
+    else ln.recSync = true;
+}
+
+void Engine::recTick (double spb, int n, bool run)
+{
+    juce::ignoreUnused (n);
+    const int req = recReq.exchange (-1);
+    const double lagBeats = recLagMs() * blockBpm / 60000.0;
+    const double heardNow = (ppq - lagBeats) / kStepBeats;
+    if (req >= 0 && req < kLanes)
+    {
+        if (srec.state == recIdle)
+        {
+            auto& ln = lane[(size_t) req];
+            srec = Rec();
+            srec.state = recArmed; srec.lane = req;
+            srec.len = juce::jlimit (1, kMaxSteps, ln.player.pat.length);
+            srec.backup = ln.player.pat;
+            std::fill (srec.openAt.begin(), srec.openAt.end(), -1.0);
+            // its steps go quiet now, and are cleared: what is played from here is all that will be on them
+            for (auto& st : ln.player.pat.steps) st.on = false;
+            for (auto& k : ln.player.pat.locks) k = StepLock();
+            for (auto& st : ln.player.pat.steps) st.lock = false;
+            ln.player.quietFrom = std::numeric_limits<int64_t>::min(); ln.player.quietTo = std::numeric_limits<int64_t>::max();
+            ln.player.stop (ln.midi, 0);
+            recWrite (req);
+        }
+        else if (srec.state == recArmed) recEnd (false);
+        else recEnd (true);
+    }
+    if (srec.state == recArmed && run)
+    {
+        // the take begins at the next turn of the lane's sequence, as it is heard
+        srec.start = (int64_t) std::max (0.0, std::ceil ((heardNow - 0.5) / (double) srec.len - 1e-9)) * srec.len;
+        if (! srec.startSet)
+        {
+            srec.startSet = true;
+            auto& pl = lane[(size_t) srec.lane].player;
+            pl.quietFrom = std::numeric_limits<int64_t>::min(); pl.quietTo = srec.start + srec.len;
+        }
+        if (heardNow >= (double) srec.start - 0.5) srec.state = recTaking;
+    }
+    if (srec.state == recTaking && ! run) recEnd (true);       // (the clock stopped: what was played is kept)
+    if (srec.tail && (! run || heardNow >= (double) (srec.start + 2 * srec.len))) srec.tail = false;      // (held a whole turn more: as it is)
+    recStateA.store (srec.state); recLaneA.store (srec.state == recIdle ? -1 : srec.lane);
+    if (srec.state != recIdle && srec.startSet)
+    {
+        recStartA.store ((double) srec.start * kStepBeats); recEndA.store ((double) (srec.start + srec.len) * kStepBeats);
+        lane[(size_t) srec.lane].player.quietTo = srec.start + srec.len;
+    }
+    recHeardA.store (heardNow * kStepBeats);
+    juce::ignoreUnused (spb);
+}
+
+void Engine::recNote (const juce::uint8* b, double q)
+{
+    if ((srec.state == recIdle && ! srec.tail) || ! srec.startSet || (b[0] & 0x0f) != srec.lane) return;
+    const bool on = (b[0] & 0xf0) == 0x90 && b[2] > 0, off = (b[0] & 0xf0) == 0x80 || ((b[0] & 0xf0) == 0x90 && b[2] == 0);
+    const double s = (q - recLagMs() * blockBpm / 60000.0) / kStepBeats;        // (heard, in steps)
+    auto& pat = lane[(size_t) srec.lane].player.pat;
+    const int note = b[1] & 0x7f;
+    if (off)
+    {
+        if (srec.openAt[(size_t) note] < 0.0) return;
+        const int i = srec.openStep[(size_t) note];
+        auto& st = pat.steps[(size_t) i];
+        if (srec.hits[(size_t) i] < 2) st.gate = (float) juce::jlimit (0.1, (double) srec.len, s - srec.openAt[(size_t) note]);
+        srec.openAt[(size_t) note] = -1.0;
+        recWrite (srec.lane);
+        if (srec.tail) { bool held = false; for (auto o : srec.openAt) held = held || o >= 0.0; srec.tail = held; }
+        return;
+    }
+    if (! on || srec.state == recIdle) return;
+    const double from = (double) srec.start - 0.5, to = (double) (srec.start + srec.len) - 0.5;
+    if (s < from || s >= to) return;
+    int64_t k = (int64_t) std::floor (s + 0.5);
+    // half way between two sixteenths, after a note played on the first of them: the second half of that one (an arpeggio
+    // at 32nds), not the next one early
+    {
+        const auto base = (int64_t) std::floor (s);
+        const double frac = s - (double) base;
+        const int bi = (int) ((base - srec.start) % srec.len + srec.len) % srec.len;
+        if (frac >= 0.3 && frac <= 0.7 && base >= srec.start && srec.hits[(size_t) bi] > 0 && std::abs (srec.firstAt[(size_t) bi] - (double) base) < 0.3) k = base;
+    }
+    const int i = (int) ((k - srec.start) % srec.len + srec.len) % srec.len;
+    auto& st = pat.steps[(size_t) i];
+    const double chordSteps = 0.018 * blockBpm / 60.0 / kStepBeats;       // (18 ms: notes struck together)
+    if (srec.hits[(size_t) i] > 0 && std::abs (s - srec.firstAt[(size_t) i]) < chordSteps)
+    {
+        // a chord: a step plays one note, the highest of it
+        if (note > 12 * (st.octave + 2) + st.note) { st.note = note % 12; st.octave = note / 12 - 2; }
+        st.vel = std::max (st.vel, (float) b[2] / 127.0f);
+    }
+    else if (srec.hits[(size_t) i] > 0)
+    {
+        // played again within the sixteenth (an arpeggio at 32nds, a roll): a ratchet, to four
+        srec.hits[(size_t) i] = std::min (4, srec.hits[(size_t) i] + 1);
+        st.ratchet = srec.hits[(size_t) i]; st.gate = 0.6f;
+    }
+    else
+    {
+        srec.hits[(size_t) i] = 1; srec.firstAt[(size_t) i] = s;
+        st.on = true; st.vel = juce::jlimit (0.01f, 1.0f, (float) b[2] / 127.0f); st.ratchet = 1; st.gate = 1.0f;
+        st.note = note % 12; st.octave = note / 12 - 2;
+        ++srec.notes;
+    }
+    srec.openAt[(size_t) note] = s; srec.openStep[(size_t) note] = i;
+    recWrite (srec.lane);
+}
+
+void Engine::recEnd (bool keep)
+{
+    if (srec.state == recIdle) return;
+    auto& ln = lane[(size_t) srec.lane];
+    const double heard = recHeardA.load() / kStepBeats;
+    if (keep && srec.notes > 0)
+    {
+        // what is still held runs to where the take ends for now, and to where it is let go once it is (a note held over
+        // the end of the take: its gate is how long it was held)
+        for (int nn = 0; nn < 128; ++nn)
+            if (srec.openAt[(size_t) nn] >= 0.0)
+            {
+                const int i = srec.openStep[(size_t) nn];
+                if (srec.hits[(size_t) i] < 2) ln.player.pat.steps[(size_t) i].gate = (float) juce::jlimit (0.1, (double) srec.len, std::max (heard, (double) (srec.start + srec.len) - 0.5) - srec.openAt[(size_t) nn]);
+                srec.tail = true;
+            }
+    }
+    else ln.player.pat = srec.backup;       // nothing played, or given up: the steps as they were
+    // the steps play again from where the take ends (or now, given up)
+    if (! (keep && srec.notes > 0) || ! srec.startSet) ln.player.quietTo = ln.player.quietFrom = 0;
+    recWrite (srec.lane);
+    recDoneNotesA.store (keep ? srec.notes : -1); recDoneLaneA.store (srec.lane); recDoneA.fetch_add (1);
+    srec.state = recIdle;
+    recStateA.store (recIdle); recLaneA.store (-1);
+}
+
 // The notes that came since the last block, each at the place in this block that matches when it
 // came (the block before this one's span of time), so what was played evenly sounds evenly.
 void Engine::gatherNotes (int n, double spb)
@@ -1239,6 +1391,7 @@ void Engine::gatherNotes (int n, double spb)
         }
         at = juce::jlimit (0, n - 1, at);
         liveMidi.addEvent (juce::MidiMessage (e.b[0], e.b[1], e.b[2]), at);
+        if ((srec.state != recIdle || srec.tail) && wasRunning) recNote (e.b, ppq + (double) at / spb);
         // where on the song's time it was played, for a snapshot
         if (wasRunning) pushHeard ({ ppq + (double) at / spb, (juce::uint8) (e.b[0] & 0x0f), e.b[1], e.b[2], (juce::uint8) ((e.b[0] & 0xf0) == 0x90 && e.b[2] > 0 ? 1 : 0) });
         if ((e.b[0] & 0xf0) == 0x90 && e.b[2] > 0 && e.at < 0 && wasRunning)
@@ -3240,6 +3393,7 @@ void Engine::stepLocks (double beats)
             grv0.at (k, moved, vm);
             const double tq = (double) k * kStepBeats + moved;
             if (tq < q0 - 1e-12 || tq >= q1 - 1e-12) continue;
+            if (k >= lane[(size_t) l].player.quietFrom && k < lane[(size_t) l].player.quietTo) continue;     // (STEP REC: a take is being made of it)
             const int i = (int) (k % len);
             const Step& st = pat.steps[(size_t) i];
             std::array<float, cx::kGen> d {};
@@ -3659,7 +3813,14 @@ void Engine::render (juce::AudioBuffer<float>& out)
     }
     wasRunning = run;
     advanceControls (beats, n);
+    recTick (spb, n, run);
     gatherNotes (n, spb);
+    if (srec.state == recTaking && run && offline == false)
+    {
+        const double heardEnd = ((ppq + (double) n / spb) - recLagMs() * blockBpm / 60000.0) / kStepBeats;
+        recHeardA.store (heardEnd * kStepBeats);
+        if (heardEnd >= (double) (srec.start + srec.len) - 0.5) recEnd (true);
+    }
 
     const int keyIdx = (int) std::lround (snd[(size_t) cx::kKey] * 12.0f);
     sf::Bus::get().d().keyRoot.store (keyIdx - 1);
@@ -3737,6 +3898,11 @@ void Engine::render (juce::AudioBuffer<float>& out)
         juce::AudioBuffer<float> b2 (laneBuf.getArrayOfWritePointers() + 2 * l, 2, n);
         if (! run && ln.patWait.load()) { ln.patWait = false; ln.patDirty = true; }      // the clock stopped: nothing to wait for
         bool edited = false;
+        if (ln.recSync)
+        {
+            const juce::SpinLock::ScopedTryLockType g (patLock);
+            if (g.isLocked()) { ln.shared = ln.player.pat; ln.recSync = false; stateMoved(); }
+        }
         if (ln.patDirty.load())
         {
             const juce::SpinLock::ScopedTryLockType g (patLock);

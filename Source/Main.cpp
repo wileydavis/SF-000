@@ -5793,6 +5793,138 @@ static void namesTest (int& bad)
     }
 }
 
+// (the hundred and thirty-fourth build) STEP REC: what is played into a lane, taken as one turn of its steps. Wiley, Dec 5:
+// "I'd like the abilit ot record midi from the oxi one while playing live as a quantized loop. That way I can improvise
+// riffs using the oxi as a keyboard" and "especially useful using tyhe appregiator on the oxi."
+static void stepRecTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("STEP REC: what is played in, taken as a lane's steps (the hundred and thirty-fourth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    int bass = 0, kick = 0; for (int l = 0; l < kLanes; ++l) { const juce::String sl (lanes()[(size_t) l].slug); if (sl == "bass") bass = l; if (sl == "kick") kick = l; }
+    struct In { double at; int ch, note, vel; };       // (at: where it is meant, song beats; sent as late as notes land)
+    auto rig = [] { auto e = std::make_unique<Engine>(); e->prepare (48000.0, 256); return e; };
+    // the rig run, notes sent where they would land had they been played at their places as heard
+    auto runWith = [] (Engine& e, std::vector<In> ins, double untilBeats, std::function<void (double)> each = {})
+    {
+        juce::AudioBuffer<float> b (2, 256);
+        const double spb = 48000.0 * 60.0 / e.tempo(), bl = 256.0 / spb;
+        for (int guard = 0; guard < 200000; ++guard)
+        {
+            const double q0 = e.ppqForTests(), lag = e.recLagMs() * e.tempo() / 60000.0;
+            if (q0 >= untilBeats) break;
+            for (auto& x : ins)
+            {
+                const double land = x.at + lag;
+                if (land >= q0 && land < q0 + bl)
+                {
+                    const int at = juce::jlimit (0, 255, (int) std::floor ((land - q0) * spb));
+                    e.noteInAt (x.vel > 0 ? juce::MidiMessage::noteOn (x.ch, x.note, (juce::uint8) x.vel) : juce::MidiMessage::noteOff (x.ch, x.note), at);
+                }
+            }
+            if (each) each (q0);
+            b.clear(); e.render (b);
+        }
+    };
+    Pattern old; old.length = 16; for (int i : { 0, 3, 6, 10 }) { old.steps[(size_t) i].on = true; old.steps[(size_t) i].note = 5; }
+    // a take: an arpeggio of sixteenths on bar 3 (the take's turn), each a little off as played (up to 22 ms either side), its
+    // first step a hair early; step 7 played again a 32nd after (a ratchet of two); a chord on step 9 (its highest
+    // note); step 13 held for three steps; on another channel meanwhile, notes that are not its
+    {
+        auto ep = rig(); Engine& e = *ep;
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        e.setPattern (bass, old);
+        e.setRunning (true);
+        runWith (e, {}, 4.6);                 // (into bar 2)
+        e.recPress (bass);
+        runWith (e, {}, 5.0);
+        const bool armed = e.recState() == Engine::recArmed && e.recLane() == bass && std::abs (e.recStartBeats() - 8.0) < 1e-9;
+        const bool quiet = e.pattern (bass).steps[0].on == false;
+        const double ms = 60000.0 / e.tempo();
+        auto at = [&] (int step, double offMs) { return 8.0 + step * 0.25 + offMs / ms; };
+        std::vector<In> ins;
+        const int pitches[16] = { 36, 39, 43, 46, 48, 46, 43, 39, 36, 39, 43, 46, 48, 46, 43, 39 };
+        const double jit[16] = { -18, 12, -9, 20, -22, 5, 0, 15, -11, 7, 19, -6, 0, 9, -14, 21 };
+        for (int st = 0; st < 16; ++st)
+        {
+            if (st == 9 || st == 13) continue;
+            const double a = at (st, jit[st]);
+            ins.push_back ({ a, bass + 1, pitches[st], 100 });
+            if (st == 6) { ins.pop_back(); ins.push_back ({ at (6, 0), bass + 1, pitches[st], 100 }); }
+            ins.push_back ({ a + 0.72 * 0.25, bass + 1, pitches[st], 0 });
+        }
+        ins.push_back ({ at (6, 0) + 0.125, bass + 1, 50, 90 });       // (step 7 again, a 32nd after: an arpeggio at 32nds)
+        ins.push_back ({ at (6, 0) + 0.125 + 0.03, bass + 1, 50, 0 });
+        for (int nn : { 40, 47, 52 }) { ins.push_back ({ at (9, 3) + (nn - 40) * 0.0002, bass + 1, nn, 110 }); ins.push_back ({ at (9, 3) + 0.15, bass + 1, nn, 0 }); }
+        ins.push_back ({ at (13, 0), bass + 1, 41, 120 }); ins.push_back ({ at (16, 0) - 0.01, bass + 1, 41, 0 });
+        for (int st = 0; st < 16; st += 2) ins.push_back ({ at (st, 0), kick + 1, 36, 127 });
+        // (and one in the last half of the take's last step: the next turn's, not the take's)
+        ins.push_back ({ at (16, -30), bass + 1, 60, 100 });
+        bool takingSeen = false;
+        runWith (e, ins, 13.0, [&] (double) { takingSeen = takingSeen || e.recState() == Engine::recTaking; });
+        const Pattern p = e.pattern (bass);
+        int wrong = 0; juce::String says;
+        for (int st = 0; st < 16; ++st)
+        {
+            const auto& x = p.steps[(size_t) st];
+            const int midi = 12 * (x.octave + 2) + x.note;
+            bool ok = x.on;
+            if (st == 9) ok = ok && midi == 52 && x.ratchet == 1;
+            else if (st == 13) ok = ok && midi == 41 && std::abs (x.gate - 3.0f) < 0.1f;
+            else if (st == 6) ok = ok && midi == pitches[st] && x.ratchet == 2;
+            else ok = ok && midi == pitches[st] && x.ratchet == 1 && std::abs (x.gate - 0.72f) < 0.06f && std::abs (x.vel - 100.0f / 127.0f) < 0.01f;
+            if (! ok) { ++wrong; says << " " << st + 1 << ":" << (int) x.on << "/" << midi << "/r" << x.ratchet << "/g" << juce::String (x.gate, 2); }
+        }
+        check (armed && quiet && takingSeen && wrong == 0 && p.length == 16 && e.recState() == Engine::recIdle && e.recDoneNotes() == 16,
+               "REC on BASS in bar 2: its steps quiet at once, the take bar 3; sixteen sixteenths played up to 22 ms off (the first a hair early) each on its step with its note, velocity and gate; a 32nd after one, a ratchet of two; a chord, its highest note; one held three steps, a gate of three; the kick's channel and the next turn's downbeat not in it ("
+               + juce::String (e.recDoneNotes()) + " notes taken" + (wrong ? ", wrong:" + says : juce::String()) + ")");
+        // it loops: bar 4 plays the take (the lane's notes heard on its steps)
+        e.watchGroove (true);
+        runWith (e, {}, 20.5);
+        std::array<Engine::GrooveHit, Engine::kGrooveHits> hits {};
+        const int nh = e.grooveHits (bass, hits.data(), Engine::kGrooveHits);
+        int onSteps = 0; for (int i = 0; i < nh; ++i) { const double pos = (hits[(size_t) i].at - std::floor (hits[(size_t) i].at)) * 16.0; onSteps += std::abs (pos - std::round (pos)) < 0.05 ? 1 : 0; }
+        check (nh >= 28 && onSteps >= nh - 2 * (nh / 16), "and it loops: the two bars after, " + juce::String (nh) + " of the take's notes heard, " + juce::String (onSteps) + " on their sixteenths (the ratchet's second half between)");
+    }
+    // nothing played: the steps as they were; given up before it begins: the same; a take stopped part way keeps what was played
+    {
+        auto ep = rig(); Engine& e = *ep;
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        e.setPattern (bass, old);
+        e.setRunning (true);
+        runWith (e, {}, 1.0);
+        e.recPress (bass); runWith (e, {}, 9.0);
+        auto same = [&] { const Pattern p = e.pattern (bass); for (int i = 0; i < 16; ++i) if (p.steps[(size_t) i].on != old.steps[(size_t) i].on) return false; return true; };
+        const bool nothing = e.recState() == Engine::recIdle && e.recDoneNotes() == 0 && same();
+        e.recPress (bass); runWith (e, {}, 10.0); const bool waiting = e.recState() == Engine::recArmed && ! e.pattern (bass).steps[0].on;
+        e.recPress (bass); runWith (e, {}, 10.5);
+        const bool given = e.recState() == Engine::recIdle && e.recDoneNotes() == -1 && same();
+        e.recPress (bass);
+        runWith (e, { { 12.0, bass + 1, 40, 100 }, { 12.1, bass + 1, 40, 0 }, { 12.5, bass + 1, 43, 100 }, { 12.6, bass + 1, 43, 0 } }, 13.0);
+        const bool taking = e.recState() == Engine::recTaking;
+        e.recPress (bass); runWith (e, {}, 13.5);
+        const Pattern p = e.pattern (bass);
+        int lit = 0; for (int i = 0; i < 16; ++i) lit += p.steps[(size_t) i].on ? 1 : 0;
+        check (nothing && waiting && given && taking && e.recDoneNotes() == 2 && lit == 2 && p.steps[0].on && p.steps[2].on,
+               "a take with nothing played leaves the steps as they were; REC again before it begins gives it up (the steps back); REC again while it takes stops it there, keeping what was played (2 notes)");
+    }
+    // armed while the clock is stopped: it begins with the first turn once RUN is pressed; the take is as long as LENGTH (32 steps: two bars)
+    {
+        auto ep = rig(); Engine& e = *ep;
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        Pattern two; two.length = 32; e.setPattern (bass, two);
+        { juce::AudioBuffer<float> b (2, 256); for (int i = 0; i < 4; ++i) e.render (b); }
+        e.recPress (bass);
+        { juce::AudioBuffer<float> b (2, 256); for (int i = 0; i < 4; ++i) e.render (b); }
+        const bool armedStopped = e.recState() == Engine::recArmed;
+        e.setRunning (true);
+        runWith (e, { { 0.0, bass + 1, 40, 100 }, { 0.2, bass + 1, 40, 0 }, { 6.0, bass + 1, 45, 100 }, { 6.2, bass + 1, 45, 0 }, { 8.0, bass + 1, 47, 100 }, { 8.1, bass + 1, 47, 0 } }, 9.0);
+        const Pattern p = e.pattern (bass);
+        check (armedStopped && e.recDoneNotes() == 2 && p.steps[0].on && p.steps[24].on && ! p.steps[1].on && p.length == 32,
+               "armed with the clock stopped, the take is the first turn from RUN; LENGTH 32 takes two bars (bar 1 and 2; bar 3's downbeat is the next turn's)");
+    }
+}
+
 // (the hundred and thirty-third build) GROOVE, AMOUNT, LIFE and FEEL: the steps played from a table of grooves. Wiley, Dec 4:
 // "what if we analyzed all the known grooves and created almost something like a wavetable of grooves we could sweep
 // through? This is for the built in sequencer."
@@ -7347,7 +7479,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9795,6 +9927,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     grooveTest (bad);                   // (the hundred and twenty-ninth)
     recordTest (bad);                   // (the hundred and thirty-second)
     grooveTableTest (bad);              // (the hundred and thirty-third)
+    stepRecTest (bad);                  // (the hundred and thirty-fourth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -11444,6 +11577,32 @@ static int uiTest()
             check (apart && saysSetup && takes && kept && stops, "RECORD in CONFIG, left of RESAMPLE: no input open, it says choose one in SETUP; a press takes (lit, CONFIG's line counting), going to another panel keeps it, a second press keeps it too");
         }
         tmp.deleteRecursively();
+    }
+    // STEP REC (the hundred and thirty-fourth build): REC beside M in the sequencer strip, on every lane clear of M and of the
+    // step's plate; a press arms the lane shown (M lifted) and a second gives it up
+    {
+        sc.setPage (Screen::pMain); sc.hideConfig(); sc.testTick(); draw();
+        bool apart = true; int lanesSeen = 0;
+        for (int l = 0; l < kLanes; ++l)
+        {
+            ses.activeLane = l; sc.testTick(); draw();
+            juce::Rectangle<float> rk, mk;
+            for (auto& h : sc.testHits())
+            {
+                if (Screen::testIsStepRecKey (h)) rk = h.r;
+                if (h.kind == Screen::testMuteKind() && h.a == cx::lane (l, cx::kSeqMute)) mk = h.r;
+            }
+            const bool ok = ! rk.isEmpty() && ! mk.isEmpty() && rk.getX() >= mk.getRight() - 2.0f && std::abs (rk.getCentreY() - mk.getCentreY()) < 2.0f;
+            apart = apart && ok; lanesSeen += ok ? 1 : 0;
+        }
+        int bassL = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") bassL = l;
+        ses.activeLane = bassL; ses.userSet (cx::lane (bassL, cx::kSeqMute), 1.0f); sc.testTick(); draw();
+        juce::Point<float> at; for (auto& h : sc.testHits()) if (Screen::testIsStepRecKey (h)) at = h.r.getCentre();
+        click (at); audio (4); sc.testTick(); draw();
+        const bool armed = e.recState() == Engine::recArmed && e.recLane() == bassL && e.target (cx::lane (bassL, cx::kSeqMute)) < 0.5f;
+        click (at); audio (4); sc.testTick(); draw();
+        const bool given = e.recState() == Engine::recIdle;
+        check (apart && armed && given, ("REC beside M in the sequencer strip on every lane (" + juce::String (lanesSeen) + "); pressed on BASS it arms the lane and lifts M; again, it is given up").toRawUTF8());
     }
     // what is in front: a press on a module's own plate off its controls, TAB, C, and what a controller asks for
     {

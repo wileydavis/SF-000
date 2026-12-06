@@ -7040,6 +7040,27 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine:* FEEL starts KICK on the kick and rumble, SNARE on the clap, HATS on the hats and perc, ALL on the rest.
      - Not on the E16 or the CCs yet: on the screen, and a snapshot knob can sweep them.
 
+## REC: what is played in, taken as a lane's steps (Dec 5): the hundred and thirty-fourth build
+
+817. **You**, Dec 5, 19:54: "I'd like the abilit ot record midi from the oxi one while playing live as a quantized loop.
+     That way I can improvise riffs using the oxi as a keyboard" and 19:56: "especially useful using tyhe appregiator on
+     the oxi."
+     - **REC** beside M in the sequencer strip: the lane shown, one turn of its sequence (its LENGTH), on the sixteenths,
+       looped at once.
+     - *Mine:* into the lane's own steps (the built-in sequencer you are using more), replacing them: a take is a riff,
+       not a layer. The steps go quiet as REC is pressed and M is lifted, so you hear only what you play and then the take.
+       It begins at the next turn of the sequence as heard (a count-in on the strip), not at the first note: a riff that
+       starts on the "and" of one keeps its place.
+     - *Mine:* where a note was meant is where it was heard: it is moved back by how late notes from outside land (the
+       NOTES IN LAND figure, which is the OXI's clock offset for its arpeggiator, once 16 notes have come; the
+       key-to-sound time before that), then put on the nearest sixteenth. The take window is half a step early on both
+       ends, so an early downbeat is step 1 and the next turn's downbeat is not in it.
+     - *Mine:* a step is one note: a chord (struck within 18 ms) keeps its highest; a note half way after one already on
+       a step (an arpeggio at 32nds) makes that step a ratchet, to four. The gate is how long the note was held, legato
+       where it reaches on; a note held over the end of the take is let go when it is (for one more turn at most).
+     - *Mine:* pressed again before it begins, it is given up (the steps back); while it takes, it stops and keeps what
+       was played; nothing played, nothing replaced. One take at a time. Not on the E16 yet.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
@@ -7691,6 +7712,8 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
   step holds and says with KEY OFF, at A and at D, with KEY FOLLOW on and off, lit by the
   mouse, by the E16's STEP and VEL, and by a generator. Not on the Mac, and I have not heard
   that what a step says is the note that plays: the suite's code does the moving, unchanged.
+- **REC (817)** is checked with notes sent where they would land (off by up to 22 ms, a 32nd, a chord, a held note),
+  and on the drawn strip; not with the OXI. If its arpeggio comes in a step out, tell me what SETUP's NOTES IN LAND says.
 - **GROOVE (816)** is checked on the notes the sequencer sends (to the sample, against the table), every frame and FEEL
   at the knobs' ends, legato, locks and a recalled pattern; not by ear. Whether the subtle end of the knob is where
   your techno lives, and whether the order sweeps well, are yours to say: the order can be redone in a minute.

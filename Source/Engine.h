@@ -236,6 +236,25 @@ public:
     // the place in the block that matches when it came, so notes keep their spacing to the sample.
     void noteIn (const juce::MidiMessage&, double arrivedMs);
     void noteInAt (const juce::MidiMessage&, int sampleInNextBlock);     // tests: exactly there
+    // (the hundred and thirty-fourth build) STEP REC: what is played into a lane from outside (the OXI One, its arpeggiator,
+    // a keyboard) taken as one turn of the lane's sequence, put on its sixteenths, and looped. Wiley, Dec 5: "I'd like the
+    // abilit ot record midi from the oxi one while playing live as a quantized loop. That way I can improvise riffs using
+    // the oxi as a keyboard" and "especially useful using tyhe appregiator on the oxi."
+    // recPress (message thread): idle, it arms the lane (its steps go quiet; the take begins at the next turn of its
+    // sequence, from where it is heard, and lasts one turn); armed, it gives up (the steps come back); taking, it stops and
+    // keeps what was played. A take with nothing in it leaves the steps as they were.
+    enum { recIdle = 0, recArmed = 1, recTaking = 2 };
+    void recPress (int lane)                    { recReq.store (lane); }
+    int recState() const                        { return recStateA.load(); }
+    int recLane() const                         { return recLaneA.load(); }
+    double recStartBeats() const                { return recStartA.load(); }   // where the take begins and ends (song beats, as heard)
+    double recEndBeats() const                  { return recEndA.load(); }
+    double recHeardBeats() const                { return recHeardA.load(); }   // where the song is heard now (as the take counts it)
+    int recDone() const                         { return recDoneA.load(); }    // (counts takes ended)
+    int recDoneNotes() const                    { return recDoneNotesA.load(); } // notes in the last (0: nothing played, the steps kept)
+    int recDoneLane() const                     { return recDoneLaneA.load(); }
+    double recLagMs() const;                    // how late a note played in time lands, which the take takes off
+    double ppqForTests() const                  { return ppq; }
     float notesLateMs() const                   { return lateMs.load(); }   // incoming notes against the sixteenths, averaged (+ late)
     int notesHeard() const                      { return lateCount.load(); }
     // The notes that came in from outside while the clock ran, each at the song position it was
@@ -796,6 +815,7 @@ private:
         int dlPos = 0;
         std::atomic<int> delay { 0 };
         Pattern shared;                         // under patLock
+        bool recSync = false;                               // (STEP REC: the take's steps still to be given to the screen's copy)
         std::atomic<bool> patDirty { true }, patWait { false };    // patWait: taken up at the next bar line
         std::atomic<bool> restrike { false };
         bool inBreak = false;                                       // (audio thread: within an arrangement's BREAK, what it held stopped)                       // (the hundred and fifteenth build: what the pattern holds struck again, next block)
@@ -958,6 +978,24 @@ private:
     juce::SpinLock noteWrite;
     std::array<NoteEv, 128> noteKept;           // came after this block's start: for the next one
     int noteKeptN = 0;
+    // STEP REC (audio thread; the hundred and thirty-fourth build)
+    std::atomic<int> recReq { -1 }, recStateA { 0 }, recLaneA { -1 }, recDoneA { 0 }, recDoneNotesA { 0 }, recDoneLaneA { -1 };
+    std::atomic<double> recStartA { 0.0 }, recEndA { 0.0 }, recHeardA { 0.0 };
+    struct Rec
+    {
+        int state = 0, lane = -1, len = 16, notes = 0;
+        bool startSet = false, tail = false;              // tail: the take is over, the notes still held in it are let go when they are
+        int64_t start = 0;
+        Pattern backup;
+        std::array<double, kMaxSteps> firstAt {};          // (heard, in steps) the first note put on each step of the take
+        std::array<int, kMaxSteps> hits {};                 // how many at different times (a ratchet), a chord counted once
+        std::array<double, 128> openAt {};                  // a note held: where it began (-1: not held), and its step
+        std::array<int, 128> openStep {};
+    } srec;
+    void recTick (double spb, int n, bool run);             // a press, the take's beginning and end
+    void recNote (const juce::uint8* b, double q);          // a note placed at song position q (engine's time)
+    void recEnd (bool keep);
+    void recWrite (int lane);                               // the lane's steps, as the take has them, to the screen's copy
     juce::MidiBuffer liveMidi;
     void gatherNotes (int n, double spb);
     static constexpr int kHeardQ = 8192;

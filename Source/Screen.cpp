@@ -1007,6 +1007,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 { aMacros, "MACROS", "THE DESIGNER FOR THE SIXTEEN KNOBS. 1 TO 4 ARE MACRO KNOBS: LEARN TIES ONE STRAIGHT TO OTHER KNOBS. 5 TO 12, 14 AND 15 ARE STACK KNOBS (13 AND 16 ARE THE E16'S LANE WHEEL AND OPEN, AND HOLD NONE): EACH HOLDS SNAPSHOTS IN AN ORDER (THE WEB LIBRARY IS WHERE STACKS ARE BUILT; ONE CAN BE MADE HERE TOO). A STACK'S SNAPSHOTS ARE ALSO WHAT RECALL (CC 80 TO 95 ON CHANNEL 16) PICKS FROM." },
                 { aStackCue, "CUE", "HOW THE STACK KNOBS (5 TO 12, 14, 15) ARE PLAYED. OUT: A TURN MORPHS THE SET ITSELF, FROM WHEREVER IT IS TOWARD THE NEXT SNAPSHOT THE WAY THE KNOB IS GOING, THEN ON TO THE ONE AFTER; A PRESS GOES ALL THE WAY TO THE NEAREST. LIT: A TURN GOES THROUGH THE STACK IN THE HEADPHONES AND THE SET IS NOT TOUCHED; A PRESS MORPHS THE SET TO THE ONE THE KNOB IS ON, OVER THE GLIDE TIME. KNOB 4 PRESSED (HERE AND ON THE E16) IS THIS KEY." },
                 { aMain, "MAIN", "BACK TO THE MAIN SCREEN." },
+                { aStepRec, "REC", "RECORDS WHAT IS PLAYED INTO THIS LANE FROM OUTSIDE (THE OXI ONE ON THE LANE'S CHANNEL, ITS ARPEGGIATOR, A KEYBOARD) AS ITS STEPS, ON THE SIXTEENTHS, ONE TURN OF ITS SEQUENCE LONG (LENGTH: 16 STEPS IS A BAR, UP TO 128). PRESS: THE LANE'S STEPS GO QUIET AND THE TAKE BEGINS AT THE NEXT TURN, AS YOU HEAR IT (A DOWNBEAT PLAYED A HAIR EARLY IS STILL THE FIRST STEP). AT ITS END IT LOOPS. NOTES PLAYED TWICE IN A SIXTEENTH BECOME A RATCHET; A CHORD, ITS HIGHEST NOTE; A NOTE HELD, ITS GATE (LEGATO WHERE IT REACHES THE NEXT). PRESS AGAIN BEFORE IT BEGINS: GIVEN UP, THE STEPS AS THEY WERE; WHILE IT TAKES: IT STOPS THERE AND KEEPS WHAT WAS PLAYED. NOTHING PLAYED: THE STEPS AS THEY WERE. M IS LIFTED, SO THE TAKE PLAYS." },
                 { aNudgeL, "NUDGE", "MOVES THE WHOLE PATTERN ONE STEP EARLIER." },
                 { aNudgeR, "NUDGE", "MOVES THE WHOLE PATTERN ONE STEP LATER." },
                 { aRatchet, "RATCHET", "THE SELECTED STEP PLAYS ONE TO FOUR HITS." },
@@ -2883,11 +2884,28 @@ void Screen::drawSequencer (G& g, R r)
         if (seen (g, mk)) lastShown[(size_t) muteCtl] = eng.shown (muteCtl);
     }
     hit (mk.expanded (1), hToggle, muteCtl);
+    // REC (the hundred and thirty-fourth build): what is played in, taken as this lane's steps. Armed it flashes; taking it is lit.
+    const int recSt = eng.recLane() == l ? eng.recState() : Engine::recIdle;
+    const R rk (mk.getRight() + 4, y0 + 2, 34, 22);
+    {
+        const bool flash = recSt == Engine::recArmed && (juce::Time::getMillisecondCounter() / 250) % 2 == 0;
+        const bool on = recSt == Engine::recTaking || flash;
+        if (vis (g, rk)) { key (g, rk, on ? col::red : col::putty, 2.0f, on); textRaw (g, "REC", rk, fLbl, on ? col::white : col::black); }
+        hit (rk.expanded (1), hAct, aStepRec, 0);
+    }
     const bool hasSel = ses.selStep >= 0 && ses.selStep < len;
     // (a step at LEARN is said in its place, in the yellow of its switch: the lane's knobs are that step's until it is over)
     const bool learning = ses.lockLane.load() == l;
-    const String st = learning ? (ses.lockFull ? "STEP " + String (ses.lockStep + 1) + " FULL" : "STEP " + String (ses.lockStep + 1) + " LEARN") : hasSel ? "STEP " + String (ses.selStep + 1) : String ("NO STEP");
-    plate (g, x0 + 356 - (std::ceil (tw (fNote, st)) + 12), y0, st, fNote, 6, learning ? col::yellow : col::white, col::black);
+    String st = learning ? (ses.lockFull ? "STEP " + String (ses.lockStep + 1) + " FULL" : "STEP " + String (ses.lockStep + 1) + " LEARN") : hasSel ? "STEP " + String (ses.selStep + 1) : String ("NO STEP");
+    if (recSt == Engine::recArmed)
+    {
+        const double to = (eng.recStartBeats() - eng.recHeardBeats());
+        st = ! eng.isRunning() ? String ("REC AT RUN") : "REC IN " + String (std::max (1, (int) std::ceil (to - 1.0e-6)));
+    }
+    else if (recSt == Engine::recTaking)
+        st = "REC " + String (juce::jlimit (1, len, (int) std::floor ((eng.recHeardBeats() - eng.recStartBeats()) / kStepBeats) + 1)) + "/" + String (len);
+    const float stw = std::ceil (tw (fNote, st)) + 12;
+    plate (g, std::max (x0 + 356 - stw, rk.getRight() + 4), y0, st, fNote, 6, recSt != Engine::recIdle ? col::red : learning ? col::yellow : col::white, recSt != Engine::recIdle ? col::white : col::black);
 
     // pattern keys, then step keys
     knob (g, x0 + 28, ky + 20, 40, (float) len / 128.0f, Kind::Knob, 0, col::lit);
@@ -5305,6 +5323,11 @@ void Screen::act (int a)
             if (const int at = ses.moduleIndex(); at >= 0 && at < (int) ses.modules.size()) { openMod = ses.modules[(size_t) at].id; rackFirst = std::max (0, at - 1); nameIs (5, 0, -1, openMod); }
             break;
         case aMain:     setPage (pMain); break;
+        case aStepRec:
+            if (eng.recState() == Engine::recIdle && eng.target (cx::lane (l, cx::kSeqMute)) > 0.5f) ses.userSet (cx::lane (l, cx::kSeqMute), 0.0f);      // (the take is to be heard)
+            eng.recPress (l);
+            dirty (seqRect);
+            break;
         case aNudgeL:   ses.nudgeLane (l, -1); break;
         case aNudgeR:   ses.nudgeLane (l, 1); break;
         case aGen0:     ses.pressGenerator (l, 0); break;
@@ -7028,6 +7051,18 @@ void Screen::takeFinish()
 
 void Screen::timerCallback()
 {
+    // STEP REC (the hundred and thirty-fourth build): the strip counts in and along while a take is armed or made, and says
+    // what it took when it ends
+    if (eng.recState() != Engine::recIdle) dirty (seqRect);
+    if (const int done = eng.recDone(); done != stepRecSeen)
+    {
+        stepRecSeen = done;
+        const int nn = eng.recDoneNotes(), dl = eng.recDoneLane();
+        const String name = dl >= 0 && dl < kLanes ? String (lanes()[(size_t) dl].name) : String();
+        recNote = nn > 0 ? name + ": " + String (nn) + (nn == 1 ? " NOTE TAKEN, LOOPING" : " NOTES TAKEN, LOOPING") : nn == 0 ? "NOTHING PLAYED INTO " + name + ": ITS STEPS AS THEY WERE" : name + ": REC GIVEN UP, ITS STEPS AS THEY WERE";
+        recNoteAt = juce::Time::getMillisecondCounter();
+        dirty (seqRect); repaint();
+    }
     // RECORD (the hundred and thirty-second build): kept when it is full, when CONFIG shuts or goes to another panel;
     // while it takes, CONFIG's line says how long and how loud
     if (takeLane >= 0)

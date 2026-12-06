@@ -965,6 +965,30 @@ spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ ba
 the graph sweeps with the bar: behind the line is this bar as it is now, ahead of it the last one, so a
 knob turned shows within the bar (DECISIONS 812 to 814).
 
+### REC: what is played in, taken as a lane's steps (hundred and thirty-fourth build)
+
+**REC**, beside M in the sequencer strip, records what is played into the lane shown from outside
+(the OXI One on the lane's channel, its arpeggiator, any keyboard) as its own steps, and loops it.
+
+- **Press REC**: the lane's steps go quiet at once (M is lifted, so the take will be heard), and the
+  strip counts in (REC IN 3, in beats). The take begins at the next turn of the lane's sequence, as
+  you hear it, and lasts one turn: LENGTH says how long (16 steps a bar, up to 128). The strip counts
+  along (REC 5/16). At its end it plays at once, as a loop; the top bar says how many notes it took.
+- **Quantized to the sixteenths, as you heard it**: a note lands as late as notes from outside land
+  (SETUP's NOTES IN LAND figure, once enough have come; before that the wait, the way out and the
+  look-ahead), and that is taken off before it is put on the nearest sixteenth. A downbeat played a
+  hair early is still the first step; one in the last half of the last step is the next turn's.
+- **Each step**: its note and octave, its velocity, and its gate from how long the note was held
+  (legato where it reaches the next lit step; a note held over the end of the take is let go where it
+  is let go). A note half way between two sixteenths, after one played on the first (an arpeggio at
+  32nds), makes that step a **ratchet** (two, up to four); notes struck together (within 18 ms) are
+  a chord, and a step plays its **highest** note.
+- **Press again before it begins**: given up, the steps as they were. **While it takes**: it stops
+  there and keeps what was played. **Nothing played**: the steps as they were. Stopping the clock
+  ends it as a press would. Armed while the clock is stopped, it begins at RUN.
+- One take at a time. The take replaces the lane's steps and their locks; snapshots keep the old
+  ones. GROOVE then plays the take as it plays any steps.
+
 ### GROOVE, AMOUNT, LIFE and FEEL: a table of grooves to sweep (hundred and thirty-third build)
 
 Four knobs down the right of the GROOVE graph in every lane's CONFIG (GROOVE up in the EQ's place). They change

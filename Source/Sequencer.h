@@ -179,6 +179,7 @@ struct LanePlayer
     grv::Lane groove;                       // (the engine sets it each block from the lane's GROOVE, AMOUNT, LIFE and FEEL)
     double scanned = 0.0, lastEnd = -1.0e18;    // how far the steps have been looked at, and where the last block ended
     int64_t stepNow = -1;                   // the step being put in (push tags its events with it)
+    int64_t quietFrom = 0, quietTo = 0;     // (STEP REC, the hundred and thirty-fourth build) the steps [from, to) are not played: a take is being made of them
 
     void push (double ppq, int note, int vel, bool on, bool tieable = false)
     {
@@ -265,6 +266,7 @@ struct LanePlayer
         for (int64_t k = first; (double) k * kStepBeats < to - 1e-12; ++k)
         {
             if (k < 0) continue;
+            if (k >= quietFrom && k < quietTo) continue;
             stepNow = k;
             const int i = (int) (k % len);
             const Step& st = pat.steps[(size_t) i];
