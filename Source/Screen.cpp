@@ -715,6 +715,10 @@ bool Screen::describe (int ctl, String& where, String& label, const char*& what)
         what = (j - cx::kInsMS) % 2 == 0 ? "PASSES THE EFFECT BY." : "PLAYS ONLY WHAT THE EFFECT ADDS.";
     }
     else if (j == cx::kSeqMute) { label = "SEQUENCER MUTE"; what = help::param ("LANE", "seq_mute"); }
+    else if (j == cx::kFl)
+    {
+        where << ", ITS FILL"; what = help::param ("LANE", "fill");
+    }
     else if (j >= cx::kGr)
     {
         static const char* const ids[cx::kGrLane] = { "groove", "groove_amount", "groove_life", "groove_feel" };
@@ -951,6 +955,10 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             t.title = "A KNOB OF THE MODULE";
             body = "PRESSED: WHAT IT HOLDS IS LAID OUT UNDER THE ROW. A STACK KNOB: ITS PILE, IN ORDER. A MACRO KNOB: THE KNOBS IT IS TIED TO. IN THE LIBRARY BOTH ARE CHANGED THERE.";
             break;
+        case hArrFill:
+            t.title = "FILL";
+            body = "A FILL INTO THIS PART: THE LAST QUARTER, HALF OR WHOLE BAR BEFORE ITS BAR LINE, THE RIG PLAYS EACH LANE'S FILL (ROLL, DOUBLE, STUTTER, DROP: THE PLATE IN THE LANE'S SEQUENCER STRIP; A LANE ON NONE PLAYS ON). PRESSED: NONE, 1/4, 1/2, 1 BAR. PRINT PLAYS IT TOO.";
+            break;
         case hArrKey:
             t.title = "A PART OF THE RIG";
             body = "BLACK: WHEN THE ARRANGEMENT REACHES THIS PART, THIS PART OF THE RIG COMES FROM ITS SNAPSHOT. AN EMPTY FRAME: IT STAYS AS IT IS THEN. 1 TO 11 ARE THE LANES, R THE RETURNS, B THE DRUM BUS, K THE KEY. N IS THE PART'S NOTES: BLACK, EACH LANE'S SEQUENCER IS GIVEN WHAT THE LANE WAS PLAYING IN THE SNAPSHOT; EMPTY, THE SEQUENCERS STAY AS THEY ARE. (THE LIBRARY'S NOTES KEY DOES NOT DECIDE THIS: IT IS FOR A RECALL MADE BY HAND.) HEARD AT ONCE WHILE THE PART IS IN THE HEADPHONES. PRINT TAKES IT THE SAME WAY.";
@@ -1008,6 +1016,9 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 { aStackCue, "CUE", "HOW THE STACK KNOBS (5 TO 12, 14, 15) ARE PLAYED. OUT: A TURN MORPHS THE SET ITSELF, FROM WHEREVER IT IS TOWARD THE NEXT SNAPSHOT THE WAY THE KNOB IS GOING, THEN ON TO THE ONE AFTER; A PRESS GOES ALL THE WAY TO THE NEAREST. LIT: A TURN GOES THROUGH THE STACK IN THE HEADPHONES AND THE SET IS NOT TOUCHED; A PRESS MORPHS THE SET TO THE ONE THE KNOB IS ON, OVER THE GLIDE TIME. KNOB 4 PRESSED (HERE AND ON THE E16) IS THIS KEY." },
                 { aMain, "MAIN", "BACK TO THE MAIN SCREEN." },
                 { aStepRec, "REC", "RECORDS WHAT IS PLAYED INTO THIS LANE FROM OUTSIDE (THE OXI ONE ON THE LANE'S CHANNEL, ITS ARPEGGIATOR, A KEYBOARD) AS ITS STEPS, ON THE SIXTEENTHS, ONE TURN OF ITS SEQUENCE LONG (LENGTH: 16 STEPS IS A BAR, UP TO 128). PRESS: THE LANE'S STEPS GO QUIET AND THE TAKE BEGINS AT THE NEXT TURN, AS YOU HEAR IT (A DOWNBEAT PLAYED A HAIR EARLY IS STILL THE FIRST STEP). AT ITS END IT LOOPS. NOTES PLAYED TWICE IN A SIXTEENTH BECOME A RATCHET; A CHORD, ITS HIGHEST NOTE; A NOTE HELD, ITS GATE (LEGATO WHERE IT REACHES THE NEXT). PRESS AGAIN BEFORE IT BEGINS: GIVEN UP, THE STEPS AS THEY WERE; WHILE IT TAKES: IT STOPS THERE AND KEEPS WHAT WAS PLAYED. NOTHING PLAYED: THE STEPS AS THEY WERE. M IS LIFTED, SO THE TAKE PLAYS." },
+                { aFillLane, "FILL", "HELD: THIS LANE PLAYS ITS FILL, FROM THE NEXT SIXTEENTH UNTIL IT IS LET GO (AND TO THE SIXTEENTH AFTER). WHAT IT PLAYS IS THE PLATE BESIDE IT. FILL UNDER RUN IS THE WHOLE RIG'S: EVERY LANE ITS OWN. A KEY ON A CONTROLLER: CC 29 ON THE LANE'S CHANNEL (CC 96 ON 16 FOR THE RIG), 127 HELD, 0 LET GO. AN ARRANGEMENT'S PART HAS A FILL INTO IT ON ITS CARD." },
+                { aFillStyle, "FILL", "WHAT THIS LANE PLAYS THROUGH A FILL, FROM ITS OWN STEPS. ROLL: EVERY SIXTEENTH STRUCK, RISING IN RATCHETS AND IN WEIGHT (A SNARE ROLL). DOUBLE: EVERY SIXTEENTH STRUCK, THE EMPTY ONES SOFTER, A RATCHET AT THE END. STUTTER: THE FILL'S FIRST TWO SIXTEENTHS AGAIN AND AGAIN. DROP: NOTHING, AND WHAT SOUNDS ENDS (THE KICK GONE BEFORE THE ONE). NONE: IT PLAYS ON. PRESSED: THE NEXT. KEPT IN SNAPSHOTS." },
+                { aFillRig, "FILL", "HELD: THE WHOLE RIG FILLS, EACH LANE AS ITS FILL SAYS (THE PLATE IN ITS SEQUENCER STRIP), FROM THE NEXT SIXTEENTH UNTIL IT IS LET GO. CC 96 ON CHANNEL 16 DOES THE SAME FROM A CONTROLLER." },
                 { aNudgeL, "NUDGE", "MOVES THE WHOLE PATTERN ONE STEP EARLIER." },
                 { aNudgeR, "NUDGE", "MOVES THE WHOLE PATTERN ONE STEP LATER." },
                 { aRatchet, "RATCHET", "THE SELECTED STEP PLAYS ONE TO FOUR HITS." },
@@ -1343,7 +1354,9 @@ void Screen::drawBar (G& g)
         // is then split while a snapshot plays in the headphones); pressed, it is lit or put out, as H does.
         text (g, "SETUP", R (1116, 16.5f, 60, 22), fLegend, col::black, juce::Justification::centredLeft);
         plate (g, 1116.0f, 39.5f, "PHONES", fLbl, 4, eng.phones() ? col::green : col::putty, col::black, 18);
-        text (g, "RUN", R (1222, 17.5f, 40, 40), fLegend, col::black, juce::Justification::centredLeft);
+        text (g, "RUN", R (1222, 16.5f, 40, 22), fLegend, col::black, juce::Justification::centredLeft);
+        // (the hundred and thirty-sixth build) FILL, under RUN's name: held, the whole rig fills
+        plate (g, 1220.0f, 39.5f, "FILL", fLbl, 4, eng.fillHeldRig() ? col::yellow : col::putty, col::black, 18);
         text (g, "PANIC", R (1314, 17.5f, 56, 40), fLegend, col::black, juce::Justification::centredLeft);
         key (g, R (1070, 17.5f, 40, 40), col::white, pressed (aAudio) ? 6.0f : 2.0f);
         key (g, R (1176, 17.5f, 40, 40), eng.isRunning() ? col::green : col::putty, pressed (aRun) ? 6.0f : 2.0f, eng.isRunning());      // (RUN latches: down while it runs)
@@ -1384,6 +1397,7 @@ void Screen::drawBar (G& g)
     hit (R (1070, 17.5f, 40, 40), hAct, aAudio, 0);
     hit (R (1114, 38.5f, 56, 20), hAct, aPhones, 0);         // (PHONES, under SETUP's name: on every page)
     hit (R (1176, 17.5f, 40, 40), hAct, aRun, 0);
+    hit (R (1218, 38.5f, 42, 20), hAct, aFillRig, 0);
     hit (R (1268, 17.5f, 40, 40), hAct, aPanic, 0);
     hit (R (1373, 17.5f, 96, 40), hRead, cx::kTempo, 0);
     hit (R (1487, 17.5f, 72, 40), hRead, cx::kKey, 0);
@@ -2893,6 +2907,21 @@ void Screen::drawSequencer (G& g, R r)
         if (vis (g, rk)) { key (g, rk, on ? col::red : col::putty, 2.0f, on); textRaw (g, "REC", rk, fLbl, on ? col::white : col::black); }
         hit (rk.expanded (1), hAct, aStepRec, 0);
     }
+    // FILL (the hundred and thirty-sixth build): held, this lane fills; the plate beside it, what it plays (pressed: the next)
+    const R fk (rk.getRight() + 4, y0 + 2, 34, 22);
+    float fillRight = fk.getRight();
+    {
+        const bool on = eng.fillSounding (l) || eng.fillHeldLane (l);
+        if (vis (g, fk)) { key (g, fk, on ? col::yellow : col::putty, pressed (aFillLane) ? 6.0f : 2.0f, on); textRaw (g, "FILL", fk, fLbl, col::black); }
+        hit (fk.expanded (1), hAct, aFillLane, 0);
+        const int style = juce::jlimit (0, Engine::kFillStyles - 1, (int) std::lround (eng.target (cx::fl (l)) * (float) (Engine::kFillStyles - 1)));
+        static const char* const shortName[Engine::kFillStyles] = { "NONE", "ROLL", "DBL", "STUT", "DROP" };     // (short: the strip has little room)
+        const String sn = shortName[style];
+        const R fs (fk.getRight() + 2, y0 + 2, std::ceil (tw (fLbl, sn)) + 10, 22);
+        if (vis (g, fs)) plate (g, fs.getX(), fs.getY(), sn, fLbl, 5, style == Engine::fillNone ? col::putty : col::white, col::black, 22);
+        hit (fs, hAct, aFillStyle, 0);
+        fillRight = fs.getRight();
+    }
     const bool hasSel = ses.selStep >= 0 && ses.selStep < len;
     // (a step at LEARN is said in its place, in the yellow of its switch: the lane's knobs are that step's until it is over)
     const bool learning = ses.lockLane.load() == l;
@@ -2904,8 +2933,15 @@ void Screen::drawSequencer (G& g, R r)
     }
     else if (recSt == Engine::recTaking)
         st = "REC " + String (juce::jlimit (1, len, (int) std::floor ((eng.recHeardBeats() - eng.recStartBeats()) / kStepBeats) + 1)) + "/" + String (len);
-    const float stw = std::ceil (tw (fNote, st)) + 12;
-    plate (g, std::max (x0 + 356 - stw, rk.getRight() + 4), y0, st, fNote, 6, recSt != Engine::recIdle ? col::red : learning ? col::yellow : col::white, recSt != Engine::recIdle ? col::white : col::black);
+    float stw = std::ceil (tw (fNote, st)) + 12;
+    if (fillRight + 4 + stw > x0 + 366)
+    {
+        // (no room beside the keys on a lane with a long name: the plate says it shortly, or not at all)
+        st = st.replace ("REC IN ", "IN ").replace ("REC ", "").replace ("STEP ", "").replace ("NO STEP", "");
+        stw = std::ceil (tw (fNote, st)) + 12;
+    }
+    if (st.isNotEmpty())
+    plate (g, std::max (x0 + 356 - stw, fillRight + 4), y0, st, fNote, 6, recSt != Engine::recIdle ? col::red : learning ? col::yellow : col::white, recSt != Engine::recIdle ? col::white : col::black);
 
     // pattern keys, then step keys
     knob (g, x0 + 28, ky + 20, 40, (float) len / 128.0f, Kind::Knob, 0, col::lit);
@@ -4955,6 +4991,7 @@ void Screen::drawArrange (G& g)
         if (i > 0 || true) { hit (br, hArrBars, i, 0); if (i > 0) hit (mr, hArrMorph, i, 0); }
         for (int k = 0; k < kLanes + 4; ++k) hit (R (x0 + (float) k * 17.4f, y0 + 27, 16.0f, 24), hArrKey, i, k);      // (the last: N, its notes)
         hit (R (x0 + 166, y0 + 75, 46, 20), hArrTrans, i, 0); hit (R (x0 + 214, y0 + 75, 46, 20), hArrTrans, i, 1);      // (its IN and its HIT: pressed, what it plays; dragged, how loud)
+        if (i > 0) hit (R (x0 + 166, y0 + 53, 60, 20), hArrFill, i, 0);     // (its FILL: pressed, stepped)
         if (! vis (g, r)) continue;
         card (g, r, i == selPart);
         {
@@ -4979,7 +5016,8 @@ void Screen::drawArrange (G& g)
         const bool whole = glideBarsFor ((float) p.morph / 11.0f) > (double) p.bars;
         readout (g, mr, i == 0 ? "COMES IN" : "MORPH", i == 0 ? String ("AT ONCE") : whole ? String ("ALL OF IT") : Session::morphName (p.morph));
         // (when it starts and how long it lasts, on one line: the line under it is the two plates')
-        text (g, hms ((double) ses.arrBarsBefore (i) * 4.0 * 60.0 / tempo) + " FOR " + hms ((double) p.bars * 4.0 * 60.0 / tempo), R (x0 + 168, y0 + 54, 92, 20), fLbl, col::black, juce::Justification::centredRight);
+        // (the hundred and thirty-sixth build: with the FILL plate beside it, when it starts alone; how long it lasts is its BARS)
+        text (g, hms ((double) ses.arrBarsBefore (i) * 4.0 * 60.0 / tempo) + (i == 0 ? " FOR " + hms ((double) p.bars * 4.0 * 60.0 / tempo) : String()), R (x0 + 168, y0 + 54, 92, 20), fLbl, col::black, juce::Justification::centredRight);
         // TRANSITION into this part: IN, a lead-in that ends on its bar line; HIT, a hit that lands with it. Amber: with what the
         // bar's plates say; green: with a file of the part's own (dropped on the plate).
         // (the hundred and eighteenth build) each with its own level, beside the TRANSITION's: dragged up or down, said on it
@@ -4987,6 +5025,12 @@ void Screen::drawArrange (G& g)
         const String inSays = "IN" + dbSays (p.inDb), hitSays = "HIT" + dbSays (p.hitDb);
         plate (g, x0 + 212 - (std::ceil (tw (fLbl, inSays)) + 10), y0 + 76, inSays, fLbl, 5, p.transIn == 2 ? col::green : p.transIn == 1 ? col::amber : col::putty, col::black, 18);
         plate (g, x0 + 260 - (std::ceil (tw (fLbl, hitSays)) + 10), y0 + 76, hitSays, fLbl, 5, p.transHit == 2 ? col::green : p.transHit == 1 ? col::amber : col::putty, col::black, 18);
+        // (the hundred and thirty-sixth build) FILL into it: the beats before its bar line, each lane its fill. Yellow: on.
+        if (i > 0)
+        {
+            const String fs = p.fillQ == 0 ? String ("FILL") : p.fillQ == 1 ? String ("FILL 1/4") : p.fillQ == 2 ? String ("FILL 1/2") : String ("FILL 1");
+            plate (g, x0 + 168, y0 + 55, fs, fLbl, 5, p.fillQ > 0 ? col::yellow : col::putty, col::black, 18);
+        }
     }
     // The rack, beside the parts: the same one the library is. The bin's chips, or an open stack's, are on its bench to take
     // parts from (ADD on a chip, or the chip carried onto the arrangement); a stack's pile carried onto the arrangement is a
@@ -5323,6 +5367,9 @@ void Screen::act (int a)
             if (const int at = ses.moduleIndex(); at >= 0 && at < (int) ses.modules.size()) { openMod = ses.modules[(size_t) at].id; rackFirst = std::max (0, at - 1); nameIs (5, 0, -1, openMod); }
             break;
         case aMain:     setPage (pMain); break;
+        case aFillLane:  eng.fillHoldLane (l, true); dirty (seqRect); break;     // (let go: in release)
+        case aFillRig:   eng.fillHoldRig (true); repaint(); break;
+        case aFillStyle: ses.userSet (cx::fl (l), std::fmod (std::round (eng.target (cx::fl (l)) * (float) (Engine::kFillStyles - 1)) + 1.0f, (float) Engine::kFillStyles) / (float) (Engine::kFillStyles - 1)); dirty (seqRect); break;
         case aStepRec:
             if (eng.recState() == Engine::recIdle && eng.target (cx::lane (l, cx::kSeqMute)) > 0.5f) ses.userSet (cx::lane (l, cx::kSeqMute), 0.0f);      // (the take is to be heard)
             eng.recPress (l);
@@ -5606,6 +5653,9 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             // (pressed and let go: what it plays, stepped, as the hand comes off. Dragged: its level)
             if (h->a < (int) ses.arrangement.size()) { selPart = h->a; drag.v0 = (float) (h->b == 0 ? ses.arrangement[(size_t) h->a].inDb : ses.arrangement[(size_t) h->a].hitDb); repaint(); }
             break;
+        case hArrFill:
+            if (h->a < (int) ses.arrangement.size()) { selPart = h->a; ses.arrFillStep (h->a); repaint(); }
+            break;
         case hArrKey:
         {
             // a key on a part: that part of the rig comes from its snapshot when the arrangement reaches it, or stays as it is
@@ -5880,6 +5930,8 @@ void Screen::release (const juce::MouseEvent* e)
 {
     mouseIsDown = false;
     if (drag.kind == hHold) ses.userSet (drag.a, 0.0f);
+    if (drag.kind == hAct && drag.a == aFillLane) { for (int l = 0; l < kLanes; ++l) eng.fillHoldLane (l, false); dirty (seqRect); }      // (FILL let go)
+    if (drag.kind == hAct && drag.a == aFillRig) { eng.fillHoldRig (false); repaint(); }
     if (drag.kind == hSetup && drag.a < (int) cfgParams.size() && cfgParams[(size_t) drag.a].kind == Kind::Hold) eng.setSetup (cfg, cfgParams[(size_t) drag.a].id, 0.0f);
     if (drag.kind == hDisplay) if (auto* pr = eng.processorFor (cfg)) pr->mod().displayMouseUp();
     cfgStale = true;

@@ -118,7 +118,12 @@ public:
     static bool testIsLoadKey (const TestHit& h){ return h.kind == hAct && h.a == aLoad; }
     static bool testIsRecordKey (const TestHit& h) { return h.kind == hAct && h.a == aRecordIn; }      // (CONFIG's RECORD, the hundred and thirty-second build)
     static bool testIsResampleKey (const TestHit& h) { return h.kind == hAct && h.a == aResample; }
-    static bool testIsStepRecKey (const TestHit& h) { return h.kind == hAct && h.a == aStepRec; }    // (the sequencer strip's REC, the hundred and thirty-fourth build)
+    static bool testIsStepRecKey (const TestHit& h) { return h.kind == hAct && h.a == aStepRec; }
+    static bool testIsFillKey (const TestHit& h)   { return h.kind == hAct && h.a == aFillLane; }      // (the sequencer strip's FILL, held)
+    static bool testIsFillStyle (const TestHit& h) { return h.kind == hAct && h.a == aFillStyle; }
+    static bool testIsFillRig (const TestHit& h)   { return h.kind == hAct && h.a == aFillRig; }       // (FILL under RUN)
+    static bool testIsArrFill (const TestHit& h, int part) { return h.kind == hArrFill && h.a == part; }
+    void testRelease()                          { release (nullptr); }    // (the sequencer strip's REC, the hundred and thirty-fourth build)
     static int testMuteKind() { return hToggle; }
     static bool testIsControl (const TestHit& h, int ctl) { return (h.kind == hKnob || h.kind == hRead) && h.a == ctl; }
     static bool testIsToggle (const TestHit& h, int ctl) { return h.kind == hToggle && h.a == ctl; }
@@ -367,6 +372,7 @@ private:
                    hFind,
                    hPickKey,        // a key on the snapshot in hand, beside the knob (a: which snapshot of the library; b: the part): what goes with it when it is added
                    hArrKey,         // a key on a part of the arrangement (a: the part; b: the part of the rig)
+                   hArrFill,        // (the hundred and thirty-sixth build) a part's FILL into it (a: the part): pressed, stepped
                    hLibTab,         // the rack's shelf keys (a: 0 the stacks, 1 the knobs kept, 2 the modules, 3 the arrangements)
                    // the rack (the library): pockets along the top, and what is open lying out on the bench under them
                    hWell,           // a pocket (a: 0 the bin, 1 a stack, 2 a kept knob, 3 a module, 4 an arrangement, 5 a new stack; b: which): pressed, open
@@ -378,7 +384,7 @@ private:
                    hTie,
                    hLow };          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
-               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec,
+               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
                aFinish,
                aOnline, aOnlineSetup, aPhones, aLoad, aLoadUp, aNotes,

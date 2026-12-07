@@ -5793,6 +5793,167 @@ static void namesTest (int& bad)
     }
 }
 
+// (the hundred and thirty-sixth build) FILLS and LANE IN. Wiley, Dec 6: "build #1 and 2 (live input and fills. Will also need
+// a way to add the fills to arrangements."
+static void fillsInTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("FILLS, and LANE IN (the hundred and thirty-sixth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    struct Ev { double at; int note, vel; bool on; };
+    const double spb = 24000.0;
+    auto play = [&] (LanePlayer& pl, double from, double beats, std::vector<Ev>& out)
+    {
+        juce::MidiBuffer mb;
+        const double bl = 256.0 / spb;
+        const int blocks = (int) std::lround (beats / bl);
+        for (int b = 0; b < blocks; ++b)
+        {
+            const double q = from + b * bl;
+            mb.clear(); pl.render (q, q + bl, spb, 256, mb, q);
+            for (const auto m : mb) { const auto msg = m.getMessage(); out.push_back ({ q + m.samplePosition / spb, msg.getNoteNumber(), msg.getVelocity(), msg.isNoteOn() }); }
+        }
+    };
+    auto onsIn = [] (const std::vector<Ev>& ev, double a, double b) { int n = 0; for (auto& x : ev) n += x.on && x.at >= a - 1e-9 && x.at < b - 1e-9 ? 1 : 0; return n; };
+    auto velAt = [] (const std::vector<Ev>& ev, double a) { for (auto& x : ev) if (x.on && std::abs (x.at - a) < 1e-6) return x.vel; return -1; };
+    // a clap on 2 and 4; a fill over the bar's last beat (beats 3 to 4)
+    Pattern clap; clap.length = 16; for (int i : { 4, 12 }) { clap.steps[(size_t) i].on = true; clap.steps[(size_t) i].vel = 0.8f; clap.steps[(size_t) i].gate = 0.5f; }
+    auto withFill = [&] (const Pattern& p, int style, double from, double to, std::vector<Ev>& ev, bool pitched = false)
+    {
+        LanePlayer pl; pl.pat = p; pl.pitched = pitched; pl.fill.style = style; pl.fill.from = from; pl.fill.to = to; pl.fill.ramp = to - from;
+        play (pl, 0.0, 8.0, ev);
+    };
+    {
+        std::vector<Ev> ev; withFill (clap, Engine::fillRoll, 7.0, 8.0, ev);
+        const int a = onsIn (ev, 7.0, 7.25), b2 = onsIn (ev, 7.25, 7.5), c = onsIn (ev, 7.5, 7.75), d = onsIn (ev, 7.75, 8.0);
+        const int v0 = velAt (ev, 7.0), v3 = velAt (ev, 7.75);
+        check (onsIn (ev, 0.0, 7.0) == 3 && a == 1 && b2 == 2 && c == 3 && d == 4 && v0 > 0 && v3 > v0,
+               "ROLL over the last beat of bar 2: the bar before as written (3 claps), then every sixteenth struck, in ratchets of 1, 2, 3, 4 (" + juce::String (a) + juce::String (b2) + juce::String (c) + juce::String (d)
+               + "), rising in weight (" + juce::String (v0) + " to " + juce::String (v3) + ")");
+    }
+    {
+        Pattern hat; hat.length = 16; for (int i = 2; i < 16; i += 4) { hat.steps[(size_t) i].on = true; hat.steps[(size_t) i].vel = 0.7f; hat.steps[(size_t) i].gate = 0.3f; }
+        std::vector<Ev> ev; withFill (hat, Engine::fillDouble, 6.0, 8.0, ev);
+        int ons = onsIn (ev, 6.0, 7.5), late = onsIn (ev, 7.5, 8.0);
+        const int lit = velAt (ev, 6.5), empty = velAt (ev, 6.25);
+        check (onsIn (ev, 0.0, 6.0) == 6 && ons == 6 && late == 4 && lit > empty && empty > 0,
+               "DOUBLE over two beats on off-beat hats: every sixteenth struck (" + juce::String (ons) + " in the first beat and a half), the empty ones softer (" + juce::String (empty) + " against " + juce::String (lit)
+               + "), its last quarter in ratchets of two (" + juce::String (late) + " in its last eighth)");
+    }
+    {
+        Pattern bl; bl.length = 16; for (int i = 0; i < 16; ++i) { bl.steps[(size_t) i].on = true; bl.steps[(size_t) i].note = i % 12; bl.steps[(size_t) i].octave = 2; bl.steps[(size_t) i].gate = 0.5f; }
+        std::vector<Ev> ev; withFill (bl, Engine::fillStutter, 7.0, 8.0, ev, true);
+        std::vector<int> notes; for (auto& x : ev) if (x.on && x.at >= 7.0 - 1e-9 && x.at < 7.75 - 1e-9) notes.push_back (x.note);
+        const bool rep = notes.size() == 3 && notes[0] == notes[2] && notes[0] != notes[1] && notes[0] == 48;
+        check (rep && onsIn (ev, 7.75, 8.0) == 2, "STUTTER: the fill's first two sixteenths again and again (" + juce::String (notes.size() >= 3 ? juce::String (notes[0]) + " " + juce::String (notes[1]) + " " + juce::String (notes[2]) : juce::String ("?"))
+               + "), its last sixteenth a ratchet of two");
+    }
+    {
+        // DROP: a bass held long (legato into the next) ends where the fill begins, nothing is struck in it, and the bar after is as written
+        Pattern bs; bs.length = 16; for (int i : { 0, 8 }) { bs.steps[(size_t) i].on = true; bs.steps[(size_t) i].note = 0; bs.steps[(size_t) i].octave = 1; bs.steps[(size_t) i].gate = 7.0f; }
+        LanePlayer pl; pl.pat = bs; pl.pitched = true; pl.fill.style = Engine::fillDrop; pl.fill.from = 7.0; pl.fill.to = 8.0; pl.fill.ramp = 1.0;
+        std::vector<Ev> ev; play (pl, 0.0, 9.0, ev);
+        double offAt = -1; for (auto& x : ev) if (! x.on && x.at > 6.0 && x.at < 8.0) offAt = x.at;
+        check (onsIn (ev, 7.0, 8.0) == 0 && std::abs (offAt - 7.0) < 1.0 / spb + 1e-9 && onsIn (ev, 8.0, 8.1) == 1,
+               "DROP over the last beat: what sounds ends where it begins (" + juce::String (offAt, 3) + "), nothing is struck through it, and the bar after comes in on its one");
+    }
+    {
+        std::vector<Ev> ev; withFill (clap, Engine::fillNone, 7.0, 8.0, ev);
+        std::vector<Ev> ev2; withFill (clap, Engine::fillRoll, -1.0e18, -1.0e18, ev2);
+        bool same = ev.size() == ev2.size(); for (size_t i = 0; same && i < ev.size(); ++i) same = std::abs (ev[i].at - ev2[i].at) < 1e-9 && ev[i].vel == ev2[i].vel;
+        check (same && onsIn (ev, 0.0, 8.0) == 4, "NONE plays on as written; outside a fill every FILL plays its steps as written");
+    }
+    // the engine: the rig's FILL held from a place and let go: each lane's from the next sixteenth to the sixteenth after; a lane's own
+    // hold; a lane on NONE is not in it; an arrangement's fill
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        int kick = 0, clapL = 0, lead = 0; for (int l = 0; l < kLanes; ++l) { const juce::String sl (lanes()[(size_t) l].slug); if (sl == "kick") kick = l; if (sl == "clap") clapL = l; if (sl == "lead") lead = l; }
+        const bool defaults = e.valueText (cx::fl (kick)) == "DROP" && e.valueText (cx::fl (clapL)) == "ROLL" && e.valueText (cx::fl (lead)) == "NONE" && e.control (cx::fl (kick)).snapshot;
+        juce::AudioBuffer<float> b (2, 256);
+        e.setRunning (true);
+        auto runTo = [&] (double beats, std::vector<std::pair<double, bool>>* seen = nullptr) { for (int g = 0; g < 100000 && e.ppqForTests() < beats; ++g) { b.clear(); e.render (b); if (seen) seen->push_back ({ e.ppqForTests(), e.fillSounding (kick) }); } };
+        runTo (2.1);
+        e.fillHoldRig (true);
+        std::vector<std::pair<double, bool>> seen;
+        runTo (3.3, &seen);
+        e.fillHoldRig (false);
+        runTo (4.5, &seen);
+        double first = -1, last = -1; for (auto& x : seen) if (x.second) { if (first < 0) first = x.first; last = x.first; }
+        const double bl = 256.0 * e.tempo() / 60.0 / 48000.0;
+        const bool rigOk = first > 2.25 - 1e-9 && first < 2.25 + 2.0 * bl + 1e-9 && last < 3.5 + 2.0 * bl && last > 3.5 - bl - 1e-9;      // (seen at each block's end)
+        bool leadOut = true; e.fillHoldRig (true); runTo (5.0); leadOut = ! e.fillSounding (lead) && e.fillSounding (clapL); e.fillHoldRig (false); runTo (6.0);
+        e.fillHoldLane (clapL, true); runTo (6.6); const bool laneOnly = e.fillSounding (clapL) && ! e.fillSounding (kick); e.fillHoldLane (clapL, false); runTo (7.0);
+        e.setArrFill (8.0, 9.0); runTo (7.9); const bool notYet = ! e.fillSounding (kick); runTo (8.5); const bool inArr = e.fillSounding (kick) && e.fillSounding (clapL); runTo (9.2); const bool after = ! e.fillSounding (kick);
+        check (defaults && rigOk && leadOut && laneOnly && notYet && inArr && after,
+               "FILL is DROP on the kick, ROLL on the clap, NONE on the lead (kept in snapshots); the rig's held at beat 2.1 fills from 2.25 and, let go at 3.3, to 3.5; the lead on NONE is not in it; a lane's own hold is that lane's alone; an arrangement's from 8 to 9 is there then and not before or after");
+    }
+    // an arrangement: a part with a FILL of a half bar into it, stepped on its card's key, kept and read again, and played: the
+    // rig fills the two beats before its bar line
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        ses.userSet (cx::kGlide, 0.0f);
+        juce::AudioBuffer<float> b (2, 256);
+        for (int i = 0; i < 8; ++i) e.render (b);
+        const auto A = ses.take(); ses.finishTakes (true);
+        ses.arrAdd (A); ses.arrSet (0, 2, 0); ses.arrAdd (A); ses.arrSet (1, 1, 0);
+        ses.arrFillStep (0);                             // (the first part has none)
+        ses.arrFillStep (1); ses.arrFillStep (1);        // (none, 1/4, 1/2)
+        const bool stepped = ses.arrangement[0].fillQ == 0 && ses.arrangement[1].fillQ == 2 && Session::fillName (2) == "FILL 1/2";
+        ses.arrsCopy ("COPY"); ses.arrsLoad (0);
+        const bool kept = ses.arrangement.size() == 2 && ses.arrangement[1].fillQ == 2;
+        int kick = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "kick") kick = l;
+        ses.arrPlay (0);
+        std::vector<std::pair<double, bool>> seen;
+        for (int i = 0; i < 4000 && (ses.arrPlaying() || i < 20); ++i) { e.render (b); ses.arrTick(); seen.push_back ({ e.songPos(), e.fillSounding (kick) }); }
+        double first = -1, last = -1; for (auto& x : seen) if (x.second) { if (first < 0) first = x.first; last = x.first; }
+        check (stepped && kept && first >= 5.9 && first < 6.15 && last < 8.05 && last > 7.8,
+               "a part with FILL 1/2 into it (pressed twice; the first part has none), kept and read again; played, the rig fills from beat 6 to its bar line at 8 (" + juce::String (first, 2) + " to " + juce::String (last, 2) + ", as the screen sees it)");
+    }
+    // LANE IN: a tone coming in, through BASS in its instrument's place: heard with IN 1, nothing with OFF; through NOTES only while a
+    // note is held; kept with the session
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        int bass = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") bass = l;
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        std::vector<float> tone (256);
+        juce::int64 n0 = 0;
+        juce::AudioBuffer<float> b (2, 256);
+        auto run = [&] (double secs, std::vector<float>* lvl = nullptr)
+        {
+            for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i)
+            {
+                for (int k = 0; k < 256; ++k) tone[(size_t) k] = 0.25f * (float) std::sin ((double) (n0 + k) * 2.0 * 3.14159265 * 220.0 / 48000.0);
+                n0 += 256;
+                e.setLiveInputForTests (tone.data(), tone.data());
+                b.clear(); e.render (b);
+                if (lvl) lvl->push_back (e.laneLevelDb (bass));
+            }
+        };
+        e.setRunning (true);
+        run (1.0);
+        std::vector<float> off; run (0.5, &off);
+        Session::LaneIn li; li.src = 1; ses.setLaneIn (bass, li);
+        run (0.5);
+        std::vector<float> on; run (0.5, &on);
+        li.gate = true; ses.setLaneIn (bass, li);
+        run (0.5);
+        std::vector<float> shut; run (0.5, &shut);
+        Pattern p; p.length = 16; p.steps[0].on = true; p.steps[0].gate = 2.0f; p.steps[0].octave = 1;
+        e.setPattern (bass, p);
+        std::vector<float> gated; run (4.0, &gated);
+        auto most = [] (const std::vector<float>& v) { float m = -200.0f; for (float x : v) m = std::max (m, x); return m; };
+        auto least = [] (const std::vector<float>& v) { float m = 200.0f; for (float x : v) m = std::min (m, x); return m; };
+        // kept and read back
+        const auto back = Session::laneInsFromVar (Session::laneInsToVar ({ ses.laneIn (0), ses.laneIn (1), ses.laneIn (2), ses.laneIn (3), ses.laneIn (4), ses.laneIn (5), ses.laneIn (6), ses.laneIn (7), ses.laneIn (8), ses.laneIn (9), ses.laneIn (10) }));
+        check (most (off) < -80.0f && most (on) > -30.0f && least (on) > -40.0f && most (shut) < -60.0f && most (gated) > -30.0f && least (gated) < -50.0f && back[(size_t) bass] == ses.laneIn (bass),
+               "a tone in, through BASS: nothing with IN off (" + juce::String (juce::roundToInt (most (off))) + " dB), heard with IN 1 (" + juce::String (juce::roundToInt (most (on))) + " dB); with GATE on NOTES, shut with no note ("
+               + juce::String (juce::roundToInt (most (shut))) + " dB) and open while one is held, shut between (" + juce::String (juce::roundToInt (most (gated))) + " to " + juce::String (juce::roundToInt (least (gated))) + " dB); kept with the session");
+    }
+}
+
 // (the hundred and thirty-fifth build) A lane's sound as it was left, kept over a quit and a start: every one of its CONFIG's
 // settings, and a PATCH chosen by hand with the panel knobs it moved. Wiley, Dec 5: "when i quite and reopen, the closed hh
 // lane doesn't retain the patch i set it to. Not sure if bug applies to other lanes."
@@ -7575,7 +7736,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -10025,6 +10186,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     grooveTableTest (bad);              // (the hundred and thirty-third)
     stepRecTest (bad);                  // (the hundred and thirty-fourth)
     keptOverRestartTest (bad);          // (the hundred and thirty-fifth)
+    fillsInTest (bad);                  // (the hundred and thirty-sixth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -11700,6 +11862,33 @@ static int uiTest()
         click (at); audio (4); sc.testTick(); draw();
         const bool given = e.recState() == Engine::recIdle;
         check (apart && armed && given, ("REC beside M in the sequencer strip on every lane (" + juce::String (lanesSeen) + "); pressed on BASS it arms the lane and lifts M; again, it is given up").toRawUTF8());
+    }
+    // FILL (the hundred and thirty-sixth build): the strip's FILL beside REC and its plate, on every lane clear of the step's
+    // plate; held, the lane fills, let go, it stops; its plate pressed, the next; FILL under RUN, the rig's
+    {
+        sc.setPage (Screen::pMain); sc.hideConfig(); sc.testTick(); draw();
+        bool apart = true;
+        for (int l = 0; l < kLanes; ++l)
+        {
+            ses.activeLane = l; sc.testTick(); draw();
+            juce::Rectangle<float> rk, fk, fs;
+            for (auto& h : sc.testHits()) { if (Screen::testIsStepRecKey (h)) rk = h.r; if (Screen::testIsFillKey (h)) fk = h.r; if (Screen::testIsFillStyle (h)) fs = h.r; }
+            apart = apart && ! fk.isEmpty() && ! fs.isEmpty() && fk.getX() >= rk.getRight() - 2.0f && fs.getX() >= fk.getRight() - 2.0f && fs.getRight() < 400.0f + 40.0f;
+        }
+        int clapL = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "clap") clapL = l;
+        ses.activeLane = clapL; sc.testTick(); draw();
+        juce::Point<float> fkAt, fsAt, rigAt;
+        for (auto& h : sc.testHits()) { if (Screen::testIsFillKey (h)) fkAt = h.r.getCentre(); if (Screen::testIsFillStyle (h)) fsAt = h.r.getCentre(); if (Screen::testIsFillRig (h)) rigAt = h.r.getCentre(); }
+        sc.mouseDown (ev (fkAt, fkAt, false)); const bool held = e.fillHeldLane (clapL);
+        sc.testRelease(); const bool letGo = ! e.fillHeldLane (clapL);
+        const auto was = e.valueText (cx::fl (clapL));
+        click (fsAt); sc.testTick(); draw();
+        const auto now = e.valueText (cx::fl (clapL));
+        sc.mouseDown (ev (rigAt, rigAt, false)); const bool rigHeld = e.fillHeldRig();
+        sc.testRelease(); const bool rigGo = ! e.fillHeldRig();
+        ses.userSet (cx::fl (clapL), e.control (cx::fl (clapL)).def);
+        check (apart && held && letGo && was == "ROLL" && now == "DOUBLE" && ! rigAt.isOrigin() && rigHeld && rigGo,
+               "FILL and its plate beside REC on every lane; held on CLAP it fills, let go it stops; its plate pressed: ROLL to DOUBLE; FILL under RUN held: the rig's");
     }
     // what is in front: a press on a module's own plate off its controls, TAB, C, and what a controller asks for
     {
@@ -13421,6 +13610,15 @@ static int uiTest()
         click (part (0, 0)); draw();
         click (pick (3)); draw();                                                   // (after the one chosen: between the two)
         const bool between = ses.arrangement.size() == 3 && ses.arrangement[1].snap == third && sc.testSelPart() == 1;
+        // (the hundred and thirty-sixth build) a part's FILL on its card, pressed: 1/4, 1/2, 1 bar, none; the first part has none
+        {
+            auto fillAt = [&] (int i) { for (auto& h : sc.testHits()) if (Screen::testIsArrFill (h, i)) return h.r.getCentre(); return juce::Point<float> (-1.0f, -1.0f); };
+            const bool firstNone = fillAt (0).x < 0.0f;
+            click (fillAt (1)); draw(); const int q1 = ses.arrangement[1].fillQ;
+            click (fillAt (1)); draw(); click (fillAt (1)); draw(); const int q3 = ses.arrangement[1].fillQ;
+            click (fillAt (1)); draw(); const int q4 = ses.arrangement[1].fillQ;
+            check (firstNone && q1 == 1 && q3 == 4 && q4 == 0, "a part's FILL on its card: pressed, 1/4, then 1/2 and a bar, then none again; the first part has none");
+        }
         // A chip pressed beside the arrangement is in hand and is not added by the press; its kick put out on its card, ADD: the
         // part takes the rest. A part's own keys change what it takes, and the file keeps it. When the arrangement comes to
         // it, the parts put out stay as they are.
@@ -18953,8 +19151,8 @@ public:
             l.setFont (juce::FontOptions (size));
             l.setMinimumHorizontalScale (0.7f);
         };
-        const char* heads[] = { "LANE", "DEVICE", "CHANNEL", "OCTAVE", "SOUND", "VELOCITY CC", "MOTION 1 CC", "MOTION 2 CC" };
-        for (int i = 0; i < 8; ++i) label (head[i], heads[i], 12.0f);
+        const char* heads[] = { "LANE", "DEVICE", "CHANNEL", "OCTAVE", "SOUND", "VELOCITY CC", "MOTION 1 CC", "MOTION 2 CC", "IN", "GATE", "IN LEVEL" };
+        for (int i = 0; i < kCols; ++i) label (head[i], heads[i], 12.0f);
         for (int l = 0; l < sf0::kLanes; ++l)
         {
             auto& r = rows[(size_t) l];
@@ -18979,6 +19177,19 @@ public:
             r.vel.setTooltip ("Each note's velocity also as this CC, just before the note: for a CV (a DFAM's VELOCITY, say).");
             r.m1.setTooltip ("The lane's MOTION 1 as this CC, 0 to 127 as its SOURCE moves (a bipolar one centred on 64), whatever its TARGET and DEPTH.");
             r.m2.setTooltip ("The lane's MOTION 2 as this CC, the same way.");
+            // (the hundred and thirty-sixth build) LANE IN: what comes in, played through the lane in its instrument's place
+            for (auto* c : { &r.in, &r.gate, &r.inDb })
+            {
+                addAndMakeVisible (*c);
+                c->setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff4D514E));
+                c->setColour (juce::ComboBox::textColourId, juce::Colour (0xffE8E5E1));
+                c->onChange = [this, l] { chosenIn (l); };
+            }
+            r.in.addItem ("OFF", 1); r.in.addItem ("IN 1", 2); r.in.addItem ("IN 2", 3); r.in.addItem ("IN 1+2", 4);
+            r.in.setTooltip ("What comes in (the inputs chosen in SETUP), played through this lane in its instrument's place: its inserts, EQ, pocket, fader and sends. IN 1+2 is stereo.");
+            r.gate.addItem ("OPEN", 1); r.gate.addItem ("NOTES", 2);
+            r.gate.setTooltip ("OPEN: always heard. NOTES: only while the lane holds a note (its own steps, or notes played into it), opening in 2 ms and closing over 60 ms: the input played by the sequencer.");
+            for (int db = -36; db <= 24; db += 3) r.inDb.addItem ((db > 0 ? "+" : "") + juce::String (db) + " dB", db + 100);
         }
         label (trimLabel, "TIMING", 14.0f);
         addAndMakeVisible (trim);
@@ -18992,22 +19203,22 @@ public:
         label (note, {}, 12.0f);
         note.setJustificationType (juce::Justification::topLeft);
         show();
-        setSize (878, 26 + 30 * sf0::kLanes + 12 + 30 + 74);
+        setSize (878 + 266, 26 + 30 * sf0::kLanes + 12 + 30 + 74);
         startTimerHz (2);
     }
     void resized() override
     {
         auto r = getLocalBounds().reduced (16, 8);
-        const int w[] = { 110, 196, 64, 64, 100, 90, 90, 90 };
-        auto cols = [&w] (juce::Rectangle<int> row, std::array<juce::Component*, 8> c)
+        const int w[] = { 110, 196, 64, 64, 100, 90, 90, 90, 80, 88, 76 };
+        auto cols = [&w] (juce::Rectangle<int> row, std::array<juce::Component*, kCols> c)
         {
-            for (int i = 0; i < 8; ++i) { c[(size_t) i]->setBounds (row.removeFromLeft (w[i])); row.removeFromLeft (i == 0 ? 2 : 6); }
+            for (int i = 0; i < kCols; ++i) { c[(size_t) i]->setBounds (row.removeFromLeft (w[i])); row.removeFromLeft (i == 0 ? 2 : i == 7 ? 14 : 6); }
         };
-        cols (r.removeFromTop (20), { &head[0], &head[1], &head[2], &head[3], &head[4], &head[5], &head[6], &head[7] });
+        cols (r.removeFromTop (20), { &head[0], &head[1], &head[2], &head[3], &head[4], &head[5], &head[6], &head[7], &head[8], &head[9], &head[10] });
         r.removeFromTop (4);
         for (auto& x : rows)
         {
-            cols (r.removeFromTop (26), { &x.name, &x.device, &x.channel, &x.octave, &x.sound, &x.vel, &x.m1, &x.m2 });
+            cols (r.removeFromTop (26), { &x.name, &x.device, &x.channel, &x.octave, &x.sound, &x.vel, &x.m1, &x.m2, &x.in, &x.gate, &x.inDb });
             r.removeFromTop (4);
         }
         r.removeFromTop (8);
@@ -19019,7 +19230,8 @@ public:
     }
 
 private:
-    struct Row { juce::Label name; juce::ComboBox device, channel, octave, sound, vel, m1, m2; };
+    static constexpr int kCols = 11;
+    struct Row { juce::Label name; juce::ComboBox device, channel, octave, sound, vel, m1, m2, in, gate, inDb; };
     // every row as the session has it, and the devices as they are now: one that is named but not plugged in stays chosen, marked so
     void show()
     {
@@ -19048,11 +19260,19 @@ private:
             r.m2.setSelectedId (o.m2Cc + 1, juce::dontSendNotification);
             const bool on = o.device.isNotEmpty();
             for (auto* c : { &r.channel, &r.octave, &r.sound, &r.vel, &r.m1, &r.m2 }) c->setEnabled (on);
+            const auto& li = ses.laneIn (l);
+            r.in.setSelectedId (li.src + 1, juce::dontSendNotification);
+            r.gate.setSelectedId (li.gate ? 2 : 1, juce::dontSendNotification);
+            r.inDb.setSelectedId ((int) std::lround (li.db / 3.0) * 3 + 100, juce::dontSendNotification);
+            r.gate.setEnabled (li.src > 0); r.inDb.setEnabled (li.src > 0);
         }
+        int nIn = 0; for (int l = 0; l < sf0::kLanes; ++l) nIn += ses.laneIn (l).src > 0 ? 1 : 0;
         int n = 0; for (int l = 0; l < sf0::kLanes; ++l) n += ses.laneOut (l).device.isNotEmpty() ? 1 : 0;
         note.setText ("A LANE'S STEPS AS THEY PLAY (GLIDE, AN ARRANGEMENT, RATCHETS, NUDGE, A BREAK), SENT AT THE MOMENT ITS OWN SOUND IS HEARD. MUTE AND SOLO HOLD BACK ITS NOTES TOO. "
                       "NOTES PLAYED IN FROM OUTSIDE ARE NOT SENT ON. KEPT WITH THE SESSION, NOT THE SNAPSHOTS. TIMING: LATER (+) OR EARLIER (-) THAN THE LANE'S OWN SOUND, FOR THIS MACHINE'S GEAR."
-                      + (names.isEmpty() ? juce::String ("\nNO MIDI OUTPUT IS PLUGGED IN (THE E16 IS NOT ONE).") : n == 0 ? juce::String() : "\n" + juce::String (n) + (n == 1 ? " LANE GOES" : " LANES GO") + " OUT."),
+                      + (names.isEmpty() ? juce::String ("\nNO MIDI OUTPUT IS PLUGGED IN (THE E16 IS NOT ONE).") : n == 0 ? juce::String() : "\n" + juce::String (n) + (n == 1 ? " LANE GOES" : " LANES GO") + " OUT.")
+                      + "\nIN: WHAT COMES IN (THE INPUTS CHOSEN IN SETUP) PLAYED THROUGH THE LANE IN ITS INSTRUMENT'S PLACE, LIVE: A CONTACT MIC, A VOICE, A DFAM. MIND THE SPEAKERS WITH A MIC: IT CAN FEED BACK."
+                      + (nIn == 0 ? juce::String() : " " + juce::String (nIn) + (nIn == 1 ? " LANE TAKES ITS INPUT." : " LANES TAKE THEIR INPUT.")),
                       juce::dontSendNotification);
         showing = false;
     }
@@ -19074,12 +19294,24 @@ private:
         juce::Component::SafePointer<LaneOutPanel> sp (this);
         juce::MessageManager::callAsync ([sp] { if (sp != nullptr) sp->show(); });     // (not from within the box's own change)
     }
+    void chosenIn (int l)
+    {
+        if (showing) return;
+        auto& r = rows[(size_t) l];
+        sf0::Session::LaneIn o;
+        o.src = juce::jmax (0, r.in.getSelectedId() - 1);
+        o.gate = r.gate.getSelectedId() == 2;
+        o.db = r.inDb.getSelectedId() > 0 ? r.inDb.getSelectedId() - 100 : 0;
+        ses.setLaneIn (l, o);
+        juce::Component::SafePointer<LaneOutPanel> sp (this);
+        juce::MessageManager::callAsync ([sp] { if (sp != nullptr) sp->show(); });
+    }
     void timerCallback() override { if (midi.outNames() != names) show(); }
 
     sf0::Session& ses;
     sf0::Midi& midi;
     std::array<Row, sf0::kLanes> rows;
-    juce::Label head[8], trimLabel, note;
+    juce::Label head[kCols], trimLabel, note;
     juce::Slider trim;
     juce::StringArray names;
     bool showing = false;
@@ -19170,7 +19402,7 @@ public:
             l->setFont (juce::FontOptions (l == &laneOutNote ? 12.0f : 14.0f));
             l->setMinimumHorizontalScale (0.6f);
         }
-        laneOutLabel.setText ("LANE OUT", juce::dontSendNotification);
+        laneOutLabel.setText ("LANE OUT / IN", juce::dontSendNotification);
         addAndMakeVisible (laneOutKey);
         laneOutKey.setButtonText ("LANES...");
         laneOutKey.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff4D514E));
@@ -19540,6 +19772,7 @@ static int shotSetup (const juce::StringArray& args)
         auto with = [&ses] (int lane, const char* dev, int ch, bool only, int vel, int m1)
         { Session::LaneOut o; o.device = dev; o.channel = ch; o.only = only; o.velCc = vel; o.m1Cc = m1; ses.setLaneOut (lane, o); };
         with (0, "OXI ONE", 1, true, 20, 21); with (4, "OXI ONE", 2, true, 22, 23); with (5, "Moog Grandmother", 6, false, 0, 74);
+        { Session::LaneIn li; li.src = 1; ses.setLaneIn (10, li); li.src = 3; li.gate = true; li.db = -6; ses.setLaneIn (4, li); }      // (and a contact mic into VOICE, a DFAM gated by PERC's steps)
         LaneOutPanel lp (ses, m);
         const float scale = (float) juce::jlimit (0.25, 4.0, arg ("--scale", "2").getDoubleValue());
         juce::Image img (juce::Image::ARGB, juce::roundToInt ((float) lp.getWidth() * scale), juce::roundToInt ((float) lp.getHeight() * scale), true);
@@ -21375,7 +21608,10 @@ private:
             for (int l = 0; l < sf0::kLanes; ++l)
                 if (const auto& o = session->laneOut (l); o.device.isNotEmpty())
                     said.add (juce::String (sf0::lanes()[(size_t) l].name) + " > " + o.device.toUpperCase() + " " + juce::String (o.channel) + (o.only ? " ONLY" : "") + (midi->laneDeviceThere (l) ? "" : " (NOT HERE)"));
-            return said.isEmpty() ? juce::String ("NO LANE IS SENT OUT") : said.joinIntoString (", ");
+            for (int l = 0; l < sf0::kLanes; ++l)      // (LANE IN, the hundred and thirty-sixth build)
+                if (const auto& o = session->laneIn (l); o.src > 0)
+                    said.add ((o.src == 1 ? juce::String ("IN 1") : o.src == 2 ? juce::String ("IN 2") : juce::String ("IN 1+2")) + " > " + juce::String (sf0::lanes()[(size_t) l].name) + (o.gate ? " (NOTES)" : ""));
+            return said.isEmpty() ? juce::String ("NO LANE IS SENT OUT OR TAKES AN INPUT") : said.joinIntoString (", ");
         };
         juce::DialogWindow::LaunchOptions o;
         o.content.setOwned (sel);
@@ -21392,7 +21628,7 @@ private:
         if (laneOutDialog != nullptr) { laneOutDialog->toFront (true); return; }
         juce::DialogWindow::LaunchOptions o;
         o.content.setOwned (new LaneOutPanel (*session, *midi));
-        o.dialogTitle = "SF-000 LANE OUT";
+        o.dialogTitle = "SF-000 LANES: OUT AND IN";
         o.dialogBackgroundColour = juce::Colour (0xff2B2B28);
         o.escapeKeyTriggersCloseButton = true;
         o.useNativeTitleBar = true;

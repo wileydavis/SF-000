@@ -180,6 +180,11 @@ struct LanePlayer
     double scanned = 0.0, lastEnd = -1.0e18;    // how far the steps have been looked at, and where the last block ended
     int64_t stepNow = -1;                   // the step being put in (push tags its events with it)
     int64_t quietFrom = 0, quietTo = 0;     // (STEP REC, the hundred and thirty-fourth build) the steps [from, to) are not played: a take is being made of them
+    // (the hundred and thirty-sixth build) a FILL: from one place to another (beats), what the lane plays of its steps: ROLL
+    // (every sixteenth struck, rising in ratchets and in weight), DOUBLE (every sixteenth struck, the lit ones as they are, the
+    // others softer), STUTTER (the fill's first two sixteenths again and again), DROP (nothing, and what sounds ends). ramp: the
+    // length a ROLL rises over (a held fill's, whose end is not known: two beats).
+    struct Fill { int style = 0; double from = -1.0e18, to = -1.0e18, ramp = 2.0; } fill;
 
     void push (double ppq, int note, int vel, bool on, bool tieable = false)
     {
@@ -261,6 +266,16 @@ struct LanePlayer
         const double to = std::max (from, std::min (q1 + groove.earliest(), std::max (q1, upTo)));
         lastEnd = q1;
         scanned = to;
+        if (fill.style == 4 && fill.from >= q0 - 1.0e-9 && fill.from < q1 - 1.0e-9)
+        {
+            // DROP: what sounds ends where the fill begins, and nothing put in early for its steps is struck
+            for (auto& e : q)
+            {
+                if (! e.live) continue;
+                if (e.on && e.ppq >= fill.from - 1.0e-9 && e.ppq < fill.to) e.live = false;
+                else if (! e.on && e.ppq > fill.from) { e.ppq = fill.from; e.tieable = false; }
+            }
+        }
         auto timeOf = [this] (int64_t k, double& t, float& vm) { double d; groove.at (k, d, vm); t = (double) k * kStepBeats + d; };
         const auto first = (int64_t) std::ceil (from / kStepBeats - 1e-9);
         for (int64_t k = first; (double) k * kStepBeats < to - 1e-12; ++k)
@@ -268,9 +283,47 @@ struct LanePlayer
             if (k < 0) continue;
             if (k >= quietFrom && k < quietTo) continue;
             stepNow = k;
-            const int i = (int) (k % len);
-            const Step& st = pat.steps[(size_t) i];
-            if (! st.on) continue;
+            int i = (int) (k % len);
+            Step st = pat.steps[(size_t) i];
+            if (fill.style > 0)
+            {
+                const double gq = (double) k * kStepBeats;
+                if (gq >= fill.from - 1.0e-9 && gq < fill.to - 1.0e-9)
+                {
+                    const double r = juce::jlimit (0.0, 1.0, (gq - fill.from) / std::max (kStepBeats, fill.ramp - kStepBeats));      // (0 on its first sixteenth, 1 on its last)
+                    if (fill.style == 4) continue;                      // DROP
+                    if (fill.style == 3)                                // STUTTER: its first two sixteenths again and again
+                    {
+                        const auto f0 = (int64_t) std::ceil (fill.from / kStepBeats - 1.0e-9);
+                        i = (int) (((f0 + (k - f0) % 2) % len + len) % len);
+                        st = pat.steps[(size_t) i];
+                        if (! st.on) continue;
+                        st.gate = std::min (st.gate, 0.9f);
+                        if (r >= 0.75) st.ratchet = std::max (st.ratchet, 2);
+                    }
+                    else                                                // ROLL, DOUBLE: every sixteenth
+                    {
+                        if (! st.on)
+                        {
+                            // (an empty one takes the lit one before it: its note, softer)
+                            int src = -1;
+                            for (int b = 1; b <= len && src < 0; ++b) if (pat.steps[(size_t) (((i - b) % len + len) % len)].on) src = ((i - b) % len + len) % len;
+                            if (src < 0) continue;
+                            st = pat.steps[(size_t) src];
+                            st.vel *= fill.style == 1 ? 0.85f : 0.6f;
+                        }
+                        st.gate = std::min (st.gate, 0.6f);
+                        if (fill.style == 1)
+                        {
+                            st.ratchet = r < 0.25 ? 1 : r < 0.5 ? 2 : r < 0.8 ? 3 : 4;
+                            st.vel *= (float) (0.45 + 0.55 * r);
+                        }
+                        else if (r >= 0.75) st.ratchet = std::max (st.ratchet, 2);
+                    }
+                }
+                else if (! st.on) continue;
+            }
+            else if (! st.on) continue;
             double tq; float vm;
             timeOf (k, tq, vm);
             const int note = pitched ? juce::jlimit (0, 127, 12 * (st.octave + 2) + st.note) : drumNote;

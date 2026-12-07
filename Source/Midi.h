@@ -118,6 +118,7 @@ namespace ccx
     // in the slot), MUTE, SOLO and the mute of its own sequencer (64 and over: on), and its pocket's
     // HOME WIDTH HOLD YIELD (59-62).
     constexpr int kIns = 32, kMute = 56, kSolo = 57, kSeqMute = 58, kPk = 59;
+    constexpr int kFillLane = 29, kFillRig = 96;                // (FILL held: on a lane's channel; on 16 for the whole rig)
     // On channel 16: the DUB return's four knobs, the SPACE return's four, TAPE COMP LIMIT, the
     // drum bus's DRIVE CRUNCH PUNCH BOOM, POCKETS' AMOUNT CLEAR SPEED RETURNS.
     constexpr int kDub = 60, kSpace = 64, kMaster = 68, kBus = 71, kPkG = 75;

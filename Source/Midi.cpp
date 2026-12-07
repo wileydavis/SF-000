@@ -1154,6 +1154,10 @@ void Midi::incoming (const juce::MidiMessage& m, bool fromE16)
         }
         return;
     }
+    // (the hundred and thirty-sixth build) FILL held: a lane's on its channel (CC 29), the whole rig's on 16 (CC 96). 64 and over:
+    // held; under: let go. (A key that sends 127 down and 0 up: the TEK2's, the ONE's.)
+    if (ch >= 1 && ch <= kLanes && num == ccx::kFillLane) { other(); engine.fillHoldLane (ch - 1, val >= 64); return; }
+    if (ch == e16::kSnapChannel && num == ccx::kFillRig) { other(); engine.fillHoldRig (val >= 64); return; }
     if (ch >= 1 && ch <= kLanes && num == e16::kMuteKey)
     {
         // a lane's page, knob 4 pressed: that lane's MUTE, on or off (at once, from this thread, as its address is)

@@ -505,6 +505,9 @@ public:
         // its whole bars are its own (bars), and a quarter, a half, three quarters are taken from the end of the part before.
         int breakQ = 0;
         bool isBreak() const            { return breakQ > 0; }
+        // (the hundred and thirty-sixth build) a FILL into it: the beats before its bar line (0 none, 1, 2 or 4: a quarter, a
+        // half or the whole of the bar before), the rig playing each lane's FILL through them
+        int fillQ = 0;
         juce::NamedValueSet more;       // what the file says of it that this build does not know: carried
     };
     std::vector<ArrPart> arrangement;
@@ -526,6 +529,8 @@ public:
     void arrTransDb (int part, int slot, int db);       // a part's lead-in (slot 0) or hit (1) made louder or softer: dB, -24 to +12
     int arrAddBreak (int after, int quarters = 1);      // a BREAK after that part (-1: at the end); its place, or -1: no room
     void arrSetBreak (int part, int quarters);          // a BREAK's length, in quarters of a bar (1 to 64)
+    void arrFillStep (int part);                        // a part's FILL into it stepped: none, 1/4, 1/2, 1 bar, none (the first part has none)
+    static juce::String fillName (int quarters);        // "FILL", "FILL 1/4" ...
     static juce::String breakName (int quarters);       // "1/4 BAR", "1 1/2 BARS"
     // Playing it. From stopped: its first part (or `from`) is recalled at once and the clock sets
     // off from the top. While the clock runs: that part comes in on the next bar line. At its end
@@ -658,6 +663,18 @@ public:
     void applyLaneOuts();
     static juce::var laneOutsToVar (const std::array<LaneOut, kLanes>&);
     static std::array<LaneOut, kLanes> laneOutsFromVar (const juce::var&);
+    // LANE IN (the hundred and thirty-sixth build): what comes in, played live through a lane in its instrument's place. The
+    // session's, as LANE OUT is. src 0 OFF, 1 IN 1, 2 IN 2, 3 IN 1+2; gate: only while the lane holds a note; db -36 to +24.
+    struct LaneIn
+    {
+        int src = 0; bool gate = false; int db = 0;
+        bool operator== (const LaneIn& o) const { return src == o.src && gate == o.gate && db == o.db; }
+    };
+    const LaneIn& laneIn (int lane) const       { return laneIns[(size_t) juce::jlimit (0, kLanes - 1, lane)]; }
+    void setLaneIn (int lane, const LaneIn&);
+    void applyLaneIns();
+    static juce::var laneInsToVar (const std::array<LaneIn, kLanes>&);
+    static std::array<LaneIn, kLanes> laneInsFromVar (const juce::var&);
     // What a recall with notes gives a lane's sequencer: its own steps as the snapshot holds
     // them; or, if notes were coming in from outside, those as steps (over its own steps where
     // both were sounding, alone if its own sequencer was muted).
@@ -881,6 +898,7 @@ public:
     static void backUp();               // a dated copy of the session as it was found, the last twenty kept
     std::function<void()> onChange;
     std::array<LaneOut, kLanes> laneOuts;
+    std::array<LaneIn, kLanes> laneIns;
     // ---- for the online library (the message thread, or with its lock)
     std::function<void()> onLibrary;                    // a snapshot was taken or renamed
     juce::var written (const Snapshot&) const;          // a snapshot as the session file holds it
@@ -938,6 +956,8 @@ private:
     int arrAt = -1, arrStarts = 0, arrTicks = 0;
     int arrTransFor = -1;                               // (the part the TRANSITION was last set off for, while the arrangement plays)
     int arrBreakFor = -1;                               // (the part whose BREAK, and any straight after it, the engine was last given)
+    int arrFillFor = -1;                                // (the part whose FILL the engine was last given)
+    void arrFillAhead();
     void arrBreakAhead();                               // the next BREAK given to the engine, in the song's beats, if it is not yet
     struct TransPend { int kind = 0; juce::int64 id = 0; Scope scope; int ctl = -1; float v = 0.0f; bool sounding = true, onAudio = false; };
     std::vector<TransPend> transPend;                   // what waits for the line: recalls (kind 0) and controls set (1)

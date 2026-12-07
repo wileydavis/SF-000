@@ -47,7 +47,8 @@ namespace cx
     constexpr int kPk = kSeqMute + 1;                       // its pocket: HOME, WIDTH, HOLD, YIELD
     constexpr int kGr = kPk + kPkLane;                       // (the hundred and thirty-third build) GROOVE, AMOUNT, LIFE, FEEL
     constexpr int kGrLane = 4;
-    constexpr int kPerLane = kGr + kGrLane;
+    constexpr int kFl = kGr + kGrLane;                      // (the hundred and thirty-sixth build) FILL: what the lane does in a fill
+    constexpr int kPerLane = kFl + 1;
     constexpr int kRet = kLanes * kPerLane;                 // 4 knobs for A, 4 for B as REVERB, 4 for B as CONVOLUTION
     constexpr int kRetKnobs = 4 + 4 * kSpaceModels;
     constexpr int kBus = kRet + kRetKnobs;                  // the drum bus's four knobs: DRIVE, CRUNCH, PUNCH, BOOM
@@ -72,7 +73,8 @@ namespace cx
     inline int pk (int l, int k)                { return l * kPerLane + kPk + k; }        // a lane's pocket: 0 HOME, 1 WIDTH, 2 HOLD, 3 YIELD
     inline bool isPk (int i)                    { return i < kRet ? (i % kPerLane) >= kPk && (i % kPerLane) < kGr : (i >= kPkG && i < kPkG + kPkGlobals); }
     inline int gr (int l, int k)                { return l * kPerLane + kGr + k; }        // a lane's groove: 0 GROOVE, 1 AMOUNT, 2 LIFE, 3 FEEL
-    inline bool isGr (int i)                    { return i < kRet && (i % kPerLane) >= kGr; }
+    inline bool isGr (int i)                    { return i < kRet && (i % kPerLane) >= kGr && (i % kPerLane) < kGr + kGrLane; }
+    inline int fl (int l)                       { return l * kPerLane + kFl; }            // a lane's FILL: NONE, ROLL, DOUBLE, STUTTER, DROP
 }
 
 double glideBarsFor (float v);      // the GLIDE list: OFF, 1/4 bar ... 256 bars
@@ -236,6 +238,30 @@ public:
     // the place in the block that matches when it came, so notes keep their spacing to the sample.
     void noteIn (const juce::MidiMessage&, double arrivedMs);
     void noteInAt (const juce::MidiMessage&, int sampleInNextBlock);     // tests: exactly there
+    // (the hundred and thirty-sixth build) FILLS. Wiley, Dec 6: "build #1 and 2 (live input and fills. Will also need a way
+    // to add the fills to arrangements." Each lane has a FILL (NONE, ROLL, DOUBLE, STUTTER, DROP: what it plays through a
+    // fill, from its own steps). A fill is held (the whole rig's, or one lane's: from the next sixteenth until let go, to the
+    // next sixteenth after), or an arrangement's (from one place in the song to another). Any thread.
+    enum { fillNone = 0, fillRoll, fillDouble, fillStutter, fillDrop, kFillStyles };
+    static const char* fillName (int style);
+    void fillHoldRig (bool on)                  { fillRigA.store (on); }
+    void fillHoldLane (int l, bool on)          { if (l >= 0 && l < kLanes) fillLaneA[(size_t) l].store (on); }
+    bool fillHeldRig() const                    { return fillRigA.load(); }
+    bool fillHeldLane (int l) const             { return l >= 0 && l < kLanes && fillLaneA[(size_t) l].load(); }
+    bool fillSounding (int l) const             { return l >= 0 && l < kLanes && fillNowA[(size_t) l].load(); }    // (a fill playing on the lane now)
+    void setArrFill (double from, double to)    { arrFillFrom.store (from); arrFillTo.store (to); }
+    void clearArrFill()                         { arrFillTo.store (-1.0e18); arrFillFrom.store (-1.0e18); }
+    // LANE IN (the hundred and thirty-sixth build): what comes in, played live through a lane in its instrument's place (its
+    // inserts, EQ, pocket, fader and sends after it). src 0 OFF, 1 IN 1, 2 IN 2, 3 IN 1+2 (the inputs chosen in SETUP);
+    // gate: only while the lane holds a note (its steps, or notes played in), or always; db: its level. Any thread.
+    void setLaneIn (int l, int src, bool gate, float db)
+    {
+        if (l < 0 || l >= kLanes) return;
+        laneInSrc[(size_t) l].store (juce::jlimit (0, 3, src)); laneInGate[(size_t) l].store (gate); laneInDb[(size_t) l].store (juce::jlimit (-36.0f, 24.0f, db));
+    }
+    int laneInSource (int l) const              { return l >= 0 && l < kLanes ? laneInSrc[(size_t) l].load() : 0; }
+    void setLiveInputForTests (const float* l, const float* r) { liveL = l; liveR = r; liveFixed = true; }
+    float laneLevelDb (int l) const             { return l >= 0 && l < kLanes ? juce::Decibels::gainToDecibels (laneBlockPeak[(size_t) l], -120.0f) : -120.0f; }   // (the last block's peak, into the mix)
     // (the hundred and thirty-fourth build) STEP REC: what is played into a lane from outside (the OXI One, its arpeggiator,
     // a keyboard) taken as one turn of the lane's sequence, put on its sixteenths, and looped. Wiley, Dec 5: "I'd like the
     // abilit ot record midi from the oxi one while playing live as a quantized loop. That way I can improvise riffs using
@@ -979,6 +1005,25 @@ private:
     juce::SpinLock noteWrite;
     std::array<NoteEv, 128> noteKept;           // came after this block's start: for the next one
     int noteKeptN = 0;
+    // FILLS (the hundred and thirty-sixth build)
+    std::atomic<bool> fillRigA { false };
+    std::array<std::atomic<bool>, kLanes> fillLaneA {}, fillNowA {};
+    std::atomic<double> arrFillFrom { -1.0e18 }, arrFillTo { -1.0e18 };
+    struct FillWin { double from = -1.0e18, to = -1.0e18; bool active (double at) const { return to > at - 1.0e-9; } };
+    FillWin rigHold;                                        // (audio thread)
+    std::array<FillWin, kLanes> laneHold {};
+    bool rigHeldWas = false;
+    std::array<bool, kLanes> laneHeldWas {};
+    void fillTick();                                        // each block: the holds, and each lane's window for its player
+    // LANE IN (the hundred and thirty-sixth build)
+    std::array<std::atomic<int>, kLanes> laneInSrc {};
+    std::array<std::atomic<bool>, kLanes> laneInGate {};
+    std::array<std::atomic<float>, kLanes> laneInDb {};
+    std::array<float, kLanes> laneInEnv {}, laneInGainWas {};
+    std::array<int, kLanes> laneInHeld {};
+    std::array<float, kLanes> laneBlockPeak {};
+    const float* liveL = nullptr; const float* liveR = nullptr;     // (this block's inputs, from the device: or none)
+    bool liveFixed = false;
     // STEP REC (audio thread; the hundred and thirty-fourth build)
     std::atomic<int> recReq { -1 }, recStateA { 0 }, recLaneA { -1 }, recDoneA { 0 }, recDoneNotesA { 0 }, recDoneLaneA { -1 };
     std::atomic<double> recStartA { 0.0 }, recEndA { 0.0 }, recHeardA { 0.0 };

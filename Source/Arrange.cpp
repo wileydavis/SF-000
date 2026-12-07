@@ -145,8 +145,21 @@ void Session::arrSetBreak (int part, int quarters)
     if (onChange) onChange();
 }
 
+// (the hundred and thirty-sixth build) the next part's FILL, given to the engine ahead: the beats before its bar line
+void Session::arrFillAhead()
+{
+    if (! arrOn || arrWait) return;
+    const int j = arrAt + 1;
+    if (j <= 0 || j >= (int) arrangement.size() || arrangement[(size_t) j].isBreak() || arrangement[(size_t) j].fillQ <= 0) return;
+    if (arrFillFor == j) return;
+    const double at = arrZero + (double) arrBarsBefore (j) * 4.0;
+    engine.setArrFill (at - (double) arrangement[(size_t) j].fillQ, at);
+    arrFillFor = j;
+}
+
 void Session::arrBreakAhead()
 {
+    arrFillAhead();
     if (! arrOn || arrWait) return;
     const int n = (int) arrangement.size();
     for (int j : { arrAt, arrAt + 1 })
@@ -161,6 +174,21 @@ void Session::arrBreakAhead()
         arrBreakFor = j;
         return;
     }
+}
+
+// (the hundred and thirty-sixth build) FILL into a part: the beats before its bar line, each lane playing its FILL through them
+juce::String Session::fillName (int quarters)
+{
+    return quarters <= 0 ? juce::String ("FILL") : quarters >= 4 ? juce::String ("FILL 1 BAR") : quarters == 2 ? juce::String ("FILL 1/2") : juce::String ("FILL 1/4");
+}
+
+void Session::arrFillStep (int part)
+{
+    if (part <= 0 || part >= (int) arrangement.size()) return;
+    auto& p = arrangement[(size_t) part];
+    p.fillQ = p.fillQ == 0 ? 1 : p.fillQ == 1 ? 2 : p.fillQ == 2 ? 4 : 0;
+    touch();
+    if (onChange) onChange();
 }
 
 void Session::arrLanes (int part, juce::uint32 lanes)
@@ -476,7 +504,7 @@ void Session::arrPlay (int from)
     // the arrangement plays is still heard, as one pressed while the set plays is.)
     if (cueId != 0) cue (0);
     logAction ("play", 0, { { "arr", arrAtId }, { "from", from }, { "parts", (int) arrangement.size() } });
-    arrOn = true; arrTicks = 0; arrTransFor = -1; arrBreakFor = -1; engine.clearBreak();
+    arrOn = true; arrTicks = 0; arrTransFor = -1; arrBreakFor = -1; engine.clearBreak(); arrFillFor = -1; engine.clearArrFill();
     for (auto& p : arrangement) { if (p.transIn == 2) engine.transAsset (p.inFile); if (p.transHit == 2) engine.transAsset (p.hitFile); }       // (the parts' own files, read before it plays)
     if (! engine.isRunning())
     {
@@ -509,7 +537,7 @@ void Session::arrStop()
 {
     if (! arrOn) return;
     arrOn = false; arrAt = -1;
-    engine.clearBreak(); arrBreakFor = -1;
+    engine.clearBreak(); arrBreakFor = -1; engine.clearArrFill(); arrFillFor = -1;
     engine.setRunning (false);
     if (onChange) onChange();
 }
@@ -524,7 +552,7 @@ void Session::arrTick()
 {
     if (! arrOn) return;
     if (arrWait) { if (engine.starts() == arrStarts) return; arrWait = false; }
-    if (! engine.isRunning()) { arrOn = false; arrAt = -1; engine.clearBreak(); arrBreakFor = -1; if (onChange) onChange(); return; }      // stopped by hand: it is put down
+    if (! engine.isRunning()) { arrOn = false; arrAt = -1; engine.clearBreak(); arrBreakFor = -1; engine.clearArrFill(); arrFillFor = -1; if (onChange) onChange(); return; }      // stopped by hand: it is put down
     const double pos = engine.songPos() - arrZero;
     const int next = arrAt + 1;
     // A part that is come into with the TRANSITION: set off its BARS before the part's bar line (at once, if the part before
@@ -570,7 +598,7 @@ void Session::arrTick()
         // (a print stops itself, on the sample)
         arrOn = false; arrAt = -1;
         engine.setRunning (false);
-        engine.clearBreak(); arrBreakFor = -1;
+        engine.clearBreak(); arrBreakFor = -1; engine.clearArrFill(); arrFillFor = -1;
         if (onChange) onChange();
     }
 }
@@ -717,6 +745,7 @@ var Session::arrToVar() const
         po->setProperty ("snap", p.snap);
         po->setProperty ("bars", p.bars);
         if (p.isBreak()) po->setProperty ("break", p.breakQ);                                                       // (absent: a part, not a BREAK)
+        if (p.fillQ > 0) po->setProperty ("fill", p.fillQ);                                                         // (absent: none)
         po->setProperty ("morph", glideBarsFor ((float) juce::jlimit (0, 11, p.morph) / 11.0f));       // (in bars: a later build may have other lengths)
         if ((p.lanes & kAllLanes) != kAllLanes) po->setProperty ("lanes", (juce::int64) (p.lanes & kAllLanes));     // (absent: all of them)
         if (p.transIn != 0) po->setProperty ("transIn", p.transIn);                                                 // (absent: not)
@@ -760,12 +789,13 @@ void Session::arrFromVar (const var& v)
             for (int i = 0; i < 12; ++i) if (glideBarsFor ((float) i / 11.0f) <= mb + 1.0e-9) p.morph = i;      // the nearest length this build has, not over it
             if (auto* po = pv.getDynamicObject())
                 for (auto& q : po->getProperties())
-                    if (q.name != juce::Identifier ("snap") && q.name != juce::Identifier ("break") && q.name != juce::Identifier ("bars") && q.name != juce::Identifier ("morph") && q.name != juce::Identifier ("lanes") && q.name != juce::Identifier ("notes") && q.name != juce::Identifier ("transIn") && q.name != juce::Identifier ("transHit") && q.name != juce::Identifier ("inFile") && q.name != juce::Identifier ("hitFile") && q.name != juce::Identifier ("inDb") && q.name != juce::Identifier ("hitDb") && q.name != juce::Identifier ("edited")) p.more.set (q.name, q.value);
+                    if (q.name != juce::Identifier ("snap") && q.name != juce::Identifier ("break") && q.name != juce::Identifier ("bars") && q.name != juce::Identifier ("morph") && q.name != juce::Identifier ("lanes") && q.name != juce::Identifier ("notes") && q.name != juce::Identifier ("transIn") && q.name != juce::Identifier ("transHit") && q.name != juce::Identifier ("inFile") && q.name != juce::Identifier ("hitFile") && q.name != juce::Identifier ("inDb") && q.name != juce::Identifier ("hitDb") && q.name != juce::Identifier ("edited") && q.name != juce::Identifier ("fill")) p.more.set (q.name, q.value);
             p.transIn = juce::jlimit (0, 2, (int) pv.getProperty ("transIn", 0)); p.transHit = juce::jlimit (0, 2, (int) pv.getProperty ("transHit", 0));
             p.inDb = juce::jlimit (-24, 12, (int) pv.getProperty ("inDb", 0)); p.hitDb = juce::jlimit (-24, 12, (int) pv.getProperty ("hitDb", 0));
             p.inFile = pathOf (pv.getProperty ("inFile", "").toString()); p.hitFile = pathOf (pv.getProperty ("hitFile", "").toString());
             p.notes = (bool) pv.getProperty ("notes", true);
             p.edited = (bool) pv.getProperty ("edited", false);
+            { const int fq = (int) pv.getProperty ("fill", 0); p.fillQ = fq >= 4 ? 4 : fq >= 2 ? 2 : fq >= 1 ? 1 : 0; }
             if (pv.hasProperty ("lanes")) p.lanes = (juce::uint32) (juce::int64) pv.getProperty ("lanes", (juce::int64) kAllLanes) & kAllLanes;
             arrangement.push_back (p);
         }
@@ -972,6 +1002,7 @@ String Session::printBegin (const juce::File& root)
     p->eng->setRecSink (printTimeOnly ? nullptr : p.get());
     p->ses->arrOn = true; p->ses->arrAt = 0; p->ses->arrZero = 0.0; p->ses->arrWait = false;
     p->ses->arrBreakFor = -1; p->ses->arrBreakAhead();         // (a BREAK at the top: there from the first beat)
+    p->ses->arrFillFor = -1; p->eng->clearArrFill();
     p->eng->setRunning (true);
     printNote = "PRINTING";
     printFolder = dir;

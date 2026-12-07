@@ -2099,7 +2099,7 @@ juce::var Session::cueState (juce::int64 target)
     const var whole = stateVar();
     auto* o = new juce::DynamicObject();
     if (auto* w = whole.getDynamicObject())
-        for (auto& p : w->getProperties()) if (p.name != juce::Identifier ("library") && p.name != juce::Identifier ("laneOut")) o->setProperty (p.name, p.value);      // (LANE OUT: the cue's rig plays every lane's own sound, and sends nothing)
+        for (auto& p : w->getProperties()) if (p.name != juce::Identifier ("library") && p.name != juce::Identifier ("laneOut") && p.name != juce::Identifier ("laneIn")) o->setProperty (p.name, p.value);      // (LANE OUT: the cue's rig plays every lane's own sound, and sends nothing)
     // (the limiter's trim: the second rig holds what the first rig's is at now, so the headphones are at the level the set will
     // be at when the snapshot is recalled. Left to learn its own from nought, it was under the set by what the set's had learnt.)
     if (! engine.hold()) o->setProperty ("hold", (double) engine.autoTrim.load());
@@ -5232,6 +5232,8 @@ var Session::stateVar (bool withChips)
     {
         bool any = false; for (auto& o : laneOuts) any = any || o.device.isNotEmpty();
         if (any) root->setProperty ("laneOut", laneOutsToVar (laneOuts));      // (LANE OUT: written once a lane has a device)
+        bool anyIn = false; for (auto& o : laneIns) anyIn = anyIn || o.src > 0;
+        if (anyIn) root->setProperty ("laneIn", laneInsToVar (laneIns));        // (LANE IN: written once a lane has an input)
     }
     root->setProperty ("transition", transToVar());
     root->setProperty ("finish", finishPct());
@@ -5532,7 +5534,7 @@ void Session::takeState (const var& root)
 {
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
-    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut" };
+    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn" };
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {
@@ -5663,6 +5665,8 @@ void Session::takeState (const var& root)
     recallNotes = (bool) root.getProperty ("recallNotes", true);
     laneOuts = laneOutsFromVar (root.getProperty ("laneOut", var()));
     applyLaneOuts();
+    laneIns = laneInsFromVar (root.getProperty ("laneIn", var()));
+    applyLaneIns();
     transFromVar (root.getProperty ("transition", var()));
     // (FINISH: how much of it, in hundredths; the place nearest that. A set from before it had one: off)
     finishAt = juce::jlimit (0, 4, (int) std::lround ((double) root.getProperty ("finish", 0) / 25.0));
@@ -5877,6 +5881,51 @@ juce::var Session::laneOutsToVar (const std::array<LaneOut, kLanes>& outs)
         a.add (var (d));
     }
     return a;
+}
+
+// ---- LANE IN (the hundred and thirty-sixth build)
+void Session::setLaneIn (int lane, const LaneIn& o)
+{
+    if (lane < 0 || lane >= kLanes) return;
+    LaneIn v = o;
+    v.src = juce::jlimit (0, 3, v.src); v.db = juce::jlimit (-36, 24, v.db);
+    if (v == laneIns[(size_t) lane]) return;
+    laneIns[(size_t) lane] = v;
+    applyLaneIns();
+    touch();
+    if (onChange) onChange();
+}
+
+void Session::applyLaneIns()
+{
+    for (int l = 0; l < kLanes; ++l) { const auto& o = laneIns[(size_t) l]; engine.setLaneIn (l, o.src, o.gate, (float) o.db); }
+}
+
+juce::var Session::laneInsToVar (const std::array<LaneIn, kLanes>& ins)
+{
+    juce::Array<var> a;
+    for (auto& o : ins)
+    {
+        auto* d = new juce::DynamicObject();
+        if (o.src > 0) { d->setProperty ("src", o.src); d->setProperty ("gate", o.gate); d->setProperty ("db", o.db); }
+        a.add (var (d));
+    }
+    return a;
+}
+
+std::array<Session::LaneIn, kLanes> Session::laneInsFromVar (const juce::var& v)
+{
+    std::array<LaneIn, kLanes> ins;
+    if (auto* a = v.getArray())
+        for (int l = 0; l < kLanes && l < a->size(); ++l)
+        {
+            const var& e = a->getReference (l);
+            auto& o = ins[(size_t) l];
+            o.src = juce::jlimit (0, 3, (int) e.getProperty ("src", 0));
+            o.gate = (bool) e.getProperty ("gate", false);
+            o.db = juce::jlimit (-36, 24, (int) e.getProperty ("db", 0));
+        }
+    return ins;
 }
 
 std::array<Session::LaneOut, kLanes> Session::laneOutsFromVar (const juce::var& v)

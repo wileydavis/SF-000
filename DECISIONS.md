@@ -7076,6 +7076,24 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        song is past it or the clock stops. KEY itself does not stop it (checked: on and off again, the take plays); stopping
        and starting the clock did.
 
+## FILLS, and LANE IN (Dec 6): the hundred and thirty-sixth build
+
+819. **You**, Dec 6, 23:42: "build #1 and 2 (live input and fills. Will also need a way to add the fills to arrangements."
+     (From the Fabian Laute comparison: 1, live input as a lane; 2, fills.)
+     - **FILL**, a lane's (kept in snapshots): NONE, ROLL, DOUBLE, STUTTER, DROP, made from the lane's own steps. *Mine:*
+       styles rather than stored fill patterns: a fill should follow whatever the lane is playing, and a style per lane
+       is one choice to make once. The defaults are the techno fill: the kick, rumble, bass and open hat drop out, the
+       clap and perc roll, the closed hat doubles, the melodic lanes play on.
+     - Held (a lane's in its strip, the rig's under RUN, CC 29 and CC 96) and in an arrangement (a part's FILL: the
+       1/4, 1/2 or bar before its bar line). *Mine:* a fill into a part, set on that part's card beside IN and HIT,
+       since a fill is a way into the next part, as the TRANSITION is. A held fill starts on the next sixteenth and ends
+       on the sixteenth after it is let go, so a press is never mid-note; a held ROLL rises over two beats (its end is
+       not known).
+     - **LANE IN**, a lane's (kept with the session, like LANE OUT): what comes in, in the instrument's place, so the
+       lane's inserts, EQ, pocket, fader and sends all work on it. *Mine:* in the LANE OUT window (now OUT and IN), since
+       both wire a lane to gear outside; GATE: NOTES so the sequencer can play an input (a contact mic chopped by the
+       lane's steps); IN 1, IN 2 or IN 1+2.
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
@@ -7727,6 +7745,9 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
   step holds and says with KEY OFF, at A and at D, with KEY FOLLOW on and off, lit by the
   mouse, by the E16's STEP and VEL, and by a generator. Not on the Mac, and I have not heard
   that what a step says is the note that plays: the suite's code does the moving, unchanged.
+- **FILL and LANE IN (819)** are checked on the notes a fill plays (every style, held, in an arrangement) and on a tone
+  fed in as an input; not by ear, and LANE IN not with an interface. Whether the default styles suit your fills is
+  yours to say.
 - **REC (817)** is checked with notes sent where they would land (off by up to 22 ms, a 32nd, a chord, a held note),
   and on the drawn strip; not with the OXI. If its arpeggio comes in a step out, tell me what SETUP's NOTES IN LAND says.
 - **GROOVE (816)** is checked on the notes the sequencer sends (to the sample, against the table), every frame and FEEL

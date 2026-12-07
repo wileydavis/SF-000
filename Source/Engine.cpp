@@ -445,6 +445,14 @@ Engine::Engine()
             auto& f = named (cx::gr (l, 3), slug + ".groove_feel", "FEEL", Kind::List, (float) role / (float) (grv::kRoles - 1), true, false);
             for (int r = 0; r < grv::kRoles; ++r) f.choices.add (grv::roleName (r));
         }
+        {
+            // (the hundred and thirty-sixth build) FILL: what the lane plays through a fill. The kick and what it strikes, the
+            // bass and the open hat drop out; the clap and perc roll; the closed hat doubles; the rest play on.
+            const juce::String sl (d.slug);
+            const int style = sl == "kick" || sl == "rumble" || sl == "bass" || sl == "open_hat" ? fillDrop : sl == "clap" || sl == "perc" ? fillRoll : sl == "closed_hat" ? fillDouble : fillNone;
+            auto& f = named (cx::fl (l), slug + ".fill", "FILL", Kind::List, (float) style / (float) (kFillStyles - 1), true, false);
+            for (int k = 0; k < kFillStyles; ++k) f.choices.add (fillName (k));
+        }
         static const char* const gn[] = { "HITS", "ROTATE", "ACCENTS", "SEED" };
         static const char* const gi[] = { "gen_hits", "gen_rotate", "gen_accents", "gen_seed" };
         static const float gd[] = { 0.31f, 0.5f, 0.2f, 0.0f };
@@ -1222,6 +1230,40 @@ int Engine::takeHeardNotes (HeardNote* into, int most)
 // IN LAND x MS LATE in SETUP, once enough have come; until then, the wait, the way out and the look-ahead), and that is
 // taken off before it is put on the nearest sixteenth. A note in the last half of a sixteenth before the take begins is its
 // first step's (a downbeat played a hair early); one in the last half of its last is the next turn's, not the take's.
+const char* Engine::fillName (int style)
+{
+    static const char* const n[kFillStyles] = { "NONE", "ROLL", "DOUBLE", "STUTTER", "DROP" };
+    return n[juce::jlimit (0, kFillStyles - 1, style)];
+}
+
+// (the hundred and thirty-sixth build) The fills, each block. A hold begins on the next sixteenth and, let go, ends on the next
+// sixteenth after; a lane's own hold comes before the rig's, and either before an arrangement's.
+void Engine::fillTick()
+{
+    const double at = ppq, next = std::ceil (ppq / kStepBeats - 1.0e-9) * kStepBeats;
+    auto hold = [&] (bool on, bool& was, FillWin& w)
+    {
+        if (on && ! was) w = { next, 1.0e18 };
+        else if (! on && was) w.to = std::max (w.from, next);
+        was = on;
+    };
+    hold (fillRigA.load (std::memory_order_relaxed), rigHeldWas, rigHold);
+    const FillWin arr { arrFillFrom.load (std::memory_order_relaxed), arrFillTo.load (std::memory_order_relaxed) };
+    for (int l = 0; l < kLanes; ++l)
+    {
+        bool was = laneHeldWas[(size_t) l];
+        hold (fillLaneA[(size_t) l].load (std::memory_order_relaxed), was, laneHold[(size_t) l]);
+        laneHeldWas[(size_t) l] = was;
+        const FillWin& w = laneHold[(size_t) l].active (at) ? laneHold[(size_t) l] : rigHold.active (at) ? rigHold : arr;
+        auto& f = lane[(size_t) l].player.fill;
+        f.style = juce::jlimit (0, kFillStyles - 1, (int) std::lround (snd[(size_t) cx::fl (l)] * (float) (kFillStyles - 1)));
+        f.from = w.from; f.to = w.to;
+        f.ramp = w.to < 1.0e17 ? std::max (kStepBeats, w.to - w.from) : 2.0;
+        if (! w.active (at)) f.style = fillNone;
+        fillNowA[(size_t) l].store (f.style != fillNone && at >= w.from - 1.0e-9 && at < w.to);
+    }
+}
+
 double Engine::recLagMs() const
 {
     return lateCount.load() >= 16 ? (double) juce::jlimit (-40.0f, 40.0f, lateMs.load()) : (double) soundsAfterMs();
@@ -3823,6 +3865,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     wasRunning = run;
     advanceControls (beats, n);
     recTick (spb, n, run);
+    fillTick();
     gatherNotes (n, spb);
     if (srec.state == recTaking && run && offline == false)
     {
@@ -4061,6 +4104,38 @@ void Engine::render (juce::AudioBuffer<float>& out)
             }
             else voice->proc->processBlock (b2, ln.midi);
         }
+        if (const int src = laneInSrc[(size_t) l].load (std::memory_order_relaxed); src > 0)
+        {
+            // (the hundred and thirty-sixth build) LANE IN: what comes in, in the instrument's place. Through the lane's notes'
+            // gate, if it has one (open in 2 ms, closed over 60 ms), and its level; nothing in (offline, or no input open):
+            // silence.
+            const float* a = src == 2 ? liveR : liveL;
+            const float* c = src == 1 ? liveL : src == 2 ? liveR : (liveR != nullptr ? liveR : liveL);
+            const bool gate = laneInGate[(size_t) l].load (std::memory_order_relaxed);
+            const float g1 = juce::Decibels::decibelsToGain (laneInDb[(size_t) l].load (std::memory_order_relaxed)), g0 = laneInGainWas[(size_t) l];
+            laneInGainWas[(size_t) l] = g1;
+            float env = laneInEnv[(size_t) l];
+            int held = laneInHeld[(size_t) l];
+            const float up = 1.0f - std::exp (-1.0f / (0.002f * (float) sr)), down = 1.0f - std::exp (-1.0f / (0.06f * (float) sr));
+            auto it = ln.midi.begin();
+            float* L = b2.getWritePointer (0); float* R = b2.getWritePointer (1);
+            for (int i = 0; i < n; ++i)
+            {
+                while (it != ln.midi.end() && (*it).samplePosition <= i)
+                {
+                    const auto m = (*it).getMessage();
+                    if (m.isNoteOn()) ++held; else if (m.isNoteOff()) held = std::max (0, held - 1); else if (m.isAllNotesOff() || m.isAllSoundOff()) held = 0;
+                    ++it;
+                }
+                const float want = gate ? (held > 0 ? 1.0f : 0.0f) : 1.0f;
+                env += (want - env) * (want > env ? up : down);
+                const float g = (g0 + (g1 - g0) * (float) i / (float) n) * env;
+                L[i] = a != nullptr ? a[i] * g : 0.0f;
+                R[i] = c != nullptr ? c[i] * g : 0.0f;
+            }
+            laneInEnv[(size_t) l] = env; laneInHeld[(size_t) l] = held;
+        }
+        else { laneInEnv[(size_t) l] = 0.0f; laneInHeld[(size_t) l] = 0; }
         {
             // LANE OUT, OUT ONLY: the lane's own instrument played and not heard (its effects and sends go on, given silence)
             auto& rt = outRt[(size_t) l];
@@ -4193,6 +4268,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
         auto& ln = lane[(size_t) l];
         juce::AudioBuffer<float> b2 (laneBuf.getArrayOfWritePointers() + 2 * l, 2, n);
         const float lp = b2.getMagnitude (0, n);
+        laneBlockPeak[(size_t) l] = lp;
         ln.hold = std::max (juce::Decibels::gainToDecibels (lp, -100.0f), ln.hold - fall);
         laneDb[(size_t) l] = ln.hold;
         mixDb[(size_t) l] = ln.hold;                // (the mix page's meter: the same, after the fader)
@@ -4530,6 +4606,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
         const int n = std::min (maxBlock, numSamples - done);
         juce::AudioBuffer<float> w (work.getArrayOfWritePointers(), 2, n);
         wallMs = calledMs + (double) done * 1000.0 / sr;
+        if (! liveFixed) { liveL = inL != nullptr ? inL + done : nullptr; liveR = numIn > 1 && inData[1] != nullptr ? inData[1] + done : nullptr; }      // (LANE IN: IN 1 and IN 2 for this part)
         render (w);
         if (inL != nullptr) takeIn (inL + done, inR + done, n, 0);
         devCount.fetch_add (n, std::memory_order_relaxed);

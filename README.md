@@ -965,6 +965,39 @@ spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ ba
 the graph sweeps with the bar: behind the line is this bar as it is now, ahead of it the last one, so a
 knob turned shows within the bar (DECISIONS 812 to 814).
 
+### FILLS, and LANE IN (hundred and thirty-sixth build)
+
+**FILL.** Each lane has a FILL, the plate beside the FILL key in its sequencer strip (pressed: the
+next): what it plays through a fill, made from its own steps.
+
+| FILL | THROUGH A FILL |
+|---|---|
+| **NONE** | it plays on as written (the lead, chord, pad and voice start here) |
+| **ROLL** | every sixteenth struck, in ratchets rising 1, 2, 3, 4, and rising in weight: a snare roll (the clap and perc) |
+| **DBL** (DOUBLE) | every sixteenth struck, the empty ones softer, its last quarter in ratchets of two (the closed hat) |
+| **STUT** (STUTTER) | the fill's first two sixteenths again and again, the last a ratchet |
+| **DROP** | nothing, and what sounds ends where it begins (the kick, rumble, bass and open hat: gone before the one) |
+
+An empty sixteenth takes the note of the lit step before it. FILL is kept in snapshots.
+
+- **Held.** **FILL** in the strip, held: that lane fills. **FILL** under RUN, held: the whole rig,
+  each lane its own. A fill begins on the next sixteenth and, let go, ends on the sixteenth after.
+  A ROLL held rises over two beats. From a controller: **CC 29 on the lane's channel**, **CC 96 on
+  channel 16** for the rig; 64 and over held, under let go (the TEK2's keys, the ONE's).
+- **In an arrangement.** **FILL** on a part's card (beside where it starts): a fill into that part,
+  the last 1/4, 1/2 or whole bar before its bar line, the rig playing each lane's FILL. Pressed:
+  1/4, 1/2, 1 BAR, none. The first part has none. Kept with the arrangement; PRINT plays it.
+
+**LANE IN.** In SETUP, **LANES...** (the window is now LANE OUT and IN): for each lane, **IN** (OFF,
+IN 1, IN 2, IN 1+2 stereo, the inputs chosen in SETUP), **GATE** and **IN LEVEL** (-36 to +24 dB).
+What comes in is played live through the lane in its instrument's place: its inserts, EQ, pocket,
+fader and sends after it, so a contact mic goes into DUB and SPACE like any lane, and a DFAM or a
+Mother-32 is a lane of the rig. **GATE: NOTES** lets it through only while the lane holds a note
+(its own steps, or notes played into it), opening in 2 ms and closing over 60: the sequencer plays
+the input. OPEN: always. Kept with the session, not the snapshots, as LANE OUT is. A mic near the
+speakers can feed back. It is heard through the rig's buffer (LATENCY in SETUP), live; a print has
+no input, so the lane is silent there.
+
 ### REC: what is played in, taken as a lane's steps (hundred and thirty-fourth build)
 
 **REC**, beside M in the sequencer strip, records what is played into the lane shown from outside
