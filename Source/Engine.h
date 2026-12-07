@@ -244,10 +244,13 @@ public:
     // next sixteenth after), or an arrangement's (from one place in the song to another). Any thread.
     enum { fillNone = 0, fillRoll, fillDouble, fillStutter, fillDrop, kFillStyles };
     static const char* fillName (int style);
-    void fillHoldRig (bool on)                  { fillRigA.store (on); }
-    void fillHoldLane (int l, bool on)          { if (l >= 0 && l < kLanes) fillLaneA[(size_t) l].store (on); }
-    bool fillHeldRig() const                    { return fillRigA.load(); }
-    bool fillHeldLane (int l) const             { return l >= 0 && l < kLanes && fillLaneA[(size_t) l].load(); }
+    // (the hundred and thirty-seventh build) each hand its own hold: who 0 is a controller's (CC 29, CC 96), 1 the screen's. A
+    // FILL sounds while either holds it, and letting go lets go only of that hand's.
+    enum { fillByController = 0, fillByScreen = 1 };
+    void fillHoldRig (bool on, int who = fillByController)          { if (who == fillByScreen) fillRigS.store (on); else fillRigA.store (on); }
+    void fillHoldLane (int l, bool on, int who = fillByController)  { if (l >= 0 && l < kLanes) (who == fillByScreen ? fillLaneS : fillLaneA)[(size_t) l].store (on); }
+    bool fillHeldRig() const                    { return fillRigA.load() || fillRigS.load(); }
+    bool fillHeldLane (int l) const             { return l >= 0 && l < kLanes && (fillLaneA[(size_t) l].load() || fillLaneS[(size_t) l].load()); }
     bool fillSounding (int l) const             { return l >= 0 && l < kLanes && fillNowA[(size_t) l].load(); }    // (a fill playing on the lane now)
     void setArrFill (double from, double to)    { arrFillFrom.store (from); arrFillTo.store (to); }
     void clearArrFill()                         { arrFillTo.store (-1.0e18); arrFillFrom.store (-1.0e18); }
@@ -344,7 +347,8 @@ public:
     void takeStop()                             { takeOn = false; }
     bool taking() const                         { return takeOn.load(); }
     bool takeFull() const                       { return takeEnded.load() && ! takeOn.load() && takeLen.load() > 0; }      // (it stopped itself: as long as a take can be)
-    double takeSeconds() const                  { return (double) takeLen.load() / sr; }
+    double takeSeconds() const                  { return (double) takeLen.load() / takeRate; }
+    bool takeWasCut() const                     { return takeCut.load(); }      // (the hundred and thirty-seventh build: the device stopped under it)
     int inputsOpen() const                      { return inOpen.load(); }
     float inputPeak()                           { return inPeak.exchange (0.0f); }      // the loudest in since it was last asked
     struct Take { juce::AudioBuffer<float> audio; double sampleRate = 48000.0; int bars = 0; };
@@ -377,6 +381,7 @@ public:
     // a step, an effect, a model, a file), or a lane is muted or soloed. Two moments with the same
     // number are the same rig.
     juce::uint32 stateStamp() const             { return stateStampV.load(); }
+    juce::uint32 recGen() const                 { return recGenV.load(); }      // (the hundred and thirty-seventh build) REC wrote a lane's steps: the session to be saved
     juce::uint64 blocksDone() const             { return blockCount.load(); }       // buffers rendered so far
     // The latest whole bars over which the rig held that state: nothing changed in them, nothing was
     // still travelling, and a bar had passed since it last did (for the tails of what went before).
@@ -746,7 +751,7 @@ public:
     // ---- the audio device
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart (juce::AudioIODevice*) override;
-    void audioDeviceStopped() override {}
+    void audioDeviceStopped() override;
 
 private:
     juce::Optional<PositionInfo> getPosition() const override;
@@ -843,6 +848,7 @@ private:
         std::atomic<int> delay { 0 };
         Pattern shared;                         // under patLock
         bool recSync = false;                               // (STEP REC: the take's steps still to be given to the screen's copy)
+        bool stopReq = false;                               // (the hundred and thirty-seventh build) what it sounds let go in this block, once its MIDI is made
         std::atomic<bool> patDirty { true }, patWait { false };    // patWait: taken up at the next bar line
         std::atomic<bool> restrike { false };
         bool inBreak = false;                                       // (audio thread: within an arrangement's BREAK, what it held stopped)                       // (the hundred and fifteenth build: what the pattern holds struck again, next block)
@@ -1006,21 +1012,25 @@ private:
     std::array<NoteEv, 128> noteKept;           // came after this block's start: for the next one
     int noteKeptN = 0;
     // FILLS (the hundred and thirty-sixth build)
-    std::atomic<bool> fillRigA { false };
-    std::array<std::atomic<bool>, kLanes> fillLaneA {}, fillNowA {};
+    std::atomic<bool> fillRigA { false }, fillRigS { false };
+    std::array<std::atomic<bool>, kLanes> fillLaneA {}, fillLaneS {}, fillNowA {};
     std::atomic<double> arrFillFrom { -1.0e18 }, arrFillTo { -1.0e18 };
     struct FillWin { double from = -1.0e18, to = -1.0e18; bool active (double at) const { return to > at - 1.0e-9; } };
     FillWin rigHold;                                        // (audio thread)
     std::array<FillWin, kLanes> laneHold {};
     bool rigHeldWas = false;
     std::array<bool, kLanes> laneHeldWas {};
+    double fillAtWas = -1.0e18; bool fillRunWas = false;    // (the hundred and thirty-seventh build: the song started again, or sent back)
     void fillTick();                                        // each block: the holds, and each lane's window for its player
     // LANE IN (the hundred and thirty-sixth build)
     std::array<std::atomic<int>, kLanes> laneInSrc {};
     std::array<std::atomic<bool>, kLanes> laneInGate {};
     std::array<std::atomic<float>, kLanes> laneInDb {};
     std::array<float, kLanes> laneInEnv {}, laneInGainWas {};
-    std::array<int, kLanes> laneInHeld {};
+    std::array<int, kLanes> laneInHeld {};                  // (how many keys of the lane are down: each its own count, below)
+    std::array<std::array<juce::uint8, 128>, kLanes> laneKeys {};      // (the hundred and thirty-seventh build) each key's notes down
+    std::atomic<bool> laneKeysClear { false };              // (the device stopped: no key is down when it starts again)
+    void laneInPocket (int l, juce::AudioBuffer<float>& b2, int n);     // LANE IN, through the lane's pocket where it is before its effects
     std::array<float, kLanes> laneBlockPeak {};
     const float* liveL = nullptr; const float* liveR = nullptr;     // (this block's inputs, from the device: or none)
     bool liveFixed = false;
@@ -1100,6 +1110,8 @@ private:
     // fell (in samples the device has played since it started), the inputs open and their loudest
     std::vector<float> takeL, takeR;
     std::atomic<juce::int64> takeLen { 0 }, takeFrom { -1 };
+    double takeRate = 48000.0; int takeInLat = 0;          // (the hundred and thirty-seventh build) the rate it is made at, and the way back in then
+    std::atomic<bool> takeCut { false };
     std::atomic<bool> takeOn { false }, takeEnded { false };
     static constexpr int kTakeBars = 1024;
     std::array<std::atomic<juce::int64>, kTakeBars> takeBars {};
@@ -1127,6 +1139,7 @@ private:
     std::atomic<int> markCount { 0 };
     int runCount = 0;
     std::atomic<juce::uint32> stateStampV { 1 };
+    std::atomic<juce::uint32> recGenV { 0 };
     void stateMoved()                           { stateStampV.fetch_add (1); }
     bool heard (Heard&, int bars, bool heldOnly, juce::uint32 stamp, bool stems) const;
     // A stem as it goes into the mix (1 to kStems, as the recorder numbers them): onto its own

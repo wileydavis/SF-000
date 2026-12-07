@@ -22,6 +22,10 @@
 #include "Help.h"
 #include <set>
 #include <thread>
+#include <csignal>
+#if JUCE_LINUX || JUCE_MAC
+ #include <sys/resource.h>
+#endif
 
 // (the hundred and sixth build) an insert effect's place on the list, by its name: the list is shorter, so tests name what they mean
 static int fxType (const char* name) { for (int t = 0; t < (int) sf0::effects().size(); ++t) if (juce::String (sf0::effects()[(size_t) t].name) == name) return t; return -1; }
@@ -2475,13 +2479,13 @@ static void airwindowsTest (int& bad)
             return out;
         };
         auto level = [] (const std::vector<float>& v) { double q = 0.0; for (auto x : v) q += (double) x * x; return 10.0 * std::log10 (q / (double) std::max<size_t> (1, v.size()) + 1e-15); };
-        Engine eR; eR.prepare (48000.0, 512);
+        auto eRp = std::make_unique<Engine>(); Engine& eR = *eRp; eR.prepare (48000.0, 512);   // (on the heap: four on the stack at once ran it out, the hundred and thirty-seventh build)
         const double rev = level (heardB (eR));
-        Engine eG; eG.prepare (48000.0, 512); eG.setSpaceModel (2);
+        auto eGp = std::make_unique<Engine>(); Engine& eG = *eGp; eG.prepare (48000.0, 512); eG.setSpaceModel (2);
         const double gal = level (heardB (eG));
-        Engine eD; eD.prepare (48000.0, 512); eD.setSpaceModel (2); eD.set (cx::space (2, 3), 1.0f);
+        auto eDp = std::make_unique<Engine>(); Engine& eD = *eDp; eD.prepare (48000.0, 512); eD.setSpaceModel (2); eD.set (cx::space (2, 3), 1.0f);
         const double ducked = level (heardB (eD));
-        Engine eN; eN.prepare (48000.0, 512); eN.setSpaceModel (2); eN.set (cx::space (2, 3), 0.0f);
+        auto eNp = std::make_unique<Engine>(); Engine& eN = *eNp; eN.prepare (48000.0, 512); eN.setSpaceModel (2); eN.set (cx::space (2, 3), 0.0f);
         const double open = level (heardB (eN));
         bool clean = true;
         for (int k = 0; k < 9; ++k)
@@ -5957,6 +5961,279 @@ static void fillsInTest (int& bad)
 // (the hundred and thirty-fifth build) A lane's sound as it was left, kept over a quit and a start: every one of its CONFIG's
 // settings, and a PATCH chosen by hand with the panel knobs it moved. Wiley, Dec 5: "when i quite and reopen, the closed hh
 // lane doesn't retain the patch i set it to. Not sure if bug applies to other lanes."
+// (the hundred and thirty-seventh build) What an audit of the hundred and thirty-sixth found, each as it was found and as it is now.
+// Wiley, Dec 7, of it: "some of this audit might be relevant."
+static void auditTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("What the audit of the hundred and thirty-sixth build found (the hundred and thirty-seventh build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    const int bass = laneOf ("bass"), kick = laneOf ("kick"), clapL = laneOf ("clap"), perc = laneOf ("perc"), lead = laneOf ("lead");
+    auto db = [] (float g) { return juce::Decibels::gainToDecibels (g, -150.0f); };
+    // F01: REC pressed while a long bass note sounds: the note is let go
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        Pattern p; p.length = 16; p.steps[0].on = true; p.steps[0].octave = 1; p.steps[0].gate = 15.0f;
+        ses.setPattern (bass, p);
+        juce::AudioBuffer<float> b (2, 256);
+        auto run = [&] (double secs) { float m = -200.0f; for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i) { b.clear(); e.render (b); m = std::max (m, e.laneLevelDb (bass)); } return m; };
+        e.setRunning (true); run (0.4);
+        const float sounding = run (0.1);
+        e.recPress (bass);
+        run (1.5);
+        const float after = run (0.3);
+        const bool armed = e.recState() != Engine::recIdle;
+        e.recPress (bass); run (0.2);
+        check (sounding > -40.0f && armed && after < -80.0f && e.recState() == Engine::recIdle,
+               "F01: REC pressed on BASS while its long note sounds (" + juce::String (sounding, 1) + " dB): the note is let go (" + juce::String (after, 1) + " dB a second and a half on; it was held through the take)");
+    }
+    // F02 and F09: a FILL let go is over when the song starts again; one still held starts again; each hand lets go only of its own
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        juce::AudioBuffer<float> b (2, 256);
+        auto runTo = [&] (double beats) { for (int g = 0; g < 100000 && e.ppqForTests() < beats; ++g) { b.clear(); e.render (b); } };
+        auto restart = [&] { e.setRunning (false); for (int i = 0; i < 4; ++i) { b.clear(); e.render (b); } e.setRunning (true); b.clear(); e.render (b); };
+        e.setRunning (true);
+        runTo (2.1); e.fillHoldRig (true); runTo (3.3); e.fillHoldRig (false); runTo (4.5);
+        restart(); const bool back = e.ppqForTests() < 0.5; runTo (2.757);
+        const bool notAgain = back && ! e.fillSounding (kick);
+        runTo (3.2); const bool still = ! e.fillSounding (kick);
+        e.fillHoldLane (clapL, true); runTo (4.0);
+        restart(); runTo (0.6);
+        const bool heldOn = e.fillSounding (clapL);
+        e.fillHoldLane (clapL, false); runTo (1.5);
+        const bool letGo = ! e.fillSounding (clapL);
+        // (stopped, held and let go: not there when it runs again)
+        e.setRunning (false); for (int i = 0; i < 4; ++i) { b.clear(); e.render (b); }
+        e.fillHoldLane (clapL, true); for (int i = 0; i < 4; ++i) { b.clear(); e.render (b); } e.fillHoldLane (clapL, false);
+        e.setRunning (true); b.clear(); e.render (b); runTo (1.0);
+        const bool stoppedGone = ! e.fillSounding (clapL);
+        if (! (notAgain && still && heldOn && letGo && stoppedGone)) std::printf ("    (%d %d %d %d %d)\n", (int) notAgain, (int) still, (int) heldOn, (int) letGo, (int) stoppedGone);
+        check (notAgain && still && heldOn && letGo && stoppedGone,
+               "F02: the rig's FILL held from 2.1 to 3.3 and let go; STOP and RUN: not heard again at 2.757 (it was, with no key down); a lane's held through STOP and RUN fills on from the start until it is let go; one held and let go while stopped is not there when it runs");
+        e.fillHoldLane (perc, true, Engine::fillByController);
+        e.fillHoldLane (clapL, true, Engine::fillByScreen); e.fillHoldLane (clapL, false, Engine::fillByScreen);
+        const bool percKept = e.fillHeldLane (perc) && ! e.fillHeldLane (clapL);
+        e.fillHoldLane (perc, true, Engine::fillByScreen); e.fillHoldLane (perc, false, Engine::fillByScreen);
+        const bool percStill = e.fillHeldLane (perc);
+        e.fillHoldLane (perc, false, Engine::fillByController);
+        check (percKept && percStill && ! e.fillHeldLane (perc),
+               "F09: PERC's FILL held by CC 29: the screen's on CLAP pressed and let go leaves it held; the screen's on PERC itself let go too; the controller's let go, it ends");
+    }
+    // F03, F05, F13: LANE IN on BASS, a tone coming in
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        ses.userSet (cx::kTempo, tempoToValue (120.0)); ses.userSet (cx::kGlide, 0.0f);
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        std::vector<float> tone (256);
+        juce::int64 n0 = 0;
+        juce::AudioBuffer<float> b (2, 256);
+        auto run = [&] (double secs, float* lo = nullptr)
+        {
+            float m = -200.0f;
+            for (int i = 0; i < (int) (secs * 48000.0 / 256.0); ++i)
+            {
+                for (int k = 0; k < 256; ++k) tone[(size_t) k] = 0.25f * (float) std::sin ((double) (n0 + k) * 2.0 * 3.14159265 * 220.0 / 48000.0);
+                n0 += 256;
+                e.setLiveInputForTests (tone.data(), tone.data());
+                b.clear(); e.render (b);
+                m = std::max (m, e.laneLevelDb (bass));
+                if (lo != nullptr) *lo = std::min (*lo, e.laneLevelDb (bass));
+            }
+            return m;
+        };
+        e.setRunning (true); run (0.5);
+        Session::LaneIn li; li.src = 1; li.gate = true; ses.setLaneIn (bass, li);
+        auto key = [&] (bool on, int note) { e.noteInAt (on ? juce::MidiMessage::noteOn (bass + 1, note, (juce::uint8) 100) : juce::MidiMessage::noteOff (bass + 1, note), 0); };
+        const float shut = run (0.4);
+        key (true, 60); run (0.2); const float held = run (0.2);
+        e.panic(); run (0.4); const float panicked = run (0.2);
+        key (true, 60); run (0.2); key (false, 64); run (0.3); const float otherUp = run (0.2);
+        key (false, 60); run (0.3); const float ownUp = run (0.2);
+        li.src = 0; ses.setLaneIn (bass, li); key (true, 62); run (0.2);
+        li.src = 1; ses.setLaneIn (bass, li); run (0.2); const float takenUp = run (0.2);
+        key (false, 62); run (0.3);
+        check (shut < -80.0f && held > -20.0f && panicked < -40.0f && otherUp > -20.0f && ownUp < -40.0f && takenUp > -20.0f,
+               "F03: LANE IN on NOTES: shut (" + juce::String (shut, 1) + " dB), open with a key down (" + juce::String (held, 1) + "); PANIC shuts it (" + juce::String (panicked, 1)
+               + "; it stayed open); another key let go leaves it open (" + juce::String (otherUp, 1) + "; it shut it), its own shuts it (" + juce::String (ownUp, 1)
+               + "); LANE IN taken up with a key already down: open (" + juce::String (takenUp, 1) + "; it was silent)");
+        li.gate = false; ses.setLaneIn (bass, li);
+        Session::LaneOut o; o.device = "OXI ONE"; o.channel = 5;
+        o.only = false; ses.setLaneOut (bass, o); run (0.3); const float hereToo = run (0.3);
+        o.only = true; ses.setLaneOut (bass, o); run (0.3); const float outOnly = run (0.3);
+        o.channel = 0; o.device = {}; o.only = false; ses.setLaneOut (bass, o);
+        check (hereToo > -20.0f && std::abs (outOnly - hereToo) < 1.0f,
+               "F05: BASS sent out with OUT ONLY and coming back through LANE IN: heard as with HERE TOO (" + juce::String (outOnly, 1) + " against " + juce::String (hereToo, 1) + " dB; it was silenced)");
+        // its pocket: the kick on every beat (its lane muted: still the kick the pockets follow), the pocket before the effects
+        auto knobOf = [&] (int l, const char* id) { for (int k = 0; k < kLaneKnobs; ++k) if (const auto& kd = e.laneKnob (l, k); kd.param != nullptr && juce::String (kd.param) == id) return k; return -1; };
+        auto put = [&] (int l, const char* id, float v) { if (const int k = knobOf (l, id); k >= 0) ses.userSet (cx::lane (l, k), v); else ses.setupByHand ({ 0, l, 0 }, id, v); };
+        Pattern pk; for (int s = 0; s < 16; s += 4) { pk.steps[(size_t) s].on = true; pk.steps[(size_t) s].vel = 1.0f; }
+        ses.setPattern (kick, pk); ses.userSet (cx::lane (kick, cx::kMute), 1.0f);
+        put (bass, "pocket_shape", 1.0f);
+        auto dip = [&] (float depth, bool after) { put (bass, Engine::pocketDepthId (bass), depth); ses.setupByHand ({ 0, bass, 0 }, "pocket_post", after ? 1.0f : 0.0f); run (2.0); float lo = 200.0f; const float hi = run (2.0, &lo); return hi - lo; };
+        const float none = dip (0.0f, false), pre = dip (1.0f, false), post = dip (1.0f, true);
+        check (none < 2.0f && pre > 8.0f && post > 8.0f,
+               "F13: what comes in through BASS's pocket, the kick on every beat: none at DEPTH 0 (" + juce::String (none, 1) + " dB down), " + juce::String (pre, 1) + " dB down before its effects (it was none: only AFTER FX made one), "
+               + juce::String (post, 1) + " dB after them");
+    }
+    // F04: the sample's file not written whole: the lane keeps what it had, and says so
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        juce::AudioBuffer<float> one (2, 48000);
+        for (int i = 0; i < 48000; ++i) { const float v = 0.3f * (float) std::sin (i * 0.0576); one.setSample (0, i, v); one.setSample (1, i, v); }
+        auto a = one;
+        const auto first = ses.sampleFrom (lead, a, 48000.0, "RESAMPLE");
+        const juce::String had = e.laneFile (lead);
+        juce::String failed = "(not tried)";
+#if JUCE_LINUX || JUCE_MAC
+        {
+            auto c = one;
+            struct rlimit was {};
+            getrlimit (RLIMIT_FSIZE, &was);
+            auto sig = std::signal (SIGXFSZ, SIG_IGN);
+            struct rlimit small = was; small.rlim_cur = 4096;
+            setrlimit (RLIMIT_FSIZE, &small);
+            failed = ses.sampleFrom (lead, c, 48000.0, "RECORD");
+            setrlimit (RLIMIT_FSIZE, &was);
+            std::signal (SIGXFSZ, sig);
+        }
+#endif
+        const bool kept = e.laneFile (lead) == had && juce::File (had).existsAsFile();
+        check (first.isEmpty() && had.isNotEmpty() && failed.contains ("AS IT WAS") && kept,
+               "F04: a RECORD whose file the disk cut short: the lane keeps the sample it had, and it says \"" + failed + "\" (it took the scrap, and said nothing)");
+        juce::File (had).deleteFile();
+    }
+    // F06: GROOVE turned between a locked step's note being put and struck: the lock comes with the note
+    {
+        auto frameNamed = [] (const char* n) { for (int i = 0; i < grv::kFrames; ++i) if (juce::String (grv::frames[i].label) == n) return i; return -1; };
+        auto valueOf = [] (int frame) { return (float) frame / (float) (grv::kFrames - 1); };
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        int k = -1; for (int q = 0; q < kLaneKnobs; ++q) if (const auto& kd = e.laneKnob (bass, q); kd.param != nullptr && juce::String (kd.param) == "sy_cutoff") k = q;
+        const int ctl = cx::lane (bass, k);
+        ses.userSet (cx::kTempo, tempoToValue (120.0)); ses.userSet (cx::kGlide, 0.0f);
+        ses.activeLane = bass;
+        Pattern p; for (auto& st : p.steps) st.octave = 2;
+        p.steps[0].on = true; p.steps[0].gate = 1.0f; p.steps[5].on = true; p.steps[5].gate = 0.5f;
+        ses.setPattern (bass, p);
+        ses.userSet (ctl, 0.4f);
+        ses.userSet (cx::gr (bass, 0), valueOf (frameNamed ("MPC 71%")));
+        juce::AudioBuffer<float> buf (2, 256);
+        for (int i = 0; i < 40; ++i) { buf.clear(); e.render (buf); }
+        ses.setStepLock (bass, 5, Session::lkLearn); ses.userSet (ctl, 0.8f); ses.setStepLock (bass, 5, Session::lkLocked);
+        std::vector<std::pair<double, float>> seen;
+        e.setRunning (true);
+        bool turned = false;
+        for (;;)
+        {
+            buf.clear(); e.render (buf);
+            const double at = e.songPos();
+            if (at >= 2.0) break;
+            seen.push_back ({ at, e.shown (ctl) });
+            if (! turned && at > 1.26) { ses.userSet (cx::gr (bass, 0), 0.0f); turned = true; }      // (STRAIGHT, its note already put late)
+        }
+        const double strike = 1.25 + 0.42 * 0.25;
+        float on = 0.0f; int n = 0; for (auto& r : seen) if (r.first > strike + 0.01 && r.first < strike + 0.1) { on = std::max (on, r.second); ++n; }
+        check (turned && n > 0 && std::abs (on - 0.8f) < 0.01f,
+               "F06: GROOVE turned from MPC 71% to STRAIGHT after the bass's locked step 6 was put late: its lock comes with its note, at " + juce::String (strike, 3) + " (CUTOFF " + juce::String (on, 2) + "; it was 0.40, the lock come and gone before)");
+    }
+    // F07: the next part's FILL taken off its card before it is reached: not heard
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        ses.userSet (cx::kGlide, 0.0f);
+        juce::AudioBuffer<float> b (2, 256);
+        for (int i = 0; i < 8; ++i) e.render (b);
+        const auto A = ses.take(); ses.finishTakes (true);
+        ses.arrAdd (A); ses.arrSet (0, 2, 0); ses.arrAdd (A); ses.arrSet (1, 1, 0);
+        ses.arrFillStep (1); ses.arrFillStep (1);        // (1/2)
+        ses.arrPlay (0);
+        bool sawOff = false, sawLonger = false;
+        double longFirst = -1.0;
+        for (int i = 0; i < 4000 && (ses.arrPlaying() || i < 20); ++i)
+        {
+            e.render (b); ses.arrTick();
+            const double at = e.songPos();
+            if (at > 3.0 && ses.arrangement[1].fillQ == 2) ses.arrFillStep (1);           // (1/2 to a whole bar, well before it)
+            if (at > 3.5 && at < 5.5 && e.fillSounding (kick) && longFirst < 0.0) longFirst = at;
+            if (at > 5.5 && ses.arrangement[1].fillQ == 4) { ses.arrFillStep (1); }       // (and then off, inside it)
+            if (at > 6.4 && at < 7.9 && e.fillSounding (kick)) sawOff = true;
+            sawLonger = sawLonger || (at > 4.0 && at < 5.5 && e.fillSounding (kick));
+        }
+        check (sawLonger && longFirst >= 3.99 && longFirst < 4.2 && ! sawOff,
+               "F07: the next part's FILL made a whole bar on its card before it came: heard from beat 4 (" + juce::String (longFirst, 2) + "); taken off in it: heard no more (it played as first given)");
+    }
+    // F10, F11: a take REC made is saved by the session's own look; a save that could not be made is made when it can be
+    {
+        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_audit_save");
+        tmp.deleteRecursively(); tmp.createDirectory();
+        Session::stateFileForTests = tmp.getChildFile ("session.json");
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        juce::String said10, said11;
+        bool ok10 = false, ok11 = false;
+        {
+            Session ses (e, true);
+            juce::AudioBuffer<float> b (2, 256);
+            for (int l = 0; l < kLanes; ++l) ses.setPattern (l, Pattern());
+            for (int i = 0; i < 20; ++i) e.render (b);
+            ses.save();
+            const auto t0 = Session::stateFile().loadFileAsString();
+            e.setRunning (true);
+            e.recPress (bass);
+            for (int i = 0; i < 2000 && e.recState() != Engine::recTaking; ++i) { b.clear(); e.render (b); }
+            e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 48, (juce::uint8) 100), 0); for (int i = 0; i < 20; ++i) e.render (b);
+            e.noteInAt (juce::MidiMessage::noteOff (bass + 1, 48), 0);
+            for (int i = 0; i < 4000 && e.recState() != Engine::recIdle; ++i) { b.clear(); e.render (b); }
+            for (int i = 0; i < 20; ++i) e.render (b);
+            ses.tickForTests();
+            const auto t1 = Session::stateFile().loadFileAsString();
+            ok10 = e.recDoneNotes() >= 1 && t1 != t0 && ses.pattern (bass).steps[0].on;
+            said10 = juce::String (e.recDoneNotes()) + " note taken, the file " + (t1 != t0 ? "written" : "as it was");
+            // a file in the folder's place: nothing can be written there
+            const auto blocked = tmp.getChildFile ("blocked");
+            blocked.replaceWithText ("x");
+            Session::stateFileForTests = blocked.getChildFile ("session.json");
+            ses.userSet (cx::lane (bass, cx::kSendB), 0.37f);
+            ses.tickForTests();
+            const bool notSaved = ! Session::stateFile().existsAsFile() && ses.dirtyForTests() && ses.saveFault.contains ("NOT SAVED");
+            blocked.deleteFile(); blocked.createDirectory();
+            ses.tickForTests();
+            const bool savedNow = Session::stateFile().existsAsFile() && ! ses.dirtyForTests() && ses.saveFault.isEmpty();
+            ok11 = notSaved && savedNow;
+            said11 = juce::String (notSaved ? "not saved and said so" : "?") + ", then " + (savedNow ? "saved with nothing more changed" : "?");
+        }
+        Session::stateFileForTests = juce::File();
+        tmp.deleteRecursively();
+        check (ok10, "F10: a note taken by REC into BASS, and nothing else changed: the session's own look saves it (" + said10 + "; it waited for another change, or the app closed)");
+        check (ok11, "F11: a save that cannot be written stays to be made, and is said (" + said11 + "; it was let go untried)");
+    }
+    // F12: RECORD taking at 48 kHz, the device made 96 kHz: it ends there, a second at 48 kHz, and says the device stopped
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        e.setInputsForTests (2);
+        std::vector<float> in (256);
+        juce::int64 c = 0;
+        auto feed = [&] (int frames) { for (int i = 0; i < frames / 256; ++i) { for (int k = 0; k < 256; ++k) in[(size_t) k] = 0.3f * (float) std::sin ((double) (c + k) * 0.0576); c += 256; e.takeInputForTests (in.data(), in.data(), 256); } };
+        const bool started = e.takeStart();
+        feed (48000);
+        e.audioDeviceStopped();
+        e.prepare (96000.0, 256);
+        feed (96000);
+        Engine::Take t;
+        const bool got = e.takeGet (t);
+        const double secs = got ? t.audio.getNumSamples() / t.sampleRate : 0.0;
+        check (started && ! e.taking() && e.takeWasCut() && got && t.sampleRate == 48000.0 && std::abs (secs - 1.0) < 0.02 && e.inputsOpen() == 0,
+               "F12: RECORD at 48 kHz, the device stopped and made 96 kHz: the take ends there, " + juce::String (secs, 2) + " s at " + juce::String ((int) t.sampleRate) + " Hz (it ran on and was 1.5 s at 96 kHz for 2 s in), and it says so");
+    }
+}
+
 static void keptOverRestartTest (int& bad)
 {
     using namespace sf0;
@@ -7736,7 +8013,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -10187,6 +10464,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     stepRecTest (bad);                  // (the hundred and thirty-fourth)
     keptOverRestartTest (bad);          // (the hundred and thirty-fifth)
     fillsInTest (bad);                  // (the hundred and thirty-sixth)
+    auditTest (bad);                    // (the hundred and thirty-seventh)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -11889,6 +12167,32 @@ static int uiTest()
         ses.userSet (cx::fl (clapL), e.control (cx::fl (clapL)).def);
         check (apart && held && letGo && was == "ROLL" && now == "DOUBLE" && ! rigAt.isOrigin() && rigHeld && rigGo,
                "FILL and its plate beside REC on every lane; held on CLAP it fills, let go it stops; its plate pressed: ROLL to DOUBLE; FILL under RUN held: the rig's");
+    }
+    // (the hundred and thirty-seventh build) the audit's F09 and F08, by the screen's own hand: PERC's FILL held by a controller,
+    // CLAP's pressed and let go on the screen, PERC still held; a step's velocity dragged on CLAP while a controller chooses PERC:
+    // CLAP's step gets it, PERC's is as it was
+    {
+        sc.setPage (Screen::pMain); sc.hideConfig();
+        int clapL = 0, percL = 0; for (int l = 0; l < kLanes; ++l) { const juce::String sl (lanes()[(size_t) l].slug); if (sl == "clap") clapL = l; if (sl == "perc") percL = l; }
+        ses.activeLane = clapL; sc.testTick(); draw();
+        juce::Point<float> fkAt, stepAt;
+        for (auto& h : sc.testHits()) { if (Screen::testIsFillKey (h)) fkAt = h.r.getCentre(); if (Screen::testIsStep (h) && h.a == 0) stepAt = h.r.getCentre(); }
+        e.fillHoldLane (percL, true);
+        sc.mouseDown (ev (fkAt, fkAt, false)); sc.testRelease();
+        const bool percHeld = e.fillHeldLane (percL) && ! e.fillHeldLane (clapL);
+        e.fillHoldLane (percL, false);
+        Pattern pc = ses.pattern (clapL); pc.steps[0].on = true; pc.steps[0].vel = 0.4f; ses.setPattern (clapL, pc);
+        Pattern pp = ses.pattern (percL); pp.steps[0].on = true; pp.steps[0].vel = 0.8f; ses.setPattern (percL, pp);
+        sc.testTick(); draw();
+        sc.mouseDown (ev (stepAt, stepAt, false));
+        ses.activeLane = percL;                          // (a controller chose PERC, the hand still down)
+        const auto to = stepAt.translated (0.0f, -12.0f);
+        sc.mouseDrag (ev (to, stepAt, true)); sc.mouseUp (ev (to, stepAt, true));
+        const float cv = ses.pattern (clapL).steps[0].vel, pv = ses.pattern (percL).steps[0].vel;
+        ses.activeLane = clapL; sc.testTick(); draw();
+        check (! fkAt.isOrigin() && ! stepAt.isOrigin() && percHeld && std::abs (cv - 0.6f) < 0.02f && std::abs (pv - 0.8f) < 0.001f,
+               ("F09: PERC's FILL held by a controller, CLAP's pressed and let go on the screen: PERC's still held; F08: CLAP's first step dragged up while a controller chose PERC: CLAP's to "
+                + juce::String (cv, 2) + ", PERC's as it was (" + juce::String (pv, 2) + "; the drag went to PERC)").toRawUTF8());
     }
     // what is in front: a press on a module's own plate off its controls, TAB, C, and what a controller asks for
     {

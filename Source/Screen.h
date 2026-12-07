@@ -501,7 +501,7 @@ private:
     void lamp (G&, float cx, float cy, juce::Colour fill, float d = 12.0f);
     void slide (G&, R, int place, juce::Colour floor, bool on);        // a slide switch of three places (Skin::slide)
     float shownOf (int ctl) const { const float v = ses.lockShown (ctl); return v >= 0.0f ? v : eng.shown (ctl); }      // where a knob is drawn: a step at LEARN's, or what sounds
-    void lockAt (int step, float x, R r);                              // a step's LOCK put where the hand is on it
+    void lockAt (int lane, int step, float x, R r);                              // a step's LOCK put where the hand is on it
     void readout (G&, R, const juce::String& label, const juce::String& value);
     void panel (G&, R, juce::Colour ground);
     void control (G&, int ctl, float cellX, float y, float cellW, juce::Colour lit, int size = 40, float legendH = 28.0f);
@@ -715,7 +715,7 @@ private:
     float learnKeysX() const;           // where KEEP stands in the top bar (DROP is 96 on)
     int lastStep = -1;
 
-    struct Drag { int kind = 0, a = 0, b = 0, page = 0; juce::Point<float> start; float v0 = 0, g0 = 0; int r0 = 1; bool moved = false; char axis = 0; juce::uint32 t0 = 0; bool fired = false; } drag;
+    struct Drag { Engine::Target cfgAt; juce::String holdId; int kind = 0, a = 0, b = 0, page = 0, lane = 0; juce::Point<float> start; float v0 = 0, g0 = 0; int r0 = 1; bool moved = false; char axis = 0; juce::uint32 t0 = 0; bool fired = false; } drag;
     juce::int64 selSnap = 0;
     // The library, with a snapshot cued or chosen: what RECALL will take from it. All of it, unless
     // parts are put out first; and all again for the next (0 to 10: the lanes; 11: the returns; 12: the key).
@@ -853,6 +853,8 @@ private:
     juce::String cfgName, cfgNote, cfgStatus;
     int stepRecSeen = 0;                        // (the hundred and thirty-fourth build) STEP REC: the takes ended, as last told
     int takeLane = -1;                          // (the hundred and thirty-second build) the lane RECORD is taking into, or -1
+    juce::String saveFaultSaid;                     // (the hundred and thirty-seventh build) the failed save last said
+    int fillLanePressed = -1;                   // (the hundred and thirty-seventh build) the lane whose FILL key the screen holds
     void takeFinish();                          // RECORD stopped: what came in becomes that lane's sample
     float takePeakDb = -100.0f;
     public: bool testRecording() const { return takeLane >= 0; } private:

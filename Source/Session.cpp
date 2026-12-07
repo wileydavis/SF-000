@@ -70,6 +70,9 @@ void Session::timerCallback()
     pullHeard();
     if (samplesMoved) { samplesMoved = false; sweepSamples(); }      // a sample was given: the one it replaced, if nothing holds it now, goes
     // (the timer runs faster while a snapshot waits for its sound; the file is still written no more than every three seconds)
+    // (the hundred and thirty-seventh build) a take REC made is an edit, saved as one: it went to the steps by the audio thread, and
+    // nothing here was told, so it waited for some other change, or for the app to be closed
+    if (const auto rg = engine.recGen(); rg != recGenSeen) { recGenSeen = rg; dirty = true; }
     if (const auto now = juce::Time::getMillisecondCounter(); useDisk && dirty && now - savedAt >= 2900) { savedAt = now; save(); }
     pruneCues();
     if (arrOn || ! transPend.empty()) { if (useDisk) startTimer (15); }
@@ -2267,9 +2270,22 @@ juce::String Session::sampleFrom (int lane, juce::AudioBuffer<float>& audio, dou
         auto out = file.createOutputStream();
         if (out == nullptr) return "COULD NOT WRITE THE " + name;
         std::unique_ptr<juce::AudioFormatWriter> w { wav.createWriterFor (out.get(), rate, 2, 24, {}, 0) };
-        if (w == nullptr) return "COULD NOT WRITE THE " + name;
+        if (w == nullptr) { file.deleteFile(); return "COULD NOT WRITE THE " + name; }
         out.release();
-        w->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+        const bool wrote = w->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()) && w->flush();
+        w.reset();                      // (and its header finished)
+        if (! wrote) { file.deleteFile(); return "COULD NOT WRITE THE " + name + " (THE DISK FULL, OR NOT WRITABLE): THE LANE'S SAMPLE IS AS IT WAS"; }
+    }
+    // (the hundred and thirty-seventh build) Read back before the lane is given it: all of it there, or the lane keeps what it
+    // had. A file cut short by the disk was given to the lane as if it were the take, and said nothing.
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatReader> r { wav.createReaderFor (file.createInputStream().release(), true) };
+        if (r == nullptr || r->lengthInSamples != (juce::int64) audio.getNumSamples() || (int) r->numChannels != 2)
+        {
+            r.reset(); file.deleteFile();
+            return "THE " + name + " WAS NOT WRITTEN WHOLE (THE DISK FULL, OR NOT WRITABLE): THE LANE'S SAMPLE IS AS IT WAS";
+        }
     }
     const juce::String kept = keepSample (file.getFullPathName());
     if (! engine.loadFile (lane, juce::File (kept))) return "COULD NOT READ THE " + name + " BACK";
@@ -5190,13 +5206,24 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
 
 void Session::save()
 {
-    dirty = false;
-    if (notSavingWhy.isNotEmpty()) return;          // a newer build's file is on the disk: it stays as it is
+    if (notSavingWhy.isNotEmpty()) { dirty = false; return; }       // a newer build's file is on the disk: it stays as it is
     const var root = stateVar();
     const auto f = stateFile();
     f.getParentDirectory().createDirectory();
     const auto tmp = f.getSiblingFile ("session.tmp");
-    if (tmp.replaceWithText (juce::JSON::toString (root))) tmp.moveFileTo (f);
+    // (the hundred and thirty-seventh build) not saved is not done: what is to be saved stays so, tried again on the next look
+    // (about every three seconds), and the screen says it is not saved until it is. It was let go before it was tried.
+    if (tmp.replaceWithText (juce::JSON::toString (root)) && tmp.moveFileTo (f))
+    {
+        dirty = false;
+        if (saveFault.isNotEmpty()) { saveFault = {}; logAction ("save_ok", 0, {}); }
+    }
+    else
+    {
+        tmp.deleteFile();
+        const juce::String why = "NOT SAVED: " + f.getParentDirectory().getFullPathName() + " CANNOT BE WRITTEN (THE DISK FULL, OR NOT WRITABLE). TRIED AGAIN EVERY FEW SECONDS";
+        if (why != saveFault) { saveFault = why; logAction ("save_failed", 0, {}); }
+    }
 }
 
 // Everything the session file holds, as it stands now (the file is this, written out; a print's

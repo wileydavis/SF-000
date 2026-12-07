@@ -146,15 +146,24 @@ void Session::arrSetBreak (int part, int quarters)
 }
 
 // (the hundred and thirty-sixth build) the next part's FILL, given to the engine ahead: the beats before its bar line
+// (the hundred and thirty-seventh build) Looked at again every time, as the card now is: a FILL changed or taken off, the part
+// moved, or the bars before it made longer or shorter, before it is heard, is heard as it now is. It was given once, and then
+// played as it had been given whatever the card said.
 void Session::arrFillAhead()
 {
     if (! arrOn || arrWait) return;
     const int j = arrAt + 1;
-    if (j <= 0 || j >= (int) arrangement.size() || arrangement[(size_t) j].isBreak() || arrangement[(size_t) j].fillQ <= 0) return;
-    if (arrFillFor == j) return;
-    const double at = arrZero + (double) arrBarsBefore (j) * 4.0;
-    engine.setArrFill (at - (double) arrangement[(size_t) j].fillQ, at);
-    arrFillFor = j;
+    double from = -1.0e18, to = -1.0e18;
+    if (j > 0 && j < (int) arrangement.size() && ! arrangement[(size_t) j].isBreak() && arrangement[(size_t) j].fillQ > 0)
+    {
+        to = arrZero + (double) arrBarsBefore (j) * 4.0;
+        from = to - (double) arrangement[(size_t) j].fillQ;
+    }
+    if (arrFillFor == j && from == arrFillFrom && to == arrFillTo) return;
+    const bool none = to < -1.0e17;
+    if (none && arrFillFor != j) { arrFillFor = j; arrFillFrom = arrFillTo = -1.0e18; return; }    // (into the part just begun: its own ends where it began)
+    if (none) engine.clearArrFill(); else engine.setArrFill (from, to);
+    arrFillFor = j; arrFillFrom = from; arrFillTo = to;
 }
 
 void Session::arrBreakAhead()

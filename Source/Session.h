@@ -847,6 +847,8 @@ public:
     // Why nothing is written to the disk this time: the session file is from a newer SF-000, in a
     // format this build cannot read, and is left exactly as it is. Empty: all is kept as usual.
     juce::String notSavingWhy;
+    juce::String saveFault;                     // (the hundred and thirty-seventh build) the last save failed: why, and where (said on the screen)
+    juce::uint32 recGenSeen = 0;                // (REC's writes to the steps, taken as edits: saved)
     juce::String libraryId;             // this library's own id: every snapshot's uid begins with it
     void touch()                        { dirty = true; ++changes; }
     void save();
@@ -856,6 +858,8 @@ public:
     bool printRig = false;              // this is a print's own rig: its parts bring their notes, and the print says when it ends
     static juce::File stateFile();
     static inline juce::File stateFileForTests;     // tests: the session is kept here instead
+    void tickForTests()                             { savedAt = 0; timerCallback(); }      // (the hundred and thirty-seventh build) the session's look, as its timer makes it, a save due
+    bool dirtyForTests() const                      { return dirty; }
     // ---- where things are kept
     // home: this machine's own settings (audio, MIDI, the look, the online address), always in
     // the system's place for them. library: all the instrument needs to be itself, in one folder
@@ -957,6 +961,7 @@ private:
     int arrTransFor = -1;                               // (the part the TRANSITION was last set off for, while the arrangement plays)
     int arrBreakFor = -1;                               // (the part whose BREAK, and any straight after it, the engine was last given)
     int arrFillFor = -1;                                // (the part whose FILL the engine was last given)
+    double arrFillFrom = -1.0e18, arrFillTo = -1.0e18;  // (the hundred and thirty-seventh build) and its beats as given, or none
     void arrFillAhead();
     void arrBreakAhead();                               // the next BREAK given to the engine, in the song's beats, if it is not yet
     struct TransPend { int kind = 0; juce::int64 id = 0; Scope scope; int ctl = -1; float v = 0.0f; bool sounding = true, onAudio = false; };

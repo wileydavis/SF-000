@@ -7094,6 +7094,43 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        both wire a lane to gear outside; GATE: NOTES so the sequencer can play an input (a contact mic chopped by the
        lane's steps); IN 1, IN 2 or IN 1+2.
 
+820. **You**, Dec 7, 07:36, with an audit of the hundred and thirty-sixth build (ChatGPT's): "I am still waiting on the
+     grid controller hardware. Once I receive it we will do a complete UI overhaul to optimize for the new harware
+     control workflow. But for now, some of this audit might be relevant."
+     - *Mine:* its thirteen bugs fixed now, each as a check that fails without its fix (`SF000_TEST_NEW=M`, and two on
+       the screen); its seven UI proposals (each hand its own lane, a fixed status line over the 3D rig, captions for the
+       three recordings, UNDO TAKE, RESAMPLE's chain shown, GROOVE on the controller, queued changes shown) left for the
+       overhaul, since they are what the Grid layout decides. Each was read against the code before it was fixed: all
+       thirteen held.
+     - F01: REC pressed while a note sounded: its release went into a buffer that was then cleared, and the note was held
+       through the take. Now let go where the lane's MIDI is made.
+     - F02: a FILL let go was heard again after STOP and RUN (its beats were kept as the song's). Now over when the song
+       starts again or is sent back; one still held starts again from there.
+     - F03: LANE IN's NOTES gate counted keys, not which keys: another key let go shut it, PANIC left it open, and taken up
+       with a key down it stayed shut. Now each key is counted by its note, always, and PANIC and the device stopping let
+       them all up.
+     - F04: a sample cut short by the disk was given to the lane, and nothing said. Now it is read back first; if it is not
+       all there the lane keeps its sample and says so.
+     - F05: OUT ONLY silenced what LANE IN brought back on the same lane (the one place both are meant together). OUT
+       ONLY now silences the instrument before LANE IN takes its place.
+     - F06: GROOVE turned between a locked step's note being put and struck: the lock came where GROOVE would now put it.
+       Now where the player put the note.
+     - F07: a part's FILL changed or taken off on its card after it was given to the engine still played as given. Now
+       looked at again as the card is, every time.
+     - F08: a step dragged with the mouse went to whichever lane a controller chose meanwhile. Now to the lane it was
+       pressed on; a CONFIG drag whose CONFIG a controller moves is given up, and a held CONFIG key is let go where it
+       was held.
+     - F09: letting go of a FILL on the screen let go of every lane's, a controller's too. Now each hand its own.
+     - F10: a take REC made was not saved until something else changed or the app closed. Now saved as an edit.
+     - F11: a save that failed was forgotten (marked done before it was tried). Now kept to be made every few seconds,
+       and the top bar says NOT SAVED, and where, until it is.
+     - F12: RECORD went on through a change of the device's rate, and the whole take was labelled the new rate. Now the
+       take ends when the device stops, kept at its own rate, and it says so; no input is open until the device starts.
+     - F13: LANE IN missed the lane's pocket where it is before the effects (the instrument made it, and was then
+       replaced). Now made on what comes in too.
+     - Not done from it: its UI network check failing there (its proxy, not SF-000: it passes here); whether lane FILTER
+       should act on LANE IN (it does not, as the instrument's own filter; a design question for the overhaul).
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
@@ -7745,6 +7782,8 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
   step holds and says with KEY OFF, at A and at D, with KEY FOLLOW on and off, lit by the
   mouse, by the E16's STEP and VEL, and by a generator. Not on the Mac, and I have not heard
   that what a step says is the note that plays: the suite's code does the moving, unchanged.
+- **The audit's fixes (820)** are checked on the reproductions it gave, each failing without its fix; F12 with the device
+  stopped by hand here, not by changing the rate of a real interface, and F04 with a file limit, not a full disk.
 - **FILL and LANE IN (819)** are checked on the notes a fill plays (every style, held, in an arrangement) and on a tone
   fed in as an input; not by ear, and LANE IN not with an interface. Whether the default styles suit your fills is
   yours to say.

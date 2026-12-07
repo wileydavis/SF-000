@@ -965,6 +965,16 @@ spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ ba
 the graph sweeps with the bar: behind the line is this bar as it is now, ahead of it the last one, so a
 knob turned shows within the bar (DECISIONS 812 to 814).
 
+### What the audit found (hundred and thirty-seventh build)
+
+Thirteen bugs from an outside audit of the hundred and thirty-sixth build, fixed, each with a check (decision 820):
+REC pressed over a sounding note lets it go; a FILL let go is not heard again after STOP and RUN; LANE IN's NOTES gate
+counts each key by its note, and PANIC shuts it; a sample the disk cut short is not given to the lane; OUT ONLY no
+longer silences LANE IN; a locked step's lock stays with its note when GROOVE is turned; a part's FILL changed on its
+card is heard as changed; a mouse drag stays on the lane it began on when a controller chooses another; a screen
+FILL lets go only of its own; a REC take is saved; a failed save is retried and says NOT SAVED; RECORD ends, at its own
+rate, when the audio device stops; LANE IN goes through the lane's pocket before its effects.
+
 ### FILLS, and LANE IN (hundred and thirty-sixth build)
 
 **FILL.** Each lane has a FILL, the plate beside the FILL key in its sequencer strip (pressed: the

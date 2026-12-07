@@ -5367,8 +5367,8 @@ void Screen::act (int a)
             if (const int at = ses.moduleIndex(); at >= 0 && at < (int) ses.modules.size()) { openMod = ses.modules[(size_t) at].id; rackFirst = std::max (0, at - 1); nameIs (5, 0, -1, openMod); }
             break;
         case aMain:     setPage (pMain); break;
-        case aFillLane:  eng.fillHoldLane (l, true); dirty (seqRect); break;     // (let go: in release)
-        case aFillRig:   eng.fillHoldRig (true); repaint(); break;
+        case aFillLane:  eng.fillHoldLane (l, true, Engine::fillByScreen); fillLanePressed = l; dirty (seqRect); break;     // (let go: in release, this lane's only)
+        case aFillRig:   eng.fillHoldRig (true, Engine::fillByScreen); repaint(); break;
         case aFillStyle: ses.userSet (cx::fl (l), std::fmod (std::round (eng.target (cx::fl (l)) * (float) (Engine::kFillStyles - 1)) + 1.0f, (float) Engine::kFillStyles) / (float) (Engine::kFillStyles - 1)); dirty (seqRect); break;
         case aStepRec:
             if (eng.recState() == Engine::recIdle && eng.target (cx::lane (l, cx::kSeqMute)) > 0.5f) ses.userSet (cx::lane (l, cx::kSeqMute), 0.0f);      // (the take is to be heard)
@@ -5409,11 +5409,11 @@ void Screen::act (int a)
 }
 
 // A step's LOCK switch under the hand: the third of it the hand is on is where it goes (LEARN, OFF, LOCKED).
-void Screen::lockAt (int step, float x, R r)
+void Screen::lockAt (int lane, int step, float x, R r)
 {
     const float t = (x - r.getX()) / std::max (1.0f, r.getWidth());
     const int want = t < 1.0f / 3.0f ? Session::lkLearn : t > 2.0f / 3.0f ? Session::lkLocked : Session::lkOff;
-    if (ses.stepLock (ses.activeLane, step) != want) { ses.setStepLock (ses.activeLane, step, want); repaint(); }
+    if (ses.stepLock (lane, step) != want) { ses.setStepLock (lane, step, want); repaint(); }
 }
 
 void Screen::stepTap (int i)
@@ -5465,10 +5465,13 @@ void Screen::downOn (Hit on, juce::Point<float> p)
 {
     const Hit* const h = &on;
     drag.kind = h->kind; drag.a = h->a; drag.b = h->b; drag.page = (int) page; drag.start = p; drag.t0 = juce::Time::getMillisecondCounter();
+    drag.cfgAt = cfg; drag.holdId = {};
+    drag.lane = ses.activeLane;         // (the hundred and thirty-seventh build) the lane a step, its length or its lock is pressed on: the
+                                        // whole gesture goes to it, if a controller chooses another lane before the hand is lifted
     switch (h->kind)
     {
         case hKnob: case hRead: drag.v0 = ses.handValue (h->a); break;        // (a step at LEARN: from where the step has the knob)
-        case hLock: drag.v0 = h->r.getX(); drag.g0 = h->r.getWidth(); lockAt (h->a, p.x, h->r); break;      // (and dragged along it: mouseDrag)
+        case hLock: drag.v0 = h->r.getX(); drag.g0 = h->r.getWidth(); lockAt (drag.lane, h->a, p.x, h->r); break;      // (and dragged along it: mouseDrag)
         case hPocket:   drag.v0 = ses.value (cx::pk (h->a, 0)); drag.g0 = ses.value (cx::pk (h->a, 1)); break;
         case hEq:
             if (cfgOpen && eqPage() && h->a >= 0 && h->a < Engine::kEqBands)
@@ -5510,7 +5513,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             break;
         case hSnapKnob: drag.v0 = ses.value (cx::kSnap + h->a); if (page == pMacros) { selKnob = h->a; nameIs (2, 0, h->a); } break;
         case hDepth:    drag.v0 = ses.knobs[(size_t) h->a].depth; selKnob = h->a; break;
-        case hLen:      drag.v0 = (float) ses.pattern (ses.activeLane).length; break;
+        case hLen:      drag.v0 = (float) ses.pattern (drag.lane).length; break;
         case hToggle:   ses.userSet (h->a, ses.value (h->a) > 0.5f ? 0.0f : 1.0f); break;
         case hHold:     ses.userSet (h->a, 1.0f); break;
         case hLane: case hLanePanel:    // its name, or its plate off the controls: the lane comes to the front
@@ -5529,7 +5532,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
                 cfgName = sp.id;
                 drag.v0 = sp.value;
                 if (sp.kind == Kind::Toggle) eng.setSetup (cfg, sp.id, sp.value > 0.5f ? 0.0f : 1.0f);
-                else if (sp.kind == Kind::Hold) eng.setSetup (cfg, sp.id, 1.0f);
+                else if (sp.kind == Kind::Hold) { eng.setSetup (cfg, sp.id, 1.0f); drag.holdId = sp.id; }
                 cfgStale = true;
                 ses.touch();
             }
@@ -5550,7 +5553,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         case hPageSel:  ses.page = h->a; break;
         case hStep:
         {
-            const Pattern pat = ses.pattern (ses.activeLane);
+            const Pattern pat = ses.pattern (drag.lane);
             if (h->a >= pat.length) { drag.kind = 0; break; }
             const auto& s = pat.steps[(size_t) h->a];
             const Step fresh;
@@ -5738,9 +5741,13 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
     }
     const auto p = where (e);
     const float dx = p.x - drag.start.x, dy = drag.start.y - p.y;
+    // (the hundred and thirty-seventh build) CONFIG put on another lane or effect while the hand drags one of its EQ points, its
+    // low graph or one of its settings (a controller chose it): what the hand was doing is given up, not done to the other
+    if ((drag.kind == hEq || drag.kind == hLow || drag.kind == hSetup)
+        && (drag.cfgAt.kind != cfg.kind || drag.cfgAt.lane != cfg.lane || drag.cfgAt.slot != cfg.slot)) { drag.kind = 0; return; }
     switch (drag.kind)
     {
-        case hLock: lockAt (drag.a, p.x, R (drag.v0, 0.0f, drag.g0, 1.0f)); break;
+        case hLock: lockAt (drag.lane, drag.a, p.x, R (drag.v0, 0.0f, drag.g0, 1.0f)); break;
         case hKnob: case hRead: case hSnapKnob:
         {
             const int ctl = drag.kind == hSnapKnob ? cx::kSnap + drag.a : drag.a;
@@ -5857,9 +5864,9 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
             break;
         case hLen:
         {
-            Pattern pat = ses.pattern (ses.activeLane);
+            Pattern pat = ses.pattern (drag.lane);
             const int n = juce::jlimit (1, kMaxSteps, (int) std::lround (drag.v0 + dy / 3.0f));
-            if (n != pat.length) { pat.length = n; ses.setPattern (ses.activeLane, pat); dirty (seqRect); }
+            if (n != pat.length) { pat.length = n; ses.setPattern (drag.lane, pat); dirty (seqRect); }
             break;
         }
         case hStep:
@@ -5867,10 +5874,11 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
             if (! drag.moved && std::max (std::abs (dx), std::abs (dy)) < 5.0f) break;
             drag.moved = true;
             if (drag.axis == 0) drag.axis = std::abs (dy) >= std::abs (dx) ? 'v' : 'g';
-            Pattern pat = ses.pattern (ses.activeLane);
+            Pattern pat = ses.pattern (drag.lane);
             const int i = drag.a;
+            if (i >= pat.length) break;
             auto& s = pat.steps[(size_t) i];
-            if (! s.on) ses.lightStep (ses.activeLane, s);
+            if (! s.on) ses.lightStep (drag.lane, s);
             if (drag.axis == 'v') s.vel = juce::jlimit (0.15f, 1.0f, drag.v0 + dy / 60.0f);
             else
             {
@@ -5883,8 +5891,8 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
                 if (std::abs (gt - dist) < 0.07f) gt = dist;
                 s.gate = juce::jlimit (0.15f, mx, gt);
             }
-            ses.selStep = i;
-            ses.setPattern (ses.activeLane, pat);
+            if (drag.lane == ses.activeLane) ses.selStep = i;
+            ses.setPattern (drag.lane, pat);
             dirty (seqRect);
             break;
         }
@@ -5930,12 +5938,13 @@ void Screen::release (const juce::MouseEvent* e)
 {
     mouseIsDown = false;
     if (drag.kind == hHold) ses.userSet (drag.a, 0.0f);
-    if (drag.kind == hAct && drag.a == aFillLane) { for (int l = 0; l < kLanes; ++l) eng.fillHoldLane (l, false); dirty (seqRect); }      // (FILL let go)
-    if (drag.kind == hAct && drag.a == aFillRig) { eng.fillHoldRig (false); repaint(); }
-    if (drag.kind == hSetup && drag.a < (int) cfgParams.size() && cfgParams[(size_t) drag.a].kind == Kind::Hold) eng.setSetup (cfg, cfgParams[(size_t) drag.a].id, 0.0f);
+    // (FILL let go: the screen's hold on the lane it was pressed on, and only that; a controller's holds are its own)
+    if (drag.kind == hAct && drag.a == aFillLane && fillLanePressed >= 0) { eng.fillHoldLane (fillLanePressed, false, Engine::fillByScreen); fillLanePressed = -1; dirty (seqRect); }
+    if (drag.kind == hAct && drag.a == aFillRig) { eng.fillHoldRig (false, Engine::fillByScreen); repaint(); }
+    if (drag.holdId.isNotEmpty()) { eng.setSetup (drag.cfgAt, drag.holdId, 0.0f); drag.holdId = {}; }     // (let go where it was held, if CONFIG has moved on since)
     if (drag.kind == hDisplay) if (auto* pr = eng.processorFor (cfg)) pr->mod().displayMouseUp();
     cfgStale = true;
-    if (drag.kind == hStep && ! drag.moved) stepTap (drag.a);
+    if (drag.kind == hStep && ! drag.moved && drag.lane == ses.activeLane) stepTap (drag.a);      // (a tap on a lane no longer shown: given up)
     if (drag.kind == hArrTrans && ! drag.moved && drag.a < (int) ses.arrangement.size()) { ses.arrTransStep (drag.a, drag.b); repaint(); }     // (pressed, not dragged)
     if (drag.kind == hAct && heldAct (drag.a) && ! drag.fired)
     {
@@ -7089,8 +7098,10 @@ void Screen::takeFinish()
 {
     if (takeLane < 0) return;
     const int lane = takeLane; takeLane = -1;
+    const bool cut = eng.takeWasCut();
     eng.takeStop();
-    const auto told = ses.recordInto (lane);
+    auto told = ses.recordInto (lane);
+    if (cut) told = "THE AUDIO DEVICE STOPPED UNDER THE RECORDING: " + (told.isNotEmpty() ? told : String ("WHAT CAME IN BEFORE IT IS KEPT"));
     if (told.isNotEmpty())
     {
         recNote = told; recNoteAt = juce::Time::getMillisecondCounter();
@@ -7115,6 +7126,12 @@ void Screen::timerCallback()
         recNoteAt = juce::Time::getMillisecondCounter();
         dirty (seqRect); repaint();
     }
+    // (the hundred and thirty-seventh build) a save that failed is said, and said again, until a save is made
+    if (ses.saveFault.isNotEmpty() && (saveFaultSaid != ses.saveFault || juce::Time::getMillisecondCounter() - recNoteAt >= recNoteMs()))
+    {
+        saveFaultSaid = recNote = ses.saveFault; recNoteAt = juce::Time::getMillisecondCounter(); repaint();
+    }
+    else if (ses.saveFault.isEmpty()) saveFaultSaid = {};
     // RECORD (the hundred and thirty-second build): kept when it is full, when CONFIG shuts or goes to another panel;
     // while it takes, CONFIG's line says how long and how loud
     if (takeLane >= 0)

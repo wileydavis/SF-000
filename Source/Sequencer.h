@@ -185,6 +185,19 @@ struct LanePlayer
     // others softer), STUTTER (the fill's first two sixteenths again and again), DROP (nothing, and what sounds ends). ramp: the
     // length a ROLL rises over (a held fill's, whose end is not known: two beats).
     struct Fill { int style = 0; double from = -1.0e18, to = -1.0e18, ramp = 2.0; } fill;
+    // (the hundred and thirty-seventh build) where each step was put, as it was put (GROOVE as it was then): a step's LOCK comes
+    // on there, not where GROOVE as it is now would put it. Turned between the two, the note was struck where it had been
+    // put and its lock came where it would now be, and the note was heard without it. epoch: a new one where the steps are
+    // looked at afresh (the song sent elsewhere, or stopped); what an older one put is not looked at.
+    struct Put { int64_t step = -1; double ppq = 0.0; juce::uint32 epoch = 0; };
+    std::array<Put, 16> put {};             // (a step is looked at no more than a block and a ninth of a beat before its lock is)
+    juce::uint32 epoch = 1;
+    bool putAt (int64_t k, double& tq) const
+    {
+        const auto& p = put[(size_t) (k & 15)];
+        if (p.step != k || p.epoch != epoch) return false;
+        tq = p.ppq; return true;
+    }
 
     void push (double ppq, int note, int vel, bool on, bool tieable = false)
     {
@@ -208,6 +221,7 @@ struct LanePlayer
             e.live = false;
         }
         lastEnd = -1.0e18;      // (and the next block looks at its steps afresh)
+        ++epoch;
     }
 
     // (SF-000, the hundred and fifteenth build) What the pattern holds over the moment ppq that is not sounding, struck now:
@@ -262,7 +276,9 @@ struct LanePlayer
     {
         const int len = juce::jlimit (1, kMaxSteps, pat.length);
         // where to look from: where the last look ended, if the song has gone straight on from the last block; else here
-        const double from = std::abs (q0 - lastEnd) < 1.0e-6 ? std::max (q0, scanned) : q0;
+        const bool goesOn = std::abs (q0 - lastEnd) < 1.0e-6;
+        if (! goesOn) ++epoch;
+        const double from = goesOn ? std::max (q0, scanned) : q0;
         const double to = std::max (from, std::min (q1 + groove.earliest(), std::max (q1, upTo)));
         lastEnd = q1;
         scanned = to;
@@ -285,6 +301,9 @@ struct LanePlayer
             stepNow = k;
             int i = (int) (k % len);
             Step st = pat.steps[(size_t) i];
+            double tq; float vm;
+            timeOf (k, tq, vm);
+            put[(size_t) (k & 15)] = { k, tq, epoch };
             if (fill.style > 0)
             {
                 const double gq = (double) k * kStepBeats;
@@ -324,8 +343,6 @@ struct LanePlayer
                 else if (! st.on) continue;
             }
             else if (! st.on) continue;
-            double tq; float vm;
-            timeOf (k, tq, vm);
             const int note = pitched ? juce::jlimit (0, 127, 12 * (st.octave + 2) + st.note) : drumNote;
             const int vel = juce::jlimit (1, 127, (int) std::lround (st.vel * vm * 127.0f));
             const int r = juce::jlimit (1, 4, st.ratchet);
