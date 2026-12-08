@@ -110,7 +110,7 @@ public:
     juce::Rectangle<float> testLowGraph() const { return lowGraph; }      // (GROOVE's graph, as last drawn)
     static bool testIsKnob (const TestHit& h) { return h.kind == hKnob || h.kind == hSnapKnob || h.kind == hRead || h.kind == hLen || h.kind == hDepth || h.kind == hSetup || h.kind == hDisplay || h.kind == hPocket; }
     static bool testIsStep (const TestHit& h) { return h.kind == hStep; }
-    static bool testIsConfig (const TestHit& h) { return h.kind == hSetup || h.kind == hDisplay; }
+    static bool testIsConfig (const TestHit& h) { return h.kind == hSetup || h.kind == hDisplay || h.kind == hCfgSeg || h.kind == hCfgGraph; }
     static bool testIsFile (const TestHit& h)   { return h.kind == hFile; }
     static bool testIsScope (const TestHit& h)  { return h.kind == hPickKey; }        // (a key on the snapshot in hand)
     static bool testIsRecallKey (const TestHit& h) { return h.kind == hAct && h.a == aRecallCue; }
@@ -203,11 +203,16 @@ public:
     int testCfgView() const { return cfgViewShown; }
     static bool testIsCfgView (const TestHit& h, int v) { return h.kind == hAct && h.a == aCfgView1 + v; }      // (the key of CONFIG's view v, 0 to 2)
     static bool testIsSetup (const TestHit& h) { return h.kind == hSetup; }
+    static bool testIsCfgSeg (const TestHit& h) { return h.kind == hCfgSeg; }        // (a key of a row of choices: a, the control; b, the choice)
+    static bool testIsCfgMenu (const TestHit& h) { return h.kind == hCfgMenu; }      // (a choice of the open menu: a, which)
+    static bool testIsCfgGraph (const TestHit& h) { return h.kind == hCfgGraph; }
+    int testCfgMenuOf() const { return cfgMenuOf; }
     static bool testIsConfigOf (const TestHit& h, int kind) { return h.kind == hConfig && h.a == kind; }     // (the key that opens that kind of CONFIG: 5, the mix page)
     static bool testIsLufsReset (const TestHit& h) { return h.kind == hAct && h.a == aLufsReset; }             // (the mix page's loudness readout)
     bool testCfgIsOpen() const { return cfgOpen; }
     void testCfgNote (const juce::String& says) { cfgNote = says; }      // (what CONFIG's line says, as after PLAIN: for a picture of it)
     float testEqTop() const { return eqRect.getY(); }
+    juce::Rectangle<float> testCfgDisplayRect() const { return cfgDisplay; }
     juce::Rectangle<float> testEqBox() const { return eqRect; }
     const Engine::SetupPage& testCfgPage() const { return cfgPage; }
     // (for the checks: where a control of the open CONFIG stands, as "row.col", or nothing where it is not listed)
@@ -382,7 +387,10 @@ private:
                    hModKnob,        // a knob of the open module (a: which of the sixteen): its pile, or what it is tied to, under the row
                    hArrTrans,       // a part's TRANSITION plate (a: the part)
                    hTie,
-                   hLow };          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hLow,
+                   // (the hundred and thirty-ninth build) a lane's CONFIG: a key of a row of choices (a: the control, b: the choice); a
+                   // choice of the menu that is open (a: which); a graph (a: which of the page's: dragged at its point nearest the hand)
+                   hCfgSeg, hCfgMenu, hCfgGraph };          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -803,6 +811,16 @@ private:
     Engine::SetupPage cfgPage;                  // the open page whole: its grids' names and the cells kept for what is away (cfgParams is its list)
     int cfgRows = 0, cfgSeek = -1;              // (cfgSeek: a control whose view is to come up at the next paint)
     void layoutConfig (int total);
+    // (the hundred and thirty-ninth build) a lane's CONFIG: its page of eight by four, the display as that page has it, and a
+    // graph's points (where they stand in r, x and y each 0 to 1 of it, and the controls each moves: -1 none)
+    void drawLanePage (G&, float x0, float y, int total);
+    void drawPageDisplay (G&, R, int page);
+    struct GraphPoint { float x, y; int xParam, yParam; };
+    std::vector<GraphPoint> graphPoints (int kind) const;
+    int cfgMenuOf = -1;                 // the control whose menu is open (-1: none)
+    int cfgMenuClosed = -1;             // (the one a press just put away, so its own plate's press does not open it again)
+    std::vector<R> cfgGraphRects;       // the page's graphs, where they are drawn
+    float paramPlain (const char* id) const;    // a control of the lane open, in its own units (0 where it has none)
     static constexpr int kKeysKept = 4;
     struct KeyDrawn { R r; juce::Colour cap; };
     std::array<KeyDrawn, kKeysKept> capsDrawn {};      // the keys last drawn in this paint, for the print on them (text)

@@ -60,6 +60,31 @@ std::vector<ParamSpec> params()
     return v;
 }
 
+// (SF-000, the hundred and thirty-ninth build: SHAPE) DECAY's and ENV DECAY's knob in seconds (20 ms to 5 s, as SYNTH's ENV DECAY), CUTOFF's in Hz (30 Hz to 18 kHz)
+enum ShapeCircuit { kScCleanLP = 0, kScCleanBP, kScCleanHP, kScLadder, kScDiode, kScMs20 };       // (SYNTH's, in its order)
+float decayTime (float k) { return 0.02f * std::pow (250.0f, clamp01 (k)); }
+float cutoffOf (float k) { return 30.0f * std::exp2 (9.23f * clamp01 (k)); }
+
+std::vector<ParamSpec> shapeParams()
+{
+    std::vector<ParamSpec> v;
+    auto add = [&v] (ParamSpec p) { v.push_back (p.noPreset()); };
+    add (choice ("sp_circuit", "CIRCUIT", { "CLEAN LP", "CLEAN BP", "CLEAN HP", "LADDER", "DIODE", "MS-20" }, 0));
+    add (pct ("sp_cutoff", "CUTOFF", 1.0f));
+    add (pct ("sp_res", "RES", 0.1f));
+    add (pct ("sp_keytrack", "KEY TRACK", 0.0f));
+    add (knob ("sp_envamt", "ENV AMT", -1.0f, 1.0f, 0.0f, "%"));
+    add (pct ("sp_fdecay", "ENV DECAY", 0.35f));
+    add (knob ("sp_fattack", "ENV ATTACK", 0.0f, 2000.0f, 0.0f, "ms", 200.0f));
+    add (pct ("sp_fvel", "VEL AMT", 0.0f));
+    add (knob ("sp_pitch_env", "PITCH ENV", -48.0f, 48.0f, 0.0f, "st").next());
+    add (knob ("sp_pitch_time", "PITCH TIME", 1.0f, 2000.0f, 60.0f, "ms", 150.0f));
+    add (pct ("sp_decay", "DECAY", 0.5f));
+    add (pct ("sp_sustain", "SUSTAIN", 1.0f));
+    jassert ((int) v.size() == kShapeCount);
+    return v;
+}
+
 double WarpMap::srcAt (double b) const
 {
     if (n < 2) return src[0];
@@ -189,6 +214,9 @@ void SampleEngine::bind (const std::vector<ParamSpec>& specs, bool pitchedLane, 
     ids.vels = at ("sp_vels"); ids.vary = at ("sp_vary"); ids.rate = at ("sp_rate"); ids.pspread = at ("sp_pspread"); ids.shape = at ("sp_shape");
     ids.gsync = at ("sp_gsync"); ids.bars = at ("sp_bars"); ids.warp = at ("sp_warp"); ids.lock = at ("sp_lock");
     ids.cut0 = at ("sp_cut01"); ids.ws0 = at ("sp_ws01"); ids.wd0 = at ("sp_wd01");
+    ids.circuit = at ("sp_circuit"); ids.cutoff = at ("sp_cutoff"); ids.res = at ("sp_res"); ids.keytrack = at ("sp_keytrack");
+    ids.envamt = at ("sp_envamt"); ids.fdecay = at ("sp_fdecay"); ids.fattack = at ("sp_fattack"); ids.fvel = at ("sp_fvel");
+    ids.pitchEnv = at ("sp_pitch_env"); ids.pitchTime = at ("sp_pitch_time"); ids.decay = at ("sp_decay"); ids.sustain = at ("sp_sustain");
 }
 int SampleEngine::indexOf (const char* id) const
 {
@@ -204,6 +232,7 @@ void SampleEngine::prepare (double rate, int maxBlock)
     inBuf.setSize (2, std::max (seekMax, maxBlock * 16 + 256));
     outBuf.setSize (2, std::max (64, maxBlock));
     voiceBuf.setSize (4, std::max (64, maxBlock));
+    shapeBuf.setSize (2, std::max (64, maxBlock));
     Sinc::get();
     reset();
 }
@@ -294,6 +323,16 @@ void SampleEngine::begin (const Ctx& c, const SampleData* smp, float decay, bool
     b.tune = c.v (ids.tune) + c.bend; b.pos = c.v (ids.pos); b.size = c.v (ids.size); b.scan = c.v (ids.scan); b.spread = c.v (ids.spread);
     b.attack = c.v (ids.attack); b.release = c.v (ids.release); b.drive = c.v (ids.drive); b.sens = c.v (ids.sens);
     b.rate = c.v (ids.rate); b.pspread = c.v (ids.pspread); b.shape = c.v (ids.shape); b.vels = c.v (ids.vels); b.vary = c.v (ids.vary);
+    // (SHAPE: where a lane has them; a module without them keeps the defaults, which change nothing)
+    if (ids.sustain >= 0)
+    {
+        b.circuit = juce::jlimit (0, 5, c.ci (ids.circuit)); b.cutoff = c.v (ids.cutoff); b.res = c.v (ids.res); b.keytrack = c.v (ids.keytrack);
+        b.envamt = c.v (ids.envamt); b.fdecay = c.v (ids.fdecay); b.fattack = c.v (ids.fattack); b.fvel = c.v (ids.fvel);
+        b.pitchEnv = c.v (ids.pitchEnv); b.pitchTime = c.v (ids.pitchTime); b.decay = c.v (ids.decay); b.sustain = clamp01 (c.v (ids.sustain));
+    }
+    b.filterOn = b.cutoff < 0.999f || std::abs (b.envamt) > 0.001f;
+    b.decK = std::exp (-3.0f / (decayTime (b.decay) * (float) sr));
+    b.pitchK = std::exp (-3.0f / (std::max (0.001f, b.pitchTime * 0.001f) * (float) sr));
     b.xfade = c.v (ids.xfade); b.lstart = c.v (ids.lstart); b.lend = c.v (ids.lend);
     holdsNow = (b.loop || b.method == kGrain) && b.play != 1;      // (SF-000, the hundred and eleventh build: a note played THROUGH ends of itself: it holds nothing)
     if (smp == nullptr || smp->length() < 64) return;
@@ -392,6 +431,8 @@ void SampleEngine::start (const Pending& p)
     Voice v;
     v.on = true; v.key = p.key; v.gen = p.gen; v.part = p.part; v.method = b.method; v.order = orderNext++;
     v.vel = lerp (1.0f, clamp01 (p.vel), 0.7f); v.gain = p.gain;
+    v.velRaw = clamp01 (p.vel); v.fenv = 0.0f; v.fenvStage = 0; v.pitchEnvSt = blk.pitchEnv; v.decaying = false;
+    for (auto& f : v.filt) { f.svf.reset(); f.svf2.reset(); f.ladder.reset(); f.dl = DiodeLadder303(); f.dl.setHighPass (DiodeLadder303::kHighPass, sr); }
     // VARIATION: at nought every note the same each time (its chances drawn from one seed); in the middle as chance has
     // it; over the middle, a little more of everything (pitch, level, where it starts)
     if (b.vary < 0.02f) v.rng.s = 0x2545F491u + (uint32_t) std::max (0, p.key) * 2654435761u;
@@ -529,10 +570,17 @@ float SampleEngine::envTick (Voice& v)
         v.env *= std::exp (-6.9f / rs);
         if (v.env < 1.0e-4f) v.on = false;
     }
-    else if (v.env < 1.0f)
+    else if (! v.decaying)
     {
-        const float as = std::max (1.0f, blk.attack * 0.001f * (float) sr);
-        v.env = std::min (1.0f, v.env + 1.0f / as);
+        if (v.env < 1.0f) { const float as = std::max (1.0f, blk.attack * 0.001f * (float) sr); v.env = std::min (1.0f, v.env + 1.0f / as); }
+        v.decaying = v.env >= 1.0f;
+    }
+    else if (blk.sustain < 0.9999f || v.env < 0.9999f)
+    {
+        // (SF-000, the hundred and thirty-ninth build: SHAPE) DECAY: from the top to SUSTAIN (at SUSTAIN's full, the note holds at the top as it always did)
+        const float sus = blk.sustain;
+        v.env = sus + (v.env - sus) * blk.decK;
+        if (sus <= 0.0f && v.env < 1.0e-4f) { v.on = false; return 0.0f; }
     }
     float g = v.env;
     if (v.choked) { v.chokeGain -= 1.0f / (0.003f * (float) sr); if (v.chokeGain <= 0.0f) { v.on = false; return 0.0f; } g *= v.chokeGain; }
@@ -595,18 +643,21 @@ void SampleEngine::renderRepitch (Voice& v, float* L, float* R, int n)
         const double fromStart = v.dir > 0 ? p - v.from : v.from - p;
         if (v.fadeIn > 0.0 && fromStart < v.fadeIn) g *= SampleRegion::rc (fromStart / v.fadeIn);
         if (! loop && fo > 0.0 && toEnd < fo && ! v.stopping) g *= SampleRegion::rc (toEnd / fo);
-        float l = read (0, p, rate), r = wide ? read (1, p, rate) : l;
+        // (SF-000, the hundred and thirty-ninth build: SHAPE) PITCH ENV: the note starts that far off its pitch and falls to it over PITCH TIME
+        const double rt = v.pitchEnvSt != 0.0f ? rate * (double) semis (v.pitchEnvSt) : rate;
+        if (v.pitchEnvSt != 0.0f) { v.pitchEnvSt *= b.pitchK; if (std::abs (v.pitchEnvSt) < 1.0e-3f) v.pitchEnvSt = 0.0f; }
+        float l = read (0, p, rt), r = wide ? read (1, p, rt) : l;
         if (loop && xf > 0.0 && p > b.loopB - xf)
         {
             // the crossfade: what is before the loop's start comes in as its end goes (equal power)
             const double t = (p - (b.loopB - xf)) / xf;
             const float ga = (float) std::cos (t * juce::MathConstants<double>::halfPi), gb = (float) std::sin (t * juce::MathConstants<double>::halfPi);
             const double q = p - loopLen;
-            const float l2 = read (0, q, rate), r2 = wide ? read (1, q, rate) : l2;
+            const float l2 = read (0, q, rt), r2 = wide ? read (1, q, rt) : l2;
             l = l * ga + l2 * gb; r = r * ga + r2 * gb;
         }
         L[i] += l * g; R[i] += r * g;
-        v.pos = p + rate * v.dir;
+        v.pos = p + rt * v.dir;
         ++v.age;
     }
 }
@@ -620,7 +671,7 @@ void SampleEngine::renderStretch (Voice& v, float* L, float* R, int n)
     const auto& m = b.map;
     const float pace = scanPace (b.scan);
     const double dBeat = (double) pace / spb * v.dir;            // beats an output sample
-    const float semisNow = v.pitchSt + b.tune + v.varySt;
+    const float semisNow = v.pitchSt + b.tune + v.varySt + v.pitchEnvSt;       // (SHAPE's PITCH ENV, a block at a time)
     if (std::abs (semisNow - st.lastSt) > 0.001f) { st.lastSt = semisNow; st.s.setTransposeSemitones (semisNow); }
     // SIZE: how much of what was ahead of it plays
     const double endBeat = v.from + (v.tail - v.from) * (double) clamp01 (b.size);
@@ -662,6 +713,7 @@ void SampleEngine::renderStretch (Voice& v, float* L, float* R, int n)
         if (v.fadeIn > 0.0 && fromStart < v.fadeIn) g *= SampleRegion::rc (fromStart / v.fadeIn);
         if (! loop && v.fadeOut > 0.0) { const double te = std::abs (m.srcAt (endBeat) - srcHere); if (te < v.fadeOut) g *= SampleRegion::rc (te / v.fadeOut); }
         L[i] += out[0][i] * g; R[i] += out[1][i] * g;
+        if (v.pitchEnvSt != 0.0f) { v.pitchEnvSt *= b.pitchK; if (std::abs (v.pitchEnvSt) < 1.0e-3f) v.pitchEnvSt = 0.0f; }
         v.pos += dBeat;
         ++v.age;
     }
@@ -692,6 +744,7 @@ void SampleEngine::renderGrain (Voice& v, int vi, float* L, float* R, int n, int
         if (! v.on) break;
         const float e = envTick (v);
         if (! v.on) break;
+        if (v.pitchEnvSt != 0.0f) { v.pitchEnvSt *= b.pitchK; if (std::abs (v.pitchEnvSt) < 1.0e-3f) v.pitchEnvSt = 0.0f; }
         // a grain now?
         bool spawn = false;
         if (b.gsync == 0) { v.grainClock -= 1.0; if (v.grainClock <= 0.0) { spawn = true; v.grainClock += interval * (1.0 + 0.25 * (double) (v.rng.next() * jitter)); } }
@@ -702,7 +755,7 @@ void SampleEngine::renderGrain (Voice& v, int vi, float* L, float* R, int n, int
                 {
                     g.on = true; g.voice = vi; g.age = 0; g.len = glen;
                     const double scatter = (double) b.spread * 0.5 * span * (double) v.rng.next();
-                    g.st = v.pitchSt + b.tune + v.varySt + b.pspread * 12.0f * v.rng.next();
+                    g.st = v.pitchSt + b.tune + v.varySt + b.pspread * 12.0f * v.rng.next() + v.pitchEnvSt;
                     g.step = (double) semis (g.st) * v.dir;
                     const double room = std::abs (g.step) * glen;
                     // (SF-000, the hundred and fourth build) POSITION is heard at once in GRAIN, as its help says: a turn moves the
@@ -798,9 +851,13 @@ void SampleEngine::render (const Ctx& c, float* L, float* R, int n, float layerG
                 if (v.slice < 0) { if (v.dir > 0) v.b = std::max (v.from + 1.0, blk.reg.end); v.fadeOut = blk.reg.fadeOut; }
                 else v.b = std::min (v.b, std::max (v.a + 1.0, blk.reg.end));
                 float* l = part[v.part][0] + i0; float* r = part[v.part][1] + i0;
-                if (v.method == kStretch && v.stretcher >= 0) renderStretch (v, l, r, i1 - i0);
-                else if (v.method == kGrain) renderGrain (v, k, l, r, i1 - i0, syncAt >= i0 && syncAt < i1 ? syncAt - i0 : -1);
-                else renderRepitch (v, l, r, i1 - i0);
+                // (SHAPE) the filter open and still: straight into its part, as it always went. Else through the note's filter
+                float* rl = l; float* rr = r;
+                if (blk.filterOn) { rl = shapeBuf.getWritePointer (0); rr = shapeBuf.getWritePointer (1); std::fill (rl, rl + (i1 - i0), 0.0f); std::fill (rr, rr + (i1 - i0), 0.0f); }
+                if (v.method == kStretch && v.stretcher >= 0) renderStretch (v, rl, rr, i1 - i0);
+                else if (v.method == kGrain) renderGrain (v, k, rl, rr, i1 - i0, syncAt >= i0 && syncAt < i1 ? syncAt - i0 : -1);
+                else renderRepitch (v, rl, rr, i1 - i0);
+                if (blk.filterOn) shapeVoice (v, l, r, i1 - i0);
                 if (! v.on && v.stretcher >= 0) { stretchers[(size_t) v.stretcher].busy = false; v.stretcher = -1; }
             }
         else for (auto& v : voices) v.on = false;
@@ -831,6 +888,56 @@ void SampleEngine::render (const Ctx& c, float* L, float* R, int n, float layerG
     active = act;
 
     publish();
+}
+
+// (SF-000, the hundred and thirty-ninth build: SHAPE) the note's filter over what it played this piece of the block (shapeBuf), into its part: CUTOFF, the filter's
+// envelope by ENV AMT (either way; VEL AMT lets a softer note open it less), KEY TRACK from middle C. SYNTH's circuits, at the
+// lane's rate. Its envelope rises over ENV ATTACK and falls over ENV DECAY.
+void SampleEngine::shapeVoice (Voice& v, float* L, float* R, int n)
+{
+    const auto& b = blk;
+    const float* inL = shapeBuf.getReadPointer (0);
+    const float* inR = shapeBuf.getReadPointer (1);
+    const float fsr = (float) sr;
+    const float attK = 1.0f / std::max (1.0f, b.fattack * 0.001f * fsr);
+    const float decK = std::exp (-3.0f / (decayTime (b.fdecay) * fsr));
+    const float amt = b.envamt * (1.0f - b.fvel + b.fvel * v.velRaw);
+    const float note = v.key >= 0 ? (float) v.key : 60.0f;
+    const float base = std::log2 (cutoffOf (b.cutoff)) + b.keytrack * (note - 60.0f) / 12.0f;
+    const float fbK = 0.96f * std::pow (b.res, 0.7f), comp = std::pow (1.0f + 16.3f * std::pow (b.res, 0.7f), 0.7f);      // (DIODE's, as SYNTH's)
+    for (int i = 0; i < n; ++i)
+    {
+        if ((i & 7) == 0)
+        {
+            v.cutNow = juce::jlimit (20.0f, 0.45f * fsr, std::exp2 (base + amt * v.fenv * 7.0f));
+            for (auto& f : v.filt)
+                switch (b.circuit)
+                {
+                    case kScCleanLP: case kScCleanBP: case kScCleanHP: f.svf.set (v.cutNow, 0.6f + b.res * 9.4f, sr); break;
+                    case kScLadder: f.ladder.set (v.cutNow, b.res * 0.98f, sr); break;
+                    case kScMs20: f.svf.set (v.cutNow, 0.6f + b.res * 12.0f, sr); f.svf2.set (std::max (20.0f, v.cutNow * 0.08f), 0.7f + b.res * 3.0f, sr); break;
+                    default: f.dl.set (v.cutNow, sr); break;
+                }
+        }
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            auto& f = v.filt[ch];
+            const float x = ch == 0 ? inL[i] : inR[i];
+            float y;
+            switch (b.circuit)
+            {
+                case kScCleanLP: y = f.svf.tickLP (x); break;
+                case kScCleanBP: y = f.svf.tickBP (x) * (0.6f + b.res * 2.0f); break;
+                case kScCleanHP: y = f.svf.tickHP (x); break;
+                case kScLadder: y = f.ladder.tick (x); break;
+                case kScMs20: y = fastTanh (f.svf2.tickHP (f.svf.tickLP (x)) * 1.5f); break;
+                default: y = f.dl.tick (x, fbK * DiodeLadder303::oscillatesAt (v.cutNow)) * comp; break;
+            }
+            (ch == 0 ? L : R)[i] += y;
+        }
+        if (v.fenvStage == 0) { v.fenv += attK; if (v.fenv >= 1.0f) { v.fenv = 1.0f; v.fenvStage = 1; } }
+        else v.fenv *= decK;
+    }
 }
 
 void SampleEngine::publish()

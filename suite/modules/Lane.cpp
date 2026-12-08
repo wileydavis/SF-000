@@ -50,6 +50,9 @@ public:
             choice ("model", "MODEL", mn, role.model),
             // (LAYER MODEL changed under a key that is held plays the key again on the new engine: a hit is struck once, and
             // a drum lane's new layer is heard from its next hit)
+            // (SF-000, the hundred and thirty-ninth build) the layer is gone: Wiley, Dec 8, "Honestly, I never use the layer
+            // system. I wonder if we just got rid of it." One engine a lane, MODEL's. The four are kept in their places (not in
+            // CONFIG, and unheard), so that nothing after them moves, MOTION's targets included, and an old snapshot still reads.
             role.pitched ? choice ("layer_model", "LAYER MODEL", mn, role.model == kSynth ? kSample : kSynth).eased().layerGroup()
                          : choice ("layer_model", "LAYER MODEL", mn, role.model == kSynth ? kSample : kSynth).next().layerGroup(),
             pct ("layer", "LAYER", 0.0f).slow().layerGroup(),
@@ -81,7 +84,7 @@ public:
             p.push_back (toggle ("pocket_post", "AFTER FX", false).noPreset());      // (the pocket left to the host, after the lane's effects)
         }
         if (role.follows) p.push_back (choice ("source", "SOURCE", { "KICK BUS", "MIDI", "BOTH" }, 0).noPreset().forget());
-        return frg::with (syn::with (smp::with (std::move (p))));
+        return smp::shapeWith (frg::with (syn::with (smp::with (std::move (p)))));      // (SAMPLE's SHAPE last: the hundred and thirty-ninth build)
     }
 
     bool acceptsFiles() const override { return true; }
@@ -132,7 +135,7 @@ public:
     void process (Ctx& c, juce::AudioBuffer<float>& io, juce::AudioBuffer<float>*, juce::AudioBuffer<float>*, juce::MidiBuffer& midiIn) override
     {
         const int mA = juce::jlimit (0, 2, c.ci (MODEL)), mB = juce::jlimit (0, 2, c.ci (LAYERMODEL));
-        const float layer = c.v (LAYER);
+        const float layer = 0.0f;       // (the hundred and thirty-ninth build: no layer. LAYER is kept, unheard)
         // (a layer of the same engine as the model is the same sound again: nothing is added, and nothing is listed for it)
         const bool layerOn = layer > 0.01f && mB != mA;
         const SampleData* smp = sample.audio();
@@ -324,7 +327,7 @@ public:
         const int m = modelNow();
         if (m == kSynth) { sy.paint (g, r, *this, true); return; }
         if (m == kSample) { eng.paint (g, r, *this, sample.get().get(), true); return; }
-        r = r.withHeight ((float) kOwn);
+        // (SF-000, the hundred and thirty-ninth build: CONFIG gives every lane's display the same room, and the Forge's fills it)
         ui::frame (g, r, "KICK FORGE");
         auto in = r.reduced (8, 18);
         juce::Path p;

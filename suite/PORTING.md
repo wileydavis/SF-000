@@ -352,3 +352,11 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   the way (the square of how far below 127), the engine's own velocity floor undone by the gain given with the note;
   a key restruck on a MODEL change goes through VEL SENS. Marked `(SF-000, the hundred and twenty-eighth build)`
   (DECISIONS 811).
+
+- **The hundred and thirty-ninth build: no layer; SAMPLE's SHAPE.** `modules/Lane.cpp`: LAYER is read as nought (LAYER MODEL,
+  LAYER, SPLIT and SPLIT HZ kept in their places, unheard), SAMPLE's SHAPE appended last (`smp::shapeWith`), and the Forge's
+  display fills the room it is given. `modules/SampleEngine.h`, `.cpp`: `shapeParams` (twelve, `kShapeCount`), a filter on
+  every note in SYNTH's six circuits with its envelope, PITCH ENV on REPITCH, STRETCH and GRAIN, and the amp's DECAY and
+  SUSTAIN; at their defaults SAMPLE plays exactly as before. `modules/SampleDisplay.cpp`: the wave takes what height it is
+  given over 156. Marked `(SF-000, the hundred and thirty-ninth build)` (DECISIONS 822). SF-Live-Suite's LAYER is its own:
+  nothing to carry back but SHAPE, if wanted.

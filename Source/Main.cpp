@@ -2694,8 +2694,8 @@ static void sameEngineTest (int& bad)
         Engine e; e.prepare (48000.0, 256);
         Session ses (e, false);
         bool all = true;
-        for (int l = 0; l < kLanes; ++l) { bool has = false; for (auto& sp : e.setupParams ({ 0, l, 0 })) has = has || (sp.id == "mono" && sp.grid == 0); all = all && has; }
-        check (all, "CONFIG lists MONO on every lane, in its LANE grid");
+        for (int l = 0; l < kLanes; ++l) { bool has = false; for (auto& sp : e.setupParams ({ 0, l, 0 })) has = has || (sp.id == "mono" && sp.page == 0 && sp.row == 0); all = all && has; }
+        check (all, "CONFIG lists MONO on every lane, in LANE on its SETUP page");
     }
     wav.deleteFile();
 }
@@ -2726,6 +2726,8 @@ static void motionTargetsTest (int& bad)
         const KnobDef* cells = t.kind == 1 && e.insertType (t.lane, t.slot) >= 0 ? effects()[(size_t) e.insertType (t.lane, t.slot)].cells : t.kind == 2 ? (t.slot == 0 ? returnA() : returnB (e.spaceModel())).cells : nullptr;
         if (cells != nullptr) for (int k = 0; k < kCells; ++k) if (cells[k].label != nullptr) ok.add (cells[k].label);
         for (auto& sp : e.setupParams (t)) if (! motion (sp.id)) ok.add (sp.name);
+        // (and by the name the instrument gives it, which TARGET says: LANE RES on the page is FILTER RES)
+        if (auto* pr = e.processorFor (t)) for (auto& sp : e.setupParams (t)) if (const int i = pr->paramIndex (sp.id.toStdString()); i >= 0 && ! motion (sp.id)) ok.add (pr->allSpecs()[(size_t) i].name);
         bool all = true;
         for (const char* id : { "m1_target", "m2_target" })
         {
@@ -3416,10 +3418,8 @@ static void reachTest (int& bad)
         choose ("model", "SAMPLE");
         choose ("sp_method", "REPITCH"); const bool repitchNext = e.reachOf (kick, "sp_pos") == sf::Reach::Next;
         choose ("sp_method", "GRAIN");   const bool grainLive = e.reachOf (kick, "sp_pos") == sf::Reach::Live;
-        // (SAMPLE's SCAN is on the panel while it is the model: its CONFIG place is the layer's)
-        choose ("model", "KICK FORGE"); choose ("layer_model", "SAMPLE"); e.setSetup (at, "layer", 1.0f);
+        // (the hundred and thirty-ninth build: SAMPLE's SCAN, on the panel while it is the model, is in CONFIG too, with its green dot)
         e.setSetup (at, "sp_scan", 0.25f); const auto scanText = find ("sp_scan").text;
-        e.setSetup (at, "layer", 0.0f);
         choose ("model", "SYNTH");
         e.setSetup (at, "sy_wvel", 0.3f); const auto velText = find ("sy_wvel").text;
         const bool synth = e.reachOf (kick, "sy_wvel") == sf::Reach::Live && e.reachOf (kick, "sy_wkey") == sf::Reach::Live && e.reachOf (kick, "sy_sync") == sf::Reach::Next;
@@ -3483,8 +3483,8 @@ static void layerLiveTest (int& bad)
     };
     auto level = [] (const std::vector<float>& v, double from, double to) { double q = 0.0; const size_t a = (size_t) (from * 48000.0), z = std::min (v.size(), (size_t) (to * 48000.0)); for (size_t i = a; i < z; ++i) q += (double) v[i] * v[i]; return 10.0 * std::log10 (q / (double) std::max<size_t> (1, z - a) + 1e-15); };
     auto apart = [] (const std::vector<float>& x, const std::vector<float>& y, double from, double to) { double q = 0.0; const size_t a = (size_t) (from * 48000.0), z = std::min (x.size(), (size_t) (to * 48000.0)); for (size_t i = a; i < z; ++i) q += ((double) x[i] - y[i]) * ((double) x[i] - y[i]); return 10.0 * std::log10 (q / (double) std::max<size_t> (1, z - a) + 1e-15); };
-    juce::StringArray layers;
-    { Engine e; e.prepare (48000.0, 256); for (auto& sp : e.setupParams (t)) if (sp.id == "layer_model") layers = sp.choices; }
+    juce::StringArray layers;      // (the hundred and thirty-ninth build: LAYER MODEL is not in CONFIG; its choices from the instrument)
+    { Engine e; e.prepare (48000.0, 256); if (auto* p = e.processorFor (t)) if (const int i = p->paramIndex ("layer_model"); i >= 0) for (auto& c : p->allSpecs()[(size_t) i].choices) layers.add (c); }
     const int other = layers.size() - 1;      // (another layer model than the one it starts on: KICK FORGE, from SYNTH)
     onSample = true;
     auto layerTo = [&] (float v) { return [&, v] (Session& ses, Engine&, int) { ses.setupByHand (t, "layer", v); }; };
@@ -3495,18 +3495,14 @@ static void layerLiveTest (int& bad)
     const auto down = play (layerTo (1.0f), [&] (Session& ses, Engine&, int i) { if (i == perSec * 2) ses.setupByHand (t, "layer", 0.0f); });
     const auto otherAlways = play (modelTo (other), {});
     const auto swapped = play (layerTo (1.0f), [&] (Session& ses, Engine&, int i) { if (i == perSec * 2) ses.setupByHand (t, "layer_model", (float) other / (float) std::max (1, layers.size() - 1)); });
+    // (the hundred and thirty-ninth build) No layer: Wiley, Dec 8, "I never use the layer system". LAYER and LAYER MODEL,
+    // kept in their places for old snapshots, are heard to do nothing, turned before the key or as it sounds.
     const double ref = level (never, 6.0, 9.0);
-    const double layerIs = apart (always, never, 6.0, 9.0) - ref;         // how much of the sound the layer is, once it is all there
-    const double upVsNever = apart (up, never, 6.0, 9.0) - ref, upLevel = level (up, 6.0, 9.0) - level (always, 6.0, 9.0);
-    const double downLevel = level (down, 7.0, 9.0) - level (never, 7.0, 9.0), downVsNever = apart (down, never, 7.0, 9.0) - ref;
-    check (layerIs > -20.0 && upVsNever > layerIs - 6.0 && std::abs (upLevel) < 2.0 && std::abs (downLevel) < 1.0 && downVsNever < -30.0,
-           "PAD with a key held, LAYER turned as it sounds. With LAYER full from the start the sound is " + juce::String (level (always, 6.0, 9.0) - ref, 1) + " dB against it with none, and the layer is " + juce::String (layerIs, 1)
-           + " dB of it. LAYER turned up two seconds in: " + juce::String (upVsNever, 1) + " dB apart from none, and " + juce::String (upLevel, 1) + " dB against full from the start. LAYER turned down two seconds in: "
-           + juce::String (downLevel, 1) + " dB against none from the start, and five seconds on what is left of the layer is " + juce::String (downVsNever, 1) + " dB");
-    const double swapVsFirst = apart (swapped, always, 6.0, 9.0) - ref, swapLevel = level (swapped, 6.0, 9.0) - level (otherAlways, 6.0, 9.0), modelsApart = apart (otherAlways, always, 6.0, 9.0) - ref;
-    check (layers.size() > 2 && modelsApart > -20.0 && swapVsFirst > modelsApart - 6.0 && std::abs (swapLevel) < 2.0,
-           "LAYER MODEL changed as the key is held (" + layers[1] + " to " + layers[other] + "): " + juce::String (swapVsFirst, 1) + " dB apart from the first one's sound (the two models are " + juce::String (modelsApart, 1)
-           + " dB apart), and " + juce::String (swapLevel, 1) + " dB against the new one from the start");
+    double most = -400.0;
+    for (const auto* v : { &always, &up, &down, &otherAlways, &swapped }) most = std::max (most, apart (*v, never, 1.0, 9.0) - ref);
+    check (layers.size() > 2 && ref > -60.0, "PAD on SAMPLE with a key held sounds (" + juce::String (ref, 1) + " dB)");
+    check (most < -100.0, "LAYER and LAYER MODEL, no longer in CONFIG, do nothing: up before the key, up and down as it sounds, and LAYER MODEL changed, the sound is at most "
+           + juce::String (most <= -399.0 ? juce::String ("nothing") : juce::String (most, 1) + " dB") + " apart from the one with neither touched (under -100)");
     onSample = false;
     // CHORD, ATTACK, DECAY and GATE on the note that is sounding (each was taken when the note began and no later)
     {
@@ -3555,10 +3551,11 @@ static void layerLiveTest (int& bad)
         for (size_t i = (size_t) (from * 48000.0) - 4800; i < (size_t) (to * 48000.0); ++i) { const double x = a[i]; z1 = x + k * (z1 - x); z2 = z1 + k * (z2 - z1); if (i >= (size_t) (from * 48000.0)) pk = std::max (pk, std::abs (x - 2.0 * z1 + z2)); }
         return pk;
     };
+    // (and swept, now that it does nothing: nothing above 6 kHz it did not have)
     const auto swept = play ({}, [&] (Session& ses, Engine&, int i) { if (i >= perSec * 4 && i <= perSec * 4 + perSec / 2) ses.setupByHand (t, "layer", juce::jlimit (0.0f, 1.0f, (float) (i - perSec * 4) / (float) (perSec / 2))); });
     const double held = std::max (highs (never, 3.5, 5.5), highs (always, 3.5, 5.5)), moving = highs (swept, 3.5, 5.5);
     const double zip = 20.0 * std::log10 (moving / std::max (1.0e-9, held));
-    check (zip < 3.0, "LAYER swept from nought to full in half a second on the held key: above 6 kHz there is " + juce::String (zip, 1) + " dB against the most there is with it held at either end");
+    check (zip < 0.5, "LAYER swept from nought to full in half a second on the held key: above 6 kHz there is " + juce::String (zip, 1) + " dB against the sound with it left alone");
 }
 
 static void compressorTest (int& bad)
@@ -3902,7 +3899,8 @@ static void markersTest (int& bad)
         return false;
     };
     auto valueOf = [&] (const char* id) { for (auto& kv : e.getSetup (t)) if (kv.first == id) return kv.second; return -1.0f; };
-    auto marks = [&] (const char* prefix) { std::vector<float> m; for (auto& kv : e.getSetup (t)) if (kv.first.startsWith (prefix) && kv.second > 0.0f) m.push_back (kv.second); std::sort (m.begin(), m.end()); return m; };
+    // (a marker's id is the prefix and its number: SHAPE's CUTOFF, sp_cutoff, is not one)
+    auto marks = [&] (const char* prefix) { std::vector<float> m; for (auto& kv : e.getSetup (t)) if (kv.first.startsWith (prefix) && kv.first.substring ((int) std::strlen (prefix)).containsOnly ("0123456789") && kv.second > 0.0f) m.push_back (kv.second); std::sort (m.begin(), m.end()); return m; };
     auto said = [] (const std::vector<float>& m) { juce::String s; for (float v : m) s << juce::String (v, 3) << " "; return s.trim(); };
     e.loadFile (lead, file);
     choose ("model", "SAMPLE");
@@ -4334,7 +4332,7 @@ namespace sampcheck
 {
 struct Rig
 {
-    std::vector<sf::ParamSpec> specs = sf::smp::params();
+    std::vector<sf::ParamSpec> specs;
     std::vector<float> v;
     sf::SampleEngine e;
     sf::SamplePtr s;
@@ -4342,7 +4340,8 @@ struct Rig
     int64_t pos = 0;
     float decay = 1.0f;
     bool playing = true;        // (the transport)
-    Rig (bool pitched, sf::SampleEngine::Ends ends)
+    Rig (bool pitched, sf::SampleEngine::Ends ends, bool shape = false)       // (shape: with SHAPE's, as every lane has them)
+        : specs (shape ? sf::smp::shapeWith (sf::smp::params()) : sf::smp::params())
     {
         for (auto& p : specs) v.push_back (p.def);
         e.bind (specs, pitched, ends);
@@ -4406,6 +4405,103 @@ inline juce::AudioBuffer<float> tone (double sr, double sec, double hz, float am
 }
 inline int firstOver (const std::vector<float>& x, float t, size_t from = 0) { for (size_t i = from; i < x.size(); ++i) if (std::abs (x[i]) > t) return (int) i; return -1; }
 inline float maxStep (const std::vector<float>& x, size_t a, size_t z) { float m = 0; for (size_t i = std::max<size_t> (a, 1); i < z && i < x.size(); ++i) m = std::max (m, std::abs (x[i] - x[i - 1])); return m; }
+}
+
+// (the hundred and thirty-ninth build) SAMPLE's SHAPE: its filter, the filter's envelope, the pitch envelope and the amp's DECAY and
+// SUSTAIN. As they open nothing is changed; each does what it says.
+static void sampleShapeTest (int& bad)
+{
+    using namespace sampcheck;
+    using Ends = sf::SampleEngine::Ends;
+    std::printf ("SAMPLE's SHAPE (the hundred and thirty-ninth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    const double sr = 48000.0;
+    std::vector<float> L, R;
+    auto rms = [&] (double a, double z) { const size_t i0 = (size_t) (a * sr), i1 = (size_t) (z * sr); return std::sqrt (energy (L, i0, i1) / (double) std::max<size_t> (1, i1 - i0)); };
+    auto dB = [] (double x) { return 20.0 * std::log10 (x + 1.0e-12); };
+    auto hzIn = [&] (double a, double z) { int n = 0; const size_t i0 = (size_t) (a * sr), i1 = std::min (L.size(), (size_t) (z * sr)); for (size_t i = i0 + 1; i < i1; ++i) if ((L[i - 1] < 0.0f) != (L[i] < 0.0f)) ++n; return (double) n / (2.0 * (z - a)); };
+    // 1. at rest: what SAMPLE did before
+    {
+        double worst = -400.0;
+        for (int lane = 0; lane < 2; ++lane)
+        {
+            Rig a (lane == 1, lane == 1 ? Ends::keys : Ends::hits), b (lane == 1, lane == 1 ? Ends::keys : Ends::hits, true);
+            std::vector<float> L2, R2;
+            a.file (tone (sr, 1.0, 0.0, 0.7f, true)); b.file (tone (sr, 1.0, 0.0, 0.7f, true));
+            a.set ("sp_root", 61.0f); b.set ("sp_root", 61.0f);
+            a.run (1.2, { { 0, 60, 0.8f, true }, { 30000, 60, 0.8f, false } }, L2, R2);
+            b.run (1.2, { { 0, 60, 0.8f, true }, { 30000, 60, 0.8f, false } }, L, R);
+            double diff = 0, sig = 0;
+            for (size_t i = 0; i < L.size(); ++i) { diff += std::pow (L[i] - L2[i], 2) + std::pow (R[i] - R2[i], 2); sig += std::pow (L2[i], 2) + std::pow (R2[i], 2); }
+            worst = std::max (worst, db (diff / std::max (1.0e-30, sig)));
+        }
+        check (worst < -140.0, "SHAPE at rest (the filter open, no envelopes, SUSTAIN full) changes nothing SAMPLE plays: the difference " + juce::String (worst <= -399.0 ? juce::String ("none at all") : juce::String (worst, 1) + " dB"));
+    }
+    // 2. the filter, each circuit, with CUTOFF at about 540 Hz: the low pass ones take a 4 kHz tone down, the high pass a 100 Hz one
+    {
+        juce::String says; bool ok = true;
+        static const char* const names[6] = { "CLEAN LP", "CLEAN BP", "CLEAN HP", "LADDER", "DIODE", "MS-20" };
+        for (int c = 0; c < 6; ++c)
+        {
+            double cut[2];
+            for (int k = 0; k < 2; ++k)
+            {
+                Rig r (true, Ends::keys, true);
+                r.file (tone (sr, 1.0, k == 0 ? 4000.0 : 100.0, 0.5f));
+                r.set ("sp_root", 61.0f); r.set ("sp_circuit", (float) c); r.set ("sp_cutoff", 0.45f); r.set ("sp_res", 0.1f);
+                r.run (0.6, { { 0, 60, 1.0f, true } }, L, R);
+                const double out = rms (0.2, 0.5);
+                bool finite = true; for (float x : L) finite = finite && std::isfinite (x);
+                ok = ok && finite;
+                cut[k] = dB (out / (0.5 / std::sqrt (2.0)));
+            }
+            const bool lowPass = c == 0 || c == 3 || c == 4 || c == 5, highPass = c == 2;
+            if (lowPass) ok = ok && cut[0] < -20.0 && cut[0] < cut[1] - 15.0;
+            if (highPass) ok = ok && cut[1] < -20.0 && cut[1] < cut[0] - 15.0;
+            if (c == 1) ok = ok && cut[0] < -6.0 && cut[1] < -6.0;
+            says << names[c] << " " << juce::String ((int) std::lround (cut[0])) << "/" << juce::String ((int) std::lround (cut[1])) << (c < 5 ? ", " : "");
+        }
+        check (ok, "the filter, each circuit, CUTOFF at about 540 Hz (a 4 kHz tone / a 100 Hz one, dB): " + says + " (low pass: 4 kHz 20 dB down and 15 under 100 Hz; high pass the other way; band pass both down)");
+    }
+    // 3. ENV AMT: up, a note starts bright and closes; down, it starts dark and opens. VEL AMT: a soft note moves it less
+    {
+        auto run = [&] (float amt, float vel, float fvel)
+        {
+            Rig r (true, Ends::keys, true);
+            r.file (tone (sr, 1.0, 4000.0, 0.5f));
+            r.set ("sp_root", 61.0f); r.set ("sp_cutoff", amt > 0.0f ? 0.35f : 0.95f); r.set ("sp_envamt", amt); r.set ("sp_fdecay", 0.2f); r.set ("sp_fvel", fvel);
+            r.run (0.6, { { 0, 60, vel, true } }, L, R);
+            return std::pair<double, double> { dB (rms (0.005, 0.02)), dB (rms (0.4, 0.55)) };
+        };
+        const auto up = run (1.0f, 1.0f, 0.0f), down = run (-1.0f, 1.0f, 0.0f), loud = run (1.0f, 1.0f, 1.0f), soft = run (1.0f, 0.3f, 1.0f);
+        check (up.first > up.second + 15.0 && down.first < down.second - 15.0 && soft.first < loud.first - 6.0,
+               "ENV AMT up: a 4 kHz tone " + juce::String ((int) std::lround (up.first)) + " dB at the note's front, " + juce::String ((int) std::lround (up.second)) + " later; down: " + juce::String ((int) std::lround (down.first)) + " then " + juce::String ((int) std::lround (down.second))
+               + "; with VEL AMT full a soft note's front is " + juce::String ((int) std::lround (soft.first)) + " dB against a hard one's " + juce::String ((int) std::lround (loud.first)));
+    }
+    // 4. SUSTAIN at nought: the note falls over DECAY and is over; part way, it holds there
+    {
+        Rig r (true, Ends::keys, true);
+        r.file (tone (sr, 2.0, 500.0, 0.5f));
+        r.set ("sp_root", 61.0f); r.set ("sp_sustain", 0.0f); r.set ("sp_decay", 0.2f);
+        r.run (1.0, { { 0, 60, 1.0f, true } }, L, R);
+        const double front = dB (rms (0.01, 0.03)), later = dB (rms (0.7, 0.9));
+        const bool over = ! r.e.sounding();
+        Rig h (true, Ends::keys, true);
+        h.file (tone (sr, 2.0, 500.0, 0.5f));
+        h.set ("sp_root", 61.0f); h.set ("sp_sustain", 0.5f); h.set ("sp_decay", 0.2f);
+        h.run (1.0, { { 0, 60, 1.0f, true } }, L, R);
+        const double held = dB (rms (0.7, 0.9)) - dB (rms (0.002, 0.006));
+        check (later < front - 60.0 && over && std::abs (held + 6.0) < 1.0, "SUSTAIN at nought, DECAY short: " + juce::String ((int) std::lround (front)) + " dB at the front, " + juce::String ((int) std::lround (later)) + " by 0.7 s, and the note is over; SUSTAIN at half holds it " + juce::String (held, 1) + " dB under its top (-6)");
+    }
+    // 5. PITCH ENV: an octave up at the front, falling to the note over PITCH TIME, on REPITCH and on GRAIN
+    {
+        Rig r (true, Ends::keys, true);
+        r.file (tone (sr, 2.0, 1000.0, 0.5f));
+        r.set ("sp_root", 61.0f); r.set ("sp_pitch_env", 12.0f); r.set ("sp_pitch_time", 60.0f);
+        r.run (1.0, { { 0, 60, 1.0f, true } }, L, R);
+        const double front = hzIn (0.0, 0.006), settled = hzIn (0.5, 0.8);
+        check (front > 1700.0 && std::abs (settled - 1000.0) < 15.0, "PITCH ENV +12: a 1 kHz file is at " + juce::String ((int) std::lround (front)) + " Hz in its first 6 ms and " + juce::String ((int) std::lround (settled)) + " Hz half a second on");
+    }
 }
 
 static void sampleEngineTest (int& bad)
@@ -4833,14 +4929,14 @@ static void samePlaysTest (int& bad)
         const bool back = ! e.lanePlaysNotes (clap) && e.control (cx::lane (clap, kSoundKnobs)).label == "DECAY";
         e.applySetup (at, st);
         check (stored && back && e.lanePlaysNotes (clap), "PLAYS is kept with the lane's setup; a setup from before it puts the lane back on what it always played");
-        // a cell of its own on every lane's LANE grid, the same one; RUMBLE's SOURCE beside it, on the second grid
+        // a place of its own in every lane's LANE row, the same one; RUMBLE's SOURCE in that row too (the hundred and thirty-ninth build)
         bool same = true; int cell = -1;
         for (int l = 0; l < kLanes; ++l)
             for (auto& sp : e.setupParams ({ 0, l, 0 }))
-                if (sp.id == "plays") { same = same && sp.grid == 0 && (cell < 0 || sp.cell == cell); cell = sp.cell; }
+                if (sp.id == "plays") { same = same && sp.page == 0 && sp.row == 0 && (cell < 0 || sp.col == cell); cell = sp.col; }
         int rumble = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "rumble") rumble = l;
-        bool source = false; for (auto& sp : e.setupParams ({ 0, rumble, 0 })) if (sp.id == "source") source = sp.grid == 1 && sp.cell == 12;
-        check (same && cell == 15 && source, "CONFIG: PLAYS is the LANE grid's last cell on every lane; RUMBLE's SOURCE is on the second grid's last row");
+        bool source = false; for (auto& sp : e.setupParams ({ 0, rumble, 0 })) if (sp.id == "source") source = sp.page == 0 && sp.row == 0 && sp.col == 6;
+        check (same && cell == 2 && source, "CONFIG: PLAYS is in the LANE row of SETUP, beside MODEL, on every lane; RUMBLE's SOURCE is in that row too");
     }
     {
         // the clap's step at A4: on NOTES it plays A4, on HITS C3 (MIDI 60) as it always did. A plain sine on it, alone.
@@ -7741,10 +7837,12 @@ static void forgeTest (int& bad)
     };
     auto label = [&] (int k) { return juce::String (e.control (cx::lane (kick, k)).label); };
     auto inConfig = [&] (const char* id) { for (auto& sp : e.setupParams ({ 0, kick, 0 })) if (sp.id == id) return true; return false; };
+    auto onPanel = [&] (const char* id) { for (auto& sp : e.setupParams ({ 0, kick, 0 })) if (sp.id == id) return sp.onPanel; return false; };
     const juce::String was1 = label (1), was5 = label (5);
     const bool chosen = choose ("model", "KICK FORGE");
+    // (the hundred and thirty-ninth build: no LAYER; what the panel has is in CONFIG too, with its green dot)
     const bool named = chosen && label (0) == "TUNE" && label (1) == "CHARACTER" && label (2) == "IMPACT" && label (3) == "BODY" && label (4) == "GROUND" && label (5) == "POSITION" && label (6) == "TONE" && label (7) == "DRIVE"
-                       && label (8) == "DECAY" && inConfig ("layer") && inConfig ("fg_punch") && inConfig ("fg_ptime") && inConfig ("fg_click") && ! inConfig ("fg_char");
+                       && label (8) == "DECAY" && ! inConfig ("layer") && inConfig ("fg_punch") && ! onPanel ("fg_punch") && inConfig ("fg_ptime") && inConfig ("fg_click") && inConfig ("fg_char") && onPanel ("fg_char");
     // (the hundred and third build: the kick opens on KICK FORGE, and another model has its own eight there)
     juce::ignoreUnused (was1, was5);
     bool back = choose ("model", "SYNTH") && label (1) == "SHAPE" && label (5) == "ENV DECAY" && ! inConfig ("fg_punch") && inConfig ("sy_warp");
@@ -7930,7 +8028,7 @@ static void forgeTest (int& bad)
     dir.deleteRecursively();
     const bool ok = named && back && level && smooth && shaped && locked && ground && colour && position && impact && safe;
     if (! ok) ++bad;
-    std::printf ("  %s: KICK FORGE: chosen, the kick's sound places are TUNE, CHARACTER, IMPACT, BODY, GROUND, POSITION, TONE and DRIVE and the usual ones are in CONFIG, and back; CHARACTER goes from mellow to distorted "
+    std::printf ("  %s: KICK FORGE: chosen, the kick's sound places are TUNE, CHARACTER, IMPACT, BODY, GROUND, POSITION, TONE and DRIVE (in CONFIG too, with a green dot) and the usual ones are in CONFIG, and back; CHARACTER goes from mellow to distorted "
                  "with no step and within 1.5 dB of one loudness; its body is the same hit after hit; GROUND is heard between the kicks and not on them; POSITION is where in the lane's file the impact is from, and with no file the colour of its noise; IMPACT is plain in the hit; all of it up is finite\n", ok ? "ok" : "FAIL");
 }
 
@@ -8089,7 +8187,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9504,7 +9602,15 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
             {
                 Engine e; e.prepare (SR2, 256);
                 Session ses (e, false);
-                auto sp = [&] (int l, const char* id) { for (auto& x : e.setupParams ({ 0, l, 0 })) if (x.id == id) return x; return Engine::SetupParam {}; };
+                auto sp = [&] (int l, const char* id)
+                {
+                    for (auto& x : e.setupParams ({ 0, l, 0 })) if (x.id == id) return x;
+                    // (the hundred and thirty-ninth build: LAYER MODEL is kept, not in CONFIG: read from the instrument)
+                    Engine::SetupParam x;
+                    if (auto* pr = e.processorFor ({ 0, l, 0 })) if (const int i = pr->paramIndex (id); i >= 0)
+                    { x.id = id; for (auto& c : pr->allSpecs()[(size_t) i].choices) x.choices.add (c); x.value = pr->param (i)->getValue(); }
+                    return x;
+                };
                 auto name = [&] (int l, const char* id) { const auto x = sp (l, id); return x.choices[(int) std::lround (x.value * (float) (x.choices.size() - 1))].toUpperCase(); };
                 int oldN = 0;
                 juce::AudioBuffer<float> ob (2, 256);
@@ -9526,12 +9632,12 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
                 bool lists = true;
                 for (int l = 0; l < kLanes; ++l) lists = lists && sp (l, "model").choices.joinIntoString (",") == "SAMPLE,SYNTH,KICK FORGE" && sp (l, "layer_model").choices.joinIntoString (",") == "SAMPLE,SYNTH,KICK FORGE";
                 const bool before = old (5, "model", 0, 9, 6) == "SYNTH" && old (0, "model", 1, 9, 6) == "KICK FORGE" && old (10, "model", 3, 8, 6) == "SAMPLE"
-                                    && old (5, "layer_model", 7, 13, 1) == "SAMPLE" && old (6, "model", 2, 8, 5) == "KICK FORGE";
-                const bool now = old (5, "model", 0, 3, 7) == "SAMPLE" && old (0, "model", 1, 3, 7) == "SYNTH" && old (10, "layer_model", 2, 3, 7) == "KICK FORGE";
+                                    && old (6, "model", 2, 8, 5) == "KICK FORGE";       // (LAYER MODEL's old lists: not read since the hundred and thirty-ninth build, the layer unheard)
+                const bool now = old (5, "model", 0, 3, 7) == "SAMPLE" && old (0, "model", 1, 3, 7) == "SYNTH" ;
                 listsOk = lists && before && now;
                 if (! listsOk) std::printf ("    (lists %d before %d now %d)\n", (int) lists, (int) before, (int) now);
             }
-            std::printf ("  %s: every lane's MODEL and LAYER MODEL are SAMPLE, SYNTH and KICK FORGE; a snapshot from before (lists 1, 5, 6) opens each lane on its own model, and one of now keeps its own\n", listsOk ? "ok  " : "FAIL");
+            std::printf ("  %s: every lane's MODEL (and its LAYER MODEL, kept unheard) are SAMPLE, SYNTH and KICK FORGE; a snapshot from before (lists 1, 5, 6) opens each lane on its own model, and one of now keeps its own\n", listsOk ? "ok  " : "FAIL");
             if (! listsOk) ++bad;
             const bool gainOk = std::abs ((louder.early - base.early) - 6.0) < 0.2 && std::abs ((normal.early - base.early) + peakDb) < 0.2 && peakDb < -1.0;
             const bool playOk = std::abs (through.late - base.late) < 1.0 && held.late < base.late - 40.0 && std::abs (ringing.late - base.late) < 15.0;
@@ -10542,6 +10648,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     fillsInTest (bad);                  // (the hundred and thirty-sixth)
     auditTest (bad);                    // (the hundred and thirty-seventh)
     songTest (bad);                     // (the hundred and thirty-eighth)
+    sampleShapeTest (bad);              // (the hundred and thirty-ninth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -11798,6 +11905,9 @@ static juce::KeyPress keyNamed (const juce::String& n)
     return juce::KeyPress ((int) c, none, c);
 }
 
+// (the hundred and thirty-ninth build) A lane's CONFIG is four pages of eight by four (Engine::setupPage): every control in
+// its page's cells, as wide as it is, none over another or a graph, none without a place; one place for each, whatever the
+// lane, the model or any switch or menu; and the filter's row and the amp envelope's in the same columns on every model.
 // CONFIG (the ninety-fourth build), on every lane with every model and every layer model, each kind of insert, both returns
 // (SPACE on each of its models), the drum bus and the master's compressor: every control is in a cell of a four by four
 // grid, no two in one cell, none without a cell of its own; and a control has ONE cell, the same on every page that has
@@ -11837,6 +11947,46 @@ static bool configStays (juce::String& says)
                 else if (was->second != place) { ++moved; if (firstMoved.isEmpty()) firstMoved = what + ": " + name + (ghost ? " (kept)" : "") + " is at " + place + " and was at " + was->second; }
                 juce::ignoreUnused (grid);
             };
+            if (page.paged)
+            {
+                // a lane: a page of eight by four, each control as wide as it is, a graph's cells its own
+                const juce::String model = [&] { for (auto& sp : page.list) if (sp.id == "model") return sp.text.toUpperCase(); return juce::String(); }();
+                std::set<int> cells;
+                auto claim = [&] (const juce::String& name, int pg, int row, int col, int w)
+                {
+                    bool ok = pg >= 0 && pg < 4 && row >= 0 && row < 4 && col >= 0 && w >= 1 && col + w <= 8;
+                    for (int k = 0; ok && k < w; ++k) ok = cells.insert (pg * 32 + row * 8 + col + k).second;
+                    if (! ok) { ++clash; if (firstClash.isEmpty()) firstClash = what + ": " + name + " at " + juce::String (pg) + "." + juce::String (row) + "." + juce::String (col); }
+                };
+                for (auto& gr : page.graphs) claim ("a graph", gr.page, gr.row, gr.col, gr.w);
+                for (auto& sp : page.list)
+                {
+                    if (sp.group.startsWith ("EQ ")) continue;
+                    ++n;
+                    if (! sp.inGraph) claim (sp.name, sp.page, sp.row, sp.col, sp.w);
+                    else if (! std::any_of (page.graphs.begin(), page.graphs.end(), [&] (const auto& gr) { return gr.page == sp.page && gr.row == sp.row; })) { ++clash; if (firstClash.isEmpty()) firstClash = what + ": " + sp.name + " in no graph"; }
+                    const bool own = sp.id.startsWith ("sp_") || sp.id.startsWith ("sy_") || sp.id.startsWith ("fg_");
+                    const juce::String key = "lane/" + (own ? model : juce::String ("ANY")) + "/" + sp.id;
+                    const juce::String place = juce::String (sp.page) + "." + juce::String (sp.row) + "." + juce::String (sp.col) + "x" + juce::String (sp.w);
+                    const auto was = placeOf.find (key);
+                    if (was == placeOf.end()) placeOf[key] = place;
+                    else if (was->second != place) { ++moved; if (firstMoved.isEmpty()) firstMoved = what + ": " + sp.name + " is at " + place + " and was at " + was->second; }
+                    // (the filter's row and the amp's in the same columns on every model: SHAPE's first and third rows)
+                    static const std::pair<const char*, const char*> same[] = { { "sy_circuit", "sp_circuit" }, { "sy_cutoff", "sp_cutoff" }, { "sy_res", "sp_res" },
+                        { "sy_keytrack", "sp_keytrack" }, { "sy_drive", "sp_drive" }, { "sy_attack", "sp_attack" }, { "sy_sustain", "sp_sustain" }, { "sy_release", "sp_release" },
+                        { "sy_envamt", "sp_envamt" }, { "sy_pitch_env", "sp_pitch_env" }, { "fg_drive", "sp_drive" } };
+                    for (auto& [a, b] : same)
+                        if (sp.id == a || sp.id == b)
+                        {
+                            const juce::String role = juce::String ("role/") + b;
+                            if (const auto w = placeOf.find (role); w == placeOf.end()) placeOf[role] = place;
+                            else if (w->second != place) { ++moved; if (firstMoved.isEmpty()) firstMoved = what + ": " + sp.name + " is at " + place + ", not with its like at " + w->second; }
+                        }
+                }
+                if (page.unplaced > 0) { loose += page.unplaced; if (firstLoose.isEmpty()) firstLoose = what; }
+                most = std::max (most, n);
+                return;
+            }
             for (auto& sp : page.list) { if (sp.group.startsWith ("EQ ")) continue; ++n; at (sp.group, sp.name, sp.id, sp.grid, sp.cell, false); }
             for (auto& gh : page.ghosts) { ++kept; at ({}, gh.name, gh.id, gh.grid, gh.cell, true); }
             if (page.unplaced > 0) { loose += page.unplaced; if (firstLoose.isEmpty()) firstLoose = what; }
@@ -11870,16 +12020,14 @@ static bool configStays (juce::String& says)
                 if (models.size() > 1) { ses.setupByHand ({ 0, l, 0 }, "model", (float) m / (float) (models.size() - 1)); audio (2); }
                 const juce::String what = juce::String (lanes()[(size_t) l].name) + " on " + (models.isEmpty() ? juce::String ("its one model") : models[m]);
                 sweep ({ 0, l, 0 }, what);
-                // (and under every model the layer can be)
-                float layerWas = 0.0f; for (auto& sp : e.setupParams ({ 0, l, 0 })) if (sp.id == "layer_model") layerWas = sp.value;
-                e.setSetup ({ 0, l, 0 }, "layer", 0.5f); audio (1);         // (the layer's engine is listed while LAYER is up)
+                // (the hundred and thirty-ninth build: no layer. Its LAYER and LAYER MODEL turned change nothing CONFIG has)
+                e.setSetup ({ 0, l, 0 }, "layer", 0.5f); audio (1);
                 for (int k = 0; k < layers.size(); ++k)
                 {
                     e.setSetup ({ 0, l, 0 }, "layer_model", layers.size() > 1 ? (float) k / (float) (layers.size() - 1) : 0.0f); audio (1);
                     ++turned;
-                    look ({ 0, l, 0 }, what + " with its layer on " + layers[k]);
+                    look ({ 0, l, 0 }, what + " with LAYER MODEL (unused) at " + layers[k]);
                 }
-                if (layers.size() > 0) { e.setSetup ({ 0, l, 0 }, "layer_model", layerWas); audio (1); }
                 e.setSetup ({ 0, l, 0 }, "layer", 0.0f); audio (1);
             }
         }
@@ -11898,7 +12046,7 @@ static bool configStays (juce::String& says)
         sweep ({ 4, 0, 0 }, "the master's COMPRESSOR");
         sweep ({ Engine::kMixPage, 0, 0 }, "the MIX");
         says = "CONFIG, on " + juce::String (panels) + " panels (every lane on every model, every insert, the returns, the drum bus, the master's compressor) and " + juce::String (turned)
-                + " settings of them (every layer model under every model; every switch and menu turned through all it has): every control is in a cell of a four by four grid, no two in one"
+                + " settings of them (every switch and menu turned through all it has): every control is in its cells (a lane's, four pages of eight by four; the rest, grids of four by four), no two in one"
                 + (clash > 0 ? " (FAILS " + juce::String (clash) + " times, first: " + firstClash + ")" : juce::String())
                 + ", none without a cell of its own" + (loose > 0 ? " (FAILS: " + juce::String (loose) + ", first on " + firstLoose + ")" : juce::String())
                 + "; and each of the " + juce::String ((int) placeOf.size()) + " controls is in one cell wherever it is" + (moved > 0 ? " (FAILS " + juce::String (moved) + " times, first: " + firstMoved + ")" : juce::String())
@@ -12804,15 +12952,17 @@ static int uiTest()
         auto seen = [&] (Engine::Target at)
         {
             Seen sn; const auto list = e.setupParams (at);
+            std::set<int> counted;      // (a row of choices is a key a choice: one control)
             for (auto& h : sc.testHits())
             {
-                if (! Screen::testIsSetup (h) || h.a < 0 || h.a >= (int) list.size()) continue;
-                ++sn.n; if (list[(size_t) h.a].grid / 2 == sc.testCfgView()) ++sn.onView;
+                if (! (Screen::testIsSetup (h) || Screen::testIsCfgSeg (h)) || h.a < 0 || h.a >= (int) list.size()) continue;
                 if (at.kind == 0 && h.r.getBottom() > sc.testEqTop() + 0.5f) sn.above = false;
+                if (! counted.insert (h.a).second) continue;
+                ++sn.n; if (list[(size_t) h.a].grid / 2 == sc.testCfgView()) ++sn.onView;
             }
             return sn;
         };
-        auto inGrids = [&] (Engine::Target at, int view) { int n = 0; for (auto& sp : e.setupParams (at)) if (sp.grid >= 0 && sp.grid / 2 == view) ++n; return n; };
+        auto inGrids = [&] (Engine::Target at, int view) { int n = 0; for (auto& sp : e.setupParams (at)) if (sp.grid >= 0 && sp.grid / 2 == view && ! sp.inGraph) ++n; return n; };
         const auto v0 = seen (t);
         const bool first = sc.testCfgView() == 0 && v0.n > 8 && v0.n == inGrids (t, 0) && v0.onView == v0.n && v0.above;
         click (keyOf (2)); draw();
@@ -12834,7 +12984,7 @@ static int uiTest()
         for (auto& sp : e.setupParams (t)) if (sp.id == "model") if (const int at = sp.choices.indexOf ("SAMPLE"); at >= 0) ses.setupByHand (t, "model", (float) at / (float) std::max (1, sp.choices.size() - 1));
         audio (4);
         // (on SAMPLE with no layer the lane has two views: LANE and MOTION, SAMPLE's SOURCE and PLAY)
-        for (int v = 0; v < 3; ++v) { if (inGrids (t, v) == 0) continue; sc.testCfgScroll (v); sc.showConfig (t); draw(); const auto sn = seen (t); strip = strip && sn.above && sn.n == inGrids (t, v) && sn.n > 0; }
+        for (int v = 0; v < 4; ++v) { if (inGrids (t, v) == 0) continue; sc.testCfgScroll (v); sc.showConfig (t); draw(); const auto sn = seen (t); strip = strip && sn.above && sn.n == inGrids (t, v) && sn.n > 0; }
         // the view kept on an effect's page, where MOTION is the right of the third too; and no key for the second there
         sc.testCfgScroll (2); draw();
         int tapeAt = -1; for (int ty = 0; ty < (int) effects().size(); ++ty) if (juce::String (effects()[(size_t) ty].name) == "TAPE") tapeAt = ty;
@@ -12857,7 +13007,86 @@ static int uiTest()
         for (auto& sp : e.setupParams (t)) if (sp.id == "model") if (const int at = sp.choices.indexOf ("DUB WASH"); at >= 0) ses.setupByHand (t, "model", (float) at / (float) std::max (1, sp.choices.size() - 1));
         audio (4); sc.testCfgScroll (0); sc.hideConfig(); draw(); wav.deleteFile();
         if (! (first && second && third && strip && kept && follows)) std::printf ("        (first %d second %d third %d strip %d kept %d follows %d; %d of %d, %d of %d, %d of %d)\n", first, second, third, strip, kept, follows, v0.n, inGrids (t, 0), v1.n, inGrids (t, 1), v2.n, inGrids (t, 2));
-        check (first && second && third && strip && kept && follows, "CONFIG's three views: the keys 1 2 3 bring each up, and what can be turned is that view's two grids and no other's; every control is above the EQ, with a sample's strip on the display too; the view is kept on an effect's page (MOTION the right of the third there as well, and no key for a second view); the E16 on a page of CONFIG brings up the view its first knob is on");
+        check (first && second && third && strip && kept && follows, "CONFIG's pages: the keys bring each up, and what can be turned is that page's and no other's; every control is above the EQ, with a sample on the lane too; the view is kept on an effect's page (MOTION the right of the third there as well, and no key for a second view); the E16 on a page of CONFIG brings up the view its first knob is on");
+    }
+    // (the hundred and thirty-ninth build) A lane's CONFIG is one frame: its display the same place and size, its EQ where it was,
+    // and what every model has (MODEL, ECHO PROB, LANE RES, MOTION 1's WAVE, NOTE ENVELOPE's ATTACK) in the same place, on every
+    // model and every page; the four keys bring their pages up; a menu's plate pressed opens its list, and a choice in it is
+    // set and the list put away; a key of a row of choices sets it; NOTE ENVELOPE's graph dragged at its attack moves ATTACK.
+    {
+        int lead = -1; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "lead") lead = l;
+        const Engine::Target t { 0, lead, 0 };
+        sc.setPage (Screen::pMain); ses.activeLane = lead; sc.showConfig (t); sc.testCfgScroll (0); draw();
+        auto setupOf = [&] (const char* id) { for (auto& sp : e.setupParams (t)) if (sp.id == id) return sp; return Engine::SetupParam {}; };
+        const float modelWas = setupOf ("model").value;
+        auto setModel = [&] (const char* m) { const auto sp = setupOf ("model"); if (const int at = sp.choices.indexOf (m); at >= 0) ses.setupByHand (t, "model", (float) at / (float) std::max (1, sp.choices.size() - 1)); audio (2); };
+        auto hitOf = [&] (const char* id)
+        {
+            const auto list = e.setupParams (t);
+            for (auto& h : sc.testHits())
+                if ((Screen::testIsSetup (h) || Screen::testIsCfgSeg (h)) && h.a >= 0 && h.a < (int) list.size() && list[(size_t) h.a].id == id) return h.r;
+            return juce::Rectangle<float>();
+        };
+        juce::Rectangle<float> disp0; float eq0 = -1.0f; bool frame = true; int seenAt = 0;
+        std::map<juce::String, juce::Rectangle<float>> placed;
+        juce::String moved;
+        for (const char* m : { "SYNTH", "SAMPLE", "KICK FORGE" })
+        {
+            setModel (m);
+            for (int v = 0; v < 4; ++v)
+            {
+                sc.testCfgScroll (v); sc.showConfig (t); draw();
+                const auto d = sc.testCfgDisplayRect();
+                if (eq0 < 0.0f) { disp0 = d; eq0 = sc.testEqTop(); }
+                else if (d != disp0 || std::abs (sc.testEqTop() - eq0) > 0.5f) { frame = false; if (moved.isEmpty()) moved = juce::String (m) + " page " + juce::String (v + 1) + ": the display or the EQ"; }
+                for (const char* id : { "model", "echo_prob", "res", "m1_src", "env_attack" })
+                {
+                    const auto r = hitOf (id);
+                    if (r.isEmpty()) continue;
+                    ++seenAt;
+                    const juce::String key = juce::String (id) + "@" + juce::String (v);
+                    if (const auto w = placed.find (key); w == placed.end()) placed[key] = r;
+                    else if (w->second != r) { frame = false; if (moved.isEmpty()) moved = juce::String (m) + ": " + id; }
+                }
+            }
+        }
+        frame = frame && disp0.getHeight() == 200.0f && disp0.getWidth() == 544.0f && seenAt == 15;
+        // the four keys
+        bool tabs = true;
+        for (int v = 3; v >= 0; --v)
+        {
+            juce::Point<float> k; for (auto& h : sc.testHits()) if (Screen::testIsCfgView (h, v)) k = h.r.getCentre();
+            click (k); draw();
+            tabs = tabs && sc.testCfgView() == v;
+        }
+        // a menu: SYNTH's CHORD, on SETUP
+        setModel ("SYNTH"); sc.testCfgScroll (0); sc.showConfig (t); draw();
+        const auto chordWas = setupOf ("sy_chord");
+        click (hitOf ("sy_chord").getCentre()); draw();
+        const bool opened = sc.testCfgMenuOf() >= 0;
+        juce::Point<float> third; for (auto& h : sc.testHits()) if (Screen::testIsCfgMenu (h) && h.a == 2) third = h.r.getCentre();
+        click (third); draw();
+        const bool chosen = opened && sc.testCfgMenuOf() < 0 && setupOf ("sy_chord").text == chordWas.choices[2];
+        ses.setupByHand (t, "sy_chord", chordWas.value);
+        // a row of choices: SAMPLE's METHOD, STRETCH
+        setModel ("SAMPLE"); sc.testCfgScroll (0); sc.showConfig (t); draw();
+        { const auto list = e.setupParams (t); for (auto& h : sc.testHits()) if (Screen::testIsCfgSeg (h) && h.a < (int) list.size() && list[(size_t) h.a].id == "sp_method" && h.b == 1) { click (h.r.getCentre()); break; } }
+        draw();
+        const bool segSet = setupOf ("sp_method").text.toUpperCase() == "STRETCH";
+        ses.setupByHand (t, "sp_method", 0.0f);
+        // NOTE ENVELOPE's graph, at its attack: dragged to the right, a longer ATTACK
+        sc.testCfgScroll (3); sc.showConfig (t); draw();
+        juce::Rectangle<float> gr; for (auto& h : sc.testHits()) if (Screen::testIsCfgGraph (h)) gr = h.r;
+        const float attackWas = setupOf ("env_attack").value;
+        const auto inner = gr.reduced (6.0f, 6.0f);
+        const juce::Point<float> atAttack (inner.getX() + 0.25f * attackWas * inner.getWidth(), inner.getY());
+        dragBy (atAttack, 20.0f, 0.0f); draw();
+        const bool graphed = ! gr.isEmpty() && setupOf ("env_attack").value > attackWas + 0.05f;
+        ses.setupByHand (t, "env_attack", attackWas);
+        ses.setupByHand (t, "model", modelWas); audio (2);
+        sc.testCfgScroll (0); sc.hideConfig(); draw();
+        if (! (frame && tabs && chosen && segSet && graphed)) std::printf ("        (frame %d [%s, %d seen, display %.0f x %.0f] tabs %d menu %d/%d seg %d graph %d)\n", frame, moved.toRawUTF8(), seenAt, disp0.getWidth(), disp0.getHeight(), tabs, opened, chosen, segSet, graphed);
+        check (frame && tabs && chosen && segSet && graphed, "a lane's CONFIG is one frame: on SYNTH, SAMPLE and KICK FORGE and each of the four pages, the display is 544 by 200 in one place, the EQ in one place, and MODEL, ECHO PROB, LANE RES, MOTION 1's WAVE and NOTE ENVELOPE's ATTACK each in one place; the keys 1 SETUP to 4 MOTION bring their pages up; CHORD's plate pressed opens its list, and a choice pressed is set and the list put away; METHOD's STRETCH key sets it; NOTE ENVELOPE's graph dragged at its attack lengthens ATTACK");
     }
     // 2a4b. (the ninety-fifth build) THE MIX. The key MIX, under the mix's bars on the master's display, opens its page: a
     // fader a lane, one for each return and the drum bus; a fader dragged moves that lane's fader and no knob of the lane;
@@ -15578,16 +15807,17 @@ static int uiTest()
         // (the hundredth build: on SAMPLE the panel has SAMPLE's eight, and the lane's usual knobs are in CONFIG: each is read where it is)
         auto valueOf = [&] (const char* id) { for (int k = 0; k < kLaneKnobs; ++k) if (juce::String (e17.laneKnob (lane, k).param) == id) return e17.target (cx::lane (lane, k)); return setupOf (id).value; };
         juce::ignoreUnused (knobOf);
-        // (choosing SAMPLE by hand puts the layer out, as KICK FORGE does: put back, for PLAIN to take out)
-        e17.setSetup (t, "layer", 0.5f); e17.setSetup (t, "split", 1.0f);
-        // (the hundred and third build: the lane's own that stand between the file and what is heard, DENSITY, FILTER, LAYER,
-        // SPLIT, the pocket and GATE, which PLAIN puts in the middle, as played)
+        // (the hundred and thirty-ninth build: no layer. SAMPLE's SHAPE put where it changes the sound, for PLAIN to take out)
+        e17.setSetup (t, "sp_cutoff", 0.3f); e17.setSetup (t, "sp_sustain", 0.2f); e17.setSetup (t, "sp_pitch_env", 0.8f); e17.setSetup (t, "sp_envamt", 0.9f);
+        // (the hundred and third build: the lane's own that stand between the file and what is heard, DENSITY, FILTER, the
+        // pocket and GATE, which PLAIN puts in the middle, as played)
         s17.userSet (cx::lane (lane, 9), 0.4f); s17.userSet (cx::lane (lane, 10), 0.2f); s17.userSet (cx::lane (lane, 8), 0.9f);
-        const bool before = valueOf ("density") > 0.1f && valueOf ("filter") < 0.4f && valueOf ("gate") > 0.6f && valueOf ("layer") > 0.1f && setupOf ("split").value > 0.9f;
-        if (! before) std::printf ("    (before PLAIN: density %.3f filter %.3f gate %.3f layer %.3f split %.3f)\n", valueOf ("density"), valueOf ("filter"), valueOf ("gate"), valueOf ("layer"), setupOf ("split").value);
+        const bool before = valueOf ("density") > 0.1f && valueOf ("filter") < 0.4f && valueOf ("gate") > 0.6f && setupOf ("sp_cutoff").value < 0.5f && setupOf ("sp_sustain").value < 0.5f;
+        if (! before) std::printf ("    (before PLAIN: density %.3f filter %.3f gate %.3f cutoff %.3f sustain %.3f)\n", valueOf ("density"), valueOf ("filter"), valueOf ("gate"), setupOf ("sp_cutoff").value, setupOf ("sp_sustain").value);
         click17 (plainAt());
-        const bool set = valueOf ("density") < 0.001f && std::abs (valueOf ("filter") - 0.5f) < 0.001f && std::abs (valueOf ("gate") - 0.5f) < 0.001f && valueOf ("layer") < 0.001f && valueOf ("pocket_depth") < 0.001f
-                         && std::abs (setupOf ("split").value - 0.5f) < 0.01f && setupOf ("sp_root").text == "C1"
+        const bool set = valueOf ("density") < 0.001f && std::abs (valueOf ("filter") - 0.5f) < 0.001f && std::abs (valueOf ("gate") - 0.5f) < 0.001f && valueOf ("pocket_depth") < 0.001f
+                         && setupOf ("sp_cutoff").value > 0.999f && setupOf ("sp_sustain").value > 0.999f && std::abs (setupOf ("sp_pitch_env").value - 0.5f) < 0.001f && std::abs (setupOf ("sp_envamt").value - 0.5f) < 0.001f
+                         && setupOf ("sp_root").text == "C1"
                          && setupOf ("sp_play").text == "THROUGH" && valueOf ("sp_size") > 0.999f && std::abs (valueOf ("sp_scan") - 0.5f) < 0.001f && std::abs (setupOf ("sp_gain").value - 0.5f) < 0.001f && setupOf ("sp_norm").value < 0.5f
                          && e17.target (cx::lane (lane, cx::kEqLow)) == 0.5f;
         const bool told = sc17.testCfgNote().contains ("PLAIN") && sc17.testCfgNote().contains ("C1 PLAYS IT AT ITS OWN PITCH") && sc17.testBarNote().contains ("PLAIN");
@@ -15610,10 +15840,10 @@ static int uiTest()
         }
         if (! truePeak) std::printf ("    (PEAK of a left-only file %.1f dB, of two opposed channels %.1f dB: both should be -6.0)\n", peakLeft, peakTurned);
         const bool ok = notYet && noFile && there && before && set && told && notRumble && truePeak;
-        check (ok, "PLAIN, beside LOAD in the CONFIG of a lane that plays a sample (not without one): pressed, the filter is open, the layer and its crossover are out, the note is whole, the EQ flat, SAMPLE's own at rest, and ROOT is put "
+        check (ok, "PLAIN, beside LOAD in the CONFIG of a lane that plays a sample (not without one): pressed, the filter is open (the lane's and SAMPLE's own), no pitch envelope, the note is whole and held at its top, the EQ flat, SAMPLE's own at rest, and ROOT is put "
                    "on the lane's first step so that it plays the sample at its own pitch; CONFIG and the bar say so; the file's loudest point and its root are known");
-        if (! ok) std::printf ("    (not yet %d no file %d there %d [root %s peak %.1f] before %d set %d [root %s split %.2f] told %d [%s] rumble %d)\n", (int) notYet, (int) noFile, (int) there, says.root.toRawUTF8(), says.peakDb, (int) before, (int) set,
-                               setupOf ("sp_root").text.toRawUTF8(), setupOf ("split").value, (int) told, sc17.testCfgNote().toRawUTF8(), (int) notRumble);
+        if (! ok) std::printf ("    (not yet %d no file %d there %d [root %s peak %.1f] before %d set %d [root %s cutoff %.2f] told %d [%s] rumble %d)\n", (int) notYet, (int) noFile, (int) there, says.root.toRawUTF8(), says.peakDb, (int) before, (int) set,
+                               setupOf ("sp_root").text.toRawUTF8(), setupOf ("sp_cutoff").value, (int) told, sc17.testCfgNote().toRawUTF8(), (int) notRumble);
         // TRANSITION, in the bar: FIRE and ARM are there; ARM pressed is lit and pressed again is out; with the clock stopped FIRE
         // is the hit at once (no line is waited for); BARS steps 8, 16, 4; T and G are FIRE and ARM.
         {
@@ -17614,7 +17844,7 @@ static int midiTest()
         for (int i = 0; i < (int) list.size() && i < e16::kCfgPer; ++i)
         {
             if (knobAt < 0 && list[(size_t) i].kind == Kind::Knob) knobAt = i;
-            if (listAt < 0 && list[(size_t) i].kind == Kind::List && list[(size_t) i].choices.size() > 2) listAt = i;
+            if (listAt < 0 && list[(size_t) i].kind == Kind::List && list[(size_t) i].choices.size() > 2 && list[(size_t) i].id != "model") listAt = i;     // (the hundred and thirty-ninth build: MODEL is first, and changing it changes what comes after it on SETUP)
             if (switchAt < 0 && list[(size_t) i].kind == Kind::Toggle) switchAt = i;
         }
         const juce::String cfgTitle = said (5);
@@ -17655,6 +17885,8 @@ static int midiTest()
         const juce::String toPage1 = turns(); out.clear();
         press (16, e16::kOpenKey); ticks (1);
         const juce::String shut = turns(); out.clear();
+        if (! (named && told && turned && title2.startsWith ("BAS CFG 2/") && list.size() > 12 && first2 == list[12].name.removeCharacters (" ").toUpperCase().substring (0, 4).trim()))
+            std::printf ("    (named %d told %d turned %d [knob %d list %d] page 2 %s, its first %s, the list's thirteenth %s)\n", (int) named, (int) told, (int) turned, knobAt, listAt, title2.toRawUTF8(), first2.toRawUTF8(), list.size() > 12 ? list[12].name.toRawUTF8() : "");
         check (toCfg == "B0=0 B32=1 P8" && cfgTitle == "BAS CFG 1/" + juce::String (((int) list.size() + 11) / 12) && named && told && turned && toPage2 == "P9" && title2.startsWith ("BAS CFG 2/")
                    && first2 == list[12].name.removeCharacters (" ").toUpperCase().substring (0, 4).trim() && toPage1 == "P8" && shut == "B0=0 B32=0 P5" && ! ses.cfgOpen,
                "OPEN on BASS opens its CONFIG and turns the E16 to it (" + toCfg + ", " + cfgTitle + ": " + juce::String ((int) list.size()) + " controls, twelve to a page, each named and told its value); a knob and a list are turned from it and left where the hand put them; PAGE + and PAGE - ("

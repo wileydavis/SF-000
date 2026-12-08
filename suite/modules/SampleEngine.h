@@ -34,6 +34,13 @@ inline juce::String noteName (int n) { static const char* const k[] = { "C", "C#
 // The parameters, in the order they are appended (never moved: a snapshot is read by id, a session by place).
 std::vector<ParamSpec> params();
 inline std::vector<ParamSpec> with (std::vector<ParamSpec> v) { const auto e = params(); v.insert (v.end(), e.begin(), e.end()); return v; }
+// (SF-000, the hundred and thirty-ninth build) SHAPE: a filter on every note (SYNTH's six circuits), its envelope, a pitch
+// envelope, and the amp envelope's DECAY and SUSTAIN. Appended after everything else every lane has (shapeWith, last in
+// Lane.cpp), so no control that was before them moves. As they open, the filter is open and the note holds at full: nothing
+// sounds different until one is turned.
+constexpr int kShapeCount = 12;
+std::vector<ParamSpec> shapeParams();
+inline std::vector<ParamSpec> shapeWith (std::vector<ParamSpec> v) { const auto e = shapeParams(); v.insert (v.end(), e.begin(), e.end()); return v; }
 
 // SCAN's knob as a pace: at the left nothing moves, in the middle as recorded, at the right four times.
 inline float scanPace (float k) { return k <= 0.5f ? k * 2.0f : std::pow (4.0f, (k - 0.5f) * 2.0f); }
@@ -132,6 +139,8 @@ public:
         int method = -1, notes = -1, play = -1, choke = -1, cycle = -1, vels = -1, vary = -1;
         int rate = -1, pspread = -1, shape = -1, gsync = -1, bars = -1, warp = -1, lock = -1;
         int cut0 = -1, ws0 = -1, wd0 = -1;
+        int circuit = -1, cutoff = -1, res = -1, keytrack = -1, envamt = -1, fdecay = -1, fattack = -1, fvel = -1;      // (SHAPE)
+        int pitchEnv = -1, pitchTime = -1, decay = -1, sustain = -1;
         bool ok() const { return tune >= 0 && cut0 >= 0 && wd0 >= 0; }
     } ids;
 
@@ -161,6 +170,12 @@ private:
         double lastToEnd = 1.0e30;  // REPITCH: how far it was from its end a sample ago
         bool stopping = false;
         Noise rng;
+        // (SHAPE) the amp envelope past its attack, falling to SUSTAIN; the filter's envelope; the pitch envelope's semitones
+        bool decaying = false;
+        float velRaw = 1.0f, fenv = 0.0f, pitchEnvSt = 0.0f;
+        int fenvStage = 0;          // 0 rising, 1 falling
+        struct Filt { Svf svf, svf2; Ladder ladder; DiodeLadder303 dl; } filt[2];
+        float cutNow = 18000.0f;
     };
     struct Grain { bool on = false; int voice = -1; double pos = 0.0, step = 1.0; int len = 0, age = 0; float amp = 0.0f, pan = 0.5f, st = 0.0f; };
     struct VoiceGrains { std::array<Grain, 24> g; };
@@ -176,6 +191,8 @@ private:
     void renderGrain (Voice& v, int vi, float* L, float* R, int n, int syncAt);
     float read (int ch, double pos, double rate) const;
     void publish();
+    void shapeVoice (Voice& v, float* L, float* R, int n);       // (SHAPE: the note's filter, over what it played)
+    void filterSet (Voice& v);
 
     // the block's settings
     struct Block
@@ -190,6 +207,12 @@ private:
         smp::SliceMap slices;
         smp::WarpMap map;
         double loopA = 0.0, loopB = 0.0, xfadeLen = 0.0;
+        // (SHAPE)
+        int circuit = 0;
+        float cutoff = 1.0f, res = 0.1f, keytrack = 0.0f, envamt = 0.0f, fdecay = 0.35f, fattack = 0.0f, fvel = 0.0f;
+        float pitchEnv = 0.0f, pitchTime = 60.0f, decay = 0.5f, sustain = 1.0f;
+        bool filterOn = false;
+        float decK = 1.0f, pitchK = 0.0f;
     } blk;
 
     const SampleData* smpNow = nullptr;
@@ -211,7 +234,7 @@ private:
     // STRETCH
     struct Stretcher { signalsmith::stretch::SignalsmithStretch<float> s { 0x5F3759DFL }; bool busy = false; float lastSt = 1.0e9f; };      // (a seed of its own: the same notes stretch the same way every time)
     std::array<Stretcher, smp::kStretchers> stretchers;
-    juce::AudioBuffer<float> inBuf, outBuf, voiceBuf;
+    juce::AudioBuffer<float> inBuf, outBuf, voiceBuf, shapeBuf;
 
     // ---- the display's own (message thread)
     struct Drag { int what = 0; int index = -1; float grab = 0.0f; };       // what: 0 none, 1 START, 2 END, 3 a marker, 4 a warp marker, 5 the overview, 6 LOOP START, 7 LOOP END, 8 GRAIN's POSITION

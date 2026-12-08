@@ -7152,8 +7152,54 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine:* the file says nothing of the stems' own sound: it can be shared. Its chips say where they came from
        (`"song"`, FORMAT.md).
 
+## CONFIG in one frame, four pages; no layer; SAMPLE's SHAPE (Dec 8): the hundred and thirty-ninth build
+
+822. **You**, Dec 8: "Let's fix the config pages. Right now controls move again because the display screen changes size.
+     So let's start by creating a fixed layout with a standard display screen size, Control area, and EQ area for all
+     lanes. Then let's rethink how we organize the controls. Here's a rough concept for how my brain thinks of it: Page 1
+     is setup. So model selection and any parameters that affect how the module works (so granular, repitch, stretch for
+     sampler, etc.) Page 2 is sound source control. So waves, oscilators, sample editing, etc. Page 3 is modulation. So
+     filter, envelopes, etc. Page 4 is motion. All the automated LFOs and Envelopes. We can also ditch the idea that the
+     config page needs to be controlled via hardware. My goal for a performance will be to dial in all the sounds (or
+     modify them via snapshot recall). The lanes main 16 knobs will be used for hardware performance control, but the
+     config page menu can now be optimized for screen-based workflow. As such, we can make more efficient use of space,
+     create more consistent controls and make thwem visually more pleasing." Then, to the design: "1. Shape is a good
+     name 2. Honestly, I never use the layer system. I wonder if we just got rid of it. Might simplify things a bit. 3.
+     Setup is fine for Pocket 4. The display can change, it just needs to keep its footprint. 5. Can we add more shape
+     controls to the sampler?" And: "build it. and no need to review along the way, build 1-4".
+     - *Mine:* a lane's frame is fixed in pixels: the display 544 by 200 for every model (SYNTH's gave up 30, SAMPLE's wave
+       takes the 44 it gains, the Forge's fills it), the file row one line (a long line ends in dots, no longer running on
+       under the keys), the page at a fixed height, eight cells of 68 by 80, and the EQ at the foot where it was.
+     - *Mine:* the page's places as the design canvas had them, which you approved, with SYNTH's SPACE (not on the canvas)
+       at the end of SETUP's SYNTH row and RUMBLE's SOURCE at the end of LANE.
+     - *Mine:* a control on the lane's panel too is the same control in CONFIG with a green dot, not a ring marked ON
+       PANEL; a cell with nothing in it is drawn faintly, dashed. No ghosts on a lane's page.
+     - *Mine:* a menu's plate pressed opens its list over the page (columns of fourteen, the one it is set to lit), and
+       dragged it steps through as before; two choices in one cell (PLAYS) are one key that says which, pressed for the
+       other; PLAY, NOTES and METHOD are a key a choice.
+     - *Mine:* the graphs dragged at the nearest point, a quarter of the width a control's whole turn: SYNTH's wave
+       envelope (W TIME and W PLACE, which are not cells of their own now) and NOTE ENVELOPE.
+     - *Mine:* SHAPE's and MOTION's displays are drawn by the screen from the controls (the filter's curve and how far its
+       envelope takes it, the envelopes; the MOTIONs' waves and what they move), SETUP's and SOURCE's are the model's own.
+     - *Mine:* the layer is gone from CONFIG and from the sound, but LAYER MODEL, LAYER, SPLIT and SPLIT HZ are kept in
+       their places: removing them would move every parameter after them, and with them what each MOTION moves. A
+       snapshot that had a layer now plays its model alone.
+     - *Mine:* SAMPLE's SHAPE is twelve controls appended after everything every lane has (so nothing before them moves):
+       CIRCUIT (SYNTH's six), CUTOFF, RES, KEY TRACK, ENV AMT (either way), ENV DECAY, ENV ATTACK, VEL AMT, PITCH ENV,
+       PITCH TIME, DECAY, SUSTAIN. The filter is each note's, at the lane's rate (DIODE tops out near 6 kHz there); it is
+       out of the way entirely while CUTOFF is right up and ENV AMT in the middle, so SAMPLE prints exactly as before.
+       DRIVE stays SAMPLE's own, after the notes, beside the filter on the page. PLAIN puts SHAPE back at rest.
+     - *Mine:* PATCH double-clicked goes back to the lane's own patch, not the list's first: on SETUP now, it is where a
+       hand lands first.
+     - Effects and returns keep their grids for now; they get this frame next.
+
 ## Not verified
 
+- **CONFIG's frame (822)** is checked on every lane, model, page and switch (`--cfgcheck`), and on the drawn screen: the
+  display and the EQ in one place on every model and page, the common controls in one place, the keys, a menu, a row of
+  choices and NOTE ENVELOPE's graph by the mouse. Not on the Mac, and not by your hand: whether the menus open where your
+  eye expects them, and whether the knobs are big enough to grab, are yours to say. SAMPLE's SHAPE is checked by
+  measurement (each circuit, both ways of ENV AMT, VEL AMT, SUSTAIN, PITCH ENV), not by ear.
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
   when, under MUTE and OUT ONLY, a channel changed, MOTION as a CC, the session); the sender's thread and the devices
   are not. The first time: one lane to the OXI on its MIDI-to-CV, the OXI set to take that channel, and listen to

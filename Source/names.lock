@@ -1230,6 +1230,13 @@ BASS	sp_base	G6
 BASS	sp_base	G7
 BASS	sp_base	G8
 BASS	sp_choke
+BASS	sp_circuit
+BASS	sp_circuit	CLEAN BP
+BASS	sp_circuit	CLEAN HP
+BASS	sp_circuit	CLEAN LP
+BASS	sp_circuit	DIODE
+BASS	sp_circuit	LADDER
+BASS	sp_circuit	MS-20
 BASS	sp_count
 BASS	sp_cut01
 BASS	sp_cut02
@@ -1263,14 +1270,20 @@ BASS	sp_cut29
 BASS	sp_cut30
 BASS	sp_cut31
 BASS	sp_cut32
+BASS	sp_cutoff
 BASS	sp_cycle
 BASS	sp_cycle	OFF
 BASS	sp_cycle	RANDOM
 BASS	sp_cycle	ROUND
+BASS	sp_decay
 BASS	sp_drive
 BASS	sp_end
+BASS	sp_envamt
+BASS	sp_fattack
+BASS	sp_fdecay
 BASS	sp_fin
 BASS	sp_fout
+BASS	sp_fvel
 BASS	sp_gain
 BASS	sp_gsync
 BASS	sp_gsync	1/16
@@ -1278,6 +1291,7 @@ BASS	sp_gsync	1/32
 BASS	sp_gsync	1/4
 BASS	sp_gsync	1/8
 BASS	sp_gsync	FREE
+BASS	sp_keytrack
 BASS	sp_lend
 BASS	sp_lock
 BASS	sp_lock	BAR
@@ -1292,6 +1306,8 @@ BASS	sp_norm
 BASS	sp_notes
 BASS	sp_notes	PITCH
 BASS	sp_notes	SLICES
+BASS	sp_pitch_env
+BASS	sp_pitch_time
 BASS	sp_play
 BASS	sp_play	HELD
 BASS	sp_play	THROUGH
@@ -1299,6 +1315,7 @@ BASS	sp_pos
 BASS	sp_pspread
 BASS	sp_rate
 BASS	sp_release
+BASS	sp_res
 BASS	sp_rev
 BASS	sp_root
 BASS	sp_root	A#-1
@@ -1441,6 +1458,7 @@ BASS	sp_sliceby	MARKERS
 BASS	sp_sliceby	ONSETS
 BASS	sp_spread
 BASS	sp_start
+BASS	sp_sustain
 BASS	sp_tune
 BASS	sp_vary
 BASS	sp_vels
@@ -3905,6 +3923,13 @@ KICK	sp_base	G6
 KICK	sp_base	G7
 KICK	sp_base	G8
 KICK	sp_choke
+KICK	sp_circuit
+KICK	sp_circuit	CLEAN BP
+KICK	sp_circuit	CLEAN HP
+KICK	sp_circuit	CLEAN LP
+KICK	sp_circuit	DIODE
+KICK	sp_circuit	LADDER
+KICK	sp_circuit	MS-20
 KICK	sp_count
 KICK	sp_cut01
 KICK	sp_cut02
@@ -3938,14 +3963,20 @@ KICK	sp_cut29
 KICK	sp_cut30
 KICK	sp_cut31
 KICK	sp_cut32
+KICK	sp_cutoff
 KICK	sp_cycle
 KICK	sp_cycle	OFF
 KICK	sp_cycle	RANDOM
 KICK	sp_cycle	ROUND
+KICK	sp_decay
 KICK	sp_drive
 KICK	sp_end
+KICK	sp_envamt
+KICK	sp_fattack
+KICK	sp_fdecay
 KICK	sp_fin
 KICK	sp_fout
+KICK	sp_fvel
 KICK	sp_gain
 KICK	sp_gsync
 KICK	sp_gsync	1/16
@@ -3953,6 +3984,7 @@ KICK	sp_gsync	1/32
 KICK	sp_gsync	1/4
 KICK	sp_gsync	1/8
 KICK	sp_gsync	FREE
+KICK	sp_keytrack
 KICK	sp_lend
 KICK	sp_lock
 KICK	sp_lock	BAR
@@ -3967,6 +3999,8 @@ KICK	sp_norm
 KICK	sp_notes
 KICK	sp_notes	PITCH
 KICK	sp_notes	SLICES
+KICK	sp_pitch_env
+KICK	sp_pitch_time
 KICK	sp_play
 KICK	sp_play	HELD
 KICK	sp_play	THROUGH
@@ -3974,6 +4008,7 @@ KICK	sp_pos
 KICK	sp_pspread
 KICK	sp_rate
 KICK	sp_release
+KICK	sp_res
 KICK	sp_rev
 KICK	sp_root
 KICK	sp_root	A#-1
@@ -4116,6 +4151,7 @@ KICK	sp_sliceby	MARKERS
 KICK	sp_sliceby	ONSETS
 KICK	sp_spread
 KICK	sp_start
+KICK	sp_sustain
 KICK	sp_tune
 KICK	sp_vary
 KICK	sp_vels
@@ -4644,6 +4680,13 @@ LEAD	sp_base	G6
 LEAD	sp_base	G7
 LEAD	sp_base	G8
 LEAD	sp_choke
+LEAD	sp_circuit
+LEAD	sp_circuit	CLEAN BP
+LEAD	sp_circuit	CLEAN HP
+LEAD	sp_circuit	CLEAN LP
+LEAD	sp_circuit	DIODE
+LEAD	sp_circuit	LADDER
+LEAD	sp_circuit	MS-20
 LEAD	sp_count
 LEAD	sp_cut01
 LEAD	sp_cut02
@@ -4677,14 +4720,20 @@ LEAD	sp_cut29
 LEAD	sp_cut30
 LEAD	sp_cut31
 LEAD	sp_cut32
+LEAD	sp_cutoff
 LEAD	sp_cycle
 LEAD	sp_cycle	OFF
 LEAD	sp_cycle	RANDOM
 LEAD	sp_cycle	ROUND
+LEAD	sp_decay
 LEAD	sp_drive
 LEAD	sp_end
+LEAD	sp_envamt
+LEAD	sp_fattack
+LEAD	sp_fdecay
 LEAD	sp_fin
 LEAD	sp_fout
+LEAD	sp_fvel
 LEAD	sp_gain
 LEAD	sp_gsync
 LEAD	sp_gsync	1/16
@@ -4692,6 +4741,7 @@ LEAD	sp_gsync	1/32
 LEAD	sp_gsync	1/4
 LEAD	sp_gsync	1/8
 LEAD	sp_gsync	FREE
+LEAD	sp_keytrack
 LEAD	sp_lend
 LEAD	sp_lock
 LEAD	sp_lock	BAR
@@ -4706,6 +4756,8 @@ LEAD	sp_norm
 LEAD	sp_notes
 LEAD	sp_notes	PITCH
 LEAD	sp_notes	SLICES
+LEAD	sp_pitch_env
+LEAD	sp_pitch_time
 LEAD	sp_play
 LEAD	sp_play	HELD
 LEAD	sp_play	THROUGH
@@ -4713,6 +4765,7 @@ LEAD	sp_pos
 LEAD	sp_pspread
 LEAD	sp_rate
 LEAD	sp_release
+LEAD	sp_res
 LEAD	sp_rev
 LEAD	sp_root
 LEAD	sp_root	A#-1
@@ -4855,6 +4908,7 @@ LEAD	sp_sliceby	MARKERS
 LEAD	sp_sliceby	ONSETS
 LEAD	sp_spread
 LEAD	sp_start
+LEAD	sp_sustain
 LEAD	sp_tune
 LEAD	sp_vary
 LEAD	sp_vels
@@ -5609,6 +5663,13 @@ PAD	sp_base	G6
 PAD	sp_base	G7
 PAD	sp_base	G8
 PAD	sp_choke
+PAD	sp_circuit
+PAD	sp_circuit	CLEAN BP
+PAD	sp_circuit	CLEAN HP
+PAD	sp_circuit	CLEAN LP
+PAD	sp_circuit	DIODE
+PAD	sp_circuit	LADDER
+PAD	sp_circuit	MS-20
 PAD	sp_count
 PAD	sp_cut01
 PAD	sp_cut02
@@ -5642,14 +5703,20 @@ PAD	sp_cut29
 PAD	sp_cut30
 PAD	sp_cut31
 PAD	sp_cut32
+PAD	sp_cutoff
 PAD	sp_cycle
 PAD	sp_cycle	OFF
 PAD	sp_cycle	RANDOM
 PAD	sp_cycle	ROUND
+PAD	sp_decay
 PAD	sp_drive
 PAD	sp_end
+PAD	sp_envamt
+PAD	sp_fattack
+PAD	sp_fdecay
 PAD	sp_fin
 PAD	sp_fout
+PAD	sp_fvel
 PAD	sp_gain
 PAD	sp_gsync
 PAD	sp_gsync	1/16
@@ -5657,6 +5724,7 @@ PAD	sp_gsync	1/32
 PAD	sp_gsync	1/4
 PAD	sp_gsync	1/8
 PAD	sp_gsync	FREE
+PAD	sp_keytrack
 PAD	sp_lend
 PAD	sp_lock
 PAD	sp_lock	BAR
@@ -5671,6 +5739,8 @@ PAD	sp_norm
 PAD	sp_notes
 PAD	sp_notes	PITCH
 PAD	sp_notes	SLICES
+PAD	sp_pitch_env
+PAD	sp_pitch_time
 PAD	sp_play
 PAD	sp_play	HELD
 PAD	sp_play	THROUGH
@@ -5678,6 +5748,7 @@ PAD	sp_pos
 PAD	sp_pspread
 PAD	sp_rate
 PAD	sp_release
+PAD	sp_res
 PAD	sp_rev
 PAD	sp_root
 PAD	sp_root	A#-1
@@ -5820,6 +5891,7 @@ PAD	sp_sliceby	MARKERS
 PAD	sp_sliceby	ONSETS
 PAD	sp_spread
 PAD	sp_start
+PAD	sp_sustain
 PAD	sp_tune
 PAD	sp_vary
 PAD	sp_vels
@@ -6345,6 +6417,13 @@ PERC	sp_base	G6
 PERC	sp_base	G7
 PERC	sp_base	G8
 PERC	sp_choke
+PERC	sp_circuit
+PERC	sp_circuit	CLEAN BP
+PERC	sp_circuit	CLEAN HP
+PERC	sp_circuit	CLEAN LP
+PERC	sp_circuit	DIODE
+PERC	sp_circuit	LADDER
+PERC	sp_circuit	MS-20
 PERC	sp_count
 PERC	sp_cut01
 PERC	sp_cut02
@@ -6378,14 +6457,20 @@ PERC	sp_cut29
 PERC	sp_cut30
 PERC	sp_cut31
 PERC	sp_cut32
+PERC	sp_cutoff
 PERC	sp_cycle
 PERC	sp_cycle	OFF
 PERC	sp_cycle	RANDOM
 PERC	sp_cycle	ROUND
+PERC	sp_decay
 PERC	sp_drive
 PERC	sp_end
+PERC	sp_envamt
+PERC	sp_fattack
+PERC	sp_fdecay
 PERC	sp_fin
 PERC	sp_fout
+PERC	sp_fvel
 PERC	sp_gain
 PERC	sp_gsync
 PERC	sp_gsync	1/16
@@ -6393,6 +6478,7 @@ PERC	sp_gsync	1/32
 PERC	sp_gsync	1/4
 PERC	sp_gsync	1/8
 PERC	sp_gsync	FREE
+PERC	sp_keytrack
 PERC	sp_lend
 PERC	sp_lock
 PERC	sp_lock	BAR
@@ -6407,6 +6493,8 @@ PERC	sp_norm
 PERC	sp_notes
 PERC	sp_notes	PITCH
 PERC	sp_notes	SLICES
+PERC	sp_pitch_env
+PERC	sp_pitch_time
 PERC	sp_play
 PERC	sp_play	HELD
 PERC	sp_play	THROUGH
@@ -6414,6 +6502,7 @@ PERC	sp_pos
 PERC	sp_pspread
 PERC	sp_rate
 PERC	sp_release
+PERC	sp_res
 PERC	sp_rev
 PERC	sp_root
 PERC	sp_root	A#-1
@@ -6556,6 +6645,7 @@ PERC	sp_sliceby	MARKERS
 PERC	sp_sliceby	ONSETS
 PERC	sp_spread
 PERC	sp_start
+PERC	sp_sustain
 PERC	sp_tune
 PERC	sp_vary
 PERC	sp_vels
@@ -7885,6 +7975,13 @@ RUMBLE	sp_base	G6
 RUMBLE	sp_base	G7
 RUMBLE	sp_base	G8
 RUMBLE	sp_choke
+RUMBLE	sp_circuit
+RUMBLE	sp_circuit	CLEAN BP
+RUMBLE	sp_circuit	CLEAN HP
+RUMBLE	sp_circuit	CLEAN LP
+RUMBLE	sp_circuit	DIODE
+RUMBLE	sp_circuit	LADDER
+RUMBLE	sp_circuit	MS-20
 RUMBLE	sp_count
 RUMBLE	sp_cut01
 RUMBLE	sp_cut02
@@ -7918,14 +8015,20 @@ RUMBLE	sp_cut29
 RUMBLE	sp_cut30
 RUMBLE	sp_cut31
 RUMBLE	sp_cut32
+RUMBLE	sp_cutoff
 RUMBLE	sp_cycle
 RUMBLE	sp_cycle	OFF
 RUMBLE	sp_cycle	RANDOM
 RUMBLE	sp_cycle	ROUND
+RUMBLE	sp_decay
 RUMBLE	sp_drive
 RUMBLE	sp_end
+RUMBLE	sp_envamt
+RUMBLE	sp_fattack
+RUMBLE	sp_fdecay
 RUMBLE	sp_fin
 RUMBLE	sp_fout
+RUMBLE	sp_fvel
 RUMBLE	sp_gain
 RUMBLE	sp_gsync
 RUMBLE	sp_gsync	1/16
@@ -7933,6 +8036,7 @@ RUMBLE	sp_gsync	1/32
 RUMBLE	sp_gsync	1/4
 RUMBLE	sp_gsync	1/8
 RUMBLE	sp_gsync	FREE
+RUMBLE	sp_keytrack
 RUMBLE	sp_lend
 RUMBLE	sp_lock
 RUMBLE	sp_lock	BAR
@@ -7947,6 +8051,8 @@ RUMBLE	sp_norm
 RUMBLE	sp_notes
 RUMBLE	sp_notes	PITCH
 RUMBLE	sp_notes	SLICES
+RUMBLE	sp_pitch_env
+RUMBLE	sp_pitch_time
 RUMBLE	sp_play
 RUMBLE	sp_play	HELD
 RUMBLE	sp_play	THROUGH
@@ -7954,6 +8060,7 @@ RUMBLE	sp_pos
 RUMBLE	sp_pspread
 RUMBLE	sp_rate
 RUMBLE	sp_release
+RUMBLE	sp_res
 RUMBLE	sp_rev
 RUMBLE	sp_root
 RUMBLE	sp_root	A#-1
@@ -8096,6 +8203,7 @@ RUMBLE	sp_sliceby	MARKERS
 RUMBLE	sp_sliceby	ONSETS
 RUMBLE	sp_spread
 RUMBLE	sp_start
+RUMBLE	sp_sustain
 RUMBLE	sp_tune
 RUMBLE	sp_vary
 RUMBLE	sp_vels
@@ -8738,6 +8846,13 @@ STRIKE	sp_base	G6
 STRIKE	sp_base	G7
 STRIKE	sp_base	G8
 STRIKE	sp_choke
+STRIKE	sp_circuit
+STRIKE	sp_circuit	CLEAN BP
+STRIKE	sp_circuit	CLEAN HP
+STRIKE	sp_circuit	CLEAN LP
+STRIKE	sp_circuit	DIODE
+STRIKE	sp_circuit	LADDER
+STRIKE	sp_circuit	MS-20
 STRIKE	sp_count
 STRIKE	sp_cut01
 STRIKE	sp_cut02
@@ -8771,14 +8886,20 @@ STRIKE	sp_cut29
 STRIKE	sp_cut30
 STRIKE	sp_cut31
 STRIKE	sp_cut32
+STRIKE	sp_cutoff
 STRIKE	sp_cycle
 STRIKE	sp_cycle	OFF
 STRIKE	sp_cycle	RANDOM
 STRIKE	sp_cycle	ROUND
+STRIKE	sp_decay
 STRIKE	sp_drive
 STRIKE	sp_end
+STRIKE	sp_envamt
+STRIKE	sp_fattack
+STRIKE	sp_fdecay
 STRIKE	sp_fin
 STRIKE	sp_fout
+STRIKE	sp_fvel
 STRIKE	sp_gain
 STRIKE	sp_gsync
 STRIKE	sp_gsync	1/16
@@ -8786,6 +8907,7 @@ STRIKE	sp_gsync	1/32
 STRIKE	sp_gsync	1/4
 STRIKE	sp_gsync	1/8
 STRIKE	sp_gsync	FREE
+STRIKE	sp_keytrack
 STRIKE	sp_lend
 STRIKE	sp_lock
 STRIKE	sp_lock	BAR
@@ -8800,6 +8922,8 @@ STRIKE	sp_norm
 STRIKE	sp_notes
 STRIKE	sp_notes	PITCH
 STRIKE	sp_notes	SLICES
+STRIKE	sp_pitch_env
+STRIKE	sp_pitch_time
 STRIKE	sp_play
 STRIKE	sp_play	HELD
 STRIKE	sp_play	THROUGH
@@ -8807,6 +8931,7 @@ STRIKE	sp_pos
 STRIKE	sp_pspread
 STRIKE	sp_rate
 STRIKE	sp_release
+STRIKE	sp_res
 STRIKE	sp_rev
 STRIKE	sp_root
 STRIKE	sp_root	A#-1
@@ -8949,6 +9074,7 @@ STRIKE	sp_sliceby	MARKERS
 STRIKE	sp_sliceby	ONSETS
 STRIKE	sp_spread
 STRIKE	sp_start
+STRIKE	sp_sustain
 STRIKE	sp_tune
 STRIKE	sp_vary
 STRIKE	sp_vels
@@ -10061,6 +10187,13 @@ VOICE	sp_base	G6
 VOICE	sp_base	G7
 VOICE	sp_base	G8
 VOICE	sp_choke
+VOICE	sp_circuit
+VOICE	sp_circuit	CLEAN BP
+VOICE	sp_circuit	CLEAN HP
+VOICE	sp_circuit	CLEAN LP
+VOICE	sp_circuit	DIODE
+VOICE	sp_circuit	LADDER
+VOICE	sp_circuit	MS-20
 VOICE	sp_count
 VOICE	sp_cut01
 VOICE	sp_cut02
@@ -10094,14 +10227,20 @@ VOICE	sp_cut29
 VOICE	sp_cut30
 VOICE	sp_cut31
 VOICE	sp_cut32
+VOICE	sp_cutoff
 VOICE	sp_cycle
 VOICE	sp_cycle	OFF
 VOICE	sp_cycle	RANDOM
 VOICE	sp_cycle	ROUND
+VOICE	sp_decay
 VOICE	sp_drive
 VOICE	sp_end
+VOICE	sp_envamt
+VOICE	sp_fattack
+VOICE	sp_fdecay
 VOICE	sp_fin
 VOICE	sp_fout
+VOICE	sp_fvel
 VOICE	sp_gain
 VOICE	sp_gsync
 VOICE	sp_gsync	1/16
@@ -10109,6 +10248,7 @@ VOICE	sp_gsync	1/32
 VOICE	sp_gsync	1/4
 VOICE	sp_gsync	1/8
 VOICE	sp_gsync	FREE
+VOICE	sp_keytrack
 VOICE	sp_lend
 VOICE	sp_lock
 VOICE	sp_lock	BAR
@@ -10123,6 +10263,8 @@ VOICE	sp_norm
 VOICE	sp_notes
 VOICE	sp_notes	PITCH
 VOICE	sp_notes	SLICES
+VOICE	sp_pitch_env
+VOICE	sp_pitch_time
 VOICE	sp_play
 VOICE	sp_play	HELD
 VOICE	sp_play	THROUGH
@@ -10130,6 +10272,7 @@ VOICE	sp_pos
 VOICE	sp_pspread
 VOICE	sp_rate
 VOICE	sp_release
+VOICE	sp_res
 VOICE	sp_rev
 VOICE	sp_root
 VOICE	sp_root	A#-1
@@ -10272,6 +10415,7 @@ VOICE	sp_sliceby	MARKERS
 VOICE	sp_sliceby	ONSETS
 VOICE	sp_spread
 VOICE	sp_start
+VOICE	sp_sustain
 VOICE	sp_tune
 VOICE	sp_vary
 VOICE	sp_vels

@@ -589,7 +589,13 @@ public:
     // grid, cell (the ninety-fourth build): where it stands. A CONFIG page is six grids of four by four, shown two at a
     // time (kCfgGrids, setupPage); cell is 0 to 15, a row at a time. A control has one cell on every page that has it, and
     // nothing else is ever put in a cell that is its own. The EQ's are not in a grid (-1): the screen draws its graph.
-    struct SetupParam { juce::String id, name, text, group; Kind kind = Kind::Knob; juce::StringArray choices; float value = 0.0f, def = 0.0f; bool ownRow = false; int section = 1; int grid = -1, cell = -1; };
+    // (the hundred and thirty-ninth build) A lane's CONFIG is four pages, 1 SETUP, 2 SOURCE, 3 SHAPE, 4 MOTION, each eight cells
+    // across and four rows down: page, row, col, and w, the cells it takes across (a menu one to three, a row of choices two to
+    // four). grid and cell say the same of it in the old way (grid: page * 2 + col / 4; cell: row * 4 + col % 4, its first),
+    // for what reads them. seg: its choices side by side as keys (else, a list, a menu). onPanel: on the lane's main panel too
+    // (a green dot). inGraph: drawn and dragged in a graph of its page (SYNTH's wave envelope), not a cell of its own.
+    struct SetupParam { juce::String id, name, text, group; Kind kind = Kind::Knob; juce::StringArray choices; float value = 0.0f, def = 0.0f; bool ownRow = false; int section = 1; int grid = -1, cell = -1;
+                        int page = -1, row = 0, col = 0, w = 1; bool seg = false, onPanel = false, inGraph = false; };
     // A cell whose control is not on the page now: on the main panel for the time being (onMain), or not this model's or
     // this setting's (a sample's with no sample playing, a band's with BANDS off). Drawn, not turned: its place is kept.
     struct SetupGhost { int grid = 0, cell = 0; juce::String id, name; Kind kind = Kind::Knob; bool onMain = false; };
@@ -604,6 +610,14 @@ public:
         std::vector<SetupGhost> ghosts;
         juce::String title[kCfgGrids], says[kCfgGrids], note[kCfgGrids], rowTag[kCfgGrids][4];        // (note: what an empty grid says of itself)
         int unplaced = 0;           // (for the checks: controls that had no cell of their own and were given a free one; none)
+        // (the hundred and thirty-ninth build) a lane's: four pages of eight by four. band: a row's section name over the cells it
+        // spans; graph: a drawing over cells that is dragged (kind 0: SYNTH's wave envelope, WT and WP; 1: MOTION's NOTE ENVELOPE)
+        bool paged = false;
+        struct Band { int page = 0, row = 0, col = 0, w = 1; juce::String name; };
+        struct Graph { int page = 0, row = 0, col = 0, w = 4, kind = 0; };
+        std::vector<Band> bands;
+        std::vector<Graph> graphs;
+        static constexpr int kPages = 4, kCols = 8, kRows = 4;
         bool hasView (int v) const { return v >= 0 && v < kCfgGrids / 2 && (title[v * 2].isNotEmpty() || title[v * 2 + 1].isNotEmpty()); }
     };
     SetupPage setupPage (Target) const;

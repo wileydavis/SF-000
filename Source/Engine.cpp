@@ -8,6 +8,7 @@
 #include "core/Motion.h"
 #include "modules/SynthEngine.h"        // (SF-000, the hundred and second build: its patches)
 #include <map>
+#include <tuple>
 #include <mutex>
 
 namespace sf0
@@ -2255,6 +2256,191 @@ Engine::SetupPage Engine::setupPage (Target t) const
     const bool lane = t.kind == 0;
     auto textOf = [&] (const char* id) { const int i = p->paramIndex (id); return i >= 0 ? p->param (i)->getCurrentValueAsText().toUpperCase() : juce::String(); };
     const juce::String model = textOf ("model"), layerModel = textOf ("layer_model");
+    if (lane)
+    {
+        // (SF-000, the hundred and thirty-ninth build) A lane's CONFIG, four pages of eight cells by four rows, each control in
+        // one place whatever is turned, and the same place on every lane that has it. Wiley, Dec 8: "Page 1 is setup. So model
+        // selection and any parameters that affect how the module works ... Page 2 is sound source control ... Page 3 is
+        // modulation. So filter, envelopes, etc. Page 4 is motion." The filter is the third page's first row and the amp
+        // envelope its third, in the same columns on every model; LANE, ECHO and POCKET are the first page's, every model's.
+        // What the lane's main panel also has is here too, the same control, with a green dot. The layer is gone.
+        struct Slot { const char* id; int page, row, col, w; bool seg; };
+        static const Slot common[] = {
+            { "model", 0, 0, 0, 2, false }, { "plays", 0, 0, 2, 1, false }, { "key_follow", 0, 0, 3, 1, false }, { "vel_sens", 0, 0, 4, 1, false },
+            { "mono", 0, 0, 5, 1, false }, { "source", 0, 0, 6, 1, false },
+            { "echo_prob", 0, 3, 0, 1, false }, { "echo_space", 0, 3, 1, 1, false }, { "echo_swing", 0, 3, 2, 1, false },
+            { "pocket_depth", 0, 3, 3, 1, false }, { "pocket_shape", 0, 3, 4, 1, false }, { "pocket_post", 0, 3, 5, 1, false },
+            { "res", 2, 0, 7, 1, false },
+            { "m1_src", 3, 0, 0, 2, false }, { "m1_rate", 3, 0, 2, 1, false }, { "m1_target", 3, 0, 3, 3, false }, { "m1_depth", 3, 0, 6, 1, false },
+            { "m2_src", 3, 1, 0, 2, false }, { "m2_rate", 3, 1, 2, 1, false }, { "m2_target", 3, 1, 3, 3, false }, { "m2_depth", 3, 1, 6, 1, false },
+            { "env_attack", 3, 2, 4, 1, false }, { "env_decay", 3, 2, 5, 1, false }, { "env_sustain", 3, 2, 6, 1, false }, { "env_release", 3, 2, 7, 1, false } };
+        static const Slot synth[] = {
+            { "sy_voices", 0, 1, 0, 1, false }, { "sy_glide", 0, 1, 1, 1, false }, { "sy_slide", 0, 1, 2, 1, false }, { "sy_chord", 0, 1, 3, 1, false },
+            { "sy_unison", 0, 1, 4, 1, false }, { "sy_detune", 0, 1, 5, 1, false }, { "sy_width", 0, 1, 6, 1, false }, { "sy_drift", 0, 1, 7, 1, false },
+            { "sy_patch", 0, 2, 0, 2, false }, { "sy_phase", 0, 2, 2, 1, false }, { "sy_gain", 0, 2, 3, 1, false }, { "sy_space", 0, 2, 4, 1, false },
+            { "sy_table_a", 1, 0, 0, 2, false }, { "sy_shape", 1, 0, 2, 1, false }, { "sy_warp", 1, 0, 3, 1, false }, { "sy_warp_as", 1, 0, 4, 1, false },
+            { "sy_tune", 1, 0, 5, 1, false }, { "sy_sync", 1, 0, 6, 1, false },
+            { "sy_table_b", 1, 1, 0, 2, false }, { "sy_shape_b", 1, 1, 2, 1, false }, { "sy_pitch_b", 1, 1, 3, 1, false }, { "sy_fine_b", 1, 1, 4, 1, false },
+            { "sy_mix", 1, 1, 5, 1, false }, { "sy_fm", 1, 1, 6, 1, false }, { "sy_am", 1, 1, 7, 1, false },
+            { "sy_scan", 1, 2, 0, 1, false }, { "sy_scan_sync", 1, 2, 1, 1, false }, { "sy_scan_end", 1, 2, 2, 1, false }, { "sy_span", 1, 2, 3, 1, false },
+            { "sy_steps", 1, 2, 4, 1, false },
+            { "sy_sub", 1, 3, 0, 1, false }, { "sy_noise", 1, 3, 1, 1, false }, { "sy_color", 1, 3, 2, 1, false }, { "sy_timbre", 1, 3, 3, 1, false },
+            { "sy_symmetry", 1, 3, 4, 1, false },
+            { "sy_circuit", 2, 0, 0, 2, false }, { "sy_cutoff", 2, 0, 2, 1, false }, { "sy_res", 2, 0, 3, 1, false }, { "sy_keytrack", 2, 0, 4, 1, false },
+            { "sy_drive", 2, 0, 5, 1, false }, { "sy_lpg", 2, 0, 6, 1, false },
+            { "sy_envamt", 2, 1, 0, 1, false }, { "sy_decay", 2, 1, 1, 1, false }, { "sy_mattack", 2, 1, 2, 1, false }, { "sy_accent", 2, 1, 3, 1, false },
+            { "sy_pitch_env", 2, 1, 4, 1, false }, { "sy_pitch_time", 2, 1, 5, 1, false }, { "sy_bursts", 2, 1, 6, 1, false }, { "sy_burst_gap", 2, 1, 7, 1, false },
+            { "sy_attack", 2, 2, 0, 1, false }, { "sy_sustain", 2, 2, 2, 1, false }, { "sy_release", 2, 2, 3, 1, false },
+            { "sy_body", 2, 2, 4, 1, false }, { "sy_body_mix", 2, 2, 5, 1, false }, { "sy_body_decay", 2, 2, 6, 1, false }, { "sy_body_tone", 2, 2, 7, 1, false },
+            { "sy_wdepth", 2, 3, 4, 1, false }, { "sy_wloop", 2, 3, 5, 1, false }, { "sy_wvel", 2, 3, 6, 1, false }, { "sy_wkey", 2, 3, 7, 1, false } };
+        static const Slot sample[] = {
+            { "sp_play", 0, 1, 0, 2, true }, { "sp_notes", 0, 1, 2, 2, true }, { "sp_choke", 0, 1, 4, 1, false }, { "sp_cycle", 0, 1, 5, 2, false },
+            { "sp_method", 0, 2, 0, 3, true }, { "sp_warp", 0, 2, 3, 1, false }, { "sp_bars", 0, 2, 4, 1, false }, { "sp_lock", 0, 2, 5, 1, false },
+            { "sp_start", 1, 0, 0, 1, false }, { "sp_end", 1, 0, 1, 1, false }, { "sp_fin", 1, 0, 2, 1, false }, { "sp_fout", 1, 0, 3, 1, false },
+            { "sp_gain", 1, 0, 4, 1, false }, { "sp_norm", 1, 0, 5, 1, false }, { "sp_rev", 1, 0, 6, 1, false }, { "sp_tune", 1, 0, 7, 1, false },
+            { "sp_loop", 1, 1, 0, 1, false }, { "sp_lstart", 1, 1, 1, 1, false }, { "sp_lend", 1, 1, 2, 1, false }, { "sp_xfade", 1, 1, 3, 1, false },
+            { "sp_root", 1, 1, 4, 1, false },
+            { "sp_sliceby", 1, 2, 0, 2, false }, { "sp_count", 1, 2, 2, 1, false }, { "sp_sens", 1, 2, 3, 1, false }, { "sp_base", 1, 2, 4, 1, false },
+            { "sp_vels", 1, 2, 5, 1, false }, { "sp_vary", 1, 2, 6, 1, false },
+            { "sp_pos", 1, 3, 0, 1, false }, { "sp_size", 1, 3, 1, 1, false }, { "sp_scan", 1, 3, 2, 1, false }, { "sp_spread", 1, 3, 3, 1, false },
+            { "sp_rate", 1, 3, 4, 1, false }, { "sp_pspread", 1, 3, 5, 1, false }, { "sp_shape", 1, 3, 6, 1, false }, { "sp_gsync", 1, 3, 7, 1, false },
+            { "sp_circuit", 2, 0, 0, 2, false }, { "sp_cutoff", 2, 0, 2, 1, false }, { "sp_res", 2, 0, 3, 1, false }, { "sp_keytrack", 2, 0, 4, 1, false },
+            { "sp_drive", 2, 0, 5, 1, false },
+            { "sp_envamt", 2, 1, 0, 1, false }, { "sp_fdecay", 2, 1, 1, 1, false }, { "sp_fattack", 2, 1, 2, 1, false }, { "sp_fvel", 2, 1, 3, 1, false },
+            { "sp_pitch_env", 2, 1, 4, 1, false }, { "sp_pitch_time", 2, 1, 5, 1, false },
+            { "sp_attack", 2, 2, 0, 1, false }, { "sp_decay", 2, 2, 1, 1, false }, { "sp_sustain", 2, 2, 2, 1, false }, { "sp_release", 2, 2, 3, 1, false } };
+        static const Slot forge[] = {
+            { "fg_char", 0, 2, 0, 1, false }, { "fg_vary", 0, 2, 1, 1, false }, { "fg_flip", 0, 2, 2, 1, false }, { "fg_solo", 0, 2, 3, 1, false },
+            { "fg_tune", 1, 0, 0, 1, false }, { "fg_body", 1, 0, 1, 1, false }, { "fg_tone", 1, 0, 2, 1, false }, { "fg_low", 1, 0, 3, 1, false },
+            { "fg_phase", 1, 0, 4, 1, false }, { "fg_punch", 1, 0, 5, 1, false }, { "fg_click", 1, 0, 6, 1, false },
+            { "fg_impact", 1, 1, 0, 1, false }, { "fg_pos", 1, 1, 1, 1, false }, { "fg_ilen", 1, 1, 2, 1, false }, { "fg_ipitch", 1, 1, 3, 1, false },
+            { "fg_icut", 1, 1, 4, 1, false }, { "fg_iwidth", 1, 1, 5, 1, false },
+            { "fg_ground", 1, 2, 0, 1, false }, { "fg_glen", 1, 2, 1, 1, false }, { "fg_gdark", 1, 2, 2, 1, false }, { "fg_gwidth", 1, 2, 3, 1, false },
+            { "fg_drive", 2, 0, 5, 1, false },
+            { "fg_hdec", 2, 1, 0, 1, false },
+            { "fg_curve", 2, 1, 4, 1, false }, { "fg_ptime", 2, 1, 5, 1, false }, { "fg_hang", 2, 1, 6, 1, false }, { "fg_hold", 2, 1, 7, 1, false },
+            { "decay", 2, 2, 0, 1, false }, { "gate", 2, 2, 0, 1, false },
+            { "fg_gduck", 2, 2, 4, 1, false }, { "fg_grec", 2, 2, 5, 1, false } };
+        using Band = SetupPage::Band;
+        std::vector<Band> bands { { 0, 0, 0, 8, "LANE" }, { 0, 3, 0, 3, "ECHO" }, { 2, 0, 0, 8, "FILTER" },
+                                  { 3, 0, 0, 8, "MOTION 1" }, { 3, 1, 0, 8, "MOTION 2" }, { 3, 2, 0, 8, "NOTE ENVELOPE" } };
+        if (p->paramIndex ("pocket_depth") >= 0) bands.push_back ({ 0, 3, 3, 3, "POCKET" });
+        const Slot* mine = nullptr; size_t nMine = 0;
+        if (model == "SYNTH")
+        {
+            mine = synth; nMine = std::size (synth);
+            for (const Band& b : { Band { 0, 1, 0, 8, "SYNTH VOICES" }, Band { 0, 2, 0, 5, "SYNTH" }, Band { 1, 0, 0, 7, "OSC A" }, Band { 1, 1, 0, 5, "OSC B" },
+                                   Band { 1, 1, 5, 3, "MIX" }, Band { 1, 2, 0, 5, "WAVE SCAN" }, Band { 1, 3, 0, 3, "NOISE AND SUB" }, Band { 1, 3, 3, 2, "FOLD" },
+                                   Band { 2, 1, 0, 4, "FILTER ENV" }, Band { 2, 1, 4, 4, "PITCH" }, Band { 2, 2, 0, 4, "AMP" }, Band { 2, 2, 4, 4, "BODY" },
+                                   Band { 2, 3, 0, 8, "WAVE ENVELOPE" } }) bands.push_back (b);
+            page.graphs.push_back ({ 2, 3, 0, 4, 0 });
+        }
+        else if (model == "SAMPLE")
+        {
+            mine = sample; nMine = std::size (sample);
+            for (const Band& b : { Band { 0, 1, 0, 7, "SAMPLE PLAYS" }, Band { 0, 2, 0, 6, "SAMPLE" }, Band { 1, 0, 0, 8, "REGION" }, Band { 1, 1, 0, 4, "LOOP" },
+                                   Band { 1, 1, 4, 1, "PITCH" }, Band { 1, 2, 0, 7, "SLICES" }, Band { 1, 3, 0, 8, "GRAIN" },
+                                   Band { 2, 1, 0, 4, "FILTER ENV" }, Band { 2, 1, 4, 2, "PITCH" }, Band { 2, 2, 0, 4, "AMP" } }) bands.push_back (b);
+        }
+        else if (model == "KICK FORGE")
+        {
+            mine = forge; nMine = std::size (forge);
+            for (const Band& b : { Band { 0, 2, 0, 4, "KICK FORGE" }, Band { 1, 0, 0, 7, "BODY" }, Band { 1, 1, 0, 6, "IMPACT" }, Band { 1, 2, 0, 4, "GROUND" },
+                                   Band { 2, 1, 0, 1, "HARMONICS" }, Band { 2, 1, 4, 4, "PITCH FALL" }, Band { 2, 2, 0, 4, "AMP" },
+                                   Band { 2, 2, 4, 2, "GROUND'S ENVELOPE" } }) bands.push_back (b);
+        }
+        page.graphs.push_back ({ 3, 2, 0, 4, 1 });
+        page.paged = true;
+        page.bands = bands;
+        static const char* const pageNames[SetupPage::kPages] = { "SETUP", "SOURCE", "SHAPE", "MOTION" };
+        for (int pg = 0; pg < SetupPage::kPages; ++pg) { page.title[pg * 2] = page.title[pg * 2 + 1] = pageNames[pg]; page.says[pg * 2] = model; }
+        const auto boundNow = boundIds (t);
+        auto isBound = [&] (const char* id) { return std::find (boundNow.begin(), boundNow.end(), std::string (id)) != boundNow.end(); };
+        bool taken[SetupPage::kPages][SetupPage::kRows][SetupPage::kCols] = {};
+        auto bandAt = [&] (int pg, int row, int col) -> juce::String
+        {
+            for (auto& b : page.bands) if (b.page == pg && b.row == row && col >= b.col && col < b.col + b.w) return b.name;
+            return {};
+        };
+        auto put = [&] (const Slot& sl)
+        {
+            const int i = p->paramIndex (sl.id);
+            if (i < 0) return;      // (not this lane's: SOURCE is RUMBLE's, the pocket the lanes' under the kick)
+            auto sp = made (i);
+            sp.page = sl.page; sp.row = sl.row; sp.col = sl.col; sp.w = sl.w; sp.seg = sl.seg;
+            sp.grid = sl.page * 2 + sl.col / 4; sp.cell = sl.row * 4 + sl.col % 4;
+            sp.onPanel = isBound (sl.id);
+            sp.group = bandAt (sl.page, sl.row, sl.col);
+            sp.section = sl.page;
+            if (isMotionId (sp.id))
+            {
+                static const char* const tail[4] = { "_src", "_rate", "_target", "_depth" };
+                static const char* const names[4] = { "WAVE", "SPEED", "TARGET", "AMOUNT" };
+                for (int j = 0; j < 4; ++j) if (sp.id.endsWith (tail[j]) && ! sp.id.startsWith ("env_")) sp.name = names[j];
+                if (sp.id.startsWith ("env_")) sp.name = sp.id == "env_attack" ? "ATTACK" : sp.id == "env_decay" ? "DECAY" : sp.id == "env_sustain" ? "SUSTAIN" : "RELEASE";
+            }
+            if (sp.id == "res") sp.name = "LANE RES";
+            // (PATCH put back, double-clicked: the patch this lane's SYNTH opens on, not the list's first)
+            if (sp.id == "sy_patch") if (const int k = sp.choices.indexOf (sf::syn::lanePatch (lanes()[(size_t) t.lane].slug)); k >= 0) sp.def = (float) k / (float) std::max (1, sp.choices.size() - 1);
+            for (int k = 0; k < sl.w && sl.col + k < SetupPage::kCols; ++k) taken[sl.page][sl.row][sl.col + k] = true;
+            out.push_back (sp);
+        };
+        for (auto& sl : common) put (sl);
+        for (size_t k = 0; k < nMine; ++k) put (mine[k]);
+        // SYNTH's wave envelope: its four stages' times and places, in the graph (and in the list for the E16 and the checks)
+        if (model == "SYNTH")
+            for (const char* id : { "sy_wt1", "sy_wp1", "sy_wt2", "sy_wp2", "sy_wt3", "sy_wp3", "sy_wt4", "sy_wp4" })
+                if (const int i = p->paramIndex (id); i >= 0)
+                {
+                    auto sp = made (i);
+                    sp.page = 2; sp.row = 3; sp.col = 0; sp.w = 1; sp.inGraph = true; sp.group = "WAVE ENVELOPE"; sp.section = 2;
+                    out.push_back (sp);
+                }
+        for (auto& gr : page.graphs) for (int k = 0; k < gr.w; ++k) taken[gr.page][gr.row][gr.col + k] = true;
+        // (anything of the lane's or its model's own with no place: the checks say there is none. Put where there is room, so that it can be turned)
+        {
+            const juce::String eng = model == "SAMPLE" ? "sp_" : model == "SYNTH" ? "sy_" : model == "KICK FORGE" ? "fg_" : "--";
+            static const char* const away[] = { "layer_model", "layer", "split", "split_hz", "filter", "decay", "gate", "density", "level", "sy_frames" };
+            for (int i = 0; i < p->numModuleParams(); ++i)
+            {
+                const juce::String id (specs[(size_t) i].id);
+                if (specs[(size_t) i].hidden || std::any_of (std::begin (away), std::end (away), [&] (const char* a) { return id == a; })) continue;
+                const bool engines = id.startsWith ("sp_") || id.startsWith ("sy_") || id.startsWith ("fg_");
+                if (engines && ! id.startsWith (eng)) continue;
+                if ((id.startsWith ("sp_cut") && id != "sp_cutoff") || id.startsWith ("sp_ws") || id.startsWith ("sp_wd")) continue;       // (SAMPLE's markers: the display's)
+                if (id.startsWith ("sy_wt") || id.startsWith ("sy_wp")) continue;
+                if (std::any_of (out.begin(), out.end(), [&] (const SetupParam& q) { return q.id == id; })) continue;
+                ++page.unplaced;
+                for (int pg = 0, done = 0; pg < SetupPage::kPages && ! done; ++pg)
+                    for (int r = 0; r < SetupPage::kRows && ! done; ++r)
+                        for (int c = 0; c < SetupPage::kCols && ! done; ++c)
+                            if (! taken[pg][r][c])
+                            {
+                                taken[pg][r][c] = true; done = 1;
+                                put ({ specs[(size_t) i].id.c_str(), pg, r, c, 1, false });
+                            }
+            }
+        }
+        std::stable_sort (out.begin(), out.end(), [] (const SetupParam& a, const SetupParam& b)
+                          { return std::make_tuple (a.page, a.row, a.col, a.inGraph ? 0 : 1) < std::make_tuple (b.page, b.row, b.col, b.inGraph ? 0 : 1); });
+        eqList (t.lane, out);
+        // MOTION's TARGET: as an effect's (below), what this page lists
+        const auto seen = shownParams (*p, boundNow, out);
+        for (auto& sp : out)
+        {
+            if (! (isMotionId (sp.id) && sp.id.endsWith ("_target"))) continue;
+            const int i = p->paramIndex (sp.id.toStdString());
+            if (i < 0) continue;
+            juce::StringArray shown;
+            const int now = (int) std::lround (p->param (i)->convertFrom0to1 (p->param (i)->getValue()));
+            const auto order = motionOrder (t, *p, seen, now, &shown);
+            int at = 0;
+            for (size_t q = 0; q < order.size(); ++q) if (order[q] == now) at = (int) q + 1;
+            sp.choices.clear(); sp.choices.add ("OFF"); sp.choices.addArray (shown);
+            sp.value = order.empty() ? 0.0f : (float) at / (float) order.size(); sp.def = 0.0f; sp.text = sp.choices[at];
+        }
+        return page;
+    }
     const bool layerShown = lane && layerModel.isNotEmpty() && layerModel != model
                          && [&] { const int i = p->paramIndex ("layer"); return i >= 0 && p->param (i)->getValue() > 0.0f; }();
     auto engineOf = [] (const juce::String& id) -> juce::String
@@ -2266,7 +2452,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
         const juce::String id (s.id);
         if (lane)
         {
-            if (id.startsWith ("sp_cut") || id.startsWith ("sp_ws") || id.startsWith ("sp_wd")) return {};      // (SAMPLE's markers: the display's)
+            if ((id.startsWith ("sp_cut") && id != "sp_cutoff") || id.startsWith ("sp_ws") || id.startsWith ("sp_wd")) return {};      // (SAMPLE's markers: the display's)
             if (id == "sy_frames") return {};       // (SYNTH's FRAMES: the CHOP key beside the file, the hundred and nineteenth build)
             if (const juce::String e = engineOf (id); e.isNotEmpty()) return e == model ? "MODEL" : layerShown && e == layerModel ? "LAYER" : juce::String();
             return "LANE";

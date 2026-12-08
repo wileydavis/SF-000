@@ -19,6 +19,8 @@ using namespace smp;
 namespace
 {
 constexpr float kHead = 0, kOv = 20, kOvH = 11, kTab = 33, kTabH = 17, kWave = 52, kWaveH = 64, kSteps = 118, kStepsH = 20, kFoot = 139;      // (156 high: 196 left CONFIG's grids no room above the EQ)
+// (SF-000, the hundred and thirty-ninth build) CONFIG's display is 200 high for every lane: what it is given over 156 goes to the wave
+float growOf (juce::Rectangle<float> r) { return juce::jlimit (0.0f, 120.0f, r.getHeight() - 156.0f); }
 constexpr float kX = 8, kW = 528;
 const juce::Colour kYellow { 0xffe2c33c };
 const juce::Colour kRedMark { 0xffff3b30 };
@@ -122,7 +124,7 @@ void SampleEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Mod
     if (! zoomed) { zoomA = 0.0f; zoomB = 1.0f; }
     Across ac { r, zoomA, zoomB, n, &v };
     const float X = r.getX(), Y = r.getY();
-    const juce::Rectangle<float> wave (X + kX, Y + kWave, kW, kWaveH);
+    const juce::Rectangle<float> wave (X + kX, Y + kWave, kW, kWaveH + growOf (r));
     static const char* const methods[] = { "REPITCH", "STRETCH", "GRAIN" };
     static const char* const bys[] = { "MARKERS", "ONSETS", "EQUAL", "BEATS" };
     // ---- header
@@ -391,7 +393,7 @@ void SampleEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Mod
     {
         Module::StepsView sv;
         if (m.stepsOf) m.stepsOf (sv);
-        const float sw = kW / 16.0f, yy = Y + kSteps;
+        const float sw = kW / 16.0f, yy = Y + kSteps + growOf (r);
         const int page = sv.now >= 0 ? sv.now / 16 : 0;
         for (int k = 0; k < 16; ++k)
         {
@@ -419,21 +421,21 @@ void SampleEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Mod
     }
     // ---- footer
     {
-        g.setColour (juce::Colour (0xff202020)); g.fillRect (X, Y + kFoot - 1.0f, r.getWidth(), 1.0f);
+        g.setColour (juce::Colour (0xff202020)); g.fillRect (X, Y + kFoot + growOf (r) - 1.0f, r.getWidth(), 1.0f);
         juce::String f = s->name.toUpperCase() + " \xc2\xb7 " + juce::String (n / s->sr, 2) + " S";
         if (v.method == kStretch || v.lock == 1) f << " \xc2\xb7 " << juce::String (v.bars, v.bars < 1.0 ? 2 : 0) << (v.bars == 1.0 ? " BAR @ " : " BARS @ ") << juce::String (v.reg.length() / s->sr > 0.0 ? 60.0 * v.beats / (v.reg.length() / s->sr) : 0.0, 1);
         f << " \xc2\xb7 " << (s->wide ? "STEREO" : "MONO");
         if (s->rootHz > 0.0f) f << " \xc2\xb7 ROOT " << noteName ((int) std::lround (s->rootNote));
         f << " \xc2\xb7 PEAK " << juce::String (gainToDb (s->chanPeak), 1) << " DB";
         g.setColour (ui::kDim); g.setFont (font (10.0f, false));
-        g.drawText (f, juce::Rectangle<float> (X + 8, Y + kFoot + 1, 420, 16), juce::Justification::centredLeft, true);
+        g.drawText (f, juce::Rectangle<float> (X + 8, Y + kFoot + growOf (r) + 1, 420, 16), juce::Justification::centredLeft, true);
         juce::String chip = zoomed ? "ZOOM " + juce::String ((int) std::lround (1.0 / std::max (1.0e-6f, zoomB - zoomA))) + "\xc3\x97" : v.notes == 1 ? juce::String (v.slices.n) + (v.slices.n == 1 ? " SLICE" : " SLICES") : juce::String();
         if (v.method == kStretch && v.warp) { int w = 0; for (int k = 0; k < kWarps; ++k) w += v.ws[k] > 0.0f ? 1 : 0; chip = juce::String (w) + " WARP MARKERS"; }
         if (chip.isNotEmpty())
         {
             g.setFont (font (10.0f));
             const float cw = 14.0f + g.getCurrentFont().getStringWidthFloat (chip);
-            const juce::Rectangle<float> cr (X + r.getWidth() - 8.0f - cw, Y + kFoot + 2.0f, cw, 13.0f);
+            const juce::Rectangle<float> cr (X + r.getWidth() - 8.0f - cw, Y + kFoot + growOf (r) + 2.0f, cw, 13.0f);
             g.setColour (kYellow); g.fillRoundedRectangle (cr, 2.0f);
             g.setColour (juce::Colours::black); g.drawText (chip, cr, juce::Justification::centred, false);
         }
@@ -449,7 +451,7 @@ void SampleEngine::mouse (juce::Point<float> p, juce::Rectangle<float> r, bool d
     const double n = (double) s->length();
     Across ac { r, zoomA, zoomB, n, &v };
     const float y = p.y - r.getY();
-    const juce::Rectangle<float> wave (r.getX() + kX, r.getY() + kWave, kW, kWaveH);
+    const juce::Rectangle<float> wave (r.getX() + kX, r.getY() + kWave, kW, kWaveH + growOf (r));
     if (down)
     {
         drag = Drag();
@@ -556,7 +558,7 @@ void SampleEngine::doubleClick (juce::Point<float> p, juce::Rectangle<float> r, 
     const View v = viewOf (*this, m, *s, bpm, bpb);
     const double n = (double) s->length();
     Across ac { r, zoomA, zoomB, n, &v };
-    const juce::Rectangle<float> wave (r.getX() + kX, r.getY() + kWave, kW, kWaveH);
+    const juce::Rectangle<float> wave (r.getX() + kX, r.getY() + kWave, kW, kWaveH + growOf (r));
     if (! wave.expanded (0, 4).contains (p)) return;
     if (v.beatsAcross)
     {

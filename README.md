@@ -234,33 +234,48 @@ two columns, and the top three rows move so that the panel being set up (the lan
 returns) stands right beside it. The six columns go round: what leaves one edge of the screen comes
 back at the other. The sequencer stays where it is.
 
-- **A lane's CONFIG** holds everything its twelve knobs do not (hundred and third build: every lane
-  is one instrument, its engines SAMPLE, SYNTH and KICK FORGE and nothing else). At the top is the
-  model's own display: SAMPLE's waveform with its marks, SYNTH's tables and envelopes, KICK
-  FORGE's hits. The display takes the mouse.
-- **An insert's or a return's CONFIG** holds that effect's remaining parameters and its display.
-- **The controls stand in grids of four by four, two side by side to a view** (the keys **1 2 3**
-  beside CONFIG's name, and **4 5** where a lane has them). A lane's grids are units of work, a
-  row a job, and the same on every lane: the lane's own first, then the model's engine, then the
-  layer's.
+- **A lane's CONFIG is one frame, four pages** (hundred and thirty-ninth build). Every lane and
+  every model has the same frame, so nothing moves when the model changes: across the top the
+  lane's name and the keys **1 SETUP**, **2 SOURCE**, **3 SHAPE**, **4 MOTION**; under them a display
+  544 by 200; then the file row (what the file is, RECORD, RESAMPLE, CHOP or PLAIN, LOAD); then the
+  page, eight cells across and four rows down, each row's sections named over the cells they span;
+  and the lane's EQ at the foot. The display shows what the page is of: on SETUP and SOURCE the
+  model's own (SAMPLE's waveform with its marks, which takes the mouse; SYNTH's tables; the
+  Forge's hits), on SHAPE the filter's curve and the envelopes (the Forge's pitch fall and its
+  level), on MOTION the two MOTIONs' waves and NOTE ENVELOPE.
 
-  | view | a lane, left | a lane, right | an effect or a return, left | right |
+  | page | every lane | SYNTH | SAMPLE | KICK FORGE |
   |---|---|---|---|---|
-  | **1** | **LANE**: MODEL, LAYER MODEL, LAYER, SPLIT / KEY FOLLOW, VEL SENS, MONO, SPLIT HZ / ECHO PROB, ECHO SPACE, ECHO SWING, FILTER RES / POCKET DEPTH, POCKET SHAPE, AFTER FX, PLAYS | **MOTION**: 1 above, 2 below, RUMBLE's SOURCE in the last row | **EFFECT**: what only that effect has | **TIME**: MODEL (SPACE's), THROW, FREEZE, MIX / WIDTH, LO CUT, INPUT, DRY / DUCK, DUCK SHAPE, DUCK FOR, PREDELAY |
-  | **2 and 3, SYNTH the model** | **OSCILLATORS**: TABLE A, SHAPE, WARP, WARP AS / TABLE B, SHAPE B, PITCH B, FINE B / MIX, FM, SYNC, TUNE / SUB, NOISE, COLOR, PHASE; then **FILTER AND ENVELOPES** (3, left): CIRCUIT, CUTOFF, RES, KEY TRACK / ENV AMT, ENV DECAY, MOD ATTACK, DRIVE / ATTACK, SUSTAIN, RELEASE, ACCENT / PITCH ENV, PITCH TIME, BURSTS, BURST GAP | **WAVE MOTION**: SCAN, SCAN END, STEPS, W DEPTH / W TIME 1, W PLACE 1, W TIME 2, W PLACE 2 / W TIME 3, W PLACE 3, W TIME 4, W PLACE 4 / W LOOP, W VEL, W KEY; then **VOICE AND BODY** (3, right): VOICES, GLIDE, SLIDE, CHORD / UNISON, DETUNE, WIDTH, DRIFT / BODY, BODY MIX, BODY DECAY, BODY TONE / PATCH, SPACE, GAIN | **BANDS** (3, a convolution's): the switch and the two crossovers, then a row a band | **MOTION** (3) |
-  | **2, SAMPLE the model** | **SOURCE**: START, END, FADE IN, FADE OUT / GAIN, NORMALISE, REVERSE, ROOT / LOOP, LOOP START, LOOP END, CROSSFADE / SLICE BY, COUNT, SENSITIVITY, BASE NOTE | **PLAY**: METHOD, NOTES, PLAY, CHOKE / CYCLE, VEL START, VARIATION / RATE, PITCH SPREAD, GRAIN SHAPE, SYNC / BARS, WARP, LOCK | | |
-  | **2, KICK FORGE the model** | **BODY**: CHARACTER, BODY, TONE, LOW PRESERVE / HANG, CURVE, HOLD, HARM DECAY / PHASE, POLARITY, PUNCH, PITCH TIME / CLICK, TUNE, DRIVE | **IMPACT AND GROUND**: IMPACT, POSITION, IMPACT LENGTH, IMPACT PITCH / IMPACT CUT, IMPACT WIDTH, VARIATION, IMPACT ONLY / GROUND, GROUND LENGTH, GROUND DARK, GROUND DUCK / GROUND RECOVER, GROUND WIDTH | | |
-  | **the layer's** (the view after the model's, while LAYER is up and LAYER MODEL is another engine) | the layer's engine in the same grids and cells, each called LAYER (SAMPLE's with a third, **SOUND**: its panel eight, TUNE, POSITION, SIZE, SCAN / SPREAD, ATTACK, RELEASE, DRIVE, which the panel has only for the model) | | | |
+  | **1 SETUP** | LANE: MODEL, PLAYS, KEY FOLLOW, VEL SENS, MONO (RUMBLE: SOURCE); last row ECHO (PROB, SPACE, SWING) and POCKET (DEPTH, SHAPE, AFTER FX) | SYNTH VOICES: VOICES, GLIDE, SLIDE, CHORD, UNISON, DETUNE, WIDTH, DRIFT; SYNTH: PATCH, PHASE, GAIN, SPACE | SAMPLE PLAYS: PLAY [HELD THROUGH], NOTES [PITCH SLICES], CHOKE, CYCLE; SAMPLE: METHOD [REPITCH STRETCH GRAIN], WARP, BARS, LOCK | KICK FORGE: CHARACTER, VARIATION, POLARITY, IMPACT ONLY |
+  | **2 SOURCE** | | OSC A: TABLE A, SHAPE, WARP, WARP AS, TUNE, SYNC; OSC B: TABLE B, SHAPE B, PITCH B, FINE B, and MIX: MIX, FM, AM; WAVE SCAN: SCAN, SCAN SYNC, SCAN END, SPAN, STEPS; NOISE AND SUB: SUB, NOISE, COLOR, and FOLD: TIMBRE, SYMMETRY | REGION: START, END, FADE IN, FADE OUT, GAIN, NORMALISE, REVERSE, TUNE; LOOP: LOOP, LOOP START, LOOP END, CROSSFADE, and PITCH: ROOT; SLICES: SLICE BY, COUNT, SENSITIVITY, BASE NOTE, VEL START, VARIATION; GRAIN: POSITION, SIZE, SCAN, SPREAD, RATE, PITCH SPREAD, GRAIN SHAPE, SYNC | BODY: TUNE, BODY, TONE, LOW PRESERVE, PHASE, PUNCH, CLICK; IMPACT: IMPACT, POSITION, LENGTH, PITCH, CUT, WIDTH; GROUND: GROUND, LENGTH, DARK, WIDTH |
+  | **3 SHAPE** | FILTER on the first row, LANE RES at its end; the amp envelope on the third, in the same columns on every model | FILTER: CIRCUIT, CUTOFF, RES, KEY TRACK, DRIVE, LOW-PASS GATE; FILTER ENV: ENV AMT, ENV DECAY, MOD ATTACK, ACCENT, and PITCH: PITCH ENV, PITCH TIME, BURSTS, BURST GAP; AMP: ATTACK, (its decay is ENV DECAY), SUSTAIN, RELEASE, and BODY; WAVE ENVELOPE: its graph, W DEPTH, W LOOP, W VEL, W KEY | FILTER: CIRCUIT, CUTOFF, RES, KEY TRACK, DRIVE; FILTER ENV: ENV AMT (either way), ENV DECAY, ENV ATTACK, VEL AMT, and PITCH: PITCH ENV, PITCH TIME; AMP: ATTACK, DECAY, SUSTAIN, RELEASE | DRIVE; HARMONICS: HARM DECAY; PITCH FALL: CURVE, PITCH TIME, HANG, HOLD; AMP: the lane's DECAY; GROUND'S ENVELOPE: DUCK, RECOVER |
+  | **4 MOTION** | MOTION 1 and MOTION 2: WAVE, SPEED, TARGET, AMOUNT; NOTE ENVELOPE: its graph, ATTACK, DECAY, SUSTAIN, RELEASE | | | |
 
-  So a lane on SYNTH has three views, on SAMPLE or KICK FORGE two; a layer adds one or two.
+  A knob is a cell; a menu is a plate one to three cells wide (pressed, its list opens over the
+  page and a choice is set; dragged up and down, it steps through); a few choices side by side are
+  a key each; a switch, or a key that is held, a cell; a graph up to four cells, dragged at its
+  points (a quarter of its width is a control's whole turn). A cell with nothing in it is drawn
+  faintly, dashed. What the lane's main panel has too is the same control here, with a **green
+  dot**. Each knob says its value under its name. **SAMPLE's SHAPE is new**: a filter on every
+  note in SYNTH's six circuits, its envelope, a pitch envelope, and the amp's DECAY and SUSTAIN.
+  As they open (CUTOFF right up, ENV AMT in the middle, SUSTAIN full) the filter is out of the
+  way and nothing sounds different until one is turned. PLAIN puts them back there.
+  **There is no layer.** One engine plays on a lane, its MODEL. (LAYER MODEL, LAYER, SPLIT and
+  SPLIT HZ are kept, unheard, so that old snapshots read; they are not in CONFIG.)
+  `--cfgcheck` holds every page to it: every control in its cells, none over another, one place
+  for each whatever is turned, the filter's and the amp's rows lined up across the models.
+- **An insert's or a return's CONFIG** holds that effect's remaining parameters and its display,
+  in grids of four by four, two to a view (the keys **1 2 3** beside CONFIG's name). It gets the
+  lanes' frame next.
+
+  | view | an effect or a return, left | right |
+  |---|---|---|
+  | **1** | **EFFECT**: what only that effect has | **TIME**: MODEL (SPACE's), THROW, FREEZE, MIX / WIDTH, LO CUT, INPUT, DRY / DUCK, DUCK SHAPE, DUCK FOR, PREDELAY |
+  | **3** | **BANDS** (a convolution's): the switch and the two crossovers, then a row a band | **MOTION** |
+
   The compressor's eleven are one grid (the same cells on the master and as an insert); the
-  drum bus has BUS and LANES. The lane EQ stays as it was, at the foot.
-  **A control has one cell, the same on every page that has it, and nothing else is ever put
-  in it.** An engine's controls have the same cells in its unit whichever lane it is on and
-  whether it is the model or the layer. A cell drawn as an empty ring with a name is kept for a
-  control that is away: **ON PANEL** (one of the model's eight, which the panel has), or not this
-  lane's (the drums have no pocket, only RUMBLE has SOURCE). `--cfgcheck` holds every page to it
-  (52 pages, every model under every layer model, every switch and menu through all it has).
+  drum bus has BUS and LANES. A cell drawn as an empty ring with a name is kept for a control
+  that is away (ON PANEL, or not this setting's).
 - **MOTION** moves one of the instrument's knobs by itself (an effect's and a return's CONFIG has
   the same two, moving that effect's knobs, with INPUT, the level coming in, in place of NOTES).
   Each lane has two: WAVE (sine,

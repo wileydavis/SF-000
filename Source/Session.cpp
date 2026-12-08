@@ -2324,7 +2324,6 @@ juce::String Session::samplePlain (int lane)
     // and what is heard.)
     const bool synth = engine.lanePlaysNotes (lane);        // (a lane that plays notes: the note is the pitch)
     put ("filter", 0.5f); put ("density", 0.0f);
-    put ("layer", 0.0f); put ("split", 0.5f);       // (the crossover takes the model's lows out even with LAYER at nought)
     put ("pocket_depth", 0.0f);
     if (synth) put ("gate", 0.5f);                  // (as played: PLAY THROUGH plays it to its end, and its RELEASE as SAMPLE has it)
     else put ("decay", 1.0f);                       // (a drum: DECAY is how much of it plays)
@@ -2332,6 +2331,9 @@ juce::String Session::samplePlain (int lane)
     for (const char* id : { "sp_pos", "sp_spread", "sp_attack", "sp_drive", "sp_start", "sp_fin", "sp_fout", "sp_norm", "sp_rev", "sp_loop", "sp_vels" }) put (id, 0.0f);
     for (const char* id : { "sp_size", "sp_end" }) put (id, 1.0f);
     for (const char* id : { "sp_tune", "sp_scan", "sp_gain" }) put (id, 0.5f);
+    // (the hundred and thirty-ninth build) and its SHAPE: the filter out of the way, no pitch envelope, the note held at its top
+    for (const char* id : { "sp_cutoff", "sp_sustain" }) put (id, 1.0f);
+    for (const char* id : { "sp_envamt", "sp_pitch_env" }) put (id, 0.5f);
     choose ("sp_method", "REPITCH"); choose ("sp_notes", "PITCH"); choose ("sp_play", "THROUGH"); choose ("sp_lock", "OFF");
     const bool engineRoot = has ("sp_root");
     for (int e = 0; e < 3; ++e) userSet (cx::lane (lane, cx::kEqLow + e), 0.5f);
