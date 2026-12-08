@@ -6234,6 +6234,82 @@ static void auditTest (int& bad)
     }
 }
 
+// (the hundred and thirty-eighth build) SONG: a song file the analysis makes of a track's stems, dropped on the window: its chips
+// (the rig's sounds, the song's notes) into the library, its parts a new arrangement, its tempo the rig's.
+static void songTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("A song made of stems, taken in (the hundred and thirty-eighth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    const int kick = laneOf ("kick"), bass = laneOf ("bass"), lead = laneOf ("lead"), hats = laneOf ("closed_hat");
+    auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    juce::AudioBuffer<float> b (2, 256);
+    for (int i = 0; i < 8; ++i) e.render (b);
+    // the rig as it stands: a sound set by hand, and a pattern on LEAD the song does not use
+    const int decay = e.find ("kick.decay");
+    ses.userSet (decay, 0.3f);
+    Pattern lp; lp.steps[0].on = true; lp.steps[5].on = true; ses.setPattern (lead, lp);
+    const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_song_test.sfsong");
+    file.replaceWithText (R"({ "sf000song": 1, "name": "Test Song", "bpm": 128.0,
+      "made": { "tool": "sf000-analysis song", "v": 1 },
+      "chips": [
+        { "key": "A", "name": "TEST SONG A", "patterns": {
+            "kick": { "len": 16, "steps": [[0, 0.9, 1.0, 1, 0, 3], [4, 0.9, 1.0, 1, 0, 3], [8, 0.9, 1.0, 1, 0, 3], [12, 0.9, 1.0, 1, 0, 3]] },
+            "bass": { "len": 32, "steps": [[0, 0.8, 1.9, 1, 3, 0], [18, 0.6, 0.6, 1, 4, 0]] } } },
+        { "key": "B", "name": "TEST SONG B", "patterns": {
+            "kick": { "len": 16, "steps": [[0, 1.0, 1.0, 1, 0, 3]] },
+            "closed_hat": { "len": 16, "steps": [[2, 0.7, 1.0, 2, 0, 3], [6, 0.7, 1.0, 1, 0, 3]] } } } ],
+      "song": { "parts": [ { "chip": "A", "bars": 8 }, { "chip": "B", "bars": 4 }, { "chip": "A", "bars": 8, "fill": 2 } ] } })");
+    const size_t before = ses.library.size();
+    const auto said = ses.importSong (file);
+    file.deleteFile();
+    const Snapshot* a = ses.library.size() == before + 2 ? &ses.library[before] : nullptr;
+    const Snapshot* bb = a != nullptr ? &ses.library[before + 1] : nullptr;
+    bool notes = false, rig = false;
+    if (a != nullptr && bb != nullptr)
+    {
+        const auto& ka = a->patterns[(size_t) kick]; const auto& ba = a->patterns[(size_t) bass]; const auto& hb = bb->patterns[(size_t) hats];
+        notes = ka.length == 16 && ka.steps[4].on && ! ka.steps[2].on && std::abs (ka.steps[0].vel - 0.9f) < 1.0e-4f
+             && ba.length == 32 && ba.steps[0].on && ba.steps[0].note == 3 && ba.steps[0].octave == 0 && std::abs (ba.steps[0].gate - 1.9f) < 1.0e-4f && ba.steps[18].note == 4
+             && hb.steps[2].on && hb.steps[2].ratchet == 2 && ! a->patterns[(size_t) hats].steps[2].on;
+        int leadSteps = 0; for (auto& st : a->patterns[(size_t) lead].steps) leadSteps += st.on ? 1 : 0;
+        rig = leadSteps == 0 && std::abs (a->values[(size_t) decay] - 0.3f) < 1.0e-4f && a->name == "TEST SONG A" && bb->name == "TEST SONG B" && a->uid.isNotEmpty();
+    }
+    check (a != nullptr && notes && rig,
+           "a song file of two chips: two chips in the library, each with the song's steps (velocity, gate, note, octave, ratchet), the rig's sounds (KICK's DECAY as it was set), and no steps on a lane the song does not use (LEAD had some)");
+    const bool arr = ses.arrangement.size() == 3 && a != nullptr && ses.arrangement[0].snap == a->id && ses.arrangement[2].snap == a->id && bb != nullptr && ses.arrangement[1].snap == bb->id
+                     && ses.arrangement[0].bars == 8 && ses.arrangement[1].bars == 4 && ses.arrangement[2].fillQ == 2 && ses.arrsName() == "TEST SONG" && ses.arrBars() == 20;
+    check (arr && std::abs (e.tempo() - 128.0) < 0.05 && said.startsWith ("SONG TEST SONG: 2 CHIPS, ARRANGEMENT TEST SONG OF 3 PARTS (20 BARS)"),
+           "its parts a new arrangement, TEST SONG: A for 8 bars, B for 4, A again for 8 with a FILL of a half; the tempo 128; it says \"" + said + "\"");
+    const auto w = a != nullptr ? ses.written (*a) : juce::var();
+    check (w.getProperty ("song", juce::var()).getProperty ("name", "").toString() == "TEST SONG" && w.getProperty ("song", juce::var()).getProperty ("key", "").toString() == "A",
+           "each chip keeps where it came from (\"song\": the song, its part, what made it), as FORMAT.md has it");
+    // played: the first part's notes are the rig's
+    ses.arrPlay (0);
+    for (int i = 0; i < 40; ++i) { e.render (b); ses.arrTick(); }
+    const auto pk = e.pattern (kick), pb = e.pattern (bass);
+    int leadNow = 0; for (auto& st : e.pattern (lead).steps) leadNow += st.on ? 1 : 0;
+    check (ses.arrPlaying() && pk.steps[4].on && pb.length == 32 && pb.steps[18].on && leadNow == 0,
+           "played: the arrangement's first part puts the song's notes on the rig (KICK, BASS's 32 steps), LEAD silent");
+    ses.arrStop();
+    // a second time: the same song again is another arrangement, its chips named apart
+    const auto file2 = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_song_test2.sfsong");
+    file2.replaceWithText (R"({ "sf000song": 1, "name": "Test Song", "bpm": 128.0, "chips": [ { "key": "A", "name": "TEST SONG A", "patterns": {} } ], "song": { "parts": [ { "chip": "A", "bars": 4 } ] } })");
+    const auto said2 = ses.importSong (file2);
+    file2.deleteFile();
+    check (ses.library.back().name == "TEST SONG A 2" && ses.arrsName() == "TEST SONG 2" && ses.arrangement.size() == 1,
+           "taken in again: its chip is named TEST SONG A 2 and its arrangement TEST SONG 2, the first left as it was (" + said2 + ")");
+    const auto bad1 = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_song_bad.sfsong");
+    bad1.replaceWithText ("{ \"sf000song\": 2, \"chips\": [] }");
+    const auto said3 = ses.importSong (bad1);
+    bad1.replaceWithText ("not json");
+    const auto said4 = ses.importSong (bad1);
+    bad1.deleteFile();
+    check (said3.startsWith ("A SONG FILE FROM A NEWER SF-000") && said4.startsWith ("NOT A SONG FILE"), "a file from a newer build, or not a song: left alone, and said (" + said3 + "; " + said4 + ")");
+}
+
 static void keptOverRestartTest (int& bad)
 {
     using namespace sf0;
@@ -8013,7 +8089,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -10465,6 +10541,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     keptOverRestartTest (bad);          // (the hundred and thirty-fifth)
     fillsInTest (bad);                  // (the hundred and thirty-sixth)
     auditTest (bad);                    // (the hundred and thirty-seventh)
+    songTest (bad);                     // (the hundred and thirty-eighth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -11277,6 +11354,29 @@ static int renderJob (const juce::StringArray& args)
             std::fflush (stdout);
         }
     return bad == 0 ? 0 : 1;
+}
+
+// (the hundred and thirty-eighth build) --importsong SONG.sfsong SESSION.json: a song file taken in, as one dropped on the window
+// is, into the session at that path (made fresh if there is none), and saved. For a song to be printed (--printsession) or
+// played with no screen; it opens no sound device and touches no other library.
+static int importSongCmd (const juce::StringArray& args)
+{
+    using namespace sf0;
+    const int at = args.indexOf ("--importsong");
+    if (at + 2 >= args.size()) { std::printf ("--importsong SONG.sfsong SESSION.json\n"); return 1; }
+    const juce::File song (args[at + 1].unquoted()), dest (args[at + 2].unquoted());
+    dest.getParentDirectory().createDirectory();
+    Session::stateFileForTests = dest;
+    juce::String said;
+    {
+        Engine e;
+        e.prepare (48000.0, 256);
+        Session ses (e, true);
+        said = ses.importSong (song);
+        ses.save();
+    }
+    std::printf ("%s\n", said.toRawUTF8());
+    return said.startsWith ("SONG ") ? 0 : 1;
 }
 
 static int printSession (const juce::StringArray& args)
@@ -20963,6 +21063,7 @@ public:
         if (args.contains ("--shot") && args.contains ("--setup")) { setApplicationReturnValue (shotSetup (args)); quit(); return; }
         if (args.contains ("--shot")) { setApplicationReturnValue (shot (args)); quit(); return; }
         if (args.contains ("--printsession")) { setApplicationReturnValue (printSession (args)); quit(); return; }
+        if (args.contains ("--importsong")) { setApplicationReturnValue (importSongCmd (args)); quit(); return; }
         if (args.contains ("--seedlibrary")) { setApplicationReturnValue (seedLibrary (args)); quit(); return; }
         if (args.contains ("--render")) { setApplicationReturnValue (renderJob (args)); quit(); return; }
         if (args.contains ("--checkmade")) { setApplicationReturnValue (checkMade (args)); quit(); return; }

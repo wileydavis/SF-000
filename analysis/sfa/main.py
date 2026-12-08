@@ -402,7 +402,17 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, default=8765, help="where the page is served on this machine (8765)")
     ap.add_argument("--sf000", default="", help="SF-000's program, to render with (otherwise the one built in this folder)")
     ap.add_argument("--no-open", action="store_true", help="do not open the page in the browser when it starts")
+    ap.add_argument("--song", default="", help="a track's stems (a folder, or the Ableton set that names them) made into SF-000 chips and an arrangement: SONG.sfsong, to drop on SF-000's window")
+    ap.add_argument("--bpm", type=float, default=0, help="with --song: the song's tempo (otherwise it is found)")
+    ap.add_argument("--name", default="", help="with --song: what to call it (otherwise the stems' name)")
+    ap.add_argument("--at", default="", help="with --song: only the part at this moment, M:SS (+SECONDS for how long; otherwise the part it is in)")
+    ap.add_argument("--out", default="", help="with --song: where to write it (otherwise beside the stems)")
     args = ap.parse_args(argv)
+    if args.song:
+        # (SONG: a track's stems into chips and an arrangement. Nothing of the library, the page or the loop: it reads the
+        # stems, writes the song file, and stops.)
+        from .song import run as song_run
+        return song_run(args.song, args.bpm or None, args.out or None, args.name or None, args.at or None)
 
     try:
         os.nice(10)         # (it gives way to anything else this machine is doing)

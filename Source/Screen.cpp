@@ -6522,6 +6522,15 @@ void Screen::drawKb (G& g)
 void Screen::filesDropped (const juce::StringArray& files, int x, int y)
 {
     if (files.size() == 0) return;
+    // (the hundred and thirty-eighth build) a SONG file (the analysis made it of a track's stems), dropped anywhere: its chips
+    // into the library, the song a new arrangement
+    if (juce::File (files[0]).hasFileExtension ("sfsong"))
+    {
+        recNote = ses.importSong (juce::File (files[0]));
+        recNoteAt = juce::Time::getMillisecondCounter();
+        repaint();
+        return;
+    }
     const auto p = three && stage != nullptr ? stage->unitsAt ({ (float) x, (float) y }) : logical ({ (float) x, (float) y });
     // TRANSITION: a file dropped on its lead-in or its hit is what that plays
     if (transShown())

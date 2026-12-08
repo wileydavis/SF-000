@@ -965,6 +965,15 @@ spread), FREEZE (a bar held in amber), MAP (its last 48 bars). EQ puts the EQ ba
 the graph sweeps with the bar: behind the line is this bar as it is now, ahead of it the last one, so a
 knob turned shows within the bar (DECISIONS 812 to 814).
 
+### A SONG from its stems (hundred and thirty-eighth build)
+
+Your older songs, played on SF-000. The analysis reads a track's stems (Ableton's four from Stem Separation, or one file a
+part) and writes a song file: `./analysis/start.sh --song "FOLDER OR SET.als"`. Drop the `.sfsong` it writes anywhere on
+SF-000's window: a chip for each part of the song (its kick, hats, claps, percussion, bass and lead, as steps) goes into the
+library, the song is a new arrangement of them at its own tempo, and TO STACK makes it a stack knob. The chips hold the
+notes and take the rig's sounds as they stand when it is dropped. What the analysis heard is in `SONG.txt` beside it.
+`analysis/README.md` has the rest (decision 821).
+
 ### What the audit found (hundred and thirty-seventh build)
 
 Thirteen bugs from an outside audit of the hundred and thirty-sixth build, fixed, each with a check (decision 820):

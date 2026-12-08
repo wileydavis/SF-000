@@ -7131,6 +7131,27 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - Not done from it: its UI network check failing there (its proxy, not SF-000: it passes here); whether lane FILTER
        should act on LANE IN (it does not, as the instrument's own filter; a design question for the overhaul).
 
+821. **You**, Dec 8, 08:07: "Would it be possible to create a tool that can take a track, split it into stems if it's not
+     already split, and attempt to create snapshots for SF-000 that closely resemble a selected point in the track? It
+     doesn't have to be exact, just as close as SF-000 can get to. This would include the sequencer notes. I have a few
+     songs I made in Ableton that I'd like to e=recreete some specific parts in SF-000. Would also be useful for anayzing
+     reference tracks to learn faster." Then: "also the goal would be to produce a series of snapshots so i can play live
+     my older songs on the sf-000", and "they're just audio stems. some are separtaed by abletons tool as theye were
+     recorded live. I can give yoiu an example track stems" (Knoxville Girl, KG-2v4).
+     - *Mine:* SONG, a mode of the analysis (`--song`), not of the instrument: it reads stems and writes a song file, and
+       SF-000 takes the file in when it is dropped on the window. The analysis is where listening to audio lives, and it
+       needs nothing new to run (numpy, scipy, soundfile).
+     - *Mine:* the notes first, the sounds later. A chip of a song is the rig as it stands when the file is dropped, with
+       the song's steps; a lane the song does not use gets none. Matching the sounds (models, filters, effects, levels)
+       is the next step, by rendering SF-000 against each stem; the stems are kept to do it with.
+     - *Mine:* the drum stem taken apart by NMF into eight sounds, each a lane by where its energy is and how long it
+       rings; a sound struck with the kick nearly every time is the kick's body, not a lane; a faint hit where another
+       lane strikes hard is bleed; no ratchets on the kick (its sub swelling a 32nd on is not one).
+     - *Mine:* parts cut on four bars (eight preferred) where what plays changes, a lane comes in or goes, or a stem's
+       level moves; each lane's pattern as short as it repeats; a part the same as one before is the same chip.
+     - *Mine:* the file says nothing of the stems' own sound: it can be shared. Its chips say where they came from
+       (`"song"`, FORMAT.md).
+
 ## Not verified
 
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,
@@ -7782,6 +7803,10 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
   step holds and says with KEY OFF, at A and at D, with KEY FOLLOW on and off, lit by the
   mouse, by the E16's STEP and VEL, and by a generator. Not on the Mac, and I have not heard
   that what a step says is the note that plays: the suite's code does the moving, unchanged.
+- **SONG (821)** is checked on made-up stems (the notes known, found exactly) and on Knoxville Girl, printed back out of
+  SF-000 and compared with its stems: every kick and hat played is one the song has, the kick on the beat wherever the
+  song has it, three hats of four, the bass's notes in the song's measure but on the right step only about half the
+  time, the lead (OTHERS) the least sure. Not by ear. Only one song, and only Ableton's four stems.
 - **The audit's fixes (820)** are checked on the reproductions it gave, each failing without its fix; F12 with the device
   stopped by hand here, not by changing the rate of a real interface, and F04 with a file limit, not a full disk.
 - **FILL and LANE IN (819)** are checked on the notes a fill plays (every style, held, in an arrangement) and on a tone

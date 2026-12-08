@@ -3673,6 +3673,80 @@ juce::int64 Session::takeFromLibrary (const var& snap, const juce::String& name,
     return id;
 }
 
+// ------------------------------------------------------------------------------- SONG
+// (the hundred and thirty-eighth build) Wiley, Dec 8: "the goal would be to produce a series of snapshots so i can play live
+// my older songs on the sf-000" / "they're just audio stems." The analysis makes the file (analysis/sfa/song.py, FORMAT.md):
+// { "sf000song": 1, "name", "bpm", "chips": [ { "key", "name", "patterns": { "<lane slug>": a pattern as a snapshot keeps
+// one }, "values"?: { "<control id>": place } } ], "song": { "parts": [ { "chip": key, "bars" } ] } }.
+juce::String Session::importSong (const juce::File& file)
+{
+    const var doc = juce::JSON::parse (file.loadFileAsString());
+    if (! doc.isObject() || (int) doc.getProperty ("sf000song", 0) < 1) return "NOT A SONG FILE: " + file.getFileName().toUpperCase();
+    if ((int) doc.getProperty ("sf000song", 0) > 1) return "A SONG FILE FROM A NEWER SF-000: " + file.getFileName().toUpperCase();
+    const auto* chips = doc.getProperty ("chips", var()).getArray();
+    if (chips == nullptr || chips->isEmpty()) return "THE SONG HAS NO CHIPS: " + file.getFileName().toUpperCase();
+    const juce::String song = nameHere (doc.getProperty ("name", file.getFileNameWithoutExtension()).toString());
+    // the tempo first: a chip holds none, and the song is played at its own
+    if (const double bpm = (double) doc.getProperty ("bpm", 0.0); bpm >= 60.0 && bpm <= 200.0) userSet (cx::kTempo, tempoToValue (bpm));
+    auto taken = [this] (const juce::String& nm) { for (auto& x : library) if (x.name == nm) return true; return false; };
+    std::map<juce::String, juce::int64> idOf;
+    for (auto& c : *chips)
+    {
+        Snapshot s = capture();         // (the rig as it stands: its sounds, its inserts, its returns)
+        const var pats = c.getProperty ("patterns", var());
+        for (int l = 0; l < kLanes; ++l)
+        {
+            const var pv = pats.getProperty (lanes()[(size_t) l].slug, var());
+            s.patterns[(size_t) l] = pv.isObject() ? patternFromVar (pv, lanes()[(size_t) l].octave) : Pattern();     // (a lane the song does not use: no steps)
+            if (! pv.isObject()) for (auto& st : s.patterns[(size_t) l].steps) st.octave = lanes()[(size_t) l].octave;
+            s.gen[(size_t) l] = -1;     // (its notes are the song's, not a generator's)
+        }
+        if (auto* vals = c.getProperty ("values", var()).getDynamicObject())
+            for (auto& p : vals->getProperties())
+                if (const int i = engine.find (p.name.toString()); i >= 0 && engine.control (i).snapshot) s.values[(size_t) i] = juce::jlimit (0.0f, 1.0f, (float) p.value);
+        juce::String nm = nameHere (c.getProperty ("name", song + " " + c.getProperty ("key", "").toString()).toString());
+        if (nm.isEmpty()) nm = song;
+        for (int n = 2; taken (nm); ++n) nm = nameHere (c.getProperty ("name", song).toString()).substring (0, 21) + " " + juce::String (n);
+        s.name = nm;
+        {
+            // (where it came from, kept with it: the song, its part, what made it. FORMAT.md: "song")
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("name", song); o->setProperty ("key", c.getProperty ("key", "")); o->setProperty ("made", doc.getProperty ("made", var()));
+            s.kept = snapToVar (s, engine);
+            if (auto* k = s.kept.getDynamicObject()) k->setProperty ("song", var (o));
+        }
+        library.push_back (s);
+        idOf[c.getProperty ("key", "").toString()] = s.id;
+    }
+    sign();
+    // the song: a new arrangement of its parts (the one on the page is kept as it is, among the others)
+    juce::String said = juce::String (chips->size()) + " CHIP" + (chips->size() == 1 ? "" : "S");
+    if (arrsNew (song) >= 0)
+    {
+        if (auto* parts = doc.getProperty ("song", var()).getProperty ("parts", var()).getArray())
+            for (auto& p : *parts)
+            {
+                if ((int) arrangement.size() >= kArrMost) break;
+                const auto f = idOf.find (p.getProperty ("chip", "").toString());
+                if (f == idOf.end()) continue;
+                ArrPart part;
+                part.snap = f->second;
+                part.bars = juce::jlimit (1, kArrMaxBars, (int) p.getProperty ("bars", 8));
+                part.fillQ = juce::jlimit (0, 4, (int) p.getProperty ("fill", 0));
+                if (part.fillQ == 3) part.fillQ = 2;
+                arrangement.push_back (part);
+            }
+        said << ", ARRANGEMENT " << arrsName() << " OF " << (int) arrangement.size() << (arrangement.size() == 1 ? " PART (" : " PARTS (") << arrBars() << (arrBars() == 1 ? " BAR)" : " BARS)");
+    }
+    else said << " (NO ARRANGEMENT MADE: ONE IS BEING PRINTED)";
+    ++songsImported;
+    touch();
+    if (onLibrary) onLibrary();
+    if (onChange) onChange();
+    logAction ("song", 0, { { "name", song }, { "chips", chips->size() }, { "parts", (int) arrangement.size() } });
+    return "SONG " + song + ": " + said;
+}
+
 int Session::filesMissing (juce::int64 id) const
 {
     const auto* s = findSnap (id);

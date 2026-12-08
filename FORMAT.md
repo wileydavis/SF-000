@@ -133,6 +133,7 @@ this build does not have is written back as it was read.
                   "locks": [ [step, control, difference], ... ], "locked": [step, ...] } per lane ],
   "inserts":  [ [ "DELAY", "RADIO", "NONE" ] per lane ],          by name: DELAY, REVERB, CONVOLUTION, GALAXY, DISTORTION, COMPRESSOR, RADIO, DEREZ, ENSEMBLE, TAPE, CLIP (the hundred and sixth build on; before it no GALAXY, and WEAVE and FILTER), RESONATOR (108th), PHASER (109th), SHIFT (110th). A name a build does not know is an empty slot there
   "gen":      [ armed generator per lane, -1 none ],
+  "song"?:    { "name", "key", "made" },     a chip taken in from a song file (below): the song, its part, what made it (absent: not)
   "setup":    { "lanes": [ {param: 0..1} ], "inserts": [ [ {..} x 3 ] ], "returns": [ {..} x 2 ], "bus": {..} },
   "insertFiles": [ { "lane", "slot", "files": [ { "place", "type", "files": [paths] } ] } ],
   "played":   { "seqMute": [0 or 1 per lane], "in": [ { "lane", "len", "steps", "notes" } ] },
@@ -443,6 +444,32 @@ snapshot taken while something moves has no profile at first; it is added when t
 - Write only under `ext.<yourname>` in a snapshot that exists.
 - Bring the definitions a snapshot names along with it: copy them from `defs`.
 - Leave what you do not know where it is.
+
+## A song: `SONG.sfsong`
+
+What the analysis makes of a track's stems (`analysis/start.sh --song FOLDER`, the hundred and thirty-eighth build), for
+SF-000 to take in when the file is dropped on its window. It is not a session file: SF-000 reads it once and keeps what
+it makes of it in the session.
+
+```
+{
+  "sf000song": 1,                             its own format number, by the same rules (a higher one is left alone)
+  "name":  "KNOXVILLE GIRL",
+  "bpm":   120.0,                             the rig's tempo is set to it
+  "made":  { "tool": "sf000-analysis song", "v": 1, "at": ms, "stems": { "drums": "file", ... } },
+  "chips": [ { "key": "A", "name": "KNOXVILLE GIRL A",
+               "patterns": { "<lane slug>": { "len": 16, "steps": [ [step, velocity, gate, ratchet, note, octave] ] } },
+               "values"?: { "<control id>": place } } ],
+  "song":  { "parts": [ { "chip": "A", "bars": 8, "fill"?: 0 | 1 | 2 | 4 } ] },
+  "heard": { ... }                            what the analysis heard (the grid, the drum stem's sounds): read by people
+}
+```
+
+Each chip is taken in as **the rig as it stands** (every value, model, insert and return, as a snapshot taken then has
+them) with the song's steps: a lane the chip names gets its pattern, every other lane none. `values`, where given, are
+put over the rig's. It is put in the library with a name of its own (a number after it if the name is taken) and a
+`"song": { "name", "key", "made" }` saying where it came from. The parts are a new arrangement named for the song; the
+arrangement that was on the page stays, among the others.
 
 ## A snapshot's lanes: `clips/<id>.stems`
 

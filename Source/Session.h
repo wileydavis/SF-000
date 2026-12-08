@@ -693,6 +693,12 @@ public:
     // A snapshot as the web library keeps it: one this library has (by uid) is only given the name
     // it has there; one it lacks is added whole, with the definitions it names. Its id here, or 0.
     juce::int64 takeFromLibrary (const juce::var& snapshot, const juce::String& name, const juce::var& defs);
+    // (the hundred and thirty-eighth build) SONG: a song file the analysis made of a track's stems (analysis --song): each of its
+    // chips is the rig as it stands with the song's notes (a lane the chip says nothing of is given no steps; its sounds are the
+    // rig's), put in the library; the song's parts, in a line, are a new arrangement named for it; the tempo is the song's.
+    // What it did, to say; or why not.
+    juce::String importSong (const juce::File& file);
+    int songsImported = 0;
     // The tray itself: its stacks replace the stacks loaded before; a macro goes on its knob if the
     // knob holds nothing (or holds that macro already); a song becomes the arrangement if there is
     // none. Nothing here is ever taken away by it. Says what it did.

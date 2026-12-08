@@ -177,6 +177,41 @@ up**: the pitch stays where it is, as the instrument would play the notes. (The 
 page's own and a little grainy on held notes; the instrument's own is exact.) Parts are played dry of
 the other snapshot's returns: the dub and space of the snapshot it is put into are its own.
 
+## A song from its stems
+
+```
+./start.sh --song "~/Desktop/stem test Project"          a folder of stems (looked through), or
+./start.sh --song "~/Desktop/stem test Project/stem test.als"     the Ableton set that names them
+         [--bpm 120] [--name "KNOXVILLE GIRL"] [--at 2:14+16] [--out FILE]
+```
+
+It reads a track's stems and writes **SONG.sfsong** beside them (and **SONG.txt**, what it heard). Drop the `.sfsong` on
+SF-000's window: its chips go into the library and the song is a new arrangement, at the song's tempo. TO STACK on the
+arrangement page then keeps it as a stack, to put on a stack knob and play the song live. It stops when it has written them: nothing of the library
+or the page, and SF-000 need not be closed.
+
+**Which stem is which** is by its name: Ableton's stem separation's `(Drums)`, `(Bass)`, `(Others)`, `(Vocals)`, or one
+file a part named for it (kick, hat, open hat, clap or snare, perc, rumble, bass, lead or synth or acid, chord, pad,
+vocal). A stem with nothing in it is left out. A song not yet in stems: Live 12.3 Suite's Stem Separation makes them.
+
+**What it hears**, in order:
+
+| | |
+|---|---|
+| **the grid** | the tempo (90 to 160; `--bpm` to say it), and where bar 1 is, from the low end's onsets (a stem exported from Live starts on it) |
+| **the drums** | a stem of all the drums is taken apart (NMF) into the eight sounds it is made of, each given to a lane by where its energy is and how long it rings: KICK (and the kick's own body, which is not a lane of its own), CLOSED or OPEN HAT, CLAP, PERC. Each lane's hits on the sixteenths, their velocity, a ratchet where a second hit as strong comes half a step on (never on the kick: that is its sub swelling). A faint hit where another lane strikes hard is that one's, heard through |
+| **the notes** | the bass, the lead (Ableton's OTHERS), and any chord, pad or vocal stem: the note on each step (the strongest by its harmonics), where one begins (the pitch moving, or the sound struck again) and how long it is held |
+| **the parts** | where the song changes, on four bars (eight preferred): what plays, a lane coming in or going out, a stem's level moving. A part's patterns are each as short as they repeat (a bar, two, four, eight); a part the same as one before is the same chip |
+
+It writes only the notes. **A chip leaves the sounds alone**: taken in, the song plays on whatever the rig has, so set
+the sounds first, or after, and take new chips. Matching the sounds, the effects and the levels is to come.
+
+**How close it gets** (the first song, Knoxville Girl, its four Ableton stems, printed back out of SF-000): every kick and
+hat SF-000 plays is one the song has; the kick on the beat in every bar the song has it; three hats of four; the bass's
+notes in the same measure as the song's (its D#, D and E), each on its step about half the time; the song's parts
+where the song's are. Notes of a busy OTHERS stem (more than one part in it) are the least sure. `--at 2:14` makes the
+one part playing then, `--at 2:14+16` sixteen seconds from there.
+
 ## What it does, a pass at a time
 
 1. Asks the web library for its list of snapshots.
