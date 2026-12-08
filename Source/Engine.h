@@ -595,7 +595,8 @@ public:
     // for what reads them. seg: its choices side by side as keys (else, a list, a menu). onPanel: on the lane's main panel too
     // (a green dot). inGraph: drawn and dragged in a graph of its page (SYNTH's wave envelope), not a cell of its own.
     struct SetupParam { juce::String id, name, text, group; Kind kind = Kind::Knob; juce::StringArray choices; float value = 0.0f, def = 0.0f; bool ownRow = false; int section = 1; int grid = -1, cell = -1;
-                        int page = -1, row = 0, col = 0, w = 1; bool seg = false, onPanel = false, inGraph = false; };
+                        int page = -1, row = 0, col = 0, w = 1; bool seg = false, onPanel = false, inGraph = false;
+                        bool away = false; };      // (away: what SETUP's choices leave out, kept in its place and not drawn)
     // A cell whose control is not on the page now: on the main panel for the time being (onMain), or not this model's or
     // this setting's (a sample's with no sample playing, a band's with BANDS off). Drawn, not turned: its place is kept.
     struct SetupGhost { int grid = 0, cell = 0; juce::String id, name; Kind kind = Kind::Knob; bool onMain = false; };

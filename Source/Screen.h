@@ -207,6 +207,9 @@ public:
     static bool testIsCfgMenu (const TestHit& h) { return h.kind == hCfgMenu; }      // (a choice of the open menu: a, which)
     static bool testIsCfgGraph (const TestHit& h) { return h.kind == hCfgGraph; }
     int testCfgMenuOf() const { return cfgMenuOf; }
+    void testChooseCfgMenu (int choice) { chooseCfgMenu (choice); }
+    static bool testIsCfgDisp (const TestHit& h) { return h.kind == hCfgDisp; }
+    std::vector<juce::Point<float>> testDispHandles() const { std::vector<juce::Point<float>> v; for (auto& d : dispHandles) v.push_back (d.at); return v; }
     static bool testIsConfigOf (const TestHit& h, int kind) { return h.kind == hConfig && h.a == kind; }     // (the key that opens that kind of CONFIG: 5, the mix page)
     static bool testIsLufsReset (const TestHit& h) { return h.kind == hAct && h.a == aLufsReset; }             // (the mix page's loudness readout)
     bool testCfgIsOpen() const { return cfgOpen; }
@@ -390,7 +393,8 @@ private:
                    hLow,
                    // (the hundred and thirty-ninth build) a lane's CONFIG: a key of a row of choices (a: the control, b: the choice); a
                    // choice of the menu that is open (a: which); a graph (a: which of the page's: dragged at its point nearest the hand)
-                   hCfgSeg, hCfgMenu, hCfgGraph };          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hCfgSeg, hCfgMenu, hCfgGraph,
+                   hCfgDisp };      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -818,6 +822,19 @@ private:
     struct GraphPoint { float x, y; int xParam, yParam; };
     std::vector<GraphPoint> graphPoints (int kind) const;
     int cfgMenuOf = -1;                 // the control whose menu is open (-1: none)
+    void openCfgMenu (int i);           // a control's list, a standard menu by the hand
+    void chooseCfgMenu (int choice);    // (a choice of it: 0 the first)
+    // SHAPE's and MOTION's display: the points that move controls, as last drawn (x and y: what a pixel moves each, as its
+    // place 0 to 1), and what reads and moves a control wherever it is (the lane's panel knob, or the setting)
+    struct DispHandle { juce::Point<float> at; juce::String xId, yId; float xPer = 0.0f, yPer = 0.0f; };
+    std::vector<DispHandle> dispHandles;
+    float normOf (const juce::String& id) const;
+    void setNorm (const juce::String& id, float v);
+    // the value tag of a CONFIG control in the hand, as the panel's knobs have theirs
+    juce::String tagParam; R tagAt;
+    juce::Image setupTagPicture (const juce::String& id);
+    struct MenuLook : juce::LookAndFeel_V4 { juce::Font font { juce::FontOptions (15.0f) }; juce::Font getPopupMenuFont() override { return font; } };
+    MenuLook menuLook;
     int cfgMenuClosed = -1;             // (the one a press just put away, so its own plate's press does not open it again)
     std::vector<R> cfgGraphRects;       // the page's graphs, where they are drawn
     float paramPlain (const char* id) const;    // a control of the lane open, in its own units (0 where it has none)

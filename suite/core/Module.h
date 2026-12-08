@@ -192,6 +192,7 @@ public:
 
     // Display panel (message thread). Read only atomics / benign values set by the audio thread.
     virtual int displayHeight() const               { return 140; }
+    virtual void displayPage (int)                  {}      // (SF-000, the hundred and thirty-ninth build) the CONFIG page it is drawn on: 0 SETUP to 3 MOTION, -1 none
     // (SF-000, the ninety-fourth build) Does a note held for good go on sounding? Not a sample that plays once and is over:
     // a sequence's only step, longer than the sequence, is then struck every time round and not tied to itself (LanePlayer).
     virtual bool holdsNotes() const                 { return true; }

@@ -322,6 +322,7 @@ public:
         if (m == kSample) return eng.wheel (p, r, dy, sample.get().get());
         return false;
     }
+    void displayPage (int page) override { sy.panes = page < 0; }      // (SF-000, the hundred and thirty-ninth build: CONFIG's SHAPE has the filter and envelopes)
     void paint (juce::Graphics& g, juce::Rectangle<float> r) override
     {
         const int m = modelNow();

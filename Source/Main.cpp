@@ -3418,8 +3418,9 @@ static void reachTest (int& bad)
         choose ("model", "SAMPLE");
         choose ("sp_method", "REPITCH"); const bool repitchNext = e.reachOf (kick, "sp_pos") == sf::Reach::Next;
         choose ("sp_method", "GRAIN");   const bool grainLive = e.reachOf (kick, "sp_pos") == sf::Reach::Live;
-        // (the hundred and thirty-ninth build: SAMPLE's SCAN, on the panel while it is the model, is in CONFIG too, with its green dot)
-        e.setSetup (at, "sp_scan", 0.25f); const auto scanText = find ("sp_scan").text;
+        // (SAMPLE's SCAN is on the panel while it is the model, and not in CONFIG: its text as the instrument says it)
+        e.setSetup (at, "sp_scan", 0.25f);
+        const juce::String scanText = [&] { if (auto* pr = e.processorFor (at)) if (const int i = pr->paramIndex ("sp_scan"); i >= 0) return pr->param (i)->getCurrentValueAsText(); return juce::String(); }();
         choose ("model", "SYNTH");
         e.setSetup (at, "sy_wvel", 0.3f); const auto velText = find ("sy_wvel").text;
         const bool synth = e.reachOf (kick, "sy_wvel") == sf::Reach::Live && e.reachOf (kick, "sy_wkey") == sf::Reach::Live && e.reachOf (kick, "sy_sync") == sf::Reach::Next;
@@ -7837,12 +7838,11 @@ static void forgeTest (int& bad)
     };
     auto label = [&] (int k) { return juce::String (e.control (cx::lane (kick, k)).label); };
     auto inConfig = [&] (const char* id) { for (auto& sp : e.setupParams ({ 0, kick, 0 })) if (sp.id == id) return true; return false; };
-    auto onPanel = [&] (const char* id) { for (auto& sp : e.setupParams ({ 0, kick, 0 })) if (sp.id == id) return sp.onPanel; return false; };
     const juce::String was1 = label (1), was5 = label (5);
     const bool chosen = choose ("model", "KICK FORGE");
-    // (the hundred and thirty-ninth build: no LAYER; what the panel has is in CONFIG too, with its green dot)
+    // (the hundred and thirty-ninth build: no LAYER; what the panel has is not in CONFIG too)
     const bool named = chosen && label (0) == "TUNE" && label (1) == "CHARACTER" && label (2) == "IMPACT" && label (3) == "BODY" && label (4) == "GROUND" && label (5) == "POSITION" && label (6) == "TONE" && label (7) == "DRIVE"
-                       && label (8) == "DECAY" && ! inConfig ("layer") && inConfig ("fg_punch") && ! onPanel ("fg_punch") && inConfig ("fg_ptime") && inConfig ("fg_click") && inConfig ("fg_char") && onPanel ("fg_char");
+                       && label (8) == "DECAY" && ! inConfig ("layer") && inConfig ("fg_punch") && inConfig ("fg_ptime") && inConfig ("fg_click") && ! inConfig ("fg_char");
     // (the hundred and third build: the kick opens on KICK FORGE, and another model has its own eight there)
     juce::ignoreUnused (was1, was5);
     bool back = choose ("model", "SYNTH") && label (1) == "SHAPE" && label (5) == "ENV DECAY" && ! inConfig ("fg_punch") && inConfig ("sy_warp");
@@ -8028,7 +8028,7 @@ static void forgeTest (int& bad)
     dir.deleteRecursively();
     const bool ok = named && back && level && smooth && shaped && locked && ground && colour && position && impact && safe;
     if (! ok) ++bad;
-    std::printf ("  %s: KICK FORGE: chosen, the kick's sound places are TUNE, CHARACTER, IMPACT, BODY, GROUND, POSITION, TONE and DRIVE (in CONFIG too, with a green dot) and the usual ones are in CONFIG, and back; CHARACTER goes from mellow to distorted "
+    std::printf ("  %s: KICK FORGE: chosen, the kick's sound places are TUNE, CHARACTER, IMPACT, BODY, GROUND, POSITION, TONE and DRIVE and the usual ones are in CONFIG, and back; CHARACTER goes from mellow to distorted "
                  "with no step and within 1.5 dB of one loudness; its body is the same hit after hit; GROUND is heard between the kicks and not on them; POSITION is where in the lane's file the impact is from, and with no file the colour of its noise; IMPACT is plain in the hit; all of it up is finite\n", ok ? "ok" : "FAIL");
 }
 
@@ -12962,7 +12962,7 @@ static int uiTest()
             }
             return sn;
         };
-        auto inGrids = [&] (Engine::Target at, int view) { int n = 0; for (auto& sp : e.setupParams (at)) if (sp.grid >= 0 && sp.grid / 2 == view && ! sp.inGraph) ++n; return n; };
+        auto inGrids = [&] (Engine::Target at, int view) { int n = 0; for (auto& sp : e.setupParams (at)) if (sp.grid >= 0 && sp.grid / 2 == view && ! sp.inGraph && ! sp.away) ++n; return n; };
         const auto v0 = seen (t);
         const bool first = sc.testCfgView() == 0 && v0.n > 8 && v0.n == inGrids (t, 0) && v0.onView == v0.n && v0.above;
         click (keyOf (2)); draw();
@@ -13064,8 +13064,7 @@ static int uiTest()
         const auto chordWas = setupOf ("sy_chord");
         click (hitOf ("sy_chord").getCentre()); draw();
         const bool opened = sc.testCfgMenuOf() >= 0;
-        juce::Point<float> third; for (auto& h : sc.testHits()) if (Screen::testIsCfgMenu (h) && h.a == 2) third = h.r.getCentre();
-        click (third); draw();
+        sc.testChooseCfgMenu (2); draw();         // (a standard menu, with no window to show it in: its third choice, as the hand would)
         const bool chosen = opened && sc.testCfgMenuOf() < 0 && setupOf ("sy_chord").text == chordWas.choices[2];
         ses.setupByHand (t, "sy_chord", chordWas.value);
         // a row of choices: SAMPLE's METHOD, STRETCH
@@ -13083,10 +13082,29 @@ static int uiTest()
         dragBy (atAttack, 20.0f, 0.0f); draw();
         const bool graphed = ! gr.isEmpty() && setupOf ("env_attack").value > attackWas + 0.05f;
         ses.setupByHand (t, "env_attack", attackWas);
+        // SHAPE's display: its filter's point dragged to the left closes the filter: SAMPLE's CUTOFF, in CONFIG; on SYNTH, whose
+        // CUTOFF is on the panel (and not in CONFIG too), the panel's knob
+        auto cutAfterDrag = [&] (const char* cutId) -> std::pair<float, float>
+        {
+            sc.testCfgScroll (2); sc.showConfig (t); draw();
+            auto* pr = e.processorFor (t);
+            auto now = [&] { const int i = pr->paramIndex (cutId); return pr->param (i)->convertTo0to1 (pr->apvts.getRawParameterValue (cutId)->load()); };
+            const float was = now();
+            const auto hs = sc.testDispHandles();
+            if (! hs.empty()) dragBy (hs[0], -60.0f, 0.0f);
+            audio (4); draw();
+            return { was, now() };
+        };
+        const auto smpCut = cutAfterDrag ("sp_cutoff");
+        ses.setupByHand (t, "sp_cutoff", 1.0f);
+        setModel ("SYNTH");
+        const bool noTwice = [&] { for (auto& sp : e.setupParams (t)) if (sp.id == "sy_cutoff") return false; return true; }();
+        const auto synCut = cutAfterDrag ("sy_cutoff");
+        const bool shaped = smpCut.second < smpCut.first - 0.05f && synCut.second < synCut.first - 0.05f && noTwice;
         ses.setupByHand (t, "model", modelWas); audio (2);
         sc.testCfgScroll (0); sc.hideConfig(); draw();
-        if (! (frame && tabs && chosen && segSet && graphed)) std::printf ("        (frame %d [%s, %d seen, display %.0f x %.0f] tabs %d menu %d/%d seg %d graph %d)\n", frame, moved.toRawUTF8(), seenAt, disp0.getWidth(), disp0.getHeight(), tabs, opened, chosen, segSet, graphed);
-        check (frame && tabs && chosen && segSet && graphed, "a lane's CONFIG is one frame: on SYNTH, SAMPLE and KICK FORGE and each of the four pages, the display is 544 by 200 in one place, the EQ in one place, and MODEL, ECHO PROB, LANE RES, MOTION 1's WAVE and NOTE ENVELOPE's ATTACK each in one place; the keys 1 SETUP to 4 MOTION bring their pages up; CHORD's plate pressed opens its list, and a choice pressed is set and the list put away; METHOD's STRETCH key sets it; NOTE ENVELOPE's graph dragged at its attack lengthens ATTACK");
+        if (! (frame && tabs && chosen && segSet && graphed && shaped)) std::printf ("        (frame %d [%s, %d seen, display %.0f x %.0f] tabs %d menu %d/%d seg %d graph %d shape %d [%.2f>%.2f %.2f>%.2f twice %d])\n", frame, moved.toRawUTF8(), seenAt, disp0.getWidth(), disp0.getHeight(), tabs, opened, chosen, segSet, graphed, shaped, smpCut.first, smpCut.second, synCut.first, synCut.second, (int) ! noTwice);
+        check (frame && tabs && chosen && segSet && graphed && shaped, "a lane's CONFIG is one frame: on SYNTH, SAMPLE and KICK FORGE and each of the four pages, the display is 544 by 200 in one place, the EQ in one place, and MODEL, ECHO PROB, LANE RES, MOTION 1's WAVE and NOTE ENVELOPE's ATTACK each in one place; the keys 1 SETUP to 4 MOTION bring their pages up; CHORD's plate pressed opens its list, and a choice in it is set and the list put away; METHOD's STRETCH key sets it; NOTE ENVELOPE's graph dragged at its attack lengthens ATTACK; on SHAPE, the display's filter point dragged left closes the filter, SAMPLE's in CONFIG and SYNTH's by its panel knob (its CUTOFF not in CONFIG twice)");
     }
     // 2a4b. (the ninety-fifth build) THE MIX. The key MIX, under the mix's bars on the master's display, opens its page: a
     // fader a lane, one for each return and the drum bus; a fader dragged moves that lane's fader and no knob of the lane;

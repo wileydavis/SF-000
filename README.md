@@ -251,12 +251,18 @@ back at the other. The sequencer stays where it is.
   | **3 SHAPE** | FILTER on the first row, LANE RES at its end; the amp envelope on the third, in the same columns on every model | FILTER: CIRCUIT, CUTOFF, RES, KEY TRACK, DRIVE, LOW-PASS GATE; FILTER ENV: ENV AMT, ENV DECAY, MOD ATTACK, ACCENT, and PITCH: PITCH ENV, PITCH TIME, BURSTS, BURST GAP; AMP: ATTACK, (its decay is ENV DECAY), SUSTAIN, RELEASE, and BODY; WAVE ENVELOPE: its graph, W DEPTH, W LOOP, W VEL, W KEY | FILTER: CIRCUIT, CUTOFF, RES, KEY TRACK, DRIVE; FILTER ENV: ENV AMT (either way), ENV DECAY, ENV ATTACK, VEL AMT, and PITCH: PITCH ENV, PITCH TIME; AMP: ATTACK, DECAY, SUSTAIN, RELEASE | DRIVE; HARMONICS: HARM DECAY; PITCH FALL: CURVE, PITCH TIME, HANG, HOLD; AMP: the lane's DECAY; GROUND'S ENVELOPE: DUCK, RECOVER |
   | **4 MOTION** | MOTION 1 and MOTION 2: WAVE, SPEED, TARGET, AMOUNT; NOTE ENVELOPE: its graph, ATTACK, DECAY, SUSTAIN, RELEASE | | | |
 
-  A knob is a cell; a menu is a plate one to three cells wide (pressed, its list opens over the
-  page and a choice is set; dragged up and down, it steps through); a few choices side by side are
-  a key each; a switch, or a key that is held, a cell; a graph up to four cells, dragged at its
-  points (a quarter of its width is a control's whole turn). A cell with nothing in it is drawn
-  faintly, dashed. What the lane's main panel has too is the same control here, with a **green
-  dot**. Each knob says its value under its name. **SAMPLE's SHAPE is new**: a filter on every
+  A knob is a cell; a menu is a plain dropdown one to three cells wide (pressed, a standard menu
+  opens at the hand; dragged up and down, it steps through); a few choices side by side are a key
+  each; a switch, or a key that is held, a cell; a graph up to four cells, dragged at its points
+  (a quarter of its width is a control's whole turn). A cell with nothing in it is drawn faintly,
+  dashed. **What the lane's main panel has is not in CONFIG too**: its cell keeps its name and ON
+  PANEL, faintly. A knob in the hand shows its value in the same tag the panel's knobs have.
+  **SHAPE's and MOTION's displays are edited by their points**: the filter's corner (CUTOFF across,
+  RES up), each envelope's top, the end of its fall (DECAY across, SUSTAIN up) and of its release;
+  the Forge's pitch fall; each MOTION's AMOUNT; NOTE ENVELOPE. A point whose control is on the panel
+  moves the panel's knob. The lane's own FILTER and RES are drawn into the filter's curve. SYNTH's
+  own display shows its tables on SETUP and SOURCE; its filter and envelopes are SHAPE's.
+  **SAMPLE's SHAPE is new**: a filter on every
   note in SYNTH's six circuits, its envelope, a pitch envelope, and the amp's DECAY and SUSTAIN.
   As they open (CUTOFF right up, ENV AMT in the middle, SUSTAIN full) the filter is out of the
   way and nothing sounds different until one is turned. PLAIN puts them back there.

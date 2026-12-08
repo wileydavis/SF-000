@@ -358,5 +358,7 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   display fills the room it is given. `modules/SampleEngine.h`, `.cpp`: `shapeParams` (twelve, `kShapeCount`), a filter on
   every note in SYNTH's six circuits with its envelope, PITCH ENV on REPITCH, STRETCH and GRAIN, and the amp's DECAY and
   SUSTAIN; at their defaults SAMPLE plays exactly as before. `modules/SampleDisplay.cpp`: the wave takes what height it is
-  given over 156. Marked `(SF-000, the hundred and thirty-ninth build)` (DECISIONS 822). SF-Live-Suite's LAYER is its own:
+  given over 156; `modules/SynthEngine.h`, `SynthDisplay.cpp`: `panes`, its FILTER and ENVELOPES panes left out (the tables
+  given their room) where SF-000's CONFIG draws them on SHAPE; `core/Module.h`: `displayPage`, the CONFIG page a module's
+  display is drawn on, and `modules/Lane.cpp`'s, which sets SYNTH's `panes`. Marked `(SF-000, the hundred and thirty-ninth build)` (DECISIONS 822). SF-Live-Suite's LAYER is its own:
   nothing to carry back but SHAPE, if wanted.

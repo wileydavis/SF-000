@@ -27,9 +27,11 @@ constexpr float kPaneH = 48;
 // (the screen may give it less than its 230, where a lane's EQ and its four rows of knobs need the room: the table's row
 // gives it up, the rest moved up with it)
 struct Rows { float bigH, stripY, paneY, footY; };
-Rows rowsFor (juce::Rectangle<float> r)
+Rows rowsFor (juce::Rectangle<float> r, bool panes = true)
 {
     const float sq = juce::jlimit (0.0f, 60.0f, (float) SynthEngine::kDisplayHeight - r.getHeight());
+    // (SF-000, the hundred and thirty-ninth build: without its panes the tables take their room, and the panes are out of sight)
+    if (! panes) return { 112.0f - sq + 50.0f, 137.0f - sq + 50.0f, 10000.0f, 213.0f - sq };
     return { 112.0f - sq, 137.0f - sq, 163.0f - sq, 213.0f - sq };
 }
 constexpr float kPaneX[2] = { 8, 276 }, kPaneW = 260;
@@ -101,7 +103,7 @@ void SynthEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Modu
     juce::ignoreUnused (lit);
     g.setColour (juce::Colours::black); g.fillRect (r);
     if (! ids.ok() || ! m.getParam) return;
-    const Rows rows = rowsFor (r); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY, kFootY = rows.footY;
+    const Rows rows = rowsFor (r, panes); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY, kFootY = rows.footY;
     const Block b = blockOf (ids, [&m] (int i) { return m.getParam (i); });
     const float X = r.getX(), Y = r.getY();
     const juce::Colour col = circuitColour (b.circuit);
@@ -397,7 +399,7 @@ void SynthEngine::mouse (juce::Point<float> p, juce::Rectangle<float> r, bool do
 {
     if (! ids.ok() || ! m.getParam || ! m.setParam) return;
     const float X = r.getX(), Y = r.getY();
-    const Rows rows = rowsFor (r); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY;
+    const Rows rows = rowsFor (r, panes); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY;
     const Block b = blockOf (ids, [&m] (int i) { return m.getParam (i); });
     const auto cv = stripCover (b);
     auto stripPlace = [&] { return clamp01 (((p.x - X - kStripX) / kStripW - cv.first) / cv.second); };
@@ -450,7 +452,7 @@ bool SynthEngine::wheel (juce::Point<float> p, juce::Rectangle<float> r, float d
 {
     if (! ids.ok() || ! m.getParam || ! m.setParam || std::abs (dy) < 1.0e-4f) return false;
     const float X = r.getX(), Y = r.getY();
-    const Rows rows = rowsFor (r); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY;
+    const Rows rows = rowsFor (r, panes); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY;
     int id = -1;
     if (p.y >= Y + kBigY && p.y <= Y + kBigY + kBigH && p.x <= X + kStackX + kStackW) id = ids.shape;
     else if (p.y >= Y + kStripY && p.y <= Y + kStripY + kStripH) id = ids.span;        // (the strip: the section's length)

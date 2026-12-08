@@ -112,13 +112,19 @@ Screen::Screen (Session& s)
 {
     setOpaque (true);
     setWantsKeyboardFocus (true);
+    // (the hundred and thirty-ninth build) CONFIG's lists: a plain menu in the instrument's type, the hand's choice yellow
+    menuLook.font = fLbl.withHeight (16.0f);
+    menuLook.setColour (juce::PopupMenu::backgroundColourId, Colour (0xffECECE8));
+    menuLook.setColour (juce::PopupMenu::textColourId, Colour (0xff2B2B28));
+    menuLook.setColour (juce::PopupMenu::highlightedBackgroundColourId, Colour (0xffE2C33C));
+    menuLook.setColour (juce::PopupMenu::highlightedTextColourId, Colour (0xff1A1A18));
     lastShown.fill (-1.0f);
     laneLu.fill (-70); lowPkSeen.fill (1.0f);
     ses.onChange = [this] { cfgStale = true; repaint(); };
     startTimerHz (30);
 }
 
-Screen::~Screen() { cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchLow (-1); eng.watchGroove (false); }
+Screen::~Screen() { juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchLow (-1); eng.watchGroove (false); }
 
 void Screen::setPage (Page p)
 {
@@ -1571,6 +1577,7 @@ void Screen::drawConfig (G& g, R r)
                 {
                     const juce::Graphics::ScopedSaveState state (g);
                     g.reduceClipRegion (cfgDisplay.getSmallestIntegerContainer());
+                    m.displayPage (paged ? cfgViewShown : -1);
                     if (paged && cfgViewShown >= 2) drawPageDisplay (g, cfgDisplay, cfgViewShown);      // (SHAPE's and MOTION's: what they shape and move)
                     else m.paint (g, cfgDisplay);
                 }
@@ -1586,6 +1593,7 @@ void Screen::drawConfig (G& g, R r)
                 }
             }
             if (! paged || cfgViewShown < 2) hit (cfgDisplay, hDisplay);
+            else hit (cfgDisplay, hCfgDisp);        // (SHAPE's and MOTION's: their points dragged)
             y += (float) dh + 6;
         }
         // what the module says of itself, and where a dropped file goes: onto this panel, for this panel
@@ -1917,6 +1925,11 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
     for (const auto& b : cfgPage.bands)
     {
         if (b.page != page) continue;
+        // (a section with nothing of its own to turn here, SETUP having left it out, is not named)
+        bool any = false;
+        for (int i = 0; i < total && ! any; ++i) { const auto& sp = cfgParams[(size_t) i]; any = ! sp.away && sp.page == page && sp.row == b.row && sp.col >= b.col && sp.col < b.col + b.w; }
+        for (const auto& gr : cfgPage.graphs) any = any || (gr.page == page && gr.row == b.row && gr.col >= b.col && gr.col < b.col + b.w);
+        if (! any) continue;
         const R br = cellR (b.row, b.col, b.w).withHeight (bh).reduced (3.0f, 0.0f);
         if (! vis (g, br)) continue;
         g.setColour (tone (col::black).withAlpha (0.35f));
@@ -1954,11 +1967,29 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
                 g.setColour (held ? Colour (0xffe2c33c) : juce::Colours::white); g.fillEllipse (c.x - 3.5f, c.y - 3.5f, 7.0f, 7.0f);
             }
     }
+    // what the lane's panel has: its cell kept, its name faint (Wiley, Dec 8: "knobs shouldn't be duplicated in config and the main module")
+    for (const auto& gh : cfgPage.ghosts)
+    {
+        if (gh.grid / 2 != page) continue;
+        const int row = gh.cell / 4, c = (gh.grid % 2) * 4 + gh.cell % 4;
+        taken[row][c] = true;
+        const R er = R (x0 + (float) c * cw, y + (float) row * rh + bh, cw, rh - bh).reduced (6.0f, 5.0f);
+        if (! vis (g, er) || recording) continue;
+        juce::Path box; box.addRoundedRectangle (er, 4.0f);
+        juce::Path dashed; const float dl[] = { 3.0f, 3.0f };
+        juce::PathStrokeType (0.8f).createDashedStroke (dashed, box, dl, 2);
+        g.setColour (tone (col::black).withAlpha (0.16f)); g.fillPath (dashed);
+        g.setColour (tone (col::black).withAlpha (0.42f)); g.setFont (fLbl);
+        g.drawFittedText (gh.name, er.withTrimmedTop (er.getHeight() * 0.5f - 14.0f).withHeight (14.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
+        g.setColour (tone (col::black).withAlpha (0.30f));
+        g.drawFittedText ("ON PANEL", er.withTrimmedTop (er.getHeight() * 0.5f + 1.0f).withHeight (13.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
+    }
     // the controls
     for (int i = 0; i < total; ++i)
     {
         const auto& sp = cfgParams[(size_t) i];
         if (sp.page != page || sp.inGraph) continue;
+        if (sp.away) continue;          // (SETUP's choices leave it out: its place is kept, empty)
         for (int k = 0; k < sp.w && sp.col + k < SP::kCols; ++k) taken[sp.row][sp.col + k] = true;
         const R cr = cellR (sp.row, sp.col, sp.w);
         const R body (cr.getX(), cr.getY() + bh, cr.getWidth(), rh - bh);
@@ -1966,7 +1997,6 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         const bool shown = vis (g, body);
         const int nc = sp.choices.size();
         const int at = nc > 1 ? juce::jlimit (0, nc - 1, (int) std::lround (sp.value * (float) (nc - 1))) : 0;
-        bool valueLine = false;
         if (sp.kind == Kind::List && sp.seg && nc > 1)
         {
             // a row of choices: a key each, the chosen one lit
@@ -1987,16 +2017,17 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         }
         else if (sp.kind == Kind::List)
         {
-            // a menu: what it is set to on a plate, pressed for the list (or dragged up and down through it)
-            const R mr (body.getX() + 4.0f, body.getY() + 6.0f, body.getWidth() - 8.0f, 26.0f);
+            // a menu: a plain dropdown, what it is set to and a chevron; pressed, a standard list (or dragged up and down through it)
+            const R mr (body.getX() + 4.0f, body.getY() + 7.0f, body.getWidth() - 8.0f, 24.0f);
             if (shown)
             {
-                window (g, mr, cfgMenuOf == i ? col::yellow : col::white);
+                g.setColour (tone (col::white)); g.fillRoundedRectangle (mr, 3.0f);
+                g.setColour (tone (col::black).withAlpha (cfgMenuOf == i ? 0.9f : 0.45f)); g.drawRoundedRectangle (mr.reduced (0.5f), 3.0f, 1.0f);
                 g.setColour (tone (col::black)); g.setFont (fLbl);
-                g.drawFittedText (sp.text.toUpperCase(), mr.reduced (6.0f, 0.0f).withTrimmedRight (10.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.55f);
-                juce::Path tri; const float tx = mr.getRight() - 11.0f, ty = mr.getCentreY() - 2.0f;
-                tri.addTriangle (tx, ty, tx + 7.0f, ty, tx + 3.5f, ty + 4.5f);
-                g.fillPath (tri);
+                g.drawFittedText (sp.text.toUpperCase(), mr.reduced (7.0f, 0.0f).withTrimmedRight (12.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.55f);
+                juce::Path chev; const float tx = mr.getRight() - 13.0f, ty = mr.getCentreY() - 2.0f;
+                chev.startNewSubPath (tx, ty); chev.lineTo (tx + 4.0f, ty + 4.0f); chev.lineTo (tx + 8.0f, ty);
+                g.strokePath (chev, juce::PathStrokeType (1.4f));
             }
             hit (mr.expanded (2.0f), hSetup, i, 0);
         }
@@ -2014,26 +2045,19 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         }
         else
         {
-            if (shown) knob (g, cxm, body.getY() + 19.0f, 34, sp.value, sp.kind, 0, col::lit);
-            hit (R (cxm - 22.0f, body.getY(), 44.0f, 38.0f), hSetup, i, 0);
-            valueLine = true;
+            if (shown) knob (g, cxm, body.getY() + 21.0f, 36, sp.value, sp.kind, 0, col::lit);
+            hit (R (cxm - 24.0f, body.getY(), 48.0f, 42.0f), hSetup, i, 0);
+            if (mouseIsDown && drag.kind == hSetup && drag.a == i) { tagParam = sp.id; tagAt = R (cxm - 18.0f, body.getY() + 3.0f, 36.0f, 36.0f); }
         }
         if (! shown) continue;
-        // its name, and a knob's value under it
+        // its name (its value: the tag over it while it is in the hand, as the panel's knobs have)
         {
-            const R nr (body.getX() + 2.0f, body.getY() + 37.0f, body.getWidth() - 4.0f, 13.0f);
+            const R nr (body.getX() + 2.0f, body.getY() + 43.0f, body.getWidth() - 4.0f, 13.0f);
             if (tw (fLbl, sp.name) <= nr.getWidth()) text (g, sp.name, nr, fLbl, col::black);
             else if (! recording) { g.setColour (tone (col::black)); g.setFont (fLbl); g.drawFittedText (sp.name, nr.getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.55f); }
             if (recording) if (const float ww = std::min (tw (fLbl, sp.name), nr.getWidth()); true)
                 if (const R lr = R (cxm - ww * 0.5f, nr.getY() + 1.0f, ww, 12.0f).translated (shift, 0.0f); skin.clipNow().has (lr.getCentreX(), lr.getY() + 3.0f)) legendRects.push_back (lr);
-            if (valueLine && ! recording)
-            {
-                g.setColour (tone (col::black).withAlpha (cfgName == sp.id ? 0.95f : 0.55f)); g.setFont (fLbl);
-                g.drawFittedText (sp.text.toUpperCase(), R (body.getX() + 2.0f, body.getY() + 50.0f, body.getWidth() - 4.0f, 12.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
-            }
         }
-        // also on the lane's panel: a green dot
-        if (sp.onPanel) { g.setColour (col::green); g.fillEllipse (body.getRight() - 11.0f, body.getY() + 3.0f, 7.0f, 7.0f); }
     }
     // the cells with nothing in them: faint, dashed
     for (int row = 0; row < SP::kRows; ++row)
@@ -2047,34 +2071,12 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
             juce::PathStrokeType (0.8f).createDashedStroke (dashed, box, dl, 2);
             g.setColour (tone (col::black).withAlpha (0.16f)); g.fillPath (dashed);
         }
-    // a menu that is open: its choices in columns over the page, the one it is set to lit
-    if (cfgMenuOf >= 0 && cfgMenuOf < total)
+    // the value of the control in the hand, on the flat screen (in 3D the stage floats it, as the panel's: showTags)
+    if (! three && ! recording && mouseIsDown && (drag.kind == hSetup || drag.kind == hCfgDisp) && tagParam.isNotEmpty() && ! tagAt.isEmpty())
     {
-        const auto& sp = cfgParams[(size_t) cfgMenuOf];
-        const int nc = sp.choices.size();
-        if (nc > 0)
-        {
-            const int at = nc > 1 ? juce::jlimit (0, nc - 1, (int) std::lround (sp.value * (float) (nc - 1))) : 0;
-            const int perCol = 14, cols = (nc + perCol - 1) / perCol, rows = (nc + cols - 1) / cols;
-            const float itemH = 21.0f, colW = std::min (150.0f, (544.0f - 8.0f) / (float) cols);
-            const R anchor = cellR (sp.row, sp.col, sp.w);
-            const float bw = colW * (float) cols + 8.0f, bhh = itemH * (float) rows + 8.0f;
-            float bx = juce::jlimit (x0, x0 + 544.0f - bw, anchor.getX());
-            float by = anchor.getY() + bh + 34.0f;
-            if (by + bhh > y + 4.0f * rh + 286.0f) by = std::max (y - 30.0f, anchor.getY() + bh - bhh - 2.0f);
-            const R box (bx, by, bw, bhh);
-            hit (box, hBlock);
-            g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (box.translated (2.0f, 3.0f), 4.0f);
-            panel (g, box, col::grey);
-            for (int c = 0; c < nc; ++c)
-            {
-                const R ir (bx + 4.0f + (float) (c / rows) * colW, by + 4.0f + (float) (c % rows) * itemH, colW - 2.0f, itemH - 2.0f);
-                key (g, ir, c == at ? col::yellow : col::white, 1.0f, c == at);
-                g.setColour (tone (col::black)); g.setFont (fLbl);
-                g.drawFittedText (sp.choices[c].toUpperCase(), ir.reduced (5.0f, 0.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.55f);
-                hit (ir, hCfgMenu, c, 0);
-            }
-        }
+        const auto img = setupTagPicture (tagParam);
+        const float s2 = 2.0f, w = (float) img.getWidth() / s2, h = (float) img.getHeight() / s2;
+        g.drawImage (img, R (tagAt.getCentreX() - w * 0.5f, tagAt.getY() - h - 6.0f, w, h));
     }
 }
 
@@ -2085,8 +2087,99 @@ float Screen::paramPlain (const char* id) const
     if (pr == nullptr) return 0.0f;
     const int i = pr->paramIndex (id);
     if (i < 0) return 0.0f;
+    // (the raw value: a panel knob writes it, not the parameter's own)
+    if (auto* raw = pr->apvts.getRawParameterValue (id)) return raw->load();
     auto* prm = pr->param (i);
     return prm->convertFrom0to1 (prm->getValue());
+}
+
+// A control of the lane open, 0 to 1, wherever it is turned: the lane's panel knob that has it, or CONFIG.
+float Screen::normOf (const String& id) const
+{
+    auto* pr = eng.processorFor (cfg);
+    if (pr == nullptr || id.isEmpty()) return 0.0f;
+    const int i = pr->paramIndex (id.toStdString());
+    if (i < 0) return 0.0f;
+    if (auto* raw = pr->apvts.getRawParameterValue (id)) return pr->param (i)->convertTo0to1 (raw->load());
+    return pr->param (i)->getValue();
+}
+void Screen::setNorm (const String& id, float v)
+{
+    if (id.isEmpty() || cfg.kind != 0) return;
+    v = juce::jlimit (0.0f, 1.0f, v);
+    for (int k = 0; k < kLaneKnobs; ++k)
+        if (const auto& kd = eng.laneKnob (cfg.lane, k); kd.param != nullptr && id == kd.param)
+        { ses.userSet (cx::lane (cfg.lane, k), juce::jlimit (0.0f, 1.0f, (v - kd.lo) / std::max (1.0e-6f, kd.hi - kd.lo))); return; }
+    ses.setupByHand (cfg, id, v);
+}
+
+// A CONFIG control's tag: its name and its section, its value, and a bar for how far round it stands (the panel's knobs' look).
+juce::Image Screen::setupTagPicture (const String& id)
+{
+    String label = id, where, value;
+    Kind kind = Kind::Knob;
+    for (auto& sp : cfgParams) if (sp.id == id) { label = sp.name; where = sp.group; kind = sp.kind; }
+    float v = normOf (id);
+    if (auto* pr = eng.processorFor (cfg)) if (const int i = pr->paramIndex (id.toStdString()); i >= 0)
+    {
+        value = pr->param (i)->getText (v, 0).toUpperCase();
+        if (label == id) { label = String (pr->allSpecs()[(size_t) i].name); for (auto& gh : cfgPage.ghosts) if (gh.id == id) { label = gh.name; kind = gh.kind; } where = "ON PANEL"; }
+    }
+    const String key = "cfg|" + label + "|" + value + "|" + where + "|" + String (juce::roundToInt (v * 200.0f));
+    auto& pic = tagPics[-10];
+    if (pic.key == key && pic.image.isValid()) return pic.image;
+    const float s = stage != nullptr ? stage->tagScale() : 2.0f;
+    const float wide = std::max (150.0f, std::max (tw (fLbl, label) + tw (fRead, value) + 44.0f, tw (fNote, where) + 24.0f)), tall = 58.0f;
+    juce::Image img (juce::Image::ARGB, juce::roundToInt (wide * s), juce::roundToInt (tall * s), true, juce::SoftwareImageType());
+    {
+        G g (img);
+        g.addTransform (juce::AffineTransform::scale (s));
+        const R b (0.5f, 0.5f, wide - 1.0f, tall - 1.0f);
+        const Colour accent = col::lit;
+        g.setColour (Colour (0xee0D0E0E)); g.fillRoundedRectangle (b, 4.0f);
+        g.setColour (Colour (0x38D8D3C8)); g.drawRoundedRectangle (b, 4.0f, 1.0f);
+        g.setColour (accent); g.fillRoundedRectangle (R (0.5f, 0.5f, wide - 1.0f, 2.5f), 1.2f);
+        g.setColour (night::ink); g.setFont (fLbl); g.drawText (label, R (11, 9, wide - 22, 16), juce::Justification::centredLeft, false);
+        g.setColour (night::dim); g.setFont (fNote.withHeight (11.5f)); g.drawText (where, R (11, 26, wide - 22, 13), juce::Justification::centredLeft, false);
+        g.setColour (accent); g.setFont (fRead.withHeight (24.0f)); g.drawText (value, R (11, 7, wide - 22, 30), juce::Justification::centredRight, false);
+        const R track (11, tall - 12.0f, wide - 22, 3.0f);
+        g.setColour (Colour (0x30D8D3C8)); g.fillRoundedRectangle (track, 1.5f);
+        const float lo = kind == Kind::Bipolar ? std::min (v, 0.5f) : 0.0f, hi = kind == Kind::Bipolar ? std::max (v, 0.5f) : v;
+        g.setColour (accent); g.fillRoundedRectangle (R (track.getX() + track.getWidth() * lo, track.getY(), std::max (2.0f, track.getWidth() * (hi - lo)), 3.0f), 1.5f);
+    }
+    pic.key = key; pic.image = img; pic.stamp = ++tagStamp;
+    return img;
+}
+
+// A control's list: a standard menu where the hand is, the choice it is set to ticked; long lists in columns.
+void Screen::openCfgMenu (int i)
+{
+    if (i < 0 || i >= (int) cfgParams.size()) return;
+    cfgMenuOf = i;
+    repaint();
+    if (! isShowing()) return;          // (the checks, with no window: they choose with testChooseCfgMenu)
+    const auto& sp = cfgParams[(size_t) i];
+    const int nc = sp.choices.size();
+    const int at = nc > 1 ? juce::jlimit (0, nc - 1, (int) std::lround (sp.value * (float) (nc - 1))) : 0;
+    juce::PopupMenu m;
+    m.setLookAndFeel (&menuLook);
+    for (int c = 0; c < nc; ++c) m.addItem (c + 1, sp.choices[c].toUpperCase(), true, c == at);
+    const int cols = std::max (1, (nc + 15) / 16);
+    juce::Component::SafePointer<Screen> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumNumColumns (cols).withMaximumNumColumns (cols).withStandardItemHeight (22),
+                     [safe] (int r) { if (safe != nullptr) { if (r > 0) safe->chooseCfgMenu (r - 1); else { safe->cfgMenuOf = -1; safe->repaint(); } } });
+}
+void Screen::chooseCfgMenu (int choice)
+{
+    if (cfgMenuOf >= 0 && cfgMenuOf < (int) cfgParams.size())
+    {
+        const auto& sp = cfgParams[(size_t) cfgMenuOf];
+        cfgName = sp.id;
+        ses.setupByHand (cfg, sp.id, sp.choices.size() > 1 ? (float) choice / (float) (sp.choices.size() - 1) : 0.0f);
+        cfgStale = true; ses.touch();
+    }
+    cfgMenuOf = -1;
+    repaint();
 }
 
 // A graph's points: kind 0 SYNTH's wave envelope (each stage's time across and place up, from where SHAPE is), kind 1 MOTION's
@@ -2128,152 +2221,200 @@ std::vector<Screen::GraphPoint> Screen::graphPoints (int kind) const
 // fall and its level's. MOTION: the two MOTIONs' waves, what each moves and how far, and NOTE ENVELOPE.
 void Screen::drawPageDisplay (G& g, R d, int page)
 {
+    // (Wiley, Dec 8: "the screen in shape doesn't allow you to edit the shapes. When that's the screen where those things are
+    // adjusted." Each curve has its points, dragged: across a time, up a level or an amount. What the lane's panel has is moved
+    // by its panel knob, so the two never disagree; and the panel's FILTER, RES and DECAY are drawn with the rest.)
+    dispHandles.clear();
     const Colour yellow (0xffe2c33c), label (0xfff4f4f0), dim (0xff5a5d5a), grid (0x24ffffff);
     const juce::Font f = fLbl;
     auto say = [&] (const String& t, R r, Colour c, juce::Justification j = juce::Justification::centredLeft) { g.setColour (c); g.setFont (f); g.drawText (t, r, j, true); };
-    String model;
-    for (auto& sp : cfgParams) if (sp.id == "model") model = sp.text.toUpperCase();
-    auto textOf = [&] (const char* id) { for (auto& sp : cfgParams) if (sp.id == id) return sp.text.toUpperCase(); return String(); };
-    // an envelope's shape in a box: attack, decay to sustain, held, release (seconds), the times drawn on a root scale so a short
-    // one is seen
-    auto envelope = [&] (R box, const String& name, float att, float dec, float sus, float rel, Colour c)
+    auto* pr = eng.processorFor (cfg);
+    auto has = [&] (const char* id) { return pr != nullptr && pr->paramIndex (id) >= 0; };
+    auto textOf = [&] (const String& id) -> String
+    {
+        if (pr == nullptr) return {};
+        const int i = pr->paramIndex (id.toStdString());
+        return i < 0 ? String() : pr->param (i)->getText (normOf (id), 0).toUpperCase();
+    };
+    const String model = textOf ("model");
+    auto handle = [&] (juce::Point<float> at, const String& xId, float xPer, const String& yId, float yPer)
+    {
+        dispHandles.push_back ({ at, xId, yId, xPer, yPer });
+        const bool held = mouseIsDown && drag.kind == hCfgDisp && drag.b == (int) dispHandles.size() - 1;
+        g.setColour (juce::Colours::black); g.fillEllipse (at.x - 6.0f, at.y - 6.0f, 12.0f, 12.0f);
+        g.setColour (held ? yellow : juce::Colours::white); g.fillEllipse (at.x - 4.0f, at.y - 4.0f, 8.0f, 8.0f);
+    };
+    // an envelope in a box (seconds; the times on a root scale so a short one is seen), with its points: the top (ATTACK
+    // across, and what yTop moves up), the end of its fall (DECAY across, SUSTAIN up), the end of its release (RELEASE across)
+    struct Env { String attack, decay, sustain, release, top; };
+    auto envelope = [&] (R box, const String& name, float att, float dec, float sus, float rel, Colour c, const Env& ids)
     {
         g.setColour (grid); g.drawRect (box, 1.0f);
         say (name, R (box.getX() + 4, box.getY() + 2, box.getWidth() - 8, 14), label);
-        const R in = box.reduced (6.0f, 6.0f).withTrimmedTop (14.0f);
+        const R in = box.reduced (8.0f, 8.0f).withTrimmedTop (12.0f);
         auto span = [] (float sec) { return std::sqrt (std::max (0.0f, sec) / 5.0f); };
-        const float tot = span (att) + span (dec) + 0.6f + span (rel);
-        const float k = in.getWidth() / std::max (0.6f, tot);
+        const float k = in.getWidth() / 2.6f;       // (a fixed scale: every stage up to 5 s, the held part 0.6)
         float x = in.getX();
         juce::Path p; p.startNewSubPath (x, in.getBottom());
         x += span (att) * k; p.lineTo (x, in.getY());
-        // (the decay's curve: a few points of its fall)
+        const juce::Point<float> top (x, in.getY());
         const float x0d = x, wd = span (dec) * k;
-        for (int s = 1; s <= 12; ++s) { const float t = (float) s / 12.0f; p.lineTo (x0d + wd * t, in.getBottom() - in.getHeight() * (sus + (1.0f - sus) * std::exp (-3.0f * t))); }
+        for (int st = 1; st <= 12; ++st) { const float t = (float) st / 12.0f; p.lineTo (x0d + wd * t, in.getBottom() - in.getHeight() * (sus + (1.0f - sus) * std::exp (-3.0f * t))); }
         x += wd; const float sy = in.getBottom() - in.getHeight() * sus;
+        const juce::Point<float> fall (x, sy);
         x += 0.6f * k; p.lineTo (x, sy);
-        p.lineTo (x + span (rel) * k, in.getBottom());
+        const float xr = x + span (rel) * k;
+        p.lineTo (xr, in.getBottom());
         g.setColour (c); g.strokePath (p, juce::PathStrokeType (1.6f));
+        const float per = 1.0f / (k * 1.0f);         // (a pixel across: about that much of a knob's turn)
+        if (ids.attack.isNotEmpty() || ids.top.isNotEmpty()) handle (top, ids.attack, per, ids.top, ids.top.isNotEmpty() ? 1.0f / in.getHeight() : 0.0f);
+        if (ids.decay.isNotEmpty() || ids.sustain.isNotEmpty()) handle (fall, ids.decay, per, ids.sustain, 1.0f / in.getHeight());
+        if (ids.release.isNotEmpty()) handle ({ xr, in.getBottom() }, ids.release, per, {}, 0.0f);
     };
     const R pad = d.reduced (10.0f, 8.0f);
     if (page == 2)
     {
         if (model == "KICK FORGE")
         {
-            // its pitch's fall (PITCH TIME, CURVE, HANG, HOLD) and its level's (the lane's DECAY)
+            // its pitch's fall (PITCH TIME across, CURVE up) and its level's (the lane's DECAY)
             const R a = pad.withWidth (pad.getWidth() * 0.6f - 6.0f);
             g.setColour (grid); g.drawRect (a, 1.0f);
             say ("PITCH FALL   " + textOf ("fg_ptime") + "   CURVE " + textOf ("fg_curve"), R (a.getX() + 4, a.getY() + 2, a.getWidth() - 8, 14), label);
             const R in = a.reduced (8.0f).withTrimmedTop (14.0f);
-            // (drawn from the knobs' places: PITCH TIME a fall of some 8 to 240 ms across 400, CURVE bending it, HANG holding the top first)
-            auto placeOf = [&] (const char* id) { for (auto& sp : cfgParams) if (sp.id == id) return sp.value; return 0.5f; };
-            const float tau = 8.0f * std::pow (30.0f, placeOf ("fg_ptime")), curve = placeOf ("fg_curve"), hang = placeOf ("fg_hang") * 60.0f;
+            const float pt = normOf ("fg_ptime"), curve = normOf ("fg_curve"), hang = normOf ("fg_hang") * 60.0f;
+            const float tau = 8.0f * std::pow (30.0f, pt);
             juce::Path p;
-            for (int s = 0; s <= 80; ++s)
+            for (int st = 0; st <= 80; ++st)
             {
-                const float t = (float) s / 80.0f, ms = std::max (0.0f, t * 400.0f - hang);
+                const float t = (float) st / 80.0f, ms = std::max (0.0f, t * 400.0f - hang);
                 const float fall = std::pow (std::exp (-ms / tau), 0.5f + curve);
                 const float yy = in.getBottom() - in.getHeight() * (0.15f + 0.85f * fall);
-                if (s == 0) p.startNewSubPath (in.getX(), yy); else p.lineTo (in.getX() + in.getWidth() * t, yy);
+                if (st == 0) p.startNewSubPath (in.getX(), yy); else p.lineTo (in.getX() + in.getWidth() * t, yy);
             }
             g.setColour (yellow); g.strokePath (p, juce::PathStrokeType (1.6f));
+            {
+                const float ms = hang + tau, kx = in.getX() + in.getWidth() * juce::jlimit (0.0f, 1.0f, ms / 400.0f);
+                const float ky = in.getBottom() - in.getHeight() * (0.15f + 0.85f * std::pow (std::exp (-1.0f), 0.5f + curve));
+                handle ({ kx, ky }, "fg_ptime", 1.0f / (in.getWidth() * 0.6f), "fg_curve", 1.0f / in.getHeight());
+            }
             const R b (a.getRight() + 12.0f, pad.getY(), pad.getRight() - a.getRight() - 12.0f, pad.getHeight());
-            const float dk = cfgParams.empty() ? 0.5f : [&] { for (auto& sp : cfgParams) if (sp.id == "decay" || sp.id == "gate") return sp.value; return 0.5f; }();
-            envelope (b, "AMP   " + textOf ("decay") + textOf ("gate"), 0.001f, 0.02f * std::pow (100.0f, dk), 0.0f, 0.02f, label);
+            const String dk = has ("gate") ? "gate" : "decay";
+            envelope (b, "AMP   " + textOf (dk), 0.001f, 0.02f * std::pow (100.0f, normOf (dk)), 0.0f, 0.02f, label, { {}, dk, {}, {}, {} });
             return;
         }
         const bool syn = model == "SYNTH";
-        const char* cid = syn ? "sy_circuit" : "sp_circuit";
-        const int circuit = (int) std::lround (paramPlain (cid));
-        const float cutK = paramPlain (syn ? "sy_cutoff" : "sp_cutoff"), res = paramPlain (syn ? "sy_res" : "sp_res");
-        const float amt = syn ? paramPlain ("sy_envamt") : paramPlain ("sp_envamt");
+        const String cid = syn ? "sy_circuit" : "sp_circuit", cutId = syn ? "sy_cutoff" : "sp_cutoff", resId = syn ? "sy_res" : "sp_res", amtId = syn ? "sy_envamt" : "sp_envamt";
+        const int circuit = (int) std::lround (paramPlain (cid.toRawUTF8()));
+        const float cutK = normOf (cutId), res = normOf (resId), amt = syn ? normOf (amtId) : normOf (amtId) * 2.0f - 1.0f;
         const float fc = 30.0f * std::exp2 (9.23f * juce::jlimit (0.0f, 1.0f, cutK));
         const bool open = ! syn && cutK >= 0.999f && std::abs (amt) < 0.001f;
+        // (the lane's own FILTER and RES, its panel's: a low pass below the middle, a high pass above, after the engine's)
+        const float lf = paramPlain ("filter"), lres = paramPlain ("res");
+        const float lpLane = lf < 0.48f ? 60.0f * std::pow (22000.0f / 60.0f, juce::jlimit (0.0f, 1.0f, lf / 0.5f)) : 0.0f;
+        const float hpLane = lf > 0.52f ? 18.0f * std::pow (12000.0f / 18.0f, juce::jlimit (0.0f, 1.0f, (lf - 0.5f) / 0.5f)) : 0.0f;
         const R a = pad.withWidth (pad.getWidth() * 0.56f);
         g.setColour (grid); g.drawRect (a, 1.0f);
-        say ("FILTER   " + textOf (cid) + "   " + (open ? String ("OPEN") : (fc >= 1000.0f ? String (fc / 1000.0f, 1) + " KHZ" : String ((int) std::lround (fc)) + " HZ")) + "   RES " + String ((int) std::lround (res * 100.0f)),
-             R (a.getX() + 4, a.getY() + 2, a.getWidth() - 8, 14), label);
+        String head = "FILTER   " + textOf (cid) + "   " + (open ? String ("OPEN") : (fc >= 1000.0f ? String (fc / 1000.0f, 1) + " KHZ" : String ((int) std::lround (fc)) + " HZ")) + "   RES " + String ((int) std::lround (res * 100.0f));
+        if (lpLane > 0.0f || hpLane > 0.0f) head << "   LANE " << (lpLane > 0.0f ? "LP" : "HP");
+        say (head, R (a.getX() + 4, a.getY() + 2, a.getWidth() - 8, 14), label);
         const R in = a.reduced (6.0f).withTrimmedTop (16.0f);
         auto xOf = [&] (float hz) { return in.getX() + in.getWidth() * std::log (hz / 20.0f) / std::log (1000.0f); };
         auto yOf = [&] (float db) { return in.getY() + in.getHeight() * (18.0f - juce::jlimit (-42.0f, 18.0f, db)) / 60.0f; };
         for (float hz : { 100.0f, 1000.0f, 10000.0f }) { g.setColour (grid); g.fillRect (R (xOf (hz), in.getY(), 1.0f, in.getHeight())); }
         g.setColour (grid); g.fillRect (R (in.getX(), yOf (0.0f), in.getWidth(), 1.0f));
-        auto mag = [&] (float hz, float cut)
+        auto two = [] (float x, float q) { return std::sqrt ((1.0f - x * x) * (1.0f - x * x) + (x / q) * (x / q)); };
+        auto engineDb = [&] (float hz, float cut)
         {
             if (open) return 0.0f;
             const float x = hz / cut;
             const bool fourPole = circuit == 3 || circuit == 4;
             const float q = fourPole ? 0.7f + res * 6.0f : 0.6f + res * (circuit == 5 ? 12.0f : 9.4f);
-            const float den = std::sqrt ((1.0f - x * x) * (1.0f - x * x) + (x / q) * (x / q));
+            const float den = two (x, q);
             float h = circuit == 1 ? (x / q) / den : circuit == 2 ? (x * x) / den : 1.0f / den;
-            if (fourPole) { const float d2 = std::sqrt ((1.0f - x * x) * (1.0f - x * x) + (x / 0.6f) * (x / 0.6f)); h /= d2; }
+            if (fourPole) h /= two (x, 0.6f);
+            return 20.0f * std::log10 (std::max (1.0e-5f, h));
+        };
+        auto laneDb = [&] (float hz)
+        {
+            const float q = 0.7f + lres * 4.0f;
+            float h = 1.0f;
+            if (lpLane > 0.0f) { const float x = hz / lpLane; h /= two (x, q); }
+            if (hpLane > 0.0f) { const float x = hz / hpLane; h *= (x * x) / two (x, q); }
             return 20.0f * std::log10 (std::max (1.0e-5f, h));
         };
         auto curve = [&] (float cut, Colour c, float thick)
         {
             juce::Path p;
-            for (int s = 0; s <= 120; ++s)
+            for (int st = 0; st <= 120; ++st)
             {
-                const float hz = 20.0f * std::pow (1000.0f, (float) s / 120.0f);
-                const float yy = yOf (mag (hz, cut));
-                if (s == 0) p.startNewSubPath (xOf (hz), yy); else p.lineTo (xOf (hz), yy);
+                const float hz = 20.0f * std::pow (1000.0f, (float) st / 120.0f);
+                const float yy = yOf (engineDb (hz, cut) + laneDb (hz));
+                if (st == 0) p.startNewSubPath (xOf (hz), yy); else p.lineTo (xOf (hz), yy);
             }
             g.setColour (c); g.strokePath (p, juce::PathStrokeType (thick));
         };
-        // where the envelope takes it, faint; where it rests, bright
         if (std::abs (amt) > 0.001f && ! open) curve (juce::jlimit (20.0f, 20000.0f, fc * std::exp2 (7.0f * amt)), yellow.withAlpha (0.35f), 1.0f);
         curve (fc, yellow, 1.8f);
-        // the envelopes
+        // CUTOFF across, RES up: at the corner (a filter that is open: at its top end)
+        {
+            const float hx = xOf (juce::jlimit (20.0f, 20000.0f, open ? 20000.0f : fc));
+            const float hy = yOf (engineDb (juce::jlimit (20.0f, 20000.0f, fc), fc) + laneDb (fc));
+            handle ({ std::min (hx, in.getRight() - 4.0f), hy }, cutId, (std::log2 (1000.0f) / 9.23f) / in.getWidth(), resId, 1.5f / in.getHeight());
+        }
         const R right (a.getRight() + 10.0f, pad.getY(), pad.getRight() - a.getRight() - 10.0f, pad.getHeight());
         const R e1 = right.withHeight (right.getHeight() * 0.5f - 3.0f), e2 = e1.translated (0.0f, right.getHeight() * 0.5f + 3.0f);
         if (syn)
         {
-            const float dec = 0.02f * std::pow (250.0f, juce::jlimit (0.0f, 1.0f, paramPlain ("sy_decay")));
-            envelope (e1, "FILTER ENV   " + textOf ("sy_envamt"), paramPlain ("sy_mattack") * 0.001f, dec, 0.0f, 0.0f, yellow);
-            envelope (e2, "AMP", paramPlain ("sy_attack") * 0.001f, dec, paramPlain ("sy_sustain"), paramPlain ("sy_release") * 0.001f, label);
+            const float dec = 0.02f * std::pow (250.0f, normOf ("sy_decay"));
+            envelope (e1, "FILTER ENV   " + textOf ("sy_envamt"), paramPlain ("sy_mattack") * 0.001f, dec, 0.0f, 0.0f, yellow, { "sy_mattack", "sy_decay", {}, {}, "sy_envamt" });
+            envelope (e2, "AMP", paramPlain ("sy_attack") * 0.001f, dec, paramPlain ("sy_sustain"), paramPlain ("sy_release") * 0.001f, label, { "sy_attack", "sy_decay", "sy_sustain", "sy_release", {} });
         }
         else
         {
-            envelope (e1, "FILTER ENV   " + textOf ("sp_envamt"), paramPlain ("sp_fattack") * 0.001f, 0.02f * std::pow (250.0f, juce::jlimit (0.0f, 1.0f, paramPlain ("sp_fdecay"))), 0.0f, 0.0f, yellow);
-            envelope (e2, "AMP", paramPlain ("sp_attack") * 0.001f, 0.02f * std::pow (250.0f, juce::jlimit (0.0f, 1.0f, paramPlain ("sp_decay"))), paramPlain ("sp_sustain"), paramPlain ("sp_release") * 0.001f, label);
+            envelope (e1, "FILTER ENV   " + textOf ("sp_envamt"), paramPlain ("sp_fattack") * 0.001f, 0.02f * std::pow (250.0f, normOf ("sp_fdecay")), 0.0f, 0.0f, yellow, { "sp_fattack", "sp_fdecay", {}, {}, "sp_envamt" });
+            envelope (e2, "AMP", paramPlain ("sp_attack") * 0.001f, 0.02f * std::pow (250.0f, normOf ("sp_decay")), paramPlain ("sp_sustain"), paramPlain ("sp_release") * 0.001f, label, { "sp_attack", "sp_decay", "sp_sustain", "sp_release", {} });
         }
         return;
     }
-    // MOTION: each MOTION's wave, what it moves and how far; the note's envelope beside them
+    // MOTION: each MOTION's wave, what it moves and how far (dragged up and down: AMOUNT); the note's envelope beside them
     const R left = pad.withWidth (pad.getWidth() * 0.64f);
     for (int k = 0; k < 2; ++k)
     {
         const R box = R (left.getX(), left.getY() + (float) k * (left.getHeight() * 0.5f + 3.0f), left.getWidth(), left.getHeight() * 0.5f - 3.0f);
         const String m = "m" + String (k + 1);
-        const String wave = textOf ((m + "_src").toRawUTF8()), speed = textOf ((m + "_rate").toRawUTF8()), target = textOf ((m + "_target").toRawUTF8()), depth = textOf ((m + "_depth").toRawUTF8());
+        const String wave = textOf (m + "_src"), speed = textOf (m + "_rate"), depth = textOf (m + "_depth");
+        String target; for (auto& sp : cfgParams) if (sp.id == m + "_target") target = sp.text.toUpperCase();
         g.setColour (grid); g.drawRect (box, 1.0f);
-        const bool off = wave.isEmpty() || wave == "OFF" || target == "OFF";
+        const bool off = wave.isEmpty() || wave == "OFF" || target == "OFF" || target.isEmpty();
         say ("MOTION " + String (k + 1) + "   " + wave + "   " + speed + "   " + (off ? String ("MOVES NOTHING") : "MOVES " + target + "  " + depth), R (box.getX() + 4, box.getY() + 2, box.getWidth() - 8, 14), off ? dim.brighter (0.6f) : label);
         const R in = box.reduced (6.0f).withTrimmedTop (14.0f);
-        const float depthV = paramPlain ((m + "_depth").toRawUTF8());
+        const float depthV = normOf (m + "_depth") * 2.0f - 1.0f;
         g.setColour (grid); g.fillRect (R (in.getX(), in.getCentreY(), in.getWidth(), 1.0f));
         juce::Path p;
         juce::Random rnd (k + 7);
         float held = 0.0f, drift = 0.0f;
-        for (int s = 0; s <= 160; ++s)
+        const float amp = juce::jlimit (0.0f, 1.0f, std::abs (depthV)) * in.getHeight() * 0.45f * (depthV < 0.0f ? -1.0f : 1.0f);
+        for (int st = 0; st <= 160; ++st)
         {
-            const float t = (float) s / 160.0f * 2.0f, ph = t - std::floor (t);       // (two of its cycles)
+            const float t = (float) st / 160.0f * 2.0f, ph = t - std::floor (t);       // (two of its cycles)
             float v = 0.0f;
             if (wave == "SINE") v = std::sin (ph * juce::MathConstants<float>::twoPi);
             else if (wave == "TRIANGLE") v = 1.0f - 4.0f * std::abs (ph - 0.5f);
             else if (wave == "SQUARE") v = ph < 0.5f ? 1.0f : -1.0f;
             else if (wave == "RAMP UP") v = ph * 2.0f - 1.0f;
             else if (wave == "RAMP DOWN") v = 1.0f - ph * 2.0f;
-            else if (wave == "RANDOM") { if (s % 20 == 0) held = rnd.nextFloat() * 2.0f - 1.0f; v = held; }
+            else if (wave == "RANDOM") { if (st % 20 == 0) held = rnd.nextFloat() * 2.0f - 1.0f; v = held; }
             else if (wave == "DRIFT") { drift += (rnd.nextFloat() - 0.5f) * 0.15f; drift = juce::jlimit (-1.0f, 1.0f, drift * 0.995f); v = drift; }
             else if (! off) v = std::exp (-ph * 6.0f) * 2.0f - 1.0f;        // (KICK, NOTES, STEPS, ENVELOPE: struck, and falling)
-            const float yy = in.getCentreY() - v * (off ? 0.0f : juce::jlimit (0.15f, 1.0f, std::abs (depthV))) * in.getHeight() * 0.45f * (depthV < 0.0f ? -1.0f : 1.0f);
-            if (s == 0) p.startNewSubPath (in.getX(), yy); else p.lineTo (in.getX() + in.getWidth() * (float) s / 160.0f, yy);
+            const float yy = in.getCentreY() - v * amp;
+            if (st == 0) p.startNewSubPath (in.getX(), yy); else p.lineTo (in.getX() + in.getWidth() * (float) st / 160.0f, yy);
         }
         g.setColour (off ? dim : yellow); g.strokePath (p, juce::PathStrokeType (1.6f));
+        handle ({ in.getX() + in.getWidth() * 0.125f, in.getCentreY() - amp }, {}, 0.0f, m + "_depth", 0.5f / std::max (1.0f, in.getHeight() * 0.45f));
     }
     const R right (left.getRight() + 10.0f, pad.getY(), pad.getRight() - left.getRight() - 10.0f, pad.getHeight());
-    envelope (right, "NOTE ENVELOPE", paramPlain ("env_attack") * 0.001f, paramPlain ("env_decay") * 0.001f, paramPlain ("env_sustain"), paramPlain ("env_release") * 0.001f, label);
+    envelope (right, "NOTE ENVELOPE", paramPlain ("env_attack") * 0.001f, paramPlain ("env_decay") * 0.001f, paramPlain ("env_sustain"), paramPlain ("env_release") * 0.001f, label,
+              { "env_attack", "env_decay", "env_sustain", "env_release", {} });
 }
 
 // The lane EQ (Engine.h, eqBand): what it does to the lane, drawn over what the lane is playing, with what every other
@@ -5987,6 +6128,20 @@ void Screen::downOn (Hit on, juce::Point<float> p)
                 }
             }
             break;
+        case hCfgDisp:
+        {
+            // the point nearest the hand, if it is near enough: its controls as they are, to be moved from
+            float best = 22.0f; drag.b = -1;
+            for (size_t k = 0; k < dispHandles.size(); ++k) if (const float dd = p.getDistanceFrom (dispHandles[k].at); dd < best) { best = dd; drag.b = (int) k; }
+            if (drag.b >= 0)
+            {
+                const auto& hd = dispHandles[(size_t) drag.b];
+                drag.v0 = normOf (hd.xId); drag.g0 = normOf (hd.yId);
+                tagParam = hd.xId.isNotEmpty() ? hd.xId : hd.yId; tagAt = R (hd.at.x - 6.0f, hd.at.y - 6.0f, 12.0f, 12.0f);
+                cfgName = tagParam;
+            }
+            break;
+        }
         case hDisplay:
             if (auto* pr = eng.processorFor (cfg)) { pr->mod().displayMouse (p, cfgDisplay, true); cfgStale = true; }      // (the cells it moves shown at once)
             ses.touch();
@@ -6193,7 +6348,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
     const float dx = p.x - drag.start.x, dy = drag.start.y - p.y;
     // (the hundred and thirty-seventh build) CONFIG put on another lane or effect while the hand drags one of its EQ points, its
     // low graph or one of its settings (a controller chose it): what the hand was doing is given up, not done to the other
-    if ((drag.kind == hEq || drag.kind == hLow || drag.kind == hSetup || drag.kind == hCfgGraph)
+    if ((drag.kind == hEq || drag.kind == hLow || drag.kind == hSetup || drag.kind == hCfgGraph || drag.kind == hCfgDisp)
         && (drag.cfgAt.kind != cfg.kind || drag.cfgAt.lane != cfg.lane || drag.cfgAt.slot != cfg.slot)) { drag.kind = 0; return; }
     switch (drag.kind)
     {
@@ -6289,6 +6444,20 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
         case hDisplay:
             if (auto* pr = eng.processorFor (cfg)) { pr->mod().displayMouse (p, cfgDisplay, false); cfgStale = true; }
             dirty (cfgDisplay);
+            break;
+        case hCfgDisp:
+            if (drag.b >= 0 && drag.b < (int) dispHandles.size())
+            {
+                const auto hd = dispHandles[(size_t) drag.b];
+                const float fine = e.mods.isShiftDown() ? 0.2f : 1.0f;
+                drag.moved = true;
+                if (hd.xId.isNotEmpty()) setNorm (hd.xId, drag.v0 + fine * dx * hd.xPer);
+                if (hd.yId.isNotEmpty()) setNorm (hd.yId, drag.g0 + fine * dy * hd.yPer);
+                // (the tag follows the point: the one the hand moved most)
+                tagParam = hd.yId.isNotEmpty() && (hd.xId.isEmpty() || std::abs (dy) > std::abs (dx)) ? hd.yId : hd.xId;
+                tagAt = R (p.x - 6.0f, p.y - 6.0f, 12.0f, 12.0f);
+                cfgStale = true; ses.touch(); repaint();
+            }
             break;
         case hCfgGraph:
             if (drag.a < (int) cfgPage.graphs.size() && drag.a < (int) cfgGraphRects.size() && drag.b >= 0)
@@ -6413,7 +6582,7 @@ void Screen::release (const juce::MouseEvent* e)
     // (a lane's CONFIG: a menu pressed and let go without a drag opens its list; pressed while its list was open, it stays shut)
     if (drag.kind == hSetup && ! drag.moved && drag.a < (int) cfgParams.size() && drag.a != cfgMenuClosed)
         if (const auto& sp = cfgParams[(size_t) drag.a]; sp.page >= 0 && sp.kind == Kind::List && ! sp.seg && ! (sp.w == 1 && sp.choices.size() == 2))
-        { cfgMenuOf = drag.a; repaint(); }
+        openCfgMenu (drag.a);
     cfgStale = true;
     if (drag.kind == hStep && ! drag.moved && drag.lane == ses.activeLane) stepTap (drag.a);      // (a tap on a lane no longer shown: given up)
     if (drag.kind == hArrTrans && ! drag.moved && drag.a < (int) ses.arrangement.size()) { ses.arrTransStep (drag.a, drag.b); repaint(); }     // (pressed, not dragged)
@@ -7247,7 +7416,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     if (! three || stage == nullptr) return logical (e.position);
     // A knob in the hand turns by how far the hand has moved, as on the flat screen, however near
     // the eye is. Anything else is wherever the pointer is on the instrument.
-    if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie))
+    if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie))
         return drag.start + (e.position - pressAt) / std::max (0.05f, pointsPerUnit());
     return stage->unitsAt (e.position);
 }
@@ -7431,6 +7600,20 @@ void Screen::showTags()
     }
     std::sort (moved.begin(), moved.end(), [] (const Moved& a, const Moved& b) { return a.at > b.at; });
     if (moved.size() > 3) moved.resize (3);
+    // (the hundred and thirty-ninth build) a CONFIG control in the hand: its tag, as the panel's knobs have theirs
+    if (mouseIsDown && (drag.kind == hSetup || drag.kind == hCfgDisp) && tagParam.isNotEmpty() && ! tagAt.isEmpty() && cfgOpen)
+    {
+        Stage::Tag t;
+        t.id = 90;
+        t.image = setupTagPicture (tagParam);
+        t.stamp = tagPics[-10].stamp;
+        t.x = tagAt.getCentreX(); t.y = tagAt.getCentreY();
+        t.height = stage->heightAt (t.x, t.y);
+        t.reach = 13.65f;
+        sig << "cfg:" << (int) t.stamp << ":" << juce::roundToInt (t.x) << "," << juce::roundToInt (t.y) << " ";
+        out.push_back (std::move (t));
+        if (moved.size() > 2) moved.resize (2);
+    }
     for (const auto& m : moved)
     {
         Stage::Tag t;

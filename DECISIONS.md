@@ -7172,11 +7172,10 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        under the keys), the page at a fixed height, eight cells of 68 by 80, and the EQ at the foot where it was.
      - *Mine:* the page's places as the design canvas had them, which you approved, with SYNTH's SPACE (not on the canvas)
        at the end of SETUP's SYNTH row and RUMBLE's SOURCE at the end of LANE.
-     - *Mine:* a control on the lane's panel too is the same control in CONFIG with a green dot, not a ring marked ON
-       PANEL; a cell with nothing in it is drawn faintly, dashed. No ghosts on a lane's page.
-     - *Mine:* a menu's plate pressed opens its list over the page (columns of fourteen, the one it is set to lit), and
-       dragged it steps through as before; two choices in one cell (PLAYS) are one key that says which, pressed for the
-       other; PLAY, NOTES and METHOD are a key a choice.
+     - *Mine:* a cell with nothing in it is drawn faintly, dashed. (A control on the panel too was at first the same control
+       in CONFIG with a green dot: see below.)
+     - *Mine:* a menu dragged steps through as before; two choices in one cell (PLAYS) are one key that says which,
+       pressed for the other; PLAY, NOTES and METHOD are a key a choice.
      - *Mine:* the graphs dragged at the nearest point, a quarter of the width a control's whole turn: SYNTH's wave
        envelope (W TIME and W PLACE, which are not cells of their own now) and NOTE ENVELOPE.
      - *Mine:* SHAPE's and MOTION's displays are drawn by the screen from the controls (the filter's curve and how far its
@@ -7192,12 +7191,36 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine:* PATCH double-clicked goes back to the lane's own patch, not the list's first: on SETUP now, it is where a
        hand lands first.
      - Effects and returns keep their grids for now; they get this frame next.
+     - Then, seeing it: "the dropdown lists donb't look right. can make them just standard ui looking dropdowns to keep it
+       clean. no need to wrape everything in a chip. Also, for some reason the screen in shape doesn't allow you to edit the
+       shapes. When that's the screen where those things are adjusted. That doesn't make sense. And the main module knobs
+       don't seem to affect the shape either. And knobs shouldn't be duplicated in config and the main module. And instead
+       of labeling the knob with its value, just use the same popup value display we use on the main modules." And: "I want
+       the VCF and VCA envelopes in the shape panel, not the source panel".
+     - *Mine:* a menu is a plain dropdown on the page and opens a standard menu at the hand (the instrument's type, the
+       choice it is set to ticked, the hand's yellow; long lists in columns of sixteen). It is a window of its own, over
+       everything, so in 3D the knobs and print no longer show through it.
+     - *Mine:* a control the lane's panel has is not in CONFIG; its cell stays, dashed, with its name and ON PANEL faintly,
+       so the page keeps its shape on every model. (The green dot is gone with the duplicates.)
+     - *Mine:* SHAPE's display is edited by its points: the filter's corner (CUTOFF across, RES up), the filter envelope's
+       top (its attack across, ENV AMT up) and the end of its fall (its decay), the amp's top (ATTACK), the end of its fall
+       (DECAY across, SUSTAIN up) and of its release (RELEASE); the Forge's pitch fall (PITCH TIME across, CURVE up) and its
+       DECAY. MOTION's too: each MOTION's AMOUNT up and down, and NOTE ENVELOPE's points. A point whose control is on the
+       panel moves the panel's knob, so the two never disagree.
+     - *Mine:* "main module knobs don't seem to affect the shape": the display read each control's parameter, which a
+       panel knob does not write (it writes the value the sound reads). It reads that value now; and the lane's own FILTER
+       and RES are drawn into the curve with the engine's.
+     - *Mine:* a CONFIG knob's value is the panel's tag over it while it is in the hand (floated by the stage in 3D, drawn
+       over the page on the flat screen), and the same for a display point; no value printed under each knob.
+     - *Mine:* SYNTH's own display leaves out its FILTER and ENVELOPES panes on SETUP and SOURCE (its tables take the room);
+       SHAPE draws them.
 
 ## Not verified
 
 - **CONFIG's frame (822)** is checked on every lane, model, page and switch (`--cfgcheck`), and on the drawn screen: the
   display and the EQ in one place on every model and page, the common controls in one place, the keys, a menu, a row of
-  choices and NOTE ENVELOPE's graph by the mouse. Not on the Mac, and not by your hand: whether the menus open where your
+  choices, NOTE ENVELOPE's graph and SHAPE's filter point by the mouse (a menu's choice by a hook: the standard menu needs a
+  window, which the checks have not). Not on the Mac, and not by your hand: whether the menus open where your
   eye expects them, and whether the knobs are big enough to grab, are yours to say. SAMPLE's SHAPE is checked by
   measurement (each circuit, both ways of ENV AMT, VEL AMT, SUSTAIN, PITCH ENV), not by ear.
 - **LANE OUT (810) has not been on a real device.** The engine's side is checked here (what goes out, on which channel,

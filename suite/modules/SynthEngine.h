@@ -100,6 +100,7 @@ public:
     void paint (juce::Graphics& g, juce::Rectangle<float> r, const Module& m, bool lit);
     void mouse (juce::Point<float> p, juce::Rectangle<float> r, bool down, Module& m);
     void mouseUp() { drag = 0; }
+    bool panes = true;          // (SF-000, the hundred and thirty-ninth build) its FILTER and ENVELOPES panes: SF-000's CONFIG draws those on SHAPE, and gives the tables their room
     bool wheel (juce::Point<float> p, juce::Rectangle<float> r, float dy, Module& m);
 
     syn::Seen seen;

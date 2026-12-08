@@ -2263,7 +2263,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
         // selection and any parameters that affect how the module works ... Page 2 is sound source control ... Page 3 is
         // modulation. So filter, envelopes, etc. Page 4 is motion." The filter is the third page's first row and the amp
         // envelope its third, in the same columns on every model; LANE, ECHO and POCKET are the first page's, every model's.
-        // What the lane's main panel also has is here too, the same control, with a green dot. The layer is gone.
+        // What the lane's main panel has is not here too (its cell kept, named faintly). The layer is gone.
         struct Slot { const char* id; int page, row, col, w; bool seg; };
         static const Slot common[] = {
             { "model", 0, 0, 0, 2, false }, { "plays", 0, 0, 2, 1, false }, { "key_follow", 0, 0, 3, 1, false }, { "vel_sens", 0, 0, 4, 1, false },
@@ -2362,14 +2362,38 @@ Engine::SetupPage Engine::setupPage (Target t) const
             for (auto& b : page.bands) if (b.page == pg && b.row == row && col >= b.col && col < b.col + b.w) return b.name;
             return {};
         };
+        // (Wiley, Dec 8: "once a model is set, that determines what each other page contains. So the paramaters, and screens
+        // avilable on each page will be specific to the chosen model and setup on the first page." What SETUP has chosen
+        // leaves out what does nothing under it; its place is kept, empty.)
+        const juce::String method = textOf ("sp_method"), notesBy = textOf ("sp_notes"), body = textOf ("sy_body");
+        auto setupLeavesOut = [&] (const juce::String& id)
+        {
+            if (model == "SAMPLE")
+            {
+                if (method != "GRAIN" && (id == "sp_rate" || id == "sp_pspread" || id == "sp_shape" || id == "sp_gsync")) return true;      // (GRAIN's own)
+                if (notesBy != "SLICES" && (id == "sp_sliceby" || id == "sp_count" || id == "sp_sens" || id == "sp_base" || id == "sp_cycle")) return true;      // (SLICES')
+            }
+            if (model == "SYNTH" && body == "OFF" && (id == "sy_body_mix" || id == "sy_body_decay" || id == "sy_body_tone")) return true;
+            return false;
+        };
         auto put = [&] (const Slot& sl)
         {
             const int i = p->paramIndex (sl.id);
             if (i < 0) return;      // (not this lane's: SOURCE is RUMBLE's, the pocket the lanes' under the kick)
+            if (isBound (sl.id))
+            {
+                // (Wiley, Dec 8: "knobs shouldn't be duplicated in config and the main module." What the panel has is not here
+                // too: its cell is kept, empty but for its name, faintly, so the page's shape is the same whatever the model)
+                const auto shape = made (i);
+                page.ghosts.push_back ({ sl.page * 2 + sl.col / 4, sl.row * 4 + sl.col % 4, juce::String (sl.id), juce::String (sl.id) == "res" ? juce::String ("LANE RES") : shape.name, shape.kind, true });
+                for (int k = 0; k < sl.w && sl.col + k < SetupPage::kCols; ++k) taken[sl.page][sl.row][sl.col + k] = true;
+                return;
+            }
             auto sp = made (i);
             sp.page = sl.page; sp.row = sl.row; sp.col = sl.col; sp.w = sl.w; sp.seg = sl.seg;
             sp.grid = sl.page * 2 + sl.col / 4; sp.cell = sl.row * 4 + sl.col % 4;
             sp.onPanel = isBound (sl.id);
+            sp.away = setupLeavesOut (sl.id);
             sp.group = bandAt (sl.page, sl.row, sl.col);
             sp.section = sl.page;
             if (isMotionId (sp.id))
@@ -2410,6 +2434,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
                 if ((id.startsWith ("sp_cut") && id != "sp_cutoff") || id.startsWith ("sp_ws") || id.startsWith ("sp_wd")) continue;       // (SAMPLE's markers: the display's)
                 if (id.startsWith ("sy_wt") || id.startsWith ("sy_wp")) continue;
                 if (std::any_of (out.begin(), out.end(), [&] (const SetupParam& q) { return q.id == id; })) continue;
+                if (isBound (id.toRawUTF8())) continue;         // (the panel's: not in CONFIG)
                 ++page.unplaced;
                 for (int pg = 0, done = 0; pg < SetupPage::kPages && ! done; ++pg)
                     for (int r = 0; r < SetupPage::kRows && ! done; ++r)
