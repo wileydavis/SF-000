@@ -1,6 +1,26 @@
 -- SF-000 Grid helper, protocol 1. One file for all six roles; the System Setup of each profile
 -- says which role, instance and hash it is. Its numbers are checked against
 -- controllers/grid/sf000-grid-v1.json by controllers/grid/tests. Keep it under 15 KB.
+-- Page files are uploaded verbatim: Editor translates human API names only in event blocks.
+-- Prefer firmware names here, with the human-name fallback used by the existing Grid Twin.
+local element = ele or element
+local led_color = glc or led_color
+local led_value = glp or led_value
+local led_timeout = glt or led_timeout
+local led_animation_phase_rate_type = glpfs or led_animation_phase_rate_type
+local midi_sysex_send = gmss or midi_sysex_send
+local page_current = gpc or page_current
+local module_rotation = gmr or module_rotation
+local module_position_x = gmx or module_position_x
+local module_position_y = gmy or module_position_y
+local timer_start = gtt or timer_start
+local set_rx_mode = grxm or rx_mode
+local function ledIndex(e) return (e.lix or e.led_index)(e) end
+local function elementIndex(e) return (e.ind or e.element_index)(e) end
+local function encoderValue(e) return (e.eva or e.encoder_value)(e) end
+local function buttonValue(e) return (e.bva or e.button_value)(e) end
+local function potValue(e, ...) return (e.pva or e.potmeter_value)(e, ...) end
+local function potState(e) return (e.pst or e.potmeter_state)(e) end
 local M = {}
 local VER = 1
 local HELLO, OBSERVE, READY, INPUT, BEAT = 1, 2, 3, 4, 5
@@ -60,8 +80,8 @@ end
 local function paint(e, st, lv)
   local c = PAL[st] or PAL[FAULT]
   local k = kind(e)
-  if k == "f" or k == "p" then element[e]:potmeter_value(lv) end
-  local a = element[e]:led_index()
+  if k == "f" or k == "p" then potValue(element[e], lv) end
+  local a = ledIndex(element[e])
   led_color(a, LAYER, c[1], c[2], c[3])
   local pat = c[4]
   if pat == 0 then
@@ -94,7 +114,7 @@ local function observe()
   local p = {0}
   for e = 0, S.n - 1 do
     local k, v = kind(e), nil
-    if k == "f" or k == "p" then v = element[e]:potmeter_state()
+    if k == "f" or k == "p" then v = potState(element[e])
     elseif S.down[e] then v = 127 end
     if v ~= nil then
       p[#p + 1] = e
@@ -107,20 +127,24 @@ end
 
 function M.init(self, role, mod, inst, rev, hash)
   S = {role = role, mod = mod, inst = inst, rev = rev, hash = hash, ses = 0, seq = 0, hseq = -1,
-       admitted = false, ready = false, silent = 0, tick = 0, n = element_count(), kinds = KINDS[mod],
+       admitted = false, ready = false, silent = 0, tick = 0, n = #KINDS[mod], kinds = KINDS[mod],
        down = {}, led = {}, anim = {}, rejected = 0}
+  -- Firmware counts the System element too. KINDS counts only physical controls;
+  -- the System element's timer index is therefore S.n on both hardware and Twin.
+  -- SysEx defaults off in firmware: handle host messages and forward USB to the Grid network.
+  if set_rx_mode then set_rx_mode(1, 3) end
   self.sysexrx_cb = function(s, h, hex) M.rx(hex) end
   for e = 0, S.n - 1 do
-    local a = element[e]:led_index()
+    local a = ledIndex(element[e])
     for l = 0, 2 do led_color(a, l, 0, 0, 0) led_value(a, l, 0) end
   end
   paintAll(NOHOST)
-  timer_start(element_count(), 500)
+  timer_start(S.n, 500)
   hello()
 end
 
 function M.tick(self)
-  timer_start(element_count(), 500)
+  timer_start(S.n, 500)
   S.tick = S.tick + 1
   if S.admitted then
     S.silent = S.silent + 1
@@ -133,7 +157,7 @@ function M.tick(self)
   elseif S.tick % 2 == 0 then
     hello()
   end
-  for e, _ in pairs(S.anim) do led_timeout(element[e]:led_index(), LAYER, PULSE) end
+  for e, _ in pairs(S.anim) do led_timeout(ledIndex(element[e]), LAYER, PULSE) end
 end
 
 local function newer(seq)
@@ -209,21 +233,21 @@ local function input(cc, v)
 end
 
 function M.turn(self)
-  local e = self:element_index()
-  local v = self:encoder_value()
+  local e = elementIndex(self)
+  local v = encoderValue(self)
   if v ~= 0 then input(20 + e, v) end
 end
 
 function M.press(self)
-  local e = self:element_index()
-  local v = self:button_value()
+  local e = elementIndex(self)
+  local v = buttonValue(self)
   S.down[e] = v > 0 or nil
   if kind(e) == "b" then input(40 + e - 8, v) else input(40 + e, v) end
 end
 
 function M.move(self)
-  local e = self:element_index()
-  local v = self:potmeter_value()
+  local e = elementIndex(self)
+  local v = potValue(self)
   if kind(e) == "p" then input(20 + e, v) else input(60 + e - 4, v) end
 end
 

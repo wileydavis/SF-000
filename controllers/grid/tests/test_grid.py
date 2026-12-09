@@ -101,7 +101,7 @@ class Generated(unittest.TestCase):
         self.assertEqual(len(rows), len(M["feedback"]["states"]))
         for s, row in zip(M["feedback"]["states"], rows):
             self.assertEqual([int(x) for x in row], s["rgb"] + [s["pattern"]], s["name"])
-        self.assertIn("timer_start(element_count(), %d)" % M["timing"]["tickMs"], HELPER)
+        self.assertIn("timer_start(S.n, %d)" % M["timing"]["tickMs"], HELPER)
 
 
 class Codec(unittest.TestCase):
@@ -139,6 +139,30 @@ class Scenarios(unittest.TestCase):
         for f in names:
             with self.subTest(f):
                 gridsim.Sim().run(os.path.join(SCEN, f))
+
+    def test_each_on_the_firmware(self):
+        # every scenario again as firmware 1.5.8 meets a helper file: compact names only (event code compressed as the
+        # Editor does), System counted with no LED, SysEx unheard until rx_mode turns it on. Revision 1 failed every one
+        # of these at its first step.
+        for f in sorted(f for f in os.listdir(SCEN) if f.endswith(".json")):
+            with self.subTest(f):
+                gridsim.Sim(firmware=True).run(os.path.join(SCEN, f))
+
+    def test_identify_on_the_firmware(self):
+        # the IDENTIFY profiles start, light the control touched, and report it, under the firmware's names
+        for typ, role in (("EF44", "MIX_LEFT"), ("EN16", "BANK_LEFT"), ("PBF4", "PERFORMANCE")):
+            with self.subTest(typ):
+                sim = gridsim.Sim(firmware=True)
+                m = sim.mods[role]
+                m.profiles[0] = _load(os.path.join(GRID, "profiles", "SF-000 IDENTIFY %s.json" % typ))
+                m.activate(0, 0)
+                if typ == "PBF4":
+                    m.button(8, True)
+                else:
+                    m.encoder(0, 1)
+                self.assertTrue(sim.queue, "nothing reported")
+                self.assertEqual(sim.queue[-1][1][:7], [240, 125, 83, 71, 1, 6, 127])
+                self.assertEqual(m.led(8 if typ == "PBF4" else 0, 1)["r"], 255)
 
     def test_a_wrong_byte_fails(self):
         # the harness really compares: one changed byte in an expectation fails the scenario

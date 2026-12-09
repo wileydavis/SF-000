@@ -59,6 +59,20 @@ ghost; the cap never moves.
 
 Grid Editor 1.6.9 or later (the first that stores page files inside a profile).
 
+**Profile revision 2 fixes real-firmware startup and reception.** Rebuild SF-000 with the
+regenerated `Source/GridWire.h` before loading the revision 2 performance profiles. Older
+binaries correctly reject them as PROFILE MISMATCH; IDENTIFY is diagnostic-only and can be
+tested with the older binary. Run `python3 controllers/grid/make.py` after changing the
+helper, and generate/commission the profiles from that same source. Do not copy old hashes
+into the new profiles. Commissioned identities may be preserved when updating a set.
+
+Embedded page files bypass Editor's human-name translation, so the helpers bind compact
+firmware names explicitly, retaining fallbacks for existing Twin runtimes. Physical control
+counts come from each model's control layout; `element_count()` also includes the internal
+System element on firmware. The System timer uses the physical-control count as its index.
+The production helper enables `rx_mode(1, 3)` so host SysEx reaches the attached module and
+the other modules on the Grid network.
+
 1. **IDENTIFY first.** Load `SF-000 IDENTIFY EF44.json` onto one EF44 (page 1 is enough), run
    SF-000, and turn, move and press each control left to right, top to bottom. Each lights alone,
    and SF-000 logs which element and event it was. If the order is not 0, 1, 2 ... across and
@@ -94,6 +108,11 @@ them.
   SF-000's codec makes the reference codec's frames byte for byte (`--test`, the Grid checks).
   SF-000's side (roles, pickup, banks, holds, stale frames, feedback) is tested with frames made
   in the test.
+- **Firmware API regression:** `tests/firmware_surface_test.lua` uses a compact-name-only
+  model derived from Grid firmware 1.5.8, including a System element without a LED and
+  disabled-by-default SysEx RX. It exercises all six roles and all three IDENTIFY types.
+  The Python test runner requires `lupa >= 2.8` for this Lua 5.5 test. It remains a model,
+  not a physical USB test.
 - **Not yet:** the scenarios in the real `gridtwin_runner`; the two apps over real virtual MIDI
   ports; anything on hardware: element order, LED addresses, whether a module hears SysEx without
   changing its receive settings, what `potmeter_state` reads at power-up, USB power with every

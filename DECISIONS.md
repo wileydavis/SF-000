@@ -7410,7 +7410,35 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - The mix faders (EF44s, the MIX page) are not snapshot and never glide: nothing to show there.
      - Old sets: a stack knob left at a place keeps its figure, which now falls nearer OFF (accepted: old snapshots may change).
 
+## The Grid profiles on the real modules (Dec 9): profile revision 2
+
+831. **You**, Dec 9, with a handoff from ChatGPT's audit of the profiles against the Grid's firmware, then its package
+     (SF-000-Grid-Hardware-Fix-Rev2: a source patch, three IDENTIFY profiles to try now, and your six commissioned
+     performance profiles made again): the real EF44, EN16 and PBF4 did nothing with the profiles loaded (the side button
+     still changed pages).
+     - Four faults, each of which I checked against the firmware's own source (grid-fw v1.5.8) and the Editor's (v1.8.1):
+       (1) a helper file goes to the module as it is, and the firmware knows only its compact names (`ele`, `glc`, `gmss`,
+       `lix`, `ind` ...); the Editor compresses event code only. Both helpers stopped at `element_count()`. (2) The
+       firmware's count takes in System, which has no LED. (3) The tick was started past System's index. (4) A module does
+       not hear SysEx from the computer until `rx_mode(1, 3)` (passed on from USB, and handled: it comes in with the global
+       position, so as external, on every module).
+     - The patch applied as given, unchanged, so that the six profiles in its PERFORMANCE-AFTER-REBUILD, with your
+       commissioned instances, match this build's role hashes (checked: each one's helper is byte for byte the repository's,
+       and its hash is the one in `GridWire.h`). Profile revision 2; the wire protocol is still 1; SF-000 refuses revision 1
+       (PROFILE MISMATCH). (Before the package came I had ported the four from the handoff's words; that was set aside for
+       the patch, whose profiles you can load as they are.)
+     - *Mine, added on top:* the repository's own stand-in runtime runs every scenario a second time as the firmware meets a
+       helper (compact names only, event code compressed as the Editor does, System counted with no LED, SysEx unheard
+       until turned on), and the three IDENTIFY profiles likewise: a second check, apart from the patch's own Lua model.
+       Revision 1 fails it at its first step, as on your modules. No helper byte changed by it.
+     - This goes out on its own, ahead of the workbench (step 6), so the hardware can be tried now.
+     - Not done here: the module's USB and firmware drivers are not run, only their Lua as the source says. The firmware's
+       output buffer can fill when many controls move at once (the audit's note): to be tried on the rig.
+
 ## Not verified
+
+- **The Grid profiles, revision 2 (831)** are checked against the firmware's names and rules as its source has them, in a
+  stand-in runtime; not on a module. Start with one EF44 on its own cable (controllers/grid/README.md).
 
 - **Step 4 (828)** is checked offline: LIVE INPUT, the hand-off at the loop's start (to the block), undo and cancel, FOLLOW
   on channel 12, every throw case on DUB and on SPACE's three models, the Grid's presses and lights, and the screen's keys.

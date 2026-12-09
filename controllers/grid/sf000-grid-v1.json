@@ -3,7 +3,7 @@
   "manifestVersion": 1,
   "package": "SF-000 Grid",
   "protocolRevision": 1,
-  "profileRevision": 1,
+  "profileRevision": 2,
   "status": {
     "software": "profiles run in a Lua harness of the twin's runtime contract (controllers/grid/tests); not yet run in the twin itself",
     "hardware": "not yet run on Grid hardware: element order, LED addresses, sysex reception, potmeter_state at power-up and USB power are unverified",

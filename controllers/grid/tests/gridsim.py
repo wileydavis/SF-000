@@ -10,6 +10,7 @@ Needs lupa (pip install lupa); Lua 5.4 stands in for the twin's 5.5.
 import json
 import os
 
+import re
 import lupa
 from lupa import lua54
 
@@ -25,7 +26,7 @@ def _dump(obj, path):
 
 
 MOCK = r"""
-local N, PAGE, X, Y, ROT, HOST_out, HOST_timer, HOST_page = ...
+local N, PAGE, X, Y, ROT, HOST_out, HOST_timer, HOST_page, FIRMWARE = ...
 element = {}
 local E = {}
 E.__index = E
@@ -37,6 +38,7 @@ for i = 0, N do
   LED[i] = {[0] = {r=0,g=0,b=0,ph=0,rate=0,typ=0,to=0}, {r=0,g=0,b=0,ph=0,rate=0,typ=0,to=0}, {r=0,g=0,b=0,ph=0,rate=0,typ=0,to=0}}
 end
 element[255] = element[N]
+local ELEMS = element
 local function reg(name, field)
   E[name] = function(self, v) if v ~= nil then self[field] = v end return self[field] end
 end
@@ -106,13 +108,44 @@ function compile(e, ev, code)
 end
 function fire(e, ev)
   local f = EV[e] and EV[e][ev]
-  if f then f(element[e]) end
+  if f then f(ELEMS[e]) end
 end
+RXMODE = {[0] = 0, 0, 0, 0}
+function rx_mode(t, m) if m == nil then return RXMODE[t] end RXMODE[t] = m end
 function rx(hex)
-  local s = element[N]
+  -- (on the firmware SysEx from the host is heard only once SysEx is set to be handled: rx_mode(1, 3))
+  if FIRMWARE and (RXMODE[1] & 2) == 0 then return end
+  local s = ELEMS[N]
   if s.sysexrx_cb then s.sysexrx_cb(s, {13}, hex) end
 end
+-- Firmware 1.5.8 as a helper file meets it: only the compact names (event code is compressed to them by the
+-- Editor, a file is not), an element count that takes in System, and no LED on System.
+if FIRMWARE then
+  local G = {element = "ele", element_count = "gec", page_current = "gpc", page_next = "gpn", page_load = "gpl",
+             module_rotation = "gmr", module_position_x = "gmx", module_position_y = "gmy", timer_start = "gtt",
+             led_color = "glc", led_value = "glp", led_animation_phase_rate_type = "glpfs", led_timeout = "glt",
+             midi_sysex_send = "gmss", rx_mode = "grxm"}
+  for h, c in pairs(G) do _G[c] = _G[h] _G[h] = nil end
+  gec = function() return N + 1 end
+  local Mth = {encoder_value = "eva", encoder_mode = "emo", encoder_velocity = "ev0", encoder_sensitivity = "ese",
+               button_value = "bva", button_min = "bmi", button_max = "bma", button_mode = "bmo", button_state = "bst",
+               potmeter_min = "pmi", potmeter_max = "pma", potmeter_resolution = "pmo", potmeter_state = "pst",
+               potmeter_value = "pva", element_index = "ind", led_index = "lix"}
+  for h, c in pairs(Mth) do E[c] = E[h] E[h] = nil end
+  local lix = E.lix
+  E.lix = function(self) assert(self.idx < N, "System has no LED") return lix(self) end
+end
 """
+
+# The Editor compresses event code to the firmware's compact names (files it sends as they are).
+EDITOR_NAMES = {"page_current": "gpc", "page_next": "gpn", "page_load": "gpl", "encoder_mode": "emo",
+                "encoder_velocity": "ev0", "encoder_sensitivity": "ese", "button_mode": "bmo", "button_min": "bmi",
+                "button_max": "bma", "potmeter_resolution": "pmo", "potmeter_min": "pmi", "potmeter_max": "pma",
+                "element_index": "ind", "encoder_value": "eva", "button_value": "bva", "potmeter_value": "pva"}
+
+
+def editor_compress(code):
+    return re.sub(r"\b(%s)\b" % "|".join(EDITOR_NAMES), lambda m: EDITOR_NAMES[m.group(1)], code)
 
 KINDS = {"EF44": "eeeeffff", "EN16": "e" * 16, "PBF4": "ppppffffbbbb"}
 
@@ -122,8 +155,8 @@ class Fail(AssertionError):
 
 
 class Module:
-    def __init__(self, sim, role, typ, x, y):
-        self.sim, self.role, self.typ = sim, role, typ
+    def __init__(self, sim, role, typ, x, y, firmware=False):
+        self.sim, self.role, self.typ, self.firmware = sim, role, typ, firmware
         self.kinds = KINDS[typ]
         self.n = len(self.kinds)
         self.x, self.y = x, y
@@ -155,7 +188,7 @@ class Module:
         def page_req(i):
             self.pending_page = int(i)
 
-        rt.execute(MOCK, self.n, page, self.x, self.y, 0, out, timer, page_req)
+        rt.execute(MOCK, self.n, page, self.x, self.y, 0, out, timer, page_req, self.firmware)
         g = rt.globals()
         for f in prof.get("files", []):
             name = f["name"][:-4] if f["name"].endswith(".lua") else f["name"]
@@ -164,11 +197,11 @@ class Module:
         for c in prof["configs"]:
             e = self.n if c["controlElementNumber"] == 255 else c["controlElementNumber"]
             for ev in c["events"]:
-                g.compile(e, ev["event"], ev["config"])
+                g.compile(e, ev["event"], editor_compress(ev["config"]) if self.firmware else ev["config"])
         self.lua = rt
         # caps and registers carry over from the physical module
         for e in range(self.n):
-            el = g.element[e]
+            el = g.ele[e] if self.firmware else g.element[e]
             if e in self.phys:
                 el.pstate = self.plog[e]
                 el.pv = self.plog[e]
@@ -194,7 +227,8 @@ class Module:
 
     # ---------------------------------------------------------------------- gestures
     def el(self, e):
-        return self.lua.globals().element[e]
+        g = self.lua.globals()
+        return g.ele[e] if self.firmware else g.element[e]
 
     def encoder(self, e, delta):
         if self.kinds[e] != "e":
@@ -277,10 +311,10 @@ class Sim:
     LAYOUT = [("MIX_LEFT", "EF44", 0, 0), ("MIX_CENTER", "EF44", 1, 0), ("MIX_RIGHT", "EF44", 2, 0),
               ("BANK_LEFT", "EN16", 0, -1), ("PERFORMANCE", "PBF4", 1, -1), ("BANK_RIGHT", "EN16", 2, -1)]
 
-    def __init__(self):
+    def __init__(self, firmware=False):
         self.now = 0
         self.queue = []
-        self.mods = {r: Module(self, r, t, x, y) for r, t, x, y in self.LAYOUT}
+        self.mods = {r: Module(self, r, t, x, y, firmware) for r, t, x, y in self.LAYOUT}
 
     def emit(self, role, data):
         self.queue.append((role, data, self.now))

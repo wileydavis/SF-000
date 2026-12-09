@@ -4,7 +4,7 @@
 
 namespace sf0::gridwire
 {
-constexpr int kProtocol = 1, kProfileRevision = 1, kVersion = 1;
+constexpr int kProtocol = 1, kProfileRevision = 2, kVersion = 1;
 constexpr std::uint8_t kId[3] = { 0x7D, 0x53, 0x47 };
 constexpr int kMaxPayload = 100, kMaxFrame = 115, kSeqWindow = 8192;
 constexpr int kTickMs = 500, kHostExpiryMs = 2000;
@@ -17,12 +17,12 @@ enum State : std::uint8_t { stOff = 0, stLevel = 1, stSelLeft = 2, stSelRight = 
 struct Role { const char* name; Module module; int channel; int row, col; std::uint32_t hash; };
 constexpr int kRoles = 6;
 constexpr Role kRoleTable[kRoles] = {
-    { "MIX_LEFT", modEF44, 1, 0, 0, 0x1461DCAu },
-    { "MIX_CENTER", modEF44, 2, 0, 1, 0xC9BDFA2u },
-    { "MIX_RIGHT", modEF44, 3, 0, 2, 0xF84E4B0u },
-    { "BANK_LEFT", modEN16, 4, 1, 0, 0xD8A65EDu },
-    { "PERFORMANCE", modPBF4, 5, 1, 1, 0xA05D039u },
-    { "BANK_RIGHT", modEN16, 6, 1, 2, 0xD919B81u },
+    { "MIX_LEFT", modEF44, 1, 0, 0, 0x545F00Bu },
+    { "MIX_CENTER", modEF44, 2, 0, 1, 0x4CD5D3Eu },
+    { "MIX_RIGHT", modEF44, 3, 0, 2, 0x7A74CAAu },
+    { "BANK_LEFT", modEN16, 4, 1, 0, 0x7800F9Au },
+    { "PERFORMANCE", modPBF4, 5, 1, 1, 0xE81A593u },
+    { "BANK_RIGHT", modEN16, 6, 1, 2, 0x352C3EEu },
 };
 enum RoleIndex { rMixLeft = 0, rMixCenter = 1, rMixRight = 2, rBankLeft = 3, rPerformance = 4, rBankRight = 5 };
 
@@ -39,7 +39,7 @@ constexpr int kHoldMs = 700, kPanicMs = 1000;
 // Test vectors: frames made by the reference codec (sfwire.py).
 struct Vector { const char* what; int op, role, session, seq; std::uint8_t payload[24]; int length; std::uint8_t frame[40]; int frameLength; };
 constexpr Vector kVectors[] = {
-    { "hello", 1, 3, 0, 1, { 21, 26, 111, 58, 0, 1, 109, 75, 41, 108, 1, 0, 0, 64, 63 }, 15, { 240, 125, 83, 71, 1, 1, 3, 0, 0, 0, 1, 0, 15, 21, 26, 111, 58, 0, 1, 109, 75, 41, 108, 1, 0, 0, 64, 63, 59, 247 }, 30 },
+    { "hello", 1, 3, 0, 1, { 21, 26, 111, 58, 0, 2, 26, 31, 0, 60, 1, 0, 0, 64, 63 }, 15, { 240, 125, 83, 71, 1, 1, 3, 0, 0, 0, 1, 0, 15, 21, 26, 111, 58, 0, 2, 26, 31, 0, 60, 1, 0, 0, 64, 63, 100, 247 }, 30 },
     { "welcome", 65, 3, 2097151, 1, { 21, 26, 111, 58, 0 }, 5, { 240, 125, 83, 71, 1, 65, 3, 127, 127, 127, 1, 0, 5, 21, 26, 111, 58, 0, 32, 247 }, 20 },
     { "input turn back", 4, 0, 1000, 16383, { 0, 20, 127 }, 3, { 240, 125, 83, 71, 1, 4, 0, 104, 7, 0, 127, 127, 3, 0, 20, 127, 8, 247 }, 18 },
     { "observe", 2, 4, 5, 2, { 2, 4, 0, 7, 127 }, 5, { 240, 125, 83, 71, 1, 2, 4, 5, 0, 0, 2, 0, 5, 2, 4, 0, 7, 127, 31, 247 }, 20 },

@@ -129,6 +129,12 @@ def api_usage(profiles):
     lua = {"string.format", "table.unpack", "tonumber", "pairs", "require"}
     own = set(re.findall(r"function M\.(\w+)", HELPER + IDENT_HELPER)) | set(re.findall(r"local function (\w+)", HELPER + IDENT_HELPER))
     grid = [n for n in names if n not in own and n not in {"format", "unpack", "tonumber", "pairs", "require", "sub", "function", "if", "and", "or", "not", "return", "elseif", "while", "until"}]
+    # Embedded Lua files do not pass through Editor's API-name translation. Include both
+    # the compact firmware names and the human-name Twin fallbacks in the inventory.
+    bindings = re.findall(r"local (\w+) = (\w+) or (\w+)", HELPER + IDENT_HELPER)
+    aliases = {human: short for _, short, human in bindings}
+    aliases.update({human: short for short, human in re.findall(r"\(e\.(\w+) or e\.(\w+)\)", HELPER + IDENT_HELPER)})
+    grid = sorted((set(grid) - {local for local, _, _ in bindings}) | (set(aliases) - {"element"}))
     return {
         "schema": "sf000.grid.api-usage", "version": 1,
         "gridTwinContract": M["compatibility"]["gridTwinContract"],
@@ -136,6 +142,8 @@ def api_usage(profiles):
         "receiveCallbacks": ["self.sysexrx_cb(self, header, hexString) on System, installed in System Setup; header is not read"],
         "notUsed": ["midirx_cb (no raw MIDI is listened to)", "midi_send (no raw MIDI is sent)", "immediate_send", "LCD, touch, endless"],
         "functions": grid,
+        "firmwareAliases": dict(sorted(aliases.items())),
+        "receiveSetup": "rx_mode(1, 3): forward host SysEx from USB and handle external SysEx on every module; existing Twin runtimes may omit this API",
         "luaLibrary": sorted(lua) + ["package.loaded", "bitwise operators", "integer division //"],
         "moduleCapabilities": {"EF44": "4 push encoders, 4 faders, one LED per element", "EN16": "16 push encoders, one LED per element", "PBF4": "4 pots, 4 faders, 4 buttons, one LED per element"},
     }
@@ -465,7 +473,7 @@ def cxx():
     w("// Test vectors: frames made by the reference codec (sfwire.py).")
     w("struct Vector { const char* what; int op, role, session, seq; std::uint8_t payload[24]; int length; std::uint8_t frame[40]; int frameLength; };")
     vecs = [
-        ("hello", "HELLO", 3, 0, 1, W.hello_payload(123456789, 1, role_hash("BANK_LEFT"), 1, 0, 0, 0, -1)),
+        ("hello", "HELLO", 3, 0, 1, W.hello_payload(123456789, M["profileRevision"], role_hash("BANK_LEFT"), 1, 0, 0, 0, -1)),
         ("welcome", "WELCOME", 3, 2097151, 1, W.sevens(123456789, 5)),
         ("input turn back", "INPUT", 0, 1000, 16383, [0, 20, 127]),
         ("observe", "OBSERVE", 4, 5, 2, [2, 4, 0, 7, 127]),
