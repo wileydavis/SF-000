@@ -694,7 +694,7 @@ bool Screen::describe (int ctl, String& where, String& label, const char*& what)
     }
     const int l = ctl / cx::kPerLane, j = ctl % cx::kPerLane;
     const auto& d = lanes()[(size_t) l];
-    where = String (l + 1) + " " + d.name;
+    where = String (laneNumber (l)) + " " + d.name;
     if (j == kSoundKnobs) what = help::param (d.module, ses.engine.lanePlaysNotes (l) ? "gate" : "decay");     // (the ninth: DECAY or GATE, as PLAYS has it)
     else if (j < kLaneKnobs) what = help::param (d.module, ses.engine.laneKnob (l, j).param);      // (the knob as the lane's model has it)
     else if (j == cx::kSendA) what = help::param ("LANE", "send_a");
@@ -743,6 +743,7 @@ String Screen::midiOf (int ctl) const
 {
     int ch = 0, num = 0;
     if (! ccx::addressOf (ctl, ch, num)) return "NOT ON MIDI.";
+    if (ch >= 1 && ch <= kLanes) ch = laneNumber (ch - 1);          // (a device plays a lane on its number's channel)
     const auto& c = eng.control (ctl);
     String s = "MIDI: CHANNEL " + String (ch) + ", CC " + String (num) + (ch == e16::kFxChannel ? " (THE ACTIVE LANE'S)." : ".");
     if (c.kind == Kind::Bipolar) s << " 64 IS THE MIDDLE.";
@@ -846,7 +847,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 // a row's key: its name, and (a lane's) its figures
                 const auto& st = grStat[(size_t) h.a];
                 auto sg = [] (double v) { return v < -0.05 ? String ("-") : String ("+"); };
-                t.title = h.a < kLanes ? String (h.a + 1) + " " + lanes()[(size_t) h.a].name : String (h.a == kLanes ? "A DUB" : "B SPACE");
+                t.title = h.a < kLanes ? String (laneNumber (h.a)) + " " + lanes()[(size_t) h.a].name : String (h.a == kLanes ? "A DUB" : "B SPACE");
                 body = "SHOWN OR HIDDEN IN THE GRAPH. ";
                 if (h.a >= kLanes) body << "THE RETURN AS IT GOES INTO THE MIX, WITH ITS FADER: WHERE ITS ECHOES AND ITS TAIL LAND.";
                 else if (st.n == 0) body << "NO NOTE OF IT STANDS OUT IN THE LAST BARS.";
@@ -877,15 +878,15 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             below = true;
             break;
         case hPocket:
-            t.title = String (h.a + 1) + " " + lanes()[(size_t) h.a].name + ": ITS POCKET";
+            t.title = String (laneNumber (h.a)) + " " + lanes()[(size_t) h.a].name + ": ITS POCKET";
             body = "THE YELLOW SHAPE IS THE PART OF THE SPECTRUM THAT IS THIS LANE'S OWN: AS TALL AS ITS HOLD. DRAG IT LEFT AND RIGHT TO MOVE IT (HOME), UP AND DOWN TO WIDEN IT (WIDTH); DOUBLE-CLICK: BACK TO WHERE IT STARTS. "
                    "THE PALE BARS ARE WHAT THE LANE IS PLAYING, BAND BY BAND, 31 HZ TO 16 KHZ; THE RED AT A BAR'S TOP IS WHAT POCKETS IS TAKING FROM IT NOW.";
             below = true;
             break;
         case hLane:
-            t.title = String (h.a + 1) + " " + lanes()[(size_t) h.a].name;
+            t.title = String (laneNumber (h.a)) + " " + lanes()[(size_t) h.a].name;
             body = String (help::lane (h.a)) + " CLICK THE NAME TO MAKE IT THE ACTIVE LANE: THE INSERTS AND THE SEQUENCER STRIP SHOW IT.";
-            midi = "MIDI: NOTES ON CHANNEL " + String (h.a + 1) + " PLAY IT, FROM ANY PORT. ITS KNOBS AND ITS INSERTS ARE ON THAT CHANNEL TOO.";
+            midi = "MIDI: NOTES ON CHANNEL " + String (laneNumber (h.a)) + " PLAY IT, FROM ANY PORT. ITS KNOBS AND ITS INSERTS ARE ON THAT CHANNEL TOO.";
             break;
         case hConfig:
             t.title = "CONFIG";
@@ -894,13 +895,13 @@ Screen::Tip Screen::tipFor (const Hit& h) const
         case hInsHead:
         {
             const int type = eng.insertType (l, h.a);
-            t.title = "INSERT " + String (h.a + 1) + " OF " + String (l + 1) + " " + lanes()[(size_t) l].name + ": " + (type >= 0 ? effects()[(size_t) type].name : "EMPTY");
+            t.title = "INSERT " + String (h.a + 1) + " OF " + String (laneNumber (l)) + " " + lanes()[(size_t) l].name + ": " + (type >= 0 ? effects()[(size_t) type].name : "EMPTY");
             body = (type >= 0 ? String (help::effect (effects()[(size_t) type].name)) + " " : String()) + "CLICK THE NAME FOR THE LIST OF WHAT THE SLOT CAN BE, UP IN PLACE OF ITS KNOBS, THEN THE ONE YOU WANT. THE NAME AGAIN PUTS THE LIST AWAY.";
-            midi = "MIDI: CHANNEL " + String (l + 1) + ", CC " + String (ccx::kIns + h.a * kCells) + " TO " + String (ccx::kIns + h.a * kCells + kCells - 1) + ": ITS EIGHT PLACES, WHATEVER EFFECT IS IN IT.";
+            midi = "MIDI: CHANNEL " + String (laneNumber (l)) + ", CC " + String (ccx::kIns + h.a * kCells) + " TO " + String (ccx::kIns + h.a * kCells + kCells - 1) + ": ITS EIGHT PLACES, WHATEVER EFFECT IS IN IT.";
             break;
         }
         case hInsPick:
-            t.title = "INSERT " + String (h.a + 1) + " OF " + String (l + 1) + " " + lanes()[(size_t) l].name + ": " + (h.b > 0 ? effects()[(size_t) (h.b - 1)].name : "EMPTY");
+            t.title = "INSERT " + String (h.a + 1) + " OF " + String (laneNumber (l)) + " " + lanes()[(size_t) l].name + ": " + (h.b > 0 ? effects()[(size_t) (h.b - 1)].name : "EMPTY");
             body = h.b > 0 ? String (help::effect (effects()[(size_t) (h.b - 1)].name)) + " CLICK TO PUT IT IN THE SLOT, AS IT STARTS OUT." : String ("CLICK TO EMPTY THE SLOT.");
             break;
         case hLock:
@@ -1414,7 +1415,8 @@ float Screen::slideGoal() const
 {
     // the column of the panel CONFIG is open on goes to the third column, the one beside CONFIG
     if (! cfgOpen || page != pMain) return 0.0f;
-    const int col = cfg.kind == 0 ? (cfg.lane < 5 ? cfg.lane : cfg.lane - 5) : cfg.kind == 1 ? cfg.slot : cfg.kind >= 3 ? 4 : 3;
+    const int num = laneNumber (cfg.lane) - 1;
+    const int col = cfg.kind == 0 ? (num < 5 ? num : num - 5) : cfg.kind == 1 ? cfg.slot : cfg.kind >= 3 ? 4 : 3;
     return (float) (2 - col) * 282.0f;
 }
 
@@ -1441,7 +1443,7 @@ void Screen::drawMain (G& g)
             shift = dx; skin.setShift (dx);
             for (int l = 0; l < kLanes; ++l)
             {
-                const int col = l < 5 ? l : l - 5, row = l < 5 ? 0 : 1;
+                const int n = laneNumber (l) - 1, col = n < 5 ? n : n - 5, row = n < 5 ? 0 : 1;      // (where its number puts it)
                 drawLane (g, l, R (23.0f + (float) col * 282.0f, row == 0 ? 78.0f : 430.0f, 272, 344));
             }
             drawSnapPanel (g, R (1433, 78, 272, 344));
@@ -3102,12 +3104,12 @@ void Screen::drawLane (G& g, int l, R r)
     const auto& d = lanes()[(size_t) l];
     const float x0 = r.getX() + 5, y0 = r.getY() + 5, body = y0 + 32;
     const bool active = l == ses.activeLane;
-    stopAt (l < 5 ? l : l + 1, r.translated (shift, 0.0f).getIntersection (rowsClip));
+    stopAt (laneNumber (l) - 1 < 5 ? laneNumber (l) - 1 : laneNumber (l), r.translated (shift, 0.0f).getIntersection (rowsClip));
     hit (r, hLanePanel, l, 0);
     // (a model with a faceplate of its own, on the dark instrument: KICK FORGE's dark red)
     const unsigned int own = night() ? eng.lanePlate (l) : 0u;
     panel (g, r, own != 0u ? Colour (own) : col::putty);
-    const String num (l + 1);
+    const String num (laneNumber (l));
     const float wTag = std::max (30.0f, std::ceil (tw (fLegend, num)) + 8.0f);
     if (lit)
     {
@@ -3121,7 +3123,7 @@ void Screen::drawLane (G& g, int l, R r)
             textRaw (g, d.name, R (x0 + 32, y0, 92, 26), fLegend, active ? col::black : col::lit, juce::Justification::centredLeft);
         }
         hit (dr, hLane, l, 0);
-        chan (g, x0 + 129, y0, l + 1);
+        chan (g, x0 + 129, y0, laneNumber (l));
         if (! info)
         {
             // beside its name, how loud it is as it reaches the mix: short-term LUFS (INFO: its channel is here)
@@ -3140,7 +3142,7 @@ void Screen::drawLane (G& g, int l, R r)
         tag (g, R (x0, y0, wTag, 26), num);
         const float wn = plate (g, x0 + wTag, y0, d.name, fLegend, 8, active ? col::black : col::white, active ? col::lit : col::black);
         hit (R (x0, y0, wTag + wn, 26), hLane, l, 0);
-        if (wTag + wn + 54 < 190) chan (g, x0 + wTag + wn + 2, y0, l + 1);
+        if (wTag + wn + 54 < 190) chan (g, x0 + wTag + wn + 2, y0, laneNumber (l));
     }
     headKeys (g, r.getRight() - 5, y0 + 2, 0, l, 0, cx::lane (l, cx::kMute), cx::lane (l, cx::kSolo));
     for (int k = 0; k < kLaneKnobs; ++k)
@@ -3243,7 +3245,7 @@ void Screen::drawInsert (G& g, int slot, R r)
     const String name = t >= 0 ? String (effects()[(size_t) t].name) : String ("EMPTY");
     const float w = title (g, x0, y0, name, ses.front == Session::Front { Session::fInsert, slot });
     hit (R (x0, y0, w, 26), hInsHead, slot, 0);
-    if (t >= 0 && w + 54 < 190) chan (g, x0 + w + 2, y0, l + 1);
+    if (t >= 0 && w + 54 < 190) chan (g, x0 + w + 2, y0, laneNumber (l));
     if (t >= 0) headKeys (g, r.getRight() - 5, y0 + 2, 1, l, slot, cx::insMute (l, slot), cx::insSolo (l, slot));
     if (insPick == slot && insPickLane != l) insPick = -1;      // (the list was another lane's slot's)
     if (insPick == slot)
@@ -3378,14 +3380,15 @@ void Screen::drawMaster (G& g, R r)
         g.setColour (tone (col::white)); g.fillRect (R (x + 2, top, w - 4, H));
         g.setColour (tone (col::black)); g.fillRect (R (x + 2, yOf (db), w - 4, bot - yOf (db)));
     };
-    for (int l = 0; l < kLanes; ++l)
+    for (int k = 0; k < kLanes; ++k)          // (by number)
     {
-        const float x = mp.getX() + 7 + (float) l * 12;
+        const int l = laneOrder()[(size_t) k];
+        const float x = mp.getX() + 7 + (float) k * 12;
         bar (x, 11, eng.laneDb[(size_t) l].load());
         const R nb (x - 1, bot + 8, 13, 16);
         const bool act = l == ses.activeLane;
         if (act) { g.setColour (tone (col::black)); g.fillRect (nb); }
-        textRaw (g, String (l + 1), nb, fLbl, act ? (night() ? col::black : col::lit) : tone (col::black));
+        textRaw (g, String (k + 1), nb, fLbl, act ? (night() ? col::black : col::lit) : tone (col::black));
     }
     const float mx = mp.getX() + 144;
     bar (mx, 13, eng.peakL.load());
@@ -3427,7 +3430,7 @@ void Screen::drawSequencer (G& g, R r)
     const float x0 = r.getX() + 5, y0 = r.getY() + 5, ky = y0 + 40;
 
     // the lane, its length, the selected step
-    const String num (l + 1);
+    const String num (laneNumber (l));
     const float wTag = std::max (30.0f, std::ceil (tw (fLegend, num)) + 8.0f);
     tag (g, R (x0, y0, wTag, 26), num);
     const bool seqFront = ses.front.kind == Session::fSeq;       // (in front: its name lit up)

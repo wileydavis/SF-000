@@ -7274,6 +7274,23 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - Still to come, and lit dim red so they are not mistaken for broken: VIEW and the pages (the two-bank RIG), the CUE
        keys and TAKE (the performance module), LIVE INPUT and the lane throws (NOTE REC's routing).
 
+825. **You**, Dec 8: "the lane numbers should match the order, as those will be numbered 1-12 left to right on the hardwre
+     faders." "At least for the visible names." "I have no saved oxi tracks at rthe moment and it's super easy to remap a
+     sequencer on the oxi." "the lane assignment to dafer lsit left and right sounds perfect though." "drums on the left,
+     bass and other instruments on the right"
+     - A lane's NUMBER is where it stands on the mixer: 1 KICK, 2 RUMBLE, 3 CLOSED HAT, 4 OPEN HAT, 5 CLAP, 6 PERC, 7 BASS,
+       8 LEAD, 9 CHORD, 10 PAD, 11 VOICE. On the screen (each lane's panel is drawn in that place, and every number and
+       title says it), the MIX page's faders, the stems' file names, and the MIDI channel a device plays the lane on.
+     - *Mine:* inside, a lane keeps its place in the rig's list, and the channel is put right where a message comes in
+       from a device. Every snapshot and session stores a lane's patterns, inserts and setup by that place: moving the
+       places would have needed every one of them rewritten, and nothing you have saved changes this way.
+     - *Mine:* the OXI project (`controllers/oxi-one/SF000.oxipro`) is rebuilt on the new channels: BASS on 7A, the drum
+       tracks on 1A and 3A-6A. `make_project.py --base` moves any project made from SF START the same way.
+     - *Mine:* the E16 keeps its scene as it was (its pages in the old order, on the old channels): SF-000 writes that
+       scene itself and reads it the same way, and the Grid takes its place. Say if you still play it and want its pages
+       renumbered too.
+     - The banks stay as they were (823): drums LEFT, BASS and the instruments RIGHT with MASTER.
+
 ## Not verified
 
 - **The Grid (824) has not met a Grid module or the twin itself.** The profiles run in a stand-in for the twin's Lua

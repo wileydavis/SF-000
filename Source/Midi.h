@@ -1,6 +1,6 @@
 #pragma once
 // SF-000 MIDI: notes in for the lanes, the OXI E16 (knobs in, rings out) and the clock out.
-//   Notes: any input, a lane's number is its channel. They go straight to the engine.
+//   Notes: any input, a lane's number (Rig.h: where it stands on the mixer) is its channel. They go straight to the engine.
 //   E16: the scene SF-000 writes itself (SF-000 --e16 file.oxie16), from the same table as below.
 //   Clock: sent (24 ticks a beat with START and STOP, to every output that is not the E16), or
 //   followed (the ticks, START, CONTINUE and STOP of one input at a time, never the E16's).
@@ -184,6 +184,8 @@ public:
     juce::String pageNote() const               { return pcNote; }      // set when the E16 went somewhere other than where it was sent
     const juce::StringArray& pageLog() const    { return noted; }       // the page traffic with the E16, the latest last (message thread)
 
+    // (the hundred and forty-second build) a device's channel, as it is inside: a lane's NUMBER (Rig.h) becomes its place + 1
+    static int insideChannel (int ch)           { return ch >= 1 && ch <= kLanes ? laneAtNumber (ch) + 1 : ch; }
     // A message as if it had come in (the inputs call this; so do tests). Any thread.
     void incoming (const juce::MidiMessage&, bool fromE16);
     // A clock byte (tick, START, CONTINUE, STOP) from one input. The first input to send one is

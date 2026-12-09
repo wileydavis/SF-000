@@ -242,7 +242,8 @@ public:
     static float gainDb (float v)               { return (juce::jlimit (0.0f, 1.0f, v) - 0.5f) * 48.0f; }
     static Pattern defaultPattern (int lane);
 
-    // ---- MIDI in: notes for the lanes. A lane's number is its channel. Any thread.
+    // ---- MIDI in: notes for the lanes, a lane's place in lanes() plus one its channel here (a device plays a lane on its
+    //      NUMBER's channel, Rig.h: Midi puts that right as the message comes in). Any thread.
     // arrivedMs: juce::Time::getMillisecondCounterHiRes() when it came. It sounds one block later, at
     // the place in the block that matches when it came, so notes keep their spacing to the sample.
     void noteIn (const juce::MidiMessage&, double arrivedMs);

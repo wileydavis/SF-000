@@ -1,9 +1,9 @@
 # The OXI One MkII project for SF-000
 
 `SF000.oxipro` is the ONE's starting project for SF-000: every sequencer on its lane's channel and
-four scenes of simple patterns. It is SF Live Suite's SF START with two things changed (49 bytes):
-the name, and the two spare sequencers moved off channels SF-000 plays. Everything else already
-fitted, because a lane's number in SF-000 is the number its Live track had.
+four scenes of simple patterns. It is SF Live Suite's SF START with three things changed (101 bytes):
+the name, every channel onto SF-000's lane numbers (the mixer's order since its hundred and
+forty-second build), and the two spare sequencers moved off channels SF-000 plays.
 
 Neither I nor a test has put it on a ONE. Load it into a spare project slot, with a backup of the
 card first.
@@ -55,8 +55,8 @@ STOP. With SF-000 stopped the ONE falls back to its own clock at the project's t
 
 | SEQ | PLAYS | MODE | CH | OUT | PC |
 |---|---|---|---|---|---|
-| 1 | the drums | MULTITRACK | per track, bottom row up: 8 KICK 1A, 7 PERC 5A, 6 CLAP 4A, 5 OPEN HAT 3A, 4 CLOSED HAT 2A; 3-1 off | USB | off |
-| 2 | 6 BASS | MONO | 6A | USB | off |
+| 1 | the drums | MULTITRACK | per track, bottom row up: 8 KICK 1A, 7 PERC 6A, 6 CLAP 5A, 5 OPEN HAT 4A, 4 CLOSED HAT 3A; 3-1 off | USB | off |
+| 2 | 7 BASS | MONO | 7A | USB | off |
 | 3 | 8 LEAD | MONO | 8A | USB | off |
 | 4 | 9 CHORD | MONO | 9A | USB | off |
 | 5 | 10 PAD | MONO | 10A | USB | off |
@@ -64,10 +64,12 @@ STOP. With SF-000 stopped the ONE falls back to its own clock at the project's t
 | 7 | spare | MONO | 12A | USB | off |
 | 8 | spare | MONO | 13A | USB | off |
 
-- **A lane's number is its channel**, on the ONE, on the E16 and on the screen. 7 RUMBLE gets no
-  notes: it follows the kick.
-- **SF-000 listens to every port and goes by the channel alone.** Channel 7 on port B plays RUMBLE
-  just as 7A would. That is why the spares moved from 7B and 16A to 12A and 13A, which SF-000 takes no
+- **A lane's number is its channel**, on the ONE and on the screen: where it stands on the Grid's
+  mixer, 1 KICK, 2 RUMBLE, 3 CLOSED HAT, 4 OPEN HAT, 5 CLAP, 6 PERC, 7 BASS, 8 LEAD, 9 CHORD, 10 PAD,
+  11 VOICE (SF-000's hundred and forty-second build; SF START, the suite's, has the old numbers, and
+  `make_project.py` moves every channel). 2 RUMBLE gets no notes: it follows the kick.
+- **SF-000 listens to every port and goes by the channel alone.** Channel 2 on port B plays RUMBLE
+  just as 2A would. That is why the spares moved (in SF START they are on 7B and 16A) to 12A and 13A, which SF-000 takes no
   notes on: use them for other gear.
 - **The scenes** are SF START's, in columns 1-4 (on the Load page, **Shift + tap a column** loads it
   on every sequencer):
@@ -79,8 +81,9 @@ STOP. With SF-000 stopped the ONE falls back to its own clock at the project's t
 | 3 VARIATION | MAIN, and PERC 12 15 | as MAIN | steps 7 and 15 |
 | 4 EXIT | KICK on the beats, CLOSED HAT every eighth | none | step 7 |
 
-- **A project of your own made from SF START works as it is**, unless it uses sequencer 7 on 7B.
-  `python3 controllers/oxi-one/check_project.py MY.oxipro` says.
+- **A project of your own made from SF START needs its channels moved** to SF-000's numbers:
+  `python3 controllers/oxi-one/make_project.py --base MY.oxipro --out MINE.oxipro` does it (and names
+  it SF000), and `python3 controllers/oxi-one/check_project.py MY.oxipro` says what doesn't fit.
 
 ## WITH SF-000
 

@@ -940,6 +940,16 @@ void Midi::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiM
         if (grid.fromWire (ep, m.getRawData(), m.getRawDataSize(), juce::Time::getMillisecondCounter())) return;
     }
     else if (grid.isGridEndpoint (ep)) return;
+    // A lane is played from outside on its NUMBER's channel (Rig.h: 2 RUMBLE, 3 CLOSED HAT ...). Inside, a channel is the lane's
+    // place in the list plus one, as it always was; the channel is put right here, where a message comes in from a device, and
+    // nowhere else. (Not the E16's: its scene is SF-000's own, written with the inside channels.)
+    if (const int ch = m.getChannel(); ch >= 1 && ch <= kLanes && source != nullptr && source != e16In.load())
+    {
+        juce::MidiMessage in (m);
+        in.setChannel (insideChannel (ch));
+        incoming (in, false);
+        return;
+    }
     const bool fromE16 = source != nullptr && source == e16In.load();
     if (m.getRawDataSize() == 1 && ! fromE16)
     {

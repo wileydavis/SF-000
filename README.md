@@ -2296,7 +2296,8 @@ control is in `controllers/grid/LABELS.md`. SETUP's E16 line also says how many 
 connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last IDENTIFY report.
 
 - **The mixer** is the twelve EF44 faders: KICK, RUMBLE, CLOSED HAT, OPEN HAT, CLAP, PERC | BASS,
-  LEAD, CHORD, PAD, VOICE, MASTER. The first six are the LEFT bank, the rest RIGHT. MASTER is the
+  LEAD, CHORD, PAD, VOICE, MASTER. Those are the lanes' numbers too (the hundred and forty-second
+  build): on the screen, in a stem's name, and as the MIDI channel that plays each lane. The first six are the LEFT bank, the rest RIGHT. MASTER is the
   output's own fader. A fader whose cap is away from where SF-000 has it writes nothing until it
   gets there (or passes it): its light ramps the way to move it. Moved on the screen or by a
   recall, it is picked up again.
@@ -2323,8 +2324,10 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
 
 Open SETUP to see what is connected. Nothing needs choosing.
 
-- **Notes in.** Every MIDI input is listened to. A lane's number is its channel (1 KICK to 11 VOICE),
-  so the OXI One plays the lanes as it played the Live tracks. Notes and the lane's own steps sound
+- **Notes in.** Every MIDI input is listened to. A lane's number is its channel: 1 KICK, 2 RUMBLE,
+  3 CLOSED HAT, 4 OPEN HAT, 5 CLAP, 6 PERC, 7 BASS, 8 LEAD, 9 CHORD, 10 PAD, 11 VOICE, the order of the
+  Grid's faders (the hundred and forty-second build; before it RUMBLE was 7 and BASS 6, and the hats,
+  CLAP and PERC one lower). The OXI project in `controllers/oxi-one` is on these channels. Notes and the lane's own steps sound
   together; **M** in the sequencer strip mutes a lane's own steps, so only the One plays it.
 - **LATENCY** in SETUP is how long SF-000 takes from a note arriving to its sound, to a
   tenth of a millisecond, and what it is made of: the wait for a buffer, the way out through the

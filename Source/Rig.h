@@ -4,6 +4,7 @@
 // once here; the main screen's twelve knobs per lane drive the rest. To swap a lane's sound,
 // change its line in lanes(); nothing else needs touching.
 #include <vector>
+#include <array>
 #include <cstring>
 
 namespace sf0
@@ -230,6 +231,38 @@ inline const std::vector<LaneDef>& lanes()
 
     };
     return L;
+}
+
+// (the hundred and forty-second build) A LANE'S NUMBER is where it stands on the mixer, left to right, not its place in
+// the list above. Wiley, Dec 8: "It might also be helpful to put rumble on lane 2 next to kick, as I often fade them out
+// together." Then: "the lane numbers should match the order, as those will be numbered 1-12 left to right on the hardwre
+// faders." "At least for the visible names." "I have no saved oxi tracks at rthe moment and it's super easy to remap a
+// sequencer on the oxi." So 1 KICK, 2 RUMBLE, 3 CLOSED HAT, 4 OPEN HAT, 5 CLAP, 6 PERC, 7 BASS, 8 LEAD, 9 CHORD, 10 PAD,
+// 11 VOICE: on the screen, in a stem's file name, and as the MIDI channel a lane is played on from outside. The list
+// above keeps its order (every snapshot and session stores a lane's patterns, inserts and setup by its place in it).
+inline const std::array<int, kLanes>& laneOrder()          // number - 1 -> the lane
+{
+    static const std::array<int, kLanes> order = []
+    {
+        static const char* const slugs[kLanes] = { "kick", "rumble", "closed_hat", "open_hat", "clap", "perc", "bass", "lead", "chord", "pad", "voice" };
+        std::array<int, kLanes> o {}; std::array<bool, kLanes> used {};
+        int n = 0;
+        for (auto* sl : slugs)
+            for (int l = 0; l < kLanes; ++l)
+                if (! used[(size_t) l] && std::strcmp (lanes()[(size_t) l].slug, sl) == 0) { o[(size_t) n++] = l; used[(size_t) l] = true; break; }
+        for (int l = 0; l < kLanes && n < kLanes; ++l) if (! used[(size_t) l]) o[(size_t) n++] = l;      // (any slug not named: after, in its own order)
+        return o;
+    }();
+    return order;
+}
+inline int laneNumber (int lane)                           // 1 to kLanes (0: not a lane)
+{
+    for (int k = 0; k < kLanes; ++k) if (laneOrder()[(size_t) k] == lane) return k + 1;
+    return 0;
+}
+inline int laneAtNumber (int number)                       // the lane with that number (-1: none)
+{
+    return number >= 1 && number <= kLanes ? laneOrder()[(size_t) (number - 1)] : -1;
 }
 
 // The insert effects, in the order a slot steps through them. (The hundred and sixth build: FILTER and WEAVE went, as every

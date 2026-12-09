@@ -15,8 +15,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import oxipro as X  # noqa: E402
 
-LANES = ["KICK", "CLOSED HAT", "OPEN HAT", "CLAP", "PERC", "BASS", "RUMBLE", "LEAD", "CHORD", "PAD", "VOICE"]
-CHANNEL = {name: i + 1 for i, name in enumerate(LANES)}            # a lane's number is its channel
+# A lane's number is its channel: where it stands on the mixer (SF-000's Rig.h, the hundred and forty-second build).
+LANES = ["KICK", "RUMBLE", "CLOSED HAT", "OPEN HAT", "CLAP", "PERC", "BASS", "LEAD", "CHORD", "PAD", "VOICE"]
+CHANNEL = {name: i + 1 for i, name in enumerate(LANES)}
+# The numbers before it (SF Live Suite's Live tracks, SF START's channels)
+SUITE_LANES = ["KICK", "CLOSED HAT", "OPEN HAT", "CLAP", "PERC", "BASS", "RUMBLE", "LEAD", "CHORD", "PAD", "VOICE"]
 # The sequencers that play one lane each. Mono channels are stored 0-based (0 is 1A, 16 is 1B).
 MONO_PARTS = {s: (part, CHANNEL[part] - 1) for s, part in ((2, "BASS"), (3, "LEAD"), (4, "CHORD"), (5, "PAD"), (6, "VOICE"))}
 SPARE = (7, 8)

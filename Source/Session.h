@@ -157,20 +157,8 @@ public:
     // other's: that is refused, whoever asks.
     static constexpr int kBanks = 2, kMasterTarget = kLanes, kLeftLanes = 6;
     // the lanes in the surface's order (slot 0 is fader 1), and where a lane stands in it
-    static const std::array<int, kLanes>& surfaceOrder()
-    {
-        static const std::array<int, kLanes> order = []
-        {
-            static const char* const slugs[kLanes] = { "kick", "rumble", "closed_hat", "open_hat", "clap", "perc", "bass", "lead", "chord", "pad", "voice" };
-            std::array<int, kLanes> o {}; std::array<bool, kLanes> used {};
-            int n = 0;
-            for (auto* sl : slugs) for (int l = 0; l < kLanes; ++l) if (! used[(size_t) l] && juce::String (lanes()[(size_t) l].slug) == sl) { o[(size_t) n++] = l; used[(size_t) l] = true; break; }
-            for (int l = 0; l < kLanes && n < kLanes; ++l) if (! used[(size_t) l]) o[(size_t) n++] = l;      // (any slug not named: after, in its own order)
-            return o;
-        }();
-        return order;
-    }
-    static int surfaceSlot (int lane)   { const auto& o = surfaceOrder(); for (int k = 0; k < kLanes; ++k) if (o[(size_t) k] == lane) return k; return -1; }
+    static const std::array<int, kLanes>& surfaceOrder()  { return laneOrder(); }     // (the lanes' numbers: Rig.h)
+    static int surfaceSlot (int lane)   { return laneNumber (lane) - 1; }
     struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; };
     std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0 }, { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0 } } };
     static bool bankMayHold (int bank, int target)

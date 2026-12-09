@@ -1157,7 +1157,7 @@ void Session::printEnd (bool keep, const String& why)
         juce::StringArray silent;
         for (int which = Print::fDirect; which < Print::kFiles; ++which)
             if (! heard (which)) f[(size_t) which].file.deleteFile();
-        for (int l = 0; l < kLanes; ++l) if (! heard (Print::fDirect + l) && ! heard (Print::fBus + l)) silent.add (Recorder::trackName (1 + l));
+        for (int l : laneOrder()) if (! heard (Print::fDirect + l) && ! heard (Print::fBus + l)) silent.add (Recorder::trackName (1 + l));
         for (int k = 0; k < 2; ++k) if (! heard (Print::fRet + k)) silent.add (Recorder::trackName (kLanes + 1 + k));
         if (! heard (Print::fTrans)) silent.add (Recorder::trackName (kLanes + 4));
         if (intoBus.isDirectory() && intoBus.getNumberOfChildFiles (juce::File::findFiles) == 0) intoBus.deleteRecursively();
@@ -1203,7 +1203,7 @@ void Session::printEnd (bool keep, const String& why)
                 n << f[(size_t) which].file.getFileName() << " goes over full scale, by " << String (dbOf (f[(size_t) which].peak), 1) << " dB at its highest. The file is whole; turn it down by that or more\n"
                   << "before it meets anything that is not floating point.\n";
         n << "\nSTEMS/  add up to MIX BEFORE THE MASTER, to the sample. 32-bit.\n";
-        for (int l = 0; l < kLanes; ++l) if (heard (Print::fDirect + l)) n << line ("  " + Recorder::trackName (1 + l) + ".wav", "the lane as it goes into the mix", Print::fDirect + l, nullptr);
+        for (int l : laneOrder()) if (heard (Print::fDirect + l)) n << line ("  " + Recorder::trackName (1 + l) + ".wav", "the lane as it goes into the mix", Print::fDirect + l, nullptr);
         if (heard (Print::fRet)) n << line ("  " + Recorder::trackName (kLanes + 1) + ".wav", "return A (the delay), as it goes into the mix", Print::fRet, nullptr);
         if (heard (Print::fRet + 1)) n << line ("  " + Recorder::trackName (kLanes + 2) + ".wav", "return B (the reverb), as it goes into the mix", Print::fRet + 1, nullptr);
         if (heard (Print::fBusOut)) n << line ("  " + Recorder::trackName (kLanes + 3) + ".wav", "the lanes on the drum bus, together, as the bus leaves them", Print::fBusOut, nullptr);

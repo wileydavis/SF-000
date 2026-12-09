@@ -2250,14 +2250,15 @@ Engine::SetupPage Engine::setupPage (Target t) const
     std::vector<SetupParam>& out = page.list;
     if (t.kind == kMixPage)
     {
-        // THE MIX: a fader a lane in the lanes' order, a row of the returns and the drum bus under them (one grid, sixteen
-        // cells: an E16's sixteen), and then the master's EQ, which the screen draws as its graph
-        for (int k = 0; k < kMixFaders; ++k)
+        // THE MIX: a fader a lane in the lanes' numbers' order (Rig.h), a row of the returns and the drum bus under them (one
+        // grid, sixteen cells: an E16's sixteen), and then the master's EQ, which the screen draws as its graph
+        for (int n = 0; n < kMixFaders; ++n)
         {
+            const int k = n < kLanes ? laneOrder()[(size_t) n] : n;
             SetupParam sp;
             sp.id = mixId (k); sp.name = mixName (k); sp.group = "MIX"; sp.kind = Kind::Knob;
             sp.value = mixFader (k); sp.def = kMixUnity; sp.text = mixText (sp.value);
-            sp.grid = 0; sp.cell = k < kLanes ? k : 12 + (k - kLanes);
+            sp.grid = 0; sp.cell = n < kLanes ? n : 12 + (n - kLanes);
             out.push_back (sp);
         }
         {

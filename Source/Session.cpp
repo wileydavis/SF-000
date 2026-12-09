@@ -375,7 +375,7 @@ void Session::bring (Front f, int by)
 std::vector<Session::Stop> Session::stops() const
 {
     std::vector<Stop> v;
-    for (int l = 0; l < kLanes; ++l)
+    for (int l : laneOrder())       // (by number)
     {
         v.push_back ({ fLane, l, 0 });
         for (int sl = 0; sl < kSlots; ++sl) if (engine.insertType (l, sl) >= 0) v.push_back ({ fInsert, l, sl });
@@ -401,7 +401,7 @@ int Session::placeOf (Stop s)
     static_assert (kLanes == 11, "the panels are laid out for eleven lanes");
     switch (s.kind)
     {
-        case fLane:    return s.lane < 5 ? s.lane : s.lane + 1;
+        case fLane:    { const int n = laneNumber (s.lane) - 1; return n < 5 ? n : n + 1; }     // (where its number puts it)
         case fSnap:    return 5;
         case fInsert:  return 12 + juce::jlimit (0, kSlots - 1, s.slot);
         case fReturns: return 15;

@@ -6514,6 +6514,24 @@ static void gridTest (int& bad)
         check (same && back && refused == tried && brokenOut, "the wire: SF-000's codec makes the reference codec's frames byte for byte and reads them back; any byte changed, a frame cut short or lengthened, a byte above 127: dropped");
     }
 
+    // 0. (the hundred and forty-second build) a lane's number is where it stands on the mixer: the faders, the MIX page, a stem's
+    //    name, the place it is drawn in, the channel a device plays it on
+    {
+        static const char* const want[kLanes] = { "kick", "rumble", "closed_hat", "open_hat", "clap", "perc", "bass", "lead", "chord", "pad", "voice" };
+        bool order = true;
+        for (int n = 1; n <= kLanes; ++n) order = order && juce::String (lanes()[(size_t) laneAtNumber (n)].slug) == want[n - 1] && laneNumber (laneAtNumber (n)) == n;
+        Engine e0; e0.prepare (48000.0, 256);
+        bool page = true;
+        for (auto& sp : e0.setupParams ({ Engine::kMixPage, 0, 0 }))
+            if (sp.cell >= 0 && sp.cell < kLanes && sp.group == "MIX") page = page && sp.id == Engine::mixId (laneAtNumber (sp.cell + 1));
+        const bool stems = Recorder::trackName (1 + laneOf ("rumble")) == "02 RUMBLE" && Recorder::trackName (1 + laneOf ("bass")) == "07 BASS" && Recorder::trackName (1 + laneOf ("kick")) == "01 KICK";
+        const bool drawn = Session::placeOf ({ Session::fLane, laneOf ("rumble"), 0 }) == 1 && Session::placeOf ({ Session::fLane, laneOf ("bass"), 0 }) == 7
+                        && Session::placeOf ({ Session::fLane, laneOf ("perc"), 0 }) == 6 && Session::placeOf ({ Session::fLane, laneOf ("clap"), 0 }) == 4;
+        const bool chans = Midi::insideChannel (2) == laneOf ("rumble") + 1 && Midi::insideChannel (7) == laneOf ("bass") + 1 && Midi::insideChannel (1) == laneOf ("kick") + 1
+                        && Midi::insideChannel (12) == 12 && Midi::insideChannel (16) == 16;
+        check (order && page && stems && drawn && chans, "the lanes' numbers are the mixer's order (1 KICK, 2 RUMBLE ... 7 BASS ... 11 VOICE): the MIX page's faders, the stems' names (02 RUMBLE, 07 BASS), where each lane's panel is drawn, the channel a device plays it on (2 RUMBLE, 7 BASS; 12 to 16 as they were)");
+    }
+
     auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
     Session ses (e, false);
     Grid g (e, ses);
@@ -9387,7 +9405,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
         // (TRANSITION's track is one of them now: nothing was fired in this take, so it is silent and not kept, as the hat is not)
         // (and VOICE, on SAMPLE with no file in it as the rig opens: the hundred and third build)
         stemsOk = stemsOk && kept == Engine::kRecTracks - 4 && hatGone && ! dir.getChildFile (Recorder::trackName (Engine::kRecTracks - 1) + ".wav").existsAsFile()
-                  && notes.contains ("NOT KEPT, SILENT THROUGHOUT: 03 OPEN HAT") && notes.contains ("11 VOICE") && notes.contains ("TRANSITION") && notes.contains ("LOST     nothing")
+                  && notes.contains ("NOT KEPT, SILENT THROUGHOUT: 04 OPEN HAT") && notes.contains ("11 VOICE") && notes.contains ("TRANSITION") && notes.contains ("LOST     nothing")
                   && dir.getChildFile ("session-at-start.json").existsAsFile() && rec.lostSeconds() == 0.0;
         std::printf ("  %s: nine lanes, the two returns and what the drum bus does kept in 32-bit float, each %d samples of silence longer; the lanes that played nothing (the open hat, VOICE with no file) are not kept, and take.txt says so\n",
                      stemsOk ? "ok  " : "FAIL", lead);
@@ -12923,9 +12941,9 @@ static int uiTest()
         sc.keyPressed (tab);
         const bool itsThird = ses.stopNow() == S::Stop { S::fInsert, 0, 2 } && ses.activeLane == 0;       // (its second has nothing in it: no stop)
         sc.keyPressed (tab);
-        const bool nextLane = ses.stopNow() == S::Stop { S::fLane, 1, 0 };
+        const bool nextLane = ses.stopNow() == S::Stop { S::fLane, laneAtNumber (2), 0 };                 // (the lanes by their numbers: 2 RUMBLE)
         sc.keyPressed (tab);
-        const bool laneAfter = ses.stopNow() == S::Stop { S::fLane, 2, 0 };                               // (a lane with no inserts: straight on to the next)
+        const bool laneAfter = ses.stopNow() == S::Stop { S::fLane, laneAtNumber (3), 0 };                // (a lane with no inserts: straight on to the next)
         ses.bringStop ({ S::fInsert, 0, 2 }, 1);
         const bool otherLanes = ses.activeLane == 0 && ses.front == S::Front { S::fInsert, 2 };          // (an insert chosen from another lane: its lane is the active one)
         ses.bringLane (10, 1); sc.keyPressed (tab);
@@ -12939,15 +12957,16 @@ static int uiTest()
         auto pressC = [&] { sc.keyPressed (juce::KeyPress ('c', juce::ModifierKeys(), 'c')); sc.testTick(); draw(); };
         // CONFIG is one module's: another lane or module brought to the front by a key or a controller shuts it, and C there opens that one's
         sc.keyPressed (tab); sc.testTick(); draw();
-        const bool shutByLane = ! ses.cfgOpen && ses.activeLane == 6;
+        const int nextL = laneAtNumber (laneNumber (5) + 1);           // (TAB goes by the lanes' numbers)
+        const bool shutByLane = ! ses.cfgOpen && ses.activeLane == nextL;
         pressC();
-        const bool along = shutByLane && ses.cfgOpen && ses.cfg.kind == 0 && ses.cfg.lane == 6;
-        ses.bringLane (6, 1); sc.testTick(); draw();
+        const bool along = shutByLane && ses.cfgOpen && ses.cfg.kind == 0 && ses.cfg.lane == nextL;
+        ses.bringLane (nextL, 1); sc.testTick(); draw();
         const bool sameKeeps = ses.cfgOpen;                             // (the same lane brought again: as it was)
         ses.bring ({ S::fInsert, 2 }, 1); sc.testTick(); draw();
         const bool shutByInsert = ! ses.cfgOpen;
         pressC();
-        const bool toInsert = sameKeeps && shutByInsert && ses.cfgOpen && ses.cfg.kind == 1 && ses.cfg.lane == 6 && ses.cfg.slot == 2;
+        const bool toInsert = sameKeeps && shutByInsert && ses.cfgOpen && ses.cfg.kind == 1 && ses.cfg.lane == nextL && ses.cfg.slot == 2;
         ses.bring ({ S::fMaster, 0 }, 1); sc.testTick(); draw();
         const bool shutByMasterFront = ! ses.cfgOpen;
         pressC();
@@ -13146,8 +13165,8 @@ static int uiTest()
         for (auto& h : sc.testHits()) if (Screen::testIsControl (h, cx::kPkG)) sc.testPointAt (h.r.getCentre());
         const auto amountTip = sc.testTip();
         sc.setInfo (false);
-        check (asked >= kLanes * (kPkLane + 3) + kPkGlobals + 3 && silent == 0 && homeTip.contains ("6 BASS") && homeTip.contains ("CHANNEL 6, CC 59") && amountTip.contains ("CHANNEL 16, CC 75"),
-               ("with INFO on, each of the page's " + juce::String (asked) + " knobs, keys and pockets says what it is; the bass's HOME is on channel 6, CC 59, and AMOUNT on channel 16, CC 75").toRawUTF8());
+        check (asked >= kLanes * (kPkLane + 3) + kPkGlobals + 3 && silent == 0 && homeTip.contains ("7 BASS") && homeTip.contains ("CHANNEL 7, CC 59") && amountTip.contains ("CHANNEL 16, CC 75"),
+               ("with INFO on, each of the page's " + juce::String (asked) + " knobs, keys and pockets says what it is; the bass's HOME is on channel 7 (its number), CC 59, and AMOUNT on channel 16, CC 75").toRawUTF8());
         // Esc and P; and a controller asking for the page
         sc.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); draw(); audio (4);
         const bool left = sc.testPage() == Screen::pMain && ! e.pocketsWatched() && ! e.pocketsForTests().working();
@@ -18427,41 +18446,42 @@ static int midiTest()
         const bool itsThird = ses.pointAt == S::Stop { S::fInsert, 0, 2 };                 // (its second has nothing in it)
         for (int v = placed + 7; v <= placed + 18; ++v) in (1, e16::kKnobCc + 12, v);
         ticks (1);
-        const bool fifth = ses.pointAt == S::Stop { S::fLane, 4, 0 } && ses.shownLane() == 4;
+        const int fifthL = laneAtNumber (5);                             // (the stops go by the lanes' numbers: 5 CLAP)
+        const bool fifth = ses.pointAt == S::Stop { S::fLane, fifthL, 0 } && ses.shownLane() == fifthL;
         juce::Thread::sleep (700); ticks (2);
         // (rested on for most of a second: still nothing is in front but what was, and the E16 has not been turned)
         const bool onlyPointed = ses.front.kind == S::fLane && ses.activeLane == 0 && e.target (sendA) == sendWas && turns().isEmpty() && midi.wheelInUse();
         out.clear();
         press (16, e16::kWheelKey); ticks (1);
         const juce::String chosen = turns();
-        const bool chose = ! midi.wheelInUse() && ! ses.pointing && ses.activeLane == 4 && ses.front.kind == S::fLane && ses.frontBy == 2;
+        const bool chose = ! midi.wheelInUse() && ! ses.pointing && ses.activeLane == fifthL && ses.front.kind == S::fLane && ses.frontBy == 2;
         ticks (2);
         const bool given = ccOut (1, e16::kKnobCc + 12) == e16::to7 (e.control (sendA), sendWas);     // (SEND A's own value again)
-        check (started && stopsNow == kLanes + 2 + 4 && placed == placeFor0 && placed >= 11 && wheelTitle == "> 1 KICK" && sel == "SEL" && itsInsert && title1 == "> 1.1 DELAY" && itsThird && fifth && onlyPointed && chosen == "P4" && chose && given,
+        check (started && stopsNow == kLanes + 2 + 4 && placed == placeFor0 && placed >= 11 && wheelTitle == "> 1 KICK" && sel == "SEL" && itsInsert && title1 == "> 1.1 DELAY" && itsThird && fifth && onlyPointed && chosen == "P" + juce::String (fifthL) && chose && given,
                "knob 13 pressed takes the pointer up: three clicks to the next stop, a lane and then its inserts that have an effect in them (" + title1 + "), then the next lane; nothing comes to the front and the E16 stays where it is, however long the pointer rests; "
                    "pressed again, what it is on comes to the front and the E16 turns to it (" + chosen + "); SEND A was never moved and is told its own value again");
         out.clear();
 
         // a number the E16 did not take does not throw the pointer: turns are counted from where the knob says it is
-        e.set (cx::lane (4, cx::kSendA), 0.0f, 0.0);                    // (PERC's SEND A at nought: so is its knob 13)
+        e.set (cx::lane (fifthL, cx::kSendA), 0.0f, 0.0);                    // (CLAP's SEND A at nought: so is its knob 13)
         juce::Thread::sleep (310); ticks (3); out.clear();
         press (16, e16::kWheelKey); ticks (1);
-        const int toldAt = ccOut (5, e16::kKnobCc + 12);                 // (told to stand at PERC's place among the stops)
-        in (5, e16::kKnobCc + 12, 1); ticks (1);                         // ... and it says 1: it was at nought, did not take the number, and has been turned a click
-        const bool notThrown = ses.pointAt == S::Stop { S::fLane, 4, 0 };
-        for (int v = 2; v <= 4; ++v) { in (5, e16::kKnobCc + 12, v); ticks (1); }
-        const bool counted = ses.pointAt == S::Stop { S::fLane, 5, 0 };
+        const int toldAt = ccOut (fifthL + 1, e16::kKnobCc + 12);                 // (told to stand at CLAP's place among the stops)
+        in (fifthL + 1, e16::kKnobCc + 12, 1); ticks (1);                         // ... and it says 1: it was at nought, did not take the number, and has been turned a click
+        const bool notThrown = ses.pointAt == S::Stop { S::fLane, fifthL, 0 };
+        for (int v = 2; v <= 4; ++v) { in (fifthL + 1, e16::kKnobCc + 12, v); ticks (1); }
+        const bool counted = ses.pointAt == S::Stop { S::fLane, laneAtNumber (6), 0 };
         out.clear();
         juce::Thread::sleep (160); ticks (1);
-        const int toldAgain = ccOut (5, e16::kKnobCc + 12);              // (it is a long way from where it should be: told again, now that the hand has stopped)
-        in (5, e16::kKnobCc + 12, toldAgain - 4); ticks (1);             // this time it took it: back four clicks
-        const bool backOne = ses.pointAt == S::Stop { S::fLane, 4, 0 };
+        const int toldAgain = ccOut (fifthL + 1, e16::kKnobCc + 12);              // (it is a long way from where it should be: told again, now that the hand has stopped)
+        in (fifthL + 1, e16::kKnobCc + 12, toldAgain - 4); ticks (1);             // this time it took it: back four clicks
+        const bool backOne = ses.pointAt == S::Stop { S::fLane, fifthL, 0 };
         out.clear();
         juce::Thread::sleep (600); ticks (2);
-        const bool leftAlone = ccOut (5, e16::kKnobCc + 12) < 0;        // (it is where it should be: nothing is sent to a knob in a hand)
+        const bool leftAlone = ccOut (fifthL + 1, e16::kKnobCc + 12) < 0;        // (it is where it should be: nothing is sent to a knob in a hand)
         // another knob turned: the pointer is put down and nothing is chosen
-        in (5, e16::kKnobCc + 2, 50); ticks (1);
-        const bool putDown = ! midi.wheelInUse() && ! ses.pointing && ses.activeLane == 4 && ses.front.kind == S::fLane;
+        in (fifthL + 1, e16::kKnobCc + 2, 50); ticks (1);
+        const bool putDown = ! midi.wheelInUse() && ! ses.pointing && ses.activeLane == fifthL && ses.front.kind == S::fLane;
         check (toldAt == placeFor0 + 3 * 6 && notThrown && counted && toldAgain == toldAt + 3 && backOne && leftAlone && putDown,
                "a knob that did not take the number it was told (told " + juce::String (toldAt) + ", it says 1) does not throw the pointer and its clicks still count; told again at a pause it takes it, and is then left alone; another knob turned puts the pointer down with nothing chosen");
         out.clear();
@@ -20692,7 +20712,7 @@ private:
         cueNote.setText (cueClipKey.getToggleState() ? juce::String ("A CUE IS THE FOUR BARS KEPT WHEN THE SNAPSHOT WAS TAKEN: THAT DAY'S NOTES AND TEMPO, ALL OF THE RIG.")
                                                      : cueSays ? cueSays() : juce::String(),
                          juce::dontSendNotification);
-        ins.setText ("MIDI IN: " + list (midi.inputNames()) + "   (A LANE'S NUMBER IS ITS CHANNEL)", juce::dontSendNotification);
+        ins.setText ("MIDI IN: " + list (midi.inputNames()) + "   (A LANE'S NUMBER IS ITS CHANNEL: 1 KICK, 2 RUMBLE, 3 CLOSED HAT ... 7 BASS ... 11 VOICE)", juce::dontSendNotification);
         laneOutNote.setText (laneOutSays ? laneOutSays() : juce::String(), juce::dontSendNotification);
         e16.setText ("E16: " + (midi.e16Name().isNotEmpty() ? midi.e16Name() : juce::String ("NOT FOUND")) + (midi.pageNote().isNotEmpty() ? "   (" + midi.pageNote() + ")" : juce::String())
                          + (midi.surface().says().isNotEmpty() ? "   " + midi.surface().says() : juce::String()), juce::dontSendNotification);
