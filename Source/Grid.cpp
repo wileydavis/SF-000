@@ -564,9 +564,6 @@ void Grid::bankPress (int r, int e, bool down)
             if (down && master) { refused (r, e); return; }
             if (! master) engine.fillHoldLane (c.target, down, ownerOf (r, e));
             return;
-        case 2: case 3: case 6:
-            if (down) refused (r, e);           // (CUE and TAKE: still to come)
-            return;
         case 5: case 10: return;                // (nothing; SET REC is a hold)
         default: break;
     }
@@ -576,6 +573,20 @@ void Grid::bankPress (int r, int e, bool down)
         case 0: engine.setRunning (! engine.isRunning()); break;
         case 1: ses.take(); break;
         case 4: ses.setStackCue (! ses.stackCue); break;
+        // (the hundred and forty-sixth build) PREVIOUS CUE, NEXT CUE: the prepared CUE STACK's one before or after, in the
+        // headphones (nothing recalled). TAKE CUE: the ready cue recalled on the next bar line (stopped: at once); again
+        // before its line, given up. Either EN16's: they are the snapshot module's, not a bank's.
+        case 2: case 3:
+            if (! ses.cueStep (e == 2 ? -1 : 1)) refused (r, e);
+            break;
+        case 6:
+            switch (ses.takeCue())
+            {
+                case Session::tkNothingReady: refused (r, e); break;
+                case Session::tkRecording: c.flash = stBusy; c.flashUntil = now + kFlashMs; break;
+                default: break;
+            }
+            break;
         case 12:                                // VIEW: PERFORM, or the bank's CONFIG page as it was left (neither panel shuts)
         {
             const auto pages = pagesOf (b);
@@ -806,6 +817,15 @@ std::pair<int, int> Grid::want (int r, int e) const
             if (engine.target (cx::lane (target, cx::kMute)) > 0.5f) return { stHold, 0 };
             break;
         case 10: if (recorder != nullptr && recorder->recording()) return { stTaking, 0 }; break;
+        case 2: case 3:                         // PREVIOUS, NEXT: lit while there is one that way
+        {
+            const int n = (int) ses.cueStack.size(), at = ses.cueCursor;
+            if (n == 0) return { stUnavailable, 0 };
+            return { (e == 2 ? at > 0 : at < n - 1) ? stCue : stOff, 0 };
+        }
+        case 6:                                 // TAKE CUE: waiting for its line, ready, or nothing to take
+            if (ses.takePending()) return { stArmed, 0 };
+            return { ses.cueReady() ? stCue : stUnavailable, 0 };
         case 11:                                // LIVE INPUT: lit while the lane's notes in come through (FOLLOW: and they follow it)
             if (master) return { stUnavailable, 0 };
             return { engine.liveInput (target) && (! engine.followMode() || engine.followLane() == target) ? stLive : stOff, 0 };

@@ -417,6 +417,36 @@ public:
     static bool isStack (int k)         { return k >= kMacroKnobs && k < 16 && ! isCorner (k); }
     bool stackCue = false;
     void setStackCue (bool on);
+    // ---- (the hundred and forty-sixth build) THE CUE STACK and TAKE CUE (the spec's 9.3).
+    // The snapshot module's prepared CUE STACK: one stack knob's snapshots, copied as they were when it was prepared (each
+    // with its lanes and its N), so a knob rearranged later does not move a set that is running. PREVIOUS and NEXT stand on
+    // the one before or after (clamped at the ends) and play it in the headphones; nothing is recalled.
+    // The READY cue is the snapshot last asked for in the headphones from anywhere (PREVIOUS or NEXT, a stack knob turned
+    // with CUE lit, the library), with the lanes and notes its recall would take; the headphones stopped: none.
+    // TAKE CUE: the ready cue recalled, its lanes and notes as they were asked for, over the GLIDE time as it is when TAKE is
+    // pressed: on the next bar line while the clock runs (shown, and a second TAKE before it gives it up), at once while it is
+    // stopped. A pending TAKE keeps what it was given whatever is cued after; STOP, a session loaded and a module loaded give
+    // it up. While NOTE REC holds a lane, a TAKE that would bring notes to it is refused (FINISH OR CANCEL FIRST).
+    struct CueEntry { juce::int64 id = 0; juce::uint32 lanes = kAllLanes; bool notes = false; };
+    std::vector<CueEntry> cueStack;
+    int cueCursor = -1, cueStackKnob = -1;
+    juce::String cueStackName;                              // (where it was copied from: the knob's name when it was prepared)
+    bool prepareCueStack (int k, bool told = true);         // from that stack knob (false: it holds nothing). told: an edit, saved
+    bool prepareCueStackNext (bool told = true);            // from the next stack knob after this one's that holds anything
+    bool cueStep (int by);                                  // PREVIOUS (-1), NEXT (+1): false at an end or with none prepared
+    const Snapshot* cueStackAt (int i) const;               // the snapshot at that place of the stack, if it is still here
+    struct ReadyCue { juce::int64 id = 0; juce::uint32 lanes = kAllLanes; bool notes = false; };
+    ReadyCue readyCue;
+    bool cueReady() const                                   { return readyCue.id != 0 && findSnap (readyCue.id) != nullptr; }
+    enum TakeSaid { tkNone = 0, tkTaken, tkQueued, tkGivenUp, tkNothingReady, tkRecording };
+    int takeCue();                                          // what came of it (TakeSaid)
+    void cancelTake();
+    struct PendingTake { juce::int64 id = 0; juce::uint32 lanes = kAllLanes; bool notes = false; double glide = 0.0, at = -1.0; };
+    PendingTake pendingTake;                                // id 0: none
+    bool takePending() const                                { return pendingTake.id != 0; }
+    int takeSaid = tkNone; juce::uint32 takeSaidAt = 0;     // (the last thing TAKE CUE said, and when, for the screen)
+    void takeTick();                                        // (the timer: a pending TAKE made inside the beat before its line)
+    void takeTickNow (bool now);
     static constexpr juce::uint32 kAllLanes = (1u << (kLanes + 3)) - 1u;
     // (a stack's snapshot has one key more than the parts of the rig: N, whether it brings its notes. kAllKeys: all of them as kept)
     // Which lists of models, and which knobs of theirs, a snapshot is written on ("lists" in it; absent: 1, every build

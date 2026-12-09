@@ -2317,6 +2317,21 @@ the stack on knob 5 (TOUR).
   macros), buttons at the bottom (FILL LEFT, DUB THROW, SPACE THROW, FILL RIGHT, each held on the
   screen as on the PBF4). The six stack knobs the PBF4 has
   not (the E16's) stand three each side. Under them CUE, LOAD, LIBRARY, MACROS and ARRANGE.
+- **THE CUE STACK** (the hundred and forty-sixth build): the row under SNAPSHOTS' title.
+  - **STACK** is a copy of one stack knob's snapshots, taken when it is prepared, so rearranging
+    the knob later never moves a set that is running. Pressing STACK prepares the next stack knob
+    that holds anything.
+  - **<** and **>** (PREVIOUS CUE, NEXT CUE on the EN16s) step through it, clamped at the ends,
+    and play the one stood on in the headphones. The plate says where it stands and on what.
+  - The cue that's **ready** is the snapshot last played in the headphones from anywhere: the
+    stack, a stack knob turned with CUE lit, or the library. It keeps the lanes and notes its
+    recall would take.
+  - **TAKE CUE** recalls the ready cue, over the GLIDE as it was when pressed. With the clock
+    running it waits for the next bar line, and the plate says TAKE AT BAR n. Pressing again
+    before then (GIVE UP) cancels it, and so do STOP, loading a module and loading a set. With
+    the clock stopped it happens at once.
+  - A waiting TAKE keeps the snapshot it was given, whatever is cued after. While NOTE REC holds
+    a lane, a TAKE that would bring notes to it is refused: FINISH OR CANCEL FIRST.
 - **Each bank has its own sequencer**, half the strip: its lane, its keys, its sixteen steps and the
   generator. A press in one makes its lane the active one; each shows its own lane's playing step.
   A step dragged right draws its gate a step of gate per step of the hand, over the steps after it
@@ -2354,7 +2369,11 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   turns to it, and its label says which: CONFIG 2A); **PAGE PREV** and **PAGE NEXT** go through the
   groups; VIEW again is PERFORM. Neither panel ever shuts for it. **LIVE INPUT** (the hundred and
   forty-fifth build) turns the lane's notes in from outside on or off; lit while they come through.
-  The rest (the CUE keys, TAKE) light dim red: still to come.
+  **PREVIOUS CUE** and **NEXT CUE** (presses 3 and 4) step through the snapshots' CUE STACK and
+  play the one stood on in the headphones; nothing is recalled. **TAKE CUE** (press 7) recalls
+  the cue that is ready (see THE CUE STACK below); pressed again before its bar line, it gives
+  that TAKE up. These three belong to the snapshot module, so either EN16 has them (the
+  hundred and forty-sixth build).
 - **The PBF4**: its pots are the first four stack knobs, its faders the four macros, both picked
   up. Its outer buttons are FILL for LEFT's lane and RIGHT's, each held by its own button: the
   lane is the one it was pressed on, whatever is selected by the time it is let go. The inner two

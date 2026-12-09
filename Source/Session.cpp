@@ -57,10 +57,11 @@ void Session::timerCallback()
     if (const int ll = lockLane.load(); ll >= 0 && ll != activeLane) lockDone();      // (another lane chosen: its step's LEARN is over)
     // The arrangement, while it plays: looked at often, for the part that is next. The rest of
     // what this does is slower work, done about once a second meanwhile.
-    const bool transWas = ! transPend.empty();
-    if (transWas) transTick();                      // (what waits for a transition's line: looked at as often)
+    const bool transWas = ! transPend.empty() || takePending();
+    if (! transPend.empty()) transTick();           // (what waits for a transition's line: looked at as often)
+    if (takePending()) takeTick();                  // (and a TAKE CUE waiting for its bar line)
     if (arrOn) { arrTick(); if (arrOn && ++arrTicks % 64 != 0) return; }
-    else if (transWas && ! transPend.empty() && ++arrTicks % 64 != 0) return;
+    else if (transWas && (! transPend.empty() || takePending()) && ++arrTicks % 64 != 0) return;
     finishTakes();
     // (the log: the clock started or stopped. Seen when this looks, so to within three seconds)
     if (const bool run = engine.isRunning(); run != logRunWas) { logRunWas = run; logAction (run ? "run" : "stop", 0, { { "bpm", (double) engine.tempo() } }); }
@@ -75,7 +76,7 @@ void Session::timerCallback()
     if (const auto rg = engine.recGen(); rg != recGenSeen) { recGenSeen = rg; dirty = true; }
     if (const auto now = juce::Time::getMillisecondCounter(); useDisk && dirty && now - savedAt >= 2900) { savedAt = now; save(); }
     pruneCues();
-    if (arrOn || ! transPend.empty()) { if (useDisk) startTimer (15); }
+    if (arrOn || ! transPend.empty() || takePending()) { if (useDisk) startTimer (15); }
     else if (waiting.empty()) { if (useDisk) startTimer (3000); else stopTimer(); }
 }
 
@@ -845,6 +846,106 @@ juce::int64 Session::pickAt (int k) const
     const int at = nearest (k, engine.target (cx::kSnap + k));
     return at >= 0 ? h[(size_t) at].id : 0;
 }
+
+// ---- (the hundred and forty-sixth build) THE CUE STACK and TAKE CUE
+bool Session::prepareCueStack (int k, bool told)
+{
+    if (! isStack (k)) return false;
+    const auto h = held (k);
+    if (h.empty()) return false;
+    cueStack.clear();
+    for (const auto& it : h) cueStack.push_back ({ it.id, it.lanes, it.notes });
+    cueStackKnob = k;
+    cueStackName = knobs[(size_t) k].name.isNotEmpty() ? knobs[(size_t) k].name : "KNOB " + juce::String (k + 1);
+    cueCursor = 0;
+    if (told) { touch(); if (onChange) onChange(); }
+    return true;
+}
+
+bool Session::prepareCueStackNext (bool told)
+{
+    for (int step = 1; step <= 16; ++step)
+    {
+        const int k = ((cueStackKnob < 0 ? kMacroKnobs - 1 : cueStackKnob) + step) % 16;
+        if (isStack (k) && ! held (k).empty()) return prepareCueStack (k, told);
+    }
+    return false;
+}
+
+const Snapshot* Session::cueStackAt (int i) const
+{
+    return i >= 0 && i < (int) cueStack.size() ? findSnap (cueStack[(size_t) i].id) : nullptr;
+}
+
+bool Session::cueStep (int by)
+{
+    if (cueStack.empty() && ! prepareCueStackNext()) return false;
+    const int n = (int) cueStack.size();
+    int to = juce::jlimit (0, n - 1, cueCursor + by);
+    // (a snapshot gone from the session since: passed over, the way it was going)
+    while (to >= 0 && to < n && cueStackAt (to) == nullptr) to += by > 0 ? 1 : -1;
+    if (to < 0 || to >= n || (to == cueCursor && cueStackAt (to) != nullptr && by != 0)) return false;
+    cueCursor = to;
+    const auto& en = cueStack[(size_t) to];
+    auto sc = scopeOf (en.lanes);
+    cueWith (en.id, sc, (recallNotes || en.notes) ? 1 : 0);
+    cue (en.id);
+    if (onChange) onChange();
+    return true;
+}
+
+int Session::takeCue()
+{
+    const auto said = [this] (int what) { takeSaid = what; takeSaidAt = juce::Time::getMillisecondCounter(); if (onChange) onChange(); return what; };
+    if (takePending()) { cancelTake(); return said (tkGivenUp); }
+    if (! cueReady()) return said (tkNothingReady);
+    // (NOTE REC holds its lane's notes: a TAKE that would bring notes to it waits for the take to be finished or given up)
+    if (readyCue.notes && engine.recState() != Engine::recIdle)
+        if (const int rl = engine.recLane(); rl >= 0 && rl < kLanes && (readyCue.lanes & (1u << rl)) != 0) return said (tkRecording);
+    pendingTake.id = readyCue.id; pendingTake.lanes = readyCue.lanes; pendingTake.notes = readyCue.notes;
+    pendingTake.glide = std::max (0.08, glideBeats());
+    if (! engine.isRunning())
+    {
+        takeTickNow (true);
+        return said (tkTaken);
+    }
+    pendingTake.at = (std::floor (engine.songPos() / 4.0 + 1.0e-9) + 1.0) * 4.0;      // (the next bar line)
+    if (useDisk) startTimer (15);
+    return said (tkQueued);
+}
+
+void Session::cancelTake()
+{
+    if (! takePending()) return;
+    pendingTake = {};
+    if (onChange) onChange();
+}
+
+void Session::takeTickNow (bool now)
+{
+    if (! takePending()) return;
+    if (! now)
+    {
+        if (! engine.isRunning()) { cancelTake(); takeSaid = tkGivenUp; takeSaidAt = juce::Time::getMillisecondCounter(); return; }      // (STOP gives it up)
+        if (engine.songPos() < pendingTake.at - 0.9) return;        // (made inside the beat before its line, as ARM's recalls are)
+    }
+    const PendingTake p = pendingTake;
+    pendingTake = {};
+    if (findSnap (p.id) == nullptr) { takeSaid = tkNothingReady; takeSaidAt = juce::Time::getMillisecondCounter(); if (onChange) onChange(); return; }
+    if (p.notes && engine.recState() != Engine::recIdle)
+        if (const int rl = engine.recLane(); rl >= 0 && rl < kLanes && (p.lanes & (1u << rl)) != 0) { takeSaid = tkRecording; takeSaidAt = juce::Time::getMillisecondCounter(); if (onChange) onChange(); return; }
+    auto sc = scopeOf (p.lanes);
+    sc.notes = p.notes;
+    logFrom = "take cue";
+    glideOver = p.glide;                        // (the GLIDE as it was when TAKE was pressed; and not ARM's to hold back)
+    recall (p.id, sc);
+    glideOver = -1.0;
+    logFrom = nullptr;
+    takeSaid = tkTaken; takeSaidAt = juce::Time::getMillisecondCounter();
+    if (onChange) onChange();
+}
+
+void Session::takeTick() { takeTickNow (false); }
 
 void Session::setStackCue (bool on)
 {
@@ -2006,6 +2107,14 @@ void Session::pruneCues()
 bool Session::cue (juce::int64 id)
 {
     const auto was = cueId;
+    // (the hundred and forty-sixth build) the ready cue: what TAKE CUE would recall, as this cue was asked for
+    if (id == 0) readyCue = {};
+    else if (findSnap (id) != nullptr)
+    {
+        readyCue.id = id;
+        readyCue.lanes = id == cueScopeFor ? lanesOf (cueScope) : kAllLanes;
+        readyCue.notes = id == cueScopeFor && cueNotesWish >= 0 ? cueNotesWish != 0 : recallNotes;
+    }
     const bool ok = cueDo (id);
     if (ok && id != 0 && cueId == id && was != id)
         logAction ("hear", id, { { "parts", (int) (id == cueScopeFor ? lanesOf (cueScope) : kAllLanes) }, { "base", uidOf (baseId) } });
@@ -4247,6 +4356,7 @@ bool Session::moduleLoad (int index)
     modules[(size_t) was].knobs = moduleKnobsNow(); modules[(size_t) was].motion = moduleMotionNow();       // (the one in the chassis, kept as it stands)
     if (learning >= 0) learnDrop();
     cue (0);
+    cancelTake();                                   // (a module put in gives up a TAKE waiting; its CUE STACK is its own, made again below)
     // What the macro knobs were adding stays in the sound: it becomes the scene, so nothing is heard to change as the
     // knobs that were adding it leave.
     for (int i = 0; i < kMorphEnd; ++i) if (engine.control (i).morph && offset[(size_t) i] != 0.0f) base[(size_t) i] = juce::jlimit (0.0f, 1.0f, base[(size_t) i] + offset[(size_t) i]);
@@ -4267,6 +4377,8 @@ bool Session::moduleLoad (int index)
     }
     moduleAt = m.id;
     baseId = 0;
+    cueStack.clear(); cueCursor = -1; cueStackKnob = -1; cueStackName.clear();
+    prepareCueStackNext (false);
     applyMorph (0.0);
     lawsSig = 0; motionLaws();
     touch();
@@ -5415,6 +5527,20 @@ var Session::stateVar (bool withChips)
     }
     root->setProperty ("module", 3);                // (the snapshot module's two kinds: knobs 1 to 4 macro; 5 to 12, 14 and 15 stack; 13 and 16 none. 2: 13 and 16 were stack knobs too)
     if (stackCue) root->setProperty ("stackCue", true);
+    if (! cueStack.empty())
+    {
+        // (the hundred and forty-sixth build) the CUE STACK as it was prepared: its snapshots, where it stood, what it came from
+        auto* cs = new juce::DynamicObject();
+        juce::Array<var> en;
+        for (const auto& c : cueStack)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("uid", uidOf (c.id)); o->setProperty ("lanes", (juce::int64) c.lanes); o->setProperty ("notes", c.notes);
+            en.add (var (o));
+        }
+        cs->setProperty ("entries", en); cs->setProperty ("at", cueCursor); cs->setProperty ("knob", cueStackKnob); cs->setProperty ("name", cueStackName);
+        root->setProperty ("cueStack", var (cs));
+    }
     if (knobsAside.size() > 0) root->setProperty ("knobsAside", knobsAside);
     if (knobsUnseated.size() > 0) root->setProperty ("knobsUnseated", knobsUnseated);
     if (! arrangement.empty() || arrMore.size() > 0) root->setProperty ("arrangement", arrToVar());
@@ -5648,7 +5774,7 @@ void Session::takeState (const var& root)
 {
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
-    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks" };
+    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack" };
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {
@@ -5762,6 +5888,7 @@ void Session::takeState (const var& root)
             if (m.id.isNotEmpty()) modules.push_back (m);
         }
     stackCue = (bool) root.getProperty ("stackCue", false);
+    pendingTake = {}; readyCue = {};                // (a session loaded gives up a TAKE waiting)
     std::vector<float> fold;                        // (what the knobs of a session from before the two kinds were adding to the scene)
     if (const int module = (int) root.getProperty ("module", 0); module >= 2)
     {
@@ -5791,6 +5918,23 @@ void Session::takeState (const var& root)
             }
     }
     recallNotes = (bool) root.getProperty ("recallNotes", true);
+    // (the hundred and forty-sixth build) the CUE STACK as it was prepared; a snapshot no longer here, left out. None kept (or
+    // a set from before it): prepared from the first stack knob that holds anything
+    cueStack.clear(); cueCursor = -1; cueStackKnob = -1; cueStackName.clear();
+    if (const auto cs = root.getProperty ("cueStack", var()); cs.isObject())
+    {
+        if (const auto* en = cs.getProperty ("entries", var()).getArray())
+            for (const auto& v : *en)
+            {
+                const auto uid = v.getProperty ("uid", "").toString();
+                for (const auto& sn : library)
+                    if (uid.isNotEmpty() && sn.uid == uid) { cueStack.push_back ({ sn.id, (juce::uint32) (juce::int64) v.getProperty ("lanes", (juce::int64) kAllLanes), (bool) v.getProperty ("notes", false) }); break; }
+            }
+        cueStackKnob = (int) cs.getProperty ("knob", -1);
+        cueStackName = cs.getProperty ("name", "").toString();
+        cueCursor = cueStack.empty() ? -1 : juce::jlimit (0, (int) cueStack.size() - 1, (int) cs.getProperty ("at", 0));
+    }
+    if (cueStack.empty()) prepareCueStackNext (false);
     laneOuts = laneOutsFromVar (root.getProperty ("laneOut", var()));
     applyLaneOuts();
     laneIns = laneInsFromVar (root.getProperty ("laneIn", var()));

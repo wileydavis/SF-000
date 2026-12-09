@@ -7363,6 +7363,28 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine:* the screen's PBF4 is pots, faders, buttons top to bottom, as the hardware and the spec's section 5 have it.
      - The arrangement that sounded different: left for now, as asked ("It could be the shapes").
 
+829. **You**, Dec 9, on step 5 ("do it": the PBF4 performance module's CUE STACK and TAKE, the spec's 9.3); then: "in the
+     outline 3d views, only one eq shows up in color at a time. incorrect since both sides are technically selected. some of
+     the labeling on the sequencers is too low of contrast to read."; "the PBF4 pot doesn't have a push functionality"; "the
+     EF44 and EN16 encoders do though."
+     - A prepared CUE STACK on the snapshot module: a copy of one stack knob's snapshots (lanes and N with each), kept with
+       the set; PREVIOUS CUE and NEXT CUE (EN16 presses 3 and 4, either EN16, and the screen's < >) stand on the one before
+       or after, clamped, and play it in the headphones. Nothing is recalled by stepping.
+     - The READY cue: the snapshot last asked for in the headphones, from anywhere, with the lanes and notes its recall would
+       take. *Mine:* a snapshot cue is ready as soon as it is asked for (its data is the session's own, nothing to load); the
+       headphones stopped: none ready.
+     - TAKE CUE (press 7, and the screen's key): the ready cue recalled over the GLIDE as it was at the press; running, on the
+       next bar line (made inside the beat before it, as ARM's recalls are), stopped, at once. A second press before the line
+       gives it up; STOP, a module loaded and a set loaded give it up. A waiting TAKE keeps what it was given.
+     - *Mine:* while NOTE REC holds a lane, a TAKE that would bring notes to it is refused (RECORDING: FINISH OR CANCEL
+       FIRST). The general guard (every pattern-writing entry point, the spec's R07) is not yet built.
+     - *Mine:* with none prepared, a set or a module prepares its CUE STACK from the first stack knob holding snapshots;
+       STACK on the screen prepares the next one's. Preparing from a library stack or a hand-picked selection is for the
+       workbench (step 6).
+     - Outline 3D: both sides' EQ graphs and displays keep their colour. The half strips' labels are drawn in the look's ink
+       (they were raw black, lost on the dark instrument the outline is drawn from); LIVE lit is white there, not green.
+     - The PBF4's pots have no press: nothing of the morph pots relies on one (TAKE CUE and the EN16s' presses do that work).
+
 ## Not verified
 
 - **Step 4 (828)** is checked offline: LIVE INPUT, the hand-off at the loop's start (to the block), undo and cancel, FOLLOW

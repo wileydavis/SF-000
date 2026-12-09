@@ -227,6 +227,7 @@ public:
     static bool testIsPbfFill (const TestHit& h, int side) { return h.kind == hAct && h.a == (side == 0 ? aPbfFill : aPbfFillR); }
     static bool testIsPbfThrow (const TestHit& h, int ret) { return h.kind == hAct && h.a == (ret == 0 ? aPbfDub : aPbfSpace); }
     static bool testIsLiveKey (const TestHit& h) { return h.kind == hAct && h.a == aLiveIn; }
+    static bool testIsCueKey (const TestHit& h, int which) { return h.kind == hAct && h.a == (which == 0 ? aCuePrev : which == 1 ? aCueNext : which == 2 ? aTakeCue : aCueFrom); }
     juce::String testRecStatus (int lane) const { return recStatus (lane); }
     static bool testIsLanePanelOf (const TestHit& h, int lane) { return h.kind == hLanePanel && h.a == lane; }
     static bool testIsSetupHit (const TestHit& h) { return h.kind == hSetup; }        // (a key of a row of choices: a, the control; b, the choice)
@@ -423,7 +424,7 @@ private:
                    hCfgDisp,
                    hBankStep }; // THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
-               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn,
+               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn, aCuePrev, aCueNext, aTakeCue, aCueFrom,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
                aFinish,
                aOnline, aOnlineSetup, aPhones, aLoad, aLoadUp, aNotes,
@@ -966,7 +967,7 @@ private:
     std::array<R, 2> seqRects;
     // (the hundred and forty-fifth build) NOTE REC's and LIVE INPUT's word under each half, and when it changes
     juce::String recStatus (int lane) const;
-    int recSaidSeen = -1; juce::uint32 recSaidAt = 0; juce::int64 recSig = -1;
+    int recSaidSeen = -1; juce::uint32 recSaidAt = 0; juce::int64 recSig = -1, cueSig = -1;
     std::array<int, 2> throwPressed { { -1, -1 } };     // (the screen's DUB THROW and SPACE THROW: the lane each was pressed on)
     void seqSideTo (int side);
     std::unique_ptr<juce::TextEditor> editor;

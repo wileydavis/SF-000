@@ -1790,7 +1790,7 @@ void Screen::drawSeqHalf (G& g, R r, int side)
     // LENGTH, and the keys that change the pattern or the step chosen
     const float ky = y0 + 36;
     knob (g, x0 + 18, ky + 15, 30, (float) len / 128.0f, Kind::Knob, 0, col::lit);
-    if (vis (g, R (x0, ky + 32, 40, 14))) textRaw (g, String (len), R (x0, ky + 32, 36, 14), fNote, col::black);
+    if (vis (g, R (x0, ky + 32, 40, 14))) textRaw (g, String (len), R (x0, ky + 32, 36, 14), fNote, tone (col::black));
     hit (R (x0, ky - 2, 36, 34), hLen, 0, 0);
     {
         static const char* const labels[5] = { "<", ">", "RAT", "NOTE", "OCT" };
@@ -1801,7 +1801,7 @@ void Screen::drawSeqHalf (G& g, R r, int side)
             const bool present = k < 3 || notes;
             if (! present) { if (vis (g, kr)) hollow (g, kr.getCentreX(), kr.getCentreY(), 30, false); continue; }
             smallKey (kr, k < 2 ? String (labels[k]) : String(), col::yellow, pressed (acts[k]));
-            if (k >= 2 && vis (g, R (kr.getX() - 2, kr.getBottom() + 1, 34, 14))) textRaw (g, labels[k], R (kr.getX() - 2, kr.getBottom() + 1, 34, 14), fNote, col::black);
+            if (k >= 2 && vis (g, R (kr.getX() - 2, kr.getBottom() + 1, 34, 14))) textRaw (g, labels[k], R (kr.getX() - 2, kr.getBottom() + 1, 34, 14), fNote, tone (col::black));
             hit (kr.expanded (1), hAct, acts[k], 0);
         }
     }
@@ -1810,7 +1810,7 @@ void Screen::drawSeqHalf (G& g, R r, int side)
     {
         const bool open = eng.liveInput (l) && (! eng.followMode() || eng.followLane() == l);
         const R lk (r.getRight() - 5 - 38, y0, 38, 22);
-        smallKey (lk, "LIVE", open ? col::green : col::putty, open);
+        smallKey (lk, "LIVE", open ? (ink != 0 ? col::white : col::green) : col::putty, open);      // (the outline look fills a green key solid, its word lost: white there)
         hit (lk.expanded (1), hAct, aLiveIn, 0);
         const String says = recStatus (l);
         if (says.isNotEmpty() && vis (g, R (x0, r.getBottom() - 19, 210, 14)))
@@ -1920,7 +1920,7 @@ void Screen::drawSeqHalf (G& g, R r, int side)
         const R rk (x2, ky, 30, 30), ek (x2 + 34, ky, 30, 30);
         smallKey (rk, String(), armed == 0 ? col::green : col::putty, armed == 0);
         smallKey (ek, String(), armed == 1 ? col::green : col::putty, armed == 1);
-        if (vis (g, R (x2 - 4, ky + 31, 72, 14))) { textRaw (g, "RND", R (x2 - 2, ky + 32, 34, 13), fNote, col::black); textRaw (g, "EUC", R (x2 + 32, ky + 32, 34, 13), fNote, col::black); }
+        if (vis (g, R (x2 - 4, ky + 31, 72, 14))) { textRaw (g, "RND", R (x2 - 2, ky + 32, 34, 13), fNote, tone (col::black)); textRaw (g, "EUC", R (x2 + 32, ky + 32, 34, 13), fNote, tone (col::black)); }
         hit (rk.expanded (1), hAct, aGen0, 0);
         hit (ek.expanded (1), hAct, aGen1, 0);
         static const char* const shortLabel[4] = { "HITS", "ROT", "ACC", "SEED" };
@@ -1937,7 +1937,7 @@ void Screen::drawSeqHalf (G& g, R r, int side)
                 knobCtl = ctl; knobLight = col::lit;
                 knob (g, cxm, cym, 30, v, c.kind, c.steps(), col::lit);
                 knobCtl = -1;
-                textRaw (g, shortLabel[k], R (cxm - 18, ky + 32, 36, 13), fNote, col::black);
+                textRaw (g, shortLabel[k], R (cxm - 18, ky + 32, 36, 13), fNote, tone (col::black));
             }
             hit (R (cxm - 17, cym - 17, 34, 34), hKnob, ctl, 0);
         }
@@ -3926,10 +3926,59 @@ void Screen::drawMasterWide (G& g, R r)
 void Screen::drawSnapPbf4 (G& g, R r)
 {
     if (off (g, r)) return;
-    const float x0 = r.getX() + 5, y0 = r.getY() + 5, body = y0 + 32;
+    const float x0 = r.getX() + 5, y0 = r.getY() + 5, body = y0 + 62;
     stopAt (5, r.translated (shift, shiftY).getIntersection (rowsClip));
     hit (r, hFront, Session::fSnap, 0);
     panel (g, r, col::putty);
+    // (the hundred and forty-sixth build) THE CUE STACK: what it was copied from (pressed: the next stack knob's), PREVIOUS,
+    // where it stands and on what, NEXT, and TAKE CUE (yellow: a cue ready; amber: waiting for its bar line; again: given up)
+    {
+        const float ry = y0 + 30, rh = 24;
+        const int n = (int) ses.cueStack.size();
+        auto keyAt = [&] (R kr, const String& label, juce::Colour fill, bool on, int act, bool can)
+        {
+            if (vis (g, kr))
+            {
+                key (g, kr, fill, pressed (act) ? 6.0f : 2.0f, on);
+                if (can) text (g, label, kr, fLbl, col::black);
+                else textRaw (g, label, kr, fLbl, inkOn (glass (fill), col::black).withAlpha (0.45f));
+            }
+            if (can) hit (kr.expanded (1), hAct, act, 0);
+        };
+        String from = n == 0 ? String ("NO STACK") : "STACK: " + ses.cueStackName;
+        while (from.length() > 4 && tw (fLbl, from) > 132.0f) from = from.dropLastCharacters (1);
+        keyAt (R (x0, ry, 140, rh), from, col::white, false, aCueFrom, true);
+        keyAt (R (x0 + 146, ry, 30, rh), "<", col::white, false, aCuePrev, n > 0 && ses.cueCursor > 0);
+        const R plate (x0 + 180, ry, r.getRight() - 5 - 104 - 34 - (x0 + 180), rh);
+        keyAt (R (plate.getRight() + 4, ry, 30, rh), ">", col::white, false, aCueNext, n > 0 && ses.cueCursor < n - 1);
+        // what the plate says: TAKE CUE's word for three seconds; else where the stack stands and on what
+        String says;
+        const bool fresh = juce::Time::getMillisecondCounter() - ses.takeSaidAt < 3000u;
+        if (ses.takePending())
+        {
+            const auto* s = ses.findSnap (ses.pendingTake.id);
+            says = "TAKE AT BAR " + String ((int) std::lround (ses.pendingTake.at / 4.0) + 1) + ": " + (s != nullptr ? s->name : String ("?"));
+        }
+        else if (fresh && ses.takeSaid == Session::tkGivenUp) says = "TAKE GIVEN UP";
+        else if (fresh && ses.takeSaid == Session::tkNothingReady) says = "NOTHING CUED TO TAKE";
+        else if (fresh && ses.takeSaid == Session::tkRecording) says = "RECORDING: FINISH OR CANCEL FIRST";
+        else if (n > 0)
+        {
+            const auto* s = ses.cueStackAt (ses.cueCursor);
+            says = String (ses.cueCursor + 1) + " / " + String (n) + "  " + (s != nullptr ? s->name : String ("(GONE)"));
+            if (ses.cueReady() && ses.readyCue.id != (s != nullptr ? s->id : 0)) if (const auto* rs = ses.findSnap (ses.readyCue.id)) says << "   CUED: " << rs->name;
+        }
+        else says = "NO STACK KNOB HOLDS A SNAPSHOT";
+        if (vis (g, plate))
+        {
+            window (g, plate, ses.takePending() ? col::amber : col::white);
+            String t = says;
+            while (t.length() > 4 && tw (fNote, t) > plate.getWidth() - 10) t = t.dropLastCharacters (1);
+            textRaw (g, t, plate.reduced (5, 0), fNote, inkOn (glass (ses.takePending() ? col::amber : col::white), col::black), juce::Justification::centredLeft);
+        }
+        const bool ready = ses.cueReady() || ses.takePending();
+        keyAt (R (r.getRight() - 5 - 100, ry, 100, rh), ses.takePending() ? "GIVE UP" : "TAKE CUE", ses.takePending() ? col::amber : ready ? col::yellow : col::putty, ses.takePending(), aTakeCue, ready);
+    }
     {
         const float w = title (g, x0, y0, "SNAPSHOTS", false);
         const R kr (x0 + w + 4, y0 + 2, 46, 22);
@@ -3969,7 +4018,7 @@ void Screen::drawSnapPbf4 (G& g, R r)
     // (as the PBF4 is: its pots at the top, its faders in the middle, its buttons at the bottom; the spec's section 5)
     const float fy = body + 60, by = keyY - 34, fh = by - 20 - fy;
     {
-        const R face (fx0 - 4, body - 4, sw * 4.0f + 8, keyY - 2 - body);
+        const R face (fx0 - 4, body - 4, sw * 4.0f + 8, keyY - 2 - (body - 4));
         if (vis (g, face)) { g.setColour (tone (col::black).withAlpha (0.10f)); g.fillRoundedRectangle (face, 6.0f); }
     }
     static const char* const btn[4] = { "FILL LEFT", "DUB THROW", "SPACE THROW", "FILL RIGHT" };
@@ -6711,6 +6760,9 @@ void Screen::act (int a)
             { eng.throwHoldLane (k, lane, true, Engine::fillByScreen); throwPressed[(size_t) k] = lane; repaint(); }
             break;
         }
+        case aCuePrev: case aCueNext: ses.cueStep (a == aCuePrev ? -1 : 1); repaint(); break;
+        case aTakeCue: ses.takeCue(); repaint(); break;
+        case aCueFrom: ses.prepareCueStackNext(); repaint(); break;
         case aLiveIn:           // LIVE INPUT, for the lane whose half it is (the press made it the active one)
             if (! eng.liveInputPress (ses.activeLane)) recSaidAt = 0;
             repaint();
@@ -8577,9 +8629,17 @@ void Screen::refreshStage()
         recorded.settle();
         stage->setParts (recorded);
         // (the outline look keeps the EQ's colours: where its graph is, if it is up)
-        { std::vector<juce::Rectangle<float>> boxes; if (page == pMain && cfgOpen && eqPage() && ! eqRect.isEmpty()) boxes.push_back (eqRect);
-          // (SF-000, the hundredth build) and SAMPLE's display's (Wiley, Nov 21: "in the 3d outline look (all the 3d views) the display should have color, similar to how we keep color with the eq")
-          if (page == pMain && cfgOpen && ! cfgDisplay.isEmpty() && (int) cfgDisplay.getHeight() >= sf::SampleEngine::kDisplayHeight) boxes.push_back (cfgDisplay);
+        { std::vector<juce::Rectangle<float>> boxes;
+          auto keep = [&]
+          {
+              if (page == pMain && cfgOpen && eqPage() && ! eqRect.isEmpty()) boxes.push_back (eqRect);
+              // (SF-000, the hundredth build) and SAMPLE's display's (Wiley, Nov 21: "in the 3d outline look (all the 3d views) the display should have color, similar to how we keep color with the eq")
+              if (page == pMain && cfgOpen && ! cfgDisplay.isEmpty() && (int) cfgDisplay.getHeight() >= sf::SampleEngine::kDisplayHeight) boxes.push_back (cfgDisplay);
+          };
+          keep();
+          // (the hundred and forty-sixth build) THE BANKS: the other side's too (Wiley, Dec 9: "only one eq shows up in color at a
+          // time. incorrect since both sides are technically selected")
+          if (banksOn) { const int was = cfgSide; sideTo (1 - was); keep(); sideTo (was); }
           stage->keepColours (boxes); }
     }
     auto& img = stage->sheet();
@@ -8880,6 +8940,10 @@ void Screen::timerCallback()
             for (int l = 0; l < kLanes; ++l) sig = sig * 3 + (eng.liveInput (l) ? 1 : 0) + (eng.liveClosing (l) ? 2 : 0);
             sig = sig * 13 + eng.followLane() + (eng.recState() == Engine::recArmed ? (juce::int64) std::floor (eng.recHeardBeats() / kStepBeats) * 17 : 0);
             if (sig != recSig) { recSig = sig; for (auto& sr : seqRects) if (! sr.isEmpty()) dirty (sr); }
+            // (the CUE STACK's row: as it moves, a cue is readied, a TAKE waits or is made, and as TAKE's word runs out)
+            const juce::int64 cs = ((juce::int64) ses.cueCursor * 7919 + (juce::int64) ses.cueStack.size() * 131 + ses.readyCue.id * 3
+                                   + (ses.takePending() ? 1 : 0) + (nowMs - ses.takeSaidAt < 3000u ? 2 : 0) + (juce::int64) ses.takeSaid * 17);
+            if (cs != cueSig) { cueSig = cs; repaint(); }
         }
         if ((run || wasRunning) && banksOn)
         {

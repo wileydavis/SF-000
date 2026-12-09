@@ -6613,6 +6613,76 @@ static void liveThrowTest (int& bad)
     }
 }
 
+// (the hundred and forty-sixth build) The spec's 9.3: a prepared CUE STACK, PREVIOUS and NEXT, the ready cue, and TAKE CUE.
+static void cueTakeTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("THE CUE STACK and TAKE CUE (the hundred and forty-sixth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    juce::AudioBuffer<float> b (2, 256);
+    auto blocks = [&] (int k) { for (int i = 0; i < k; ++i) { b.clear(); e.render (b); } };
+    const int tune = cx::lane (0, 2);
+    ses.userSet (tune, 0.2f); blocks (20); const auto a = ses.take();
+    ses.userSet (tune, 0.5f); blocks (20); const auto bb = ses.take();
+    ses.userSet (tune, 0.8f); blocks (20); const auto c = ses.take();
+    const int k = 6;
+    ses.knobClear (k); ses.stackAdd (k, a); ses.stackAdd (k, bb); ses.stackAdd (k, c);
+    // 1. prepared from the knob: a copy (the knob rearranged after does not move it); NEXT, PREVIOUS stand and cue, clamped
+    const bool prepared = ses.prepareCueStack (k) && ses.cueStack.size() == 3 && ses.cueCursor == 0 && ses.cueStack[2].id == c;
+    ses.stackSwap (k, 0, 2);
+    const bool copied = ses.cueStack[0].id == a && ses.cueStack[2].id == c;
+    const bool next = ses.cueStep (1) && ses.cueCursor == 1 && ses.readyCue.id == bb && ses.cueReady();
+    const bool prev = ses.cueStep (-1) && ses.cueCursor == 0 && ses.readyCue.id == a && ! ses.cueStep (-1) && ses.cueCursor == 0;
+    const bool noRecall = std::abs (e.target (tune) - 0.8f) < 1.0e-4f;
+    check (prepared && copied && next && prev && noRecall, "prepared from stack knob 7: a copy (the knob rearranged after leaves it as it was); NEXT and PREVIOUS stand on the one after and before and cue it (READY), clamped at the ends, and nothing is recalled");
+    // 2. TAKE CUE, stopped: at once, over the GLIDE as it is
+    ses.cueStep (1);
+    const int took = ses.takeCue();
+    blocks (400);
+    const bool now = took == Session::tkTaken && ! ses.takePending() && std::abs (e.target (tune) - 0.5f) < 1.0e-3f;
+    check (now, "TAKE CUE with the clock stopped: the cued snapshot (the second) is recalled at once");
+    // 3. running: on the next bar line, made inside the beat before it; browsing meanwhile does not move it; a second TAKE
+    //    before the line gives it up; STOP gives it up
+    e.setRunning (true);
+    for (int g = 0; g < 100000 && e.songPos() < 5.3; ++g) blocks (1);
+    ses.cueStep (1);                                      // (the third: READY)
+    const int queued = ses.takeCue();
+    const double at = ses.pendingTake.at;
+    ses.cueStep (-1);                                     // (browsing on: the second is READY now)
+    double madeAt = -1.0;
+    for (int g = 0; g < 100000 && e.songPos() < 8.5; ++g) { blocks (1); ses.takeTick(); if (madeAt < 0.0 && ! ses.takePending()) madeAt = e.songPos(); }
+    blocks (400);
+    const bool onLine = queued == Session::tkQueued && std::abs (at - 8.0) < 1.0e-9 && madeAt >= 7.1 - 1.0e-6 && madeAt < 8.0 && std::abs (e.target (tune) - 0.8f) < 1.0e-3f;
+    ses.cueStep (-1); ses.cueStep (-1);                   // (the first READY)
+    ses.takeCue();
+    const bool pend = ses.takePending();
+    const int again = ses.takeCue();
+    const bool gaveUp = pend && again == Session::tkGivenUp && ! ses.takePending();
+    ses.takeCue();
+    e.setRunning (false); ses.takeTick();
+    blocks (100);
+    const bool stopGaveUp = ! ses.takePending() && std::abs (e.target (tune) - 0.8f) < 1.0e-3f;
+    check (onLine && gaveUp && stopGaveUp, "TAKE CUE while running: waits for the next bar line (beat " + juce::String (at, 1) + "), made inside the beat before it (" + juce::String (madeAt, 2) + "), the snapshot it was given though another was cued since; TAKE again before the line gives it up; STOP gives it up");
+    // 4. nothing cued: refused; NOTE REC holding a lane: a TAKE that would bring it notes is refused
+    ses.cue (0);
+    const bool none = ! ses.cueReady() && ses.takeCue() == Session::tkNothingReady;
+    e.setRunning (true);
+    ses.recallNotes = true;
+    ses.cueStep (1);
+    e.recArm (0); blocks (4);
+    const int rec = ses.takeCue();
+    e.recCancel (e.recTake()); blocks (4);
+    e.setRunning (false);
+    check (none && rec == Session::tkRecording && ! ses.takePending(), "nothing cued: TAKE CUE refused; NOTE REC armed on KICK and a cue that brings notes to KICK: refused (FINISH OR CANCEL FIRST)");
+    // 5. kept with the set: the stack, where it stood, what it came from
+    const auto st = ses.stateVar();
+    const auto cs = st.getProperty ("cueStack", juce::var());
+    const bool kept = cs.isObject() && cs.getProperty ("entries", juce::var()).size() == 3 && (int) cs.getProperty ("knob", -1) == k && (int) cs.getProperty ("at", -1) == ses.cueCursor;
+    check (kept, "the CUE STACK is kept with the set: its three snapshots, where it stood, the knob it came from");
+}
+
 static void gridTest (int& bad)
 {
     using namespace sf0;
@@ -6978,6 +7048,35 @@ static void gridTest (int& bad)
         ses.selectTarget (1, voice);
         check (held && pinned && refusedM && shut && open && allOpen,
                "DUB THROW LEFT and SPACE THROW RIGHT held: KICK into DUB, VOICE into SPACE, each its own owner, lit HOLD; let go after LEFT moved to CLAP, they let go of KICK and VOICE; RIGHT on MASTER: SPACE THROW throws nothing; LIVE INPUT on LEFT shuts CLAP's notes in (unlit) and opens them (LIVE); on MASTER nothing");
+    }
+    // 17. (the hundred and forty-sixth build) PREVIOUS CUE, NEXT CUE and TAKE CUE on an EN16: the prepared CUE STACK's one
+    //     before or after, cued; PREVIOUS refused at the first; TAKE CUE stopped: at once; running: waits, lit ARMED, and
+    //     pressed again before its line is given up
+    {
+        const int tune = cx::lane (kick, 2);
+        ses.userSet (tune, 0.25f); const auto sa = ses.take();
+        ses.userSet (tune, 0.75f); const auto sb = ses.take();
+        ses.knobClear (6); ses.stackAdd (6, sa); ses.stackAdd (6, sb);
+        ses.prepareCueStack (6);
+        t += 100; g.service (t);
+        press (rBankLeft, 42, true); press (rBankLeft, 42, false);
+        g.service (t);
+        const bool first = ses.cueCursor == 0 && g.fedOf (rBankLeft, 2).first == stUnavailable && g.fedOf (rBankLeft, 3).first == stCue;     // (refused: it flashes so)
+        press (rBankRight, 43, true); press (rBankRight, 43, false);
+        g.service (t);
+        const bool nextOk = ses.cueCursor == 1 && ses.readyCue.id == sb && g.fedOf (rBankLeft, 6).first == stCue && g.fedOf (rBankLeft, 3).first == stOff;
+        e.setRunning (false);
+        press (rBankLeft, 46, true); press (rBankLeft, 46, false);
+        const bool atOnce = ! ses.takePending() && ses.takeSaid == Session::tkTaken;
+        e.setRunning (true);
+        press (rBankLeft, 46, true); press (rBankLeft, 46, false);
+        g.service (t);
+        const bool waits = ses.takePending() && g.fedOf (rBankLeft, 6).first == stArmed;
+        press (rBankRight, 46, true); press (rBankRight, 46, false);
+        const bool givenUp = ! ses.takePending() && ses.takeSaid == Session::tkGivenUp;
+        e.setRunning (false);
+        check (first && nextOk && atOnce && waits && givenUp,
+               "PREVIOUS CUE at the first: refused; NEXT CUE (the other EN16's): the second cued and READY, TAKE CUE lit; TAKE CUE stopped: recalled at once; running: waits for its bar line, lit ARMED; TAKE CUE again (either EN16): given up");
     }
     // 13. an input gone: every role it held let go at once; a module still beating in a session SF-000 no longer has
     //     (SF-000 restarted under it) is asked to say HELLO at once
@@ -8862,7 +8961,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -11327,6 +11426,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     foundationTest (bad);               // (the hundred and fortieth)
     gridTest (bad);                     // (the hundred and forty-first)
     liveThrowTest (bad);                // (the hundred and forty-fifth)
+    cueTakeTest (bad);                  // (the hundred and forty-sixth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -12870,6 +12970,20 @@ static void banksUiTest (int& bad)
         mixOpen = ! mk.isEmpty() && ses.banks[1].target == Session::kMasterTarget && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 });
         ses.selectTarget (1, voice); draw();
     }
+    // (the hundred and forty-sixth build) the CUE STACK row: NEXT stands on the second and cues it; TAKE CUE (stopped) recalls it
+    bool cueRow = false;
+    {
+        const auto sa = ses.take(); const auto sb = ses.take();
+        ses.knobClear (5); ses.stackAdd (5, sa); ses.stackAdd (5, sb);
+        ses.prepareCueStack (5); draw();
+        const auto nk = find ([] (const Screen::TestHit& h) { return Screen::testIsCueKey (h, 1); });
+        if (! nk.isEmpty()) click (nk.getCentre());
+        const bool stood = ses.cueCursor == 1 && ses.readyCue.id == sb;
+        const auto tk = find ([] (const Screen::TestHit& h) { return Screen::testIsCueKey (h, 2); });
+        if (! tk.isEmpty()) click (tk.getCentre());
+        cueRow = stood && ! tk.isEmpty() && ses.takeSaid == Session::tkTaken && ! ses.takePending();
+    }
+    check (cueRow, "the snapshots' CUE STACK row: NEXT stands on the second and cues it; TAKE CUE, the clock stopped, recalls it");
     check (gateDrawn && livePressed && thrown && mixOpen, "the half strip: a gate drawn 50 px right on VOICE's fifth step is three steps long (a tie, the steps after it unlit); LIVE under RIGHT's lane shuts VOICE's notes in (LOOP: LIVE INPUT OFF) and opens them; DUB THROW held on the screen throws LEFT's lane and lets go; MIX on MASTER opens the mixer in RIGHT's CONFIG");
     // the rig as it was, and back: what each bank had is kept
     sc.setBanksView (false); draw();
