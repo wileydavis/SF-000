@@ -29,6 +29,8 @@ struct Step
     bool lock = false;      // its LOCK is on: what the step learnt plays (Pattern::locks)
 };
 
+// (SF-000, the hundred and fortieth build) two patterns the same, step for step and lock for lock
+inline bool identicalPattern (const struct Pattern& a, const struct Pattern& b);
 // A step put out forgets everything it held.
 inline void clearStep (Step& s, int octave) { s = Step(); s.octave = octave; }
 
@@ -47,6 +49,17 @@ struct Pattern
     std::array<StepLock, kMaxLocks> locks {};
 };
 
+inline bool identicalPattern (const Pattern& a, const Pattern& b)
+{
+    if (a.length != b.length) return false;
+    for (size_t i = 0; i < a.steps.size(); ++i)
+    {
+        const Step& x = a.steps[i]; const Step& y = b.steps[i];
+        if (x.on != y.on || x.vel != y.vel || x.gate != y.gate || x.ratchet != y.ratchet || x.note != y.note || x.octave != y.octave || x.lock != y.lock) return false;
+    }
+    for (size_t i = 0; i < a.locks.size(); ++i) if (a.locks[i].step != b.locks[i].step || a.locks[i].ctl != b.locks[i].ctl || a.locks[i].off != b.locks[i].off) return false;
+    return true;
+}
 inline float lockOff (const Pattern& p, int step, int ctl)
 {
     for (auto& k : p.locks) if (k.step == step && k.ctl == ctl) return k.off;

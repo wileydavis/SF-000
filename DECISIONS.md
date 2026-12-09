@@ -7214,9 +7214,73 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        over the page on the flat screen), and the same for a display point; no value printed under each knob.
      - *Mine:* SYNTH's own display leaves out its FILTER and ENVELOPES panes on SETUP and SOURCE (its tables take the room);
        SHAPE draws them.
+     - And: "The idea is that once a model is set, that determines what each other page contains. So the paramaters, and
+       screens avilable on each page will be specific to the chosen model and setup on the first page."
+     - *Mine:* SETUP's choices leave out what does nothing under them, its place kept empty: SAMPLE's GRAIN controls but for
+       METHOD GRAIN, its slicing (and CYCLE) but for NOTES SLICES; SYNTH's BODY MIX, DECAY and TONE while BODY is OFF. A
+       section left with nothing is not named. (They stay in CONFIG's list, unseen, so nothing after them moves.)
+
+## The Grid surface, two banks and the workbench: the foundation (Dec 8): the hundred and fortieth build
+
+823. **You**, Dec 8, with three documents (ChatGPT's: the Grid and workbench implementation spec, the Grid twin
+     integration contract, and its handoff for the twin it has built) and a picture of the rig they describe: "this will be
+     next once the config panels upgrade is finished." Then: "after that's done, get started on the revamp of the main
+     interface, snapshot ui, and hardware control."
+     - *Mine:* built in steps, each whole and checked, in the spec's order of dependence: this foundation; the Grid's wire
+       protocol and its six profiles; the two-bank RIG; NOTE REC's input and hand-off, and a lane's own throws; the PBF4's
+       performance module with its CUE STACK and TAKE; then the workbench shared by LIBRARY and ARRANGE, with migration.
+     - *Mine:* the hardware is the detented EF44 and EN16 (the twin's handoff: it supersedes the spec's Smooth).
+     - MASTER (spec section 7): the final output's own fader after the whole master chain, gain p cubed, nought silence and
+       the top unity, 20 ms; on the outputs and the REC key's mix (a played fade is recorded), not on the stems, the tape a
+       snapshot's audio comes from, a print, or the headphones' cue (PHONES' left ear is the main after it). The set's, with
+       the mix, never a snapshot's; a set from before it is at unity. On the MIX page, the last cell of the faders' row.
+       Not DUB, which stays fader 11.
+     - Holds by owner (section 5.2): FILL held by any of 32 owners, each letting go of its own; an owner gone lets go of all
+       of its at once. The screen and the E16 keep owners 1 and 0.
+     - NOTE REC by take (section 8.2): arm, cancel, finish and undo, each to the take it names, queued and none lost. The
+       screen's key never ends another lane's take any more (it is BUSY). Undo puts back the steps before the last kept take,
+       and is refused (NOT TOP) once they have been changed since.
+     - Then: "It might also be helpful to put rumble on lane 2 next to kick, as I often fade them out together."
+     - *Mine:* the surface's order, not the lanes' own: fader 2 is RUMBLE, and BASS moves to fader 7, so LEFT is KICK RUMBLE
+       CLOSED HAT OPEN HAT CLAP PERC and RIGHT is BASS LEAD CHORD PAD VOICE and MASTER (the spec's bank line moves with it,
+       between PERC and BASS). The lanes keep their own numbers everywhere else: their MIDI channels (the OXI's tracks),
+       their places in snapshots and sessions. Changing those would have broken every snapshot and the OXI's setup for
+       what is a matter of where the hand is. The screen's lane columns will follow the surface's order.
+     - The two banks (sections 2.1, 15): each refused the other's lanes in the session itself, each change a new revision;
+       the set keeps them. The screen does not show them yet (the two-bank RIG is its own step).
+     - DELAY's FREEZE (sections 5.3, 21): THROW's boost no longer lets new sound into a frozen loop with INPUT ALWAYS. Its
+       check fails without the fix.
+
+824. **You** (the same messages as 823): the Grid's side, the second step. With ChatGPT's twin runtime contract (RUNTIME.md,
+     its capabilities list and SCENARIOS.md) for the profiles to be written against.
+     - The wire is SysEx both ways, as the spec asks (16.2): an envelope with the role, a session SF-000 grants, a sequence
+       number and a check. *Mine:* the ID 7D (MIDI's non-commercial one, said to be for development) and "SG" (the E16's
+       rings already use "SF"); one
+       frame per detent and per edge, nothing coalesced; frames of 115 bytes at most.
+     - HELLO, WELCOME or REJECT, OBSERVE, READY, then INPUT; a BEAT each 500 ms, answered; two seconds of silence and the
+       role is let go with its holds and its pickups, on SF-000's side and the profile's. *Mine:* the profile shows NO HOST
+       (a dim red pulse) when SF-000 stops answering, so a module that is not connected looks it.
+     - *Mine:* a role is refused (ROLE TAKEN) to a second module while the first answers, including a copy of the same
+       instance at another place. A profile of another revision or role is PROFILE MISMATCH: the hash covers the helper,
+       so any change to it means installing the profiles again.
+     - *Mine:* one helper file for all six roles (`controllers/grid/lua/sf000.lua`, about 9 KB), and the profiles,
+       scenarios, labels and SF-000's tables all made from one manifest by `make.py`, so they cannot drift.
+     - *Mine:* instance 0 in the profiles as shipped (fine for the twin); `make.py --commission` writes copies with an
+       instance each for the real modules.
+     - *Mine:* an EN16 detent is 1/80 of a knob's travel, doubled or tripled when turned fast (one acceleration, ours;
+       the Grid's own is off), a tenth with FINE; a list moves one choice a detent.
+     - *Mine:* until the CUE STACK is built, the PBF4's pots are the first four stack knobs and its faders the four macro
+       knobs, and MORPHS CUE/LIVE is the stack knobs' CUE.
+     - Still to come, and lit dim red so they are not mistaken for broken: VIEW and the pages (the two-bank RIG), the CUE
+       keys and TAKE (the performance module), LIVE INPUT and the lane throws (NOTE REC's routing).
 
 ## Not verified
 
+- **The Grid (824) has not met a Grid module or the twin itself.** The profiles run in a stand-in for the twin's Lua
+  runtime written from its contract, and pass all nine scenarios there; SF-000's codec matches the reference codec byte
+  for byte, and its side is tested with frames made in the test. Not yet: the scenarios in `gridtwin_runner`, the two
+  apps over real ports, and everything only the hardware can say (which element is where, whether SysEx is heard as
+  the modules come, the LEDs' addresses, USB power with every light on). IDENTIFY is the first thing to run.
 - **CONFIG's frame (822)** is checked on every lane, model, page and switch (`--cfgcheck`), and on the drawn screen: the
   display and the EQ in one place on every model and page, the common controls in one place, the keys, a menu, a row of
   choices, NOTE ENVELOPE's graph and SHAPE's filter point by the mouse (a menu's choice by a hook: the standard menu needs a

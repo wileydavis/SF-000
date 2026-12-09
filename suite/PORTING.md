@@ -362,3 +362,7 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   given their room) where SF-000's CONFIG draws them on SHAPE; `core/Module.h`: `displayPage`, the CONFIG page a module's
   display is drawn on, and `modules/Lane.cpp`'s, which sets SYNTH's `panes`. Marked `(SF-000, the hundred and thirty-ninth build)` (DECISIONS 822). SF-Live-Suite's LAYER is its own:
   nothing to carry back but SHAPE, if wanted.
+
+- **The hundred and fortieth build: FREEZE over THROW.** `modules/FxTime.cpp`, DELAY: with INPUT ALWAYS a held THROW's boost
+  overwrote FREEZE's nought, and new sound went into the frozen loop; FREEZE now wins. A fix worth carrying back to
+  SF-Live-Suite's DELAY as it is. Marked `(SF-000, the hundred and fortieth build)` (DECISIONS 823).

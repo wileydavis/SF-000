@@ -1,0 +1,67 @@
+{
+  "schema": "sf000.grid.api-usage",
+  "version": 1,
+  "gridTwinContract": 1,
+  "events": {
+    "0": "Setup (System and every control)",
+    "1": "Potmeter (faders, pots)",
+    "2": "Encoder",
+    "3": "Button (encoder presses, PBF4 buttons)",
+    "4": "Utility (System: next page)",
+    "6": "Timer (System: 500 ms, rearmed each time)"
+  },
+  "receiveCallbacks": [
+    "self.sysexrx_cb(self, header, hexString) on System, installed in System Setup; header is not read"
+  ],
+  "notUsed": [
+    "midirx_cb (no raw MIDI is listened to)",
+    "midi_send (no raw MIDI is sent)",
+    "immediate_send",
+    "LCD, touch, endless"
+  ],
+  "functions": [
+    "button_max",
+    "button_min",
+    "button_mode",
+    "button_value",
+    "element_count",
+    "element_index",
+    "encoder_mode",
+    "encoder_sensitivity",
+    "encoder_value",
+    "encoder_velocity",
+    "led_animation_phase_rate_type",
+    "led_color",
+    "led_index",
+    "led_timeout",
+    "led_value",
+    "midi_sysex_send",
+    "module_position_x",
+    "module_position_y",
+    "module_rotation",
+    "page_current",
+    "page_load",
+    "page_next",
+    "potmeter_max",
+    "potmeter_min",
+    "potmeter_resolution",
+    "potmeter_state",
+    "potmeter_value",
+    "timer_start"
+  ],
+  "luaLibrary": [
+    "pairs",
+    "require",
+    "string.format",
+    "table.unpack",
+    "tonumber",
+    "package.loaded",
+    "bitwise operators",
+    "integer division //"
+  ],
+  "moduleCapabilities": {
+    "EF44": "4 push encoders, 4 faders, one LED per element",
+    "EN16": "16 push encoders, one LED per element",
+    "PBF4": "4 pots, 4 faders, 4 buttons, one LED per element"
+  }
+}

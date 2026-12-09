@@ -3031,10 +3031,16 @@ static void mixTest (int& bad)
         Session ses (e, false);
         const auto page = e.setupPage (mix);
         int faders = 0, eq = 0; bool cells = true; std::set<int> taken;
-        for (auto& sp : page.list) { if (sp.group.startsWith ("EQ ")) { ++eq; continue; } ++faders; cells = cells && sp.grid == 0 && sp.cell >= 0 && sp.cell < 16 && taken.insert (sp.cell).second && sp.kind == Kind::Knob && sp.text == "0.0 DB"; }
+        bool outMaster = false;
+        for (auto& sp : page.list)
+        {
+            if (sp.group.startsWith ("EQ ")) { ++eq; continue; }
+            if (sp.id == Engine::kOutputMasterId) { outMaster = sp.grid == 0 && sp.cell == 15 && taken.insert (sp.cell).second; continue; }      // (the output's MASTER, the hundred and fortieth build)
+            ++faders; cells = cells && sp.grid == 0 && sp.cell >= 0 && sp.cell < 16 && taken.insert (sp.cell).second && sp.kind == Kind::Knob && sp.text == "0.0 DB";
+        }
         e.setSetup (mix, "mix_pad", 0.0f);
         juce::String pad; for (auto& sp : e.setupParams (mix)) if (sp.id == "mix_pad") pad = sp.text;
-        check (faders == Engine::kMixFaders && eq == Engine::kEqBands * 4 && cells && pad == "OFF" && e.processorFor (mix) == nullptr, "its CONFIG page lists " + juce::String (faders) + " faders, each in a cell of one grid and at 0.0 DB as it comes (OFF at its foot), then the master EQ's eight bands");
+        check (faders == Engine::kMixFaders && outMaster && eq == Engine::kEqBands * 4 && cells && pad == "OFF" && e.processorFor (mix) == nullptr, "its CONFIG page lists " + juce::String (faders) + " faders, each in a cell of one grid and at 0.0 DB as it comes (OFF at its foot), the output's MASTER in the last cell, then the master EQ's eight bands");
         juce::AudioBuffer<float> b (2, 256);
         e.setRunning (true);
         for (int i = 0; i < perSec * 8; ++i) e.render (b);
@@ -6463,6 +6469,428 @@ static void keptOverRestartTest (int& bad)
 // (the hundred and thirty-fourth build) STEP REC: what is played into a lane, taken as one turn of its steps. Wiley, Dec 5:
 // "I'd like the abilit ot record midi from the oxi one while playing live as a quantized loop. That way I can improvise
 // riffs using the oxi as a keyboard" and "especially useful using tyhe appregiator on the oxi."
+// (the hundred and fortieth build) The foundation the Grid surface and the two banks stand on: MASTER, the final output's own
+// fader; FILL held by any number of owners, each letting go of its own; NOTE REC's commands, each to the take it names; the
+// two banks, each refusing the other's lanes; DELAY's FREEZE over THROW.
+// The Grid surface (the hundred and forty-first build): the wire against the reference codec's vectors, the handshake,
+// roles and their loss, pickup, the mixer and the banks, holds by owner, stale and broken frames, the feedback.
+static void gridTest (int& bad)
+{
+    using namespace sf0;
+    using namespace sf0::gridwire;
+    std::printf ("The Grid surface: wire, roles, pickup, banks, holds, feedback (the hundred and forty-first build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    using Bytes = std::vector<juce::uint8>;
+    auto encode = [] (int op, int role, int session, int seq, const std::vector<int>& p)
+    {
+        gridcodec::Frame f; f.op = op; f.role = role; f.session = session; f.seq = seq;
+        for (int v : p) f.payload[(size_t) f.length++] = (juce::uint8) v;
+        Bytes out (kMaxFrame); out.resize ((size_t) gridcodec::encode (f, out.data())); return out;
+    };
+    // 1. the codec against sfwire.py's vectors, and every broken frame refused
+    {
+        bool same = true, back = true;
+        for (const auto& v : kVectors)
+        {
+            std::vector<int> p (v.payload, v.payload + v.length);
+            const Bytes b = encode (v.op, v.role, v.session, v.seq, p);
+            same = same && (int) b.size() == v.frameLength && std::equal (b.begin(), b.end(), v.frame);
+            gridcodec::Frame f;
+            back = back && gridcodec::decode (v.frame, v.frameLength, f) && f.op == v.op && f.role == v.role && f.session == v.session && f.seq == v.seq && f.length == v.length
+                        && std::equal (v.payload, v.payload + v.length, f.payload.begin());
+        }
+        const auto& v = kVectors[2];
+        int refused = 0, tried = 0;
+        for (int i = 1; i < v.frameLength - 1; ++i)
+        {
+            Bytes b (v.frame, v.frame + v.frameLength); b[(size_t) i] = (juce::uint8) ((b[(size_t) i] + 1) & 127);
+            gridcodec::Frame f; ++tried; if (! gridcodec::decode (b.data(), (int) b.size(), f)) ++refused;
+        }
+        Bytes cut (v.frame, v.frame + v.frameLength - 1), high (v.frame, v.frame + v.frameLength); high[14] = 200;
+        Bytes longer (v.frame, v.frame + v.frameLength); longer.insert (longer.end() - 1, 0);
+        gridcodec::Frame f;
+        const bool brokenOut = ! gridcodec::decode (cut.data(), (int) cut.size(), f) && ! gridcodec::decode (high.data(), (int) high.size(), f) && ! gridcodec::decode (longer.data(), (int) longer.size(), f);
+        check (same && back && refused == tried && brokenOut, "the wire: SF-000's codec makes the reference codec's frames byte for byte and reads them back; any byte changed, a frame cut short or lengthened, a byte above 127: dropped");
+    }
+
+    auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    Grid g (e, ses);
+    std::vector<std::pair<int, Bytes>> sent;
+    g.send = [&] (int to, const juce::uint8* d, int n) { sent.push_back ({ to, Bytes (d, d + n) }); };
+    juce::uint32 t = 1000;
+    std::array<int, kRoles> pseq {}, sesOf {};
+    auto in = [&] (int to, const Bytes& b) { g.fromWire (to, b.data(), (int) b.size(), t); g.service (t); };
+    auto helloOf = [&] (int r, juce::int64 inst, int x, int y, int page = 0, std::uint32_t hash = 0, int rev = kProfileRevision)
+    {
+        const std::uint32_t h = hash != 0 ? hash : kRoleTable[r].hash;
+        return std::vector<int> { (int) (inst & 127), (int) ((inst >> 7) & 127), (int) ((inst >> 14) & 127), (int) ((inst >> 21) & 127), (int) ((inst >> 28) & 127), rev,
+                                  (int) (h & 127), (int) ((h >> 7) & 127), (int) ((h >> 14) & 127), (int) ((h >> 21) & 127), (int) kRoleTable[r].module, page, 0, x + 64, y + 64 };
+    };
+    auto last = [&] (int op) -> gridcodec::Frame { gridcodec::Frame f; for (auto it = sent.rbegin(); it != sent.rend(); ++it) { gridcodec::Frame k; if (gridcodec::decode (it->second.data(), (int) it->second.size(), k) && k.op == op) return k; } return f; };
+    auto send = [&] (int to, int r, int op, const std::vector<int>& p) { pseq[(size_t) r] = (pseq[(size_t) r] + 1) & 16383; in (to, encode (op, r, sesOf[(size_t) r], pseq[(size_t) r], p)); };
+    auto join = [&] (int to, int r, juce::int64 inst, const std::vector<int>& observed)
+    {
+        pseq[(size_t) r] = 1; sesOf[(size_t) r] = 0;
+        in (to, encode (opHello, r, 0, 1, helloOf (r, inst, kRoleTable[r].col, -kRoleTable[r].row)));
+        const auto w = last (opWelcome);
+        sesOf[(size_t) r] = w.session;
+        std::vector<int> obs { (int) observed.size() / 2 }; obs.insert (obs.end(), observed.begin(), observed.end());
+        send (to, r, opObserve, obs);
+        send (to, r, opReady, {});
+        return w.role == r && w.session != 0 && g.role (r).held && g.role (r).ready;
+    };
+    auto turn = [&] (int r, int el, int delta) { for (int i = 0; i < std::abs (delta); ++i) send (0, r, opInput, { r, kTurnCc + el, delta > 0 ? 1 : 127 }); };
+    auto press = [&] (int r, int cc, bool down) { send (0, r, opInput, { r, cc, down ? 127 : 0 }); };
+    auto move = [&] (int r, int cc, int v) { send (0, r, opInput, { r, cc, v }); };
+
+    // 2. the handshake; a wrong profile, another protocol and an unknown role refused
+    {
+        sent.clear();
+        in (0, encode (opHello, rMixLeft, 0, 1, helloOf (rMixLeft, 5, 0, 0, 0, kRoleTable[rMixRight].hash)));
+        const auto r1 = last (opReject);
+        sent.clear();
+        Bytes v2 = encode (opHello, rMixLeft, 0, 1, helloOf (rMixLeft, 5, 0, 0)); v2[4] = 2;
+        { int c = 0; for (size_t i = 4; i < v2.size() - 2; ++i) c += v2[i]; v2[v2.size() - 2] = (juce::uint8) (c & 127); }
+        in (0, v2);
+        const auto r2 = last (opReject);
+        sent.clear();
+        in (0, encode (opHello, 9, 0, 1, helloOf (rMixLeft, 5, 0, 0)));
+        const auto r3 = last (opReject);
+        check (r1.op == opReject && r1.payload[5] == rjProfileMismatch && ! g.role (rMixLeft).held && r2.op == opReject && r2.payload[5] == rjProtocolVersion && r3.payload[5] == rjUnknownRole,
+               "a profile of another revision or role (its hash), one of another protocol version and an unknown role are refused, each saying why; none holds a role");
+        bool all = true;
+        for (int r = 0; r < kRoles; ++r)
+        {
+            std::vector<int> obs;
+            if (r <= rMixRight) obs = { 4, 10, 5, 127, 6, 64, 7, 96 };
+            if (r == rPerformance) obs = { 0, 0, 4, 0 };
+            all = join (0, r, 1000 + r, obs) && all;
+        }
+        check (all && g.isGridEndpoint (0), "all six roles welcomed (each its own session), observed and READY; that input is a Grid's from its first frame");
+    }
+    const int kick = laneOf ("kick"), rumble = laneOf ("rumble"), perc = laneOf ("perc"), bass = laneOf ("bass"), clap = laneOf ("clap"), voice = laneOf ("voice");
+    // 3. G02 / G03 / G10: faders picked up; fader 2 is RUMBLE; 12 is MASTER and nothing else
+    {
+        e.setMixFader (kick, Engine::kMixUnity); e.setMixFader (rumble, Engine::kMixUnity);
+        const float dub = e.mixFader (Engine::kMixDub);
+        const bool upFirst = g.pickupOf (rMixLeft, 4) == 1;           // cap at 10, the fader at unity (95): move up
+        move (rMixLeft, 60, 50);
+        const bool notYet = std::abs (e.mixFader (kick) - Engine::kMixUnity) < 1.0e-6f && g.pickupOf (rMixLeft, 4) == 1;
+        move (rMixLeft, 60, 100);                                       // crossed 95 between samples: caught
+        const bool caught = std::abs (e.mixFader (kick) - 100.0f / 127.0f) < 1.0e-5f && g.pickupOf (rMixLeft, 4) == 0;
+        move (rMixLeft, 60, 90);
+        const bool follows = std::abs (e.mixFader (kick) - 90.0f / 127.0f) < 1.0e-5f;
+        // fader 2, cap observed at 127 against 95: move down; at 96 (within a step) it is caught
+        move (rMixLeft, 61, 120);
+        const bool rumbleWaits = std::abs (e.mixFader (rumble) - Engine::kMixUnity) < 1.0e-6f && g.pickupOf (rMixLeft, 5) == 2;
+        move (rMixLeft, 61, 96);
+        const bool rumbleCaught = std::abs (e.mixFader (rumble) - 96.0f / 127.0f) < 1.0e-5f;
+        // MASTER: observed at 96, the output at unity (127): up; crossing is caught
+        move (rMixRight, 63, 120); move (rMixRight, 63, 127);
+        const bool master = std::abs (e.outputMaster() - 1.0f) < 1.0e-6f;
+        move (rMixRight, 63, 64);
+        const bool masterMoves = std::abs (e.outputMaster() - 64.0f / 127.0f) < 1.0e-5f && std::abs (e.mixFader (Engine::kMixDub) - dub) < 1.0e-6f && std::abs (e.mixFader (voice) - Engine::kMixUnity) < 1.0e-6f;
+        // the screen moves KICK's fader: the cap no longer stands for it, and it is picked up again
+        ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::mixId (kick), 0.2f); g.service (t);
+        move (rMixLeft, 60, 91);
+        const bool again = std::abs (e.mixFader (kick) - 0.2f) < 1.0e-6f && g.pickupOf (rMixLeft, 4) == 2;
+        check (upFirst && notYet && caught && follows && rumbleWaits && rumbleCaught && master && masterMoves && again,
+               "pickup: a cap away from the fader writes nothing (MOVE UP or MOVE DOWN) until it reaches it or crosses it between two samples, then follows; fader 2 is RUMBLE; fader 12 is the output's MASTER and moves no lane, DUB or anything else; a fader moved by the screen is picked up again");
+    }
+    // 4. G03: presses select, each in its own bank; RIGHT's last is MASTER; held and turned is SEND B
+    {
+        press (rMixCenter, 41, true); press (rMixCenter, 41, false);         // fader 6's encoder: PERC (LEFT)
+        const bool left = ses.banks[0].target == perc;
+        press (rMixCenter, 42, true); press (rMixCenter, 42, false);         // fader 7's: BASS (RIGHT)
+        const bool right = ses.banks[1].target == bass && ses.banks[0].target == perc;
+        press (rMixRight, 43, true); press (rMixRight, 43, false);
+        const bool master = ses.banks[1].target == Session::kMasterTarget;
+        const float a = e.target (cx::lane (rumble, cx::kSendA)), b = e.target (cx::lane (rumble, cx::kSendB));
+        t += 200;
+        turn (rMixLeft, 1, 2);
+        const bool sendA = e.target (cx::lane (rumble, cx::kSendA)) > a + 0.01f && std::abs (e.target (cx::lane (rumble, cx::kSendB)) - b) < 1.0e-6f;
+        press (rMixLeft, 41, true); t += 200; turn (rMixLeft, 1, 1); press (rMixLeft, 41, false);
+        const bool sendB = e.target (cx::lane (rumble, cx::kSendB)) > b + 0.005f && ses.banks[0].target == rumble;
+        check (left && right && master && sendA && sendB, "EF44 presses select in their own bank (fader 6 PERC on LEFT, fader 7 BASS on RIGHT, the last MASTER on RIGHT); a turn is SEND A, held and turned SEND B, and the press selected");
+    }
+    // 5. G04 / G05: both banks at once; a selection during a turn waits for 200 ms of quiet; no turn lands on the new lane early
+    {
+        t += 500;
+        press (rMixLeft, 40, true); press (rMixLeft, 40, false);            // LEFT: KICK
+        press (rMixCenter, 43, true); press (rMixCenter, 43, false);        // RIGHT: LEAD
+        t += 500; g.service (t);
+        const int lead = laneOf ("lead");
+        const float k0 = e.target (cx::lane (kick, 2)), l0 = e.target (cx::lane (lead, 2)), c0 = e.target (cx::lane (clap, 2));
+        turn (rBankLeft, 2, 3); turn (rBankRight, 2, -3);
+        const bool both = e.target (cx::lane (kick, 2)) != k0 && e.target (cx::lane (lead, 2)) != l0 && ses.banks[0].target == kick && ses.banks[1].target == lead;
+        press (rMixCenter, 40, true); press (rMixCenter, 40, false);        // CLAP, while LEFT is turning
+        const bool waits = ses.banks[0].target == kick;
+        const float k1 = e.target (cx::lane (kick, 2));
+        t += 50; turn (rBankLeft, 2, 1);
+        const bool stillKick = e.target (cx::lane (kick, 2)) != k1 && std::abs (e.target (cx::lane (clap, 2)) - c0) < 1.0e-6f;
+        t += 250; g.service (t);
+        check (both && waits && stillKick && ses.banks[0].target == clap,
+               "LEFT and RIGHT turn their own lanes at once; CLAP pressed while LEFT turns is taken only after 200 ms without a turn, and the turns till then are KICK's");
+    }
+    // 6. stale and foreign: another session's, an old seq, another input's frames for a role are nothing
+    {
+        const float v = e.target (cx::lane (clap, 3));
+        in (0, encode (opInput, rBankLeft, sesOf[rBankLeft] ^ 1, (pseq[rBankLeft] + 1) & 16383, { rBankLeft, 23, 1 }));
+        in (0, encode (opInput, rBankLeft, sesOf[rBankLeft], pseq[rBankLeft], { rBankLeft, 23, 1 }));
+        in (3, encode (opInput, rBankLeft, sesOf[rBankLeft], (pseq[rBankLeft] + 5) & 16383, { rBankLeft, 23, 1 }));
+        in (0, encode (opInput, rBankLeft, sesOf[rBankLeft], (pseq[rBankLeft] + 9000) & 16383, { rBankLeft, 23, 1 }));
+        in (0, encode (opInput, rBankLeft, sesOf[rBankLeft], (pseq[rBankLeft] + 1) & 16383, { rBankRight, 23, 1 }));
+        pseq[rBankLeft] = (pseq[rBankLeft] + 1) & 16383;           // (that last was in its session and order: taken, as a frame)
+        check (std::abs (e.target (cx::lane (clap, 3)) - v) < 1.0e-6f, "another session's frame, a seq said before, one far behind, the same role's frame from another input, and an INPUT naming another role: none moves anything");
+    }
+    // 7. G14: a second module for a role is refused while the first holds it; after two seconds of silence it is let go
+    {
+        sent.clear();
+        in (2, encode (opHello, rBankRight, 0, 1, helloOf (rBankRight, 777, 2, -1)));
+        const auto r1 = last (opReject);
+        sent.clear();
+        in (0, encode (opHello, rBankRight, 0, 1, helloOf (rBankRight, 1005, 1, -1)));      // the same instance somewhere else: a copy
+        const auto r2 = last (opReject);
+        check (r1.op == opReject && r1.payload[5] == rjRoleTaken && r2.op == opReject && r2.payload[5] == rjRoleTaken && g.role (rBankRight).endpoint == 0 && g.role (rBankRight).instance == 1005,
+               "a second module claiming BANK_RIGHT (another input, or a copy of its instance at another place) is refused ROLE TAKEN; the first keeps it");
+    }
+    // 8. G08 / G09 / G15: holds by owner; the lane pinned at the press; a module lost lets go of its own alone
+    {
+        const int o1 = Grid::ownerOf (rPerformance, 8), o2 = Grid::ownerOf (rBankLeft, 9);
+        press (rPerformance, 40, true);                                      // FILL LEFT: CLAP
+        press (rBankLeft, 49, true);                                         // LEFT's own FILL: CLAP too
+        const bool both = (e.fillOwnersLane (clap) & (1u << o1)) != 0 && (e.fillOwnersLane (clap) & (1u << o2)) != 0;
+        press (rMixLeft, 40, true); press (rMixLeft, 40, false); t += 300; g.service (t);    // LEFT now KICK
+        press (rPerformance, 40, false);
+        const bool pinned = (e.fillOwnersLane (clap) & (1u << o1)) == 0 && e.fillHeldLane (clap) && ! e.fillHeldLane (kick);
+        // BANK_LEFT falls silent: its FILL is let go, no one else's
+        e.fillHoldLane (clap, true, Engine::fillByScreen);
+        for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 });
+        t += 1200; for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 });
+        t += 1000; for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 });
+        g.service (t);
+        const bool lost = ! g.role (rBankLeft).held && g.role (rBankLeft).said == "SILENT" && (e.fillOwnersLane (clap) & (1u << o2)) == 0
+                       && (e.fillOwnersLane (clap) & (1u << Engine::fillByScreen)) != 0 && g.role (rMixLeft).held;
+        e.fillHoldLane (clap, false, Engine::fillByScreen);
+        check (both && pinned && lost, "two owners hold CLAP's FILL; the selection moves on, and letting go ends the hold on the lane pressed; a module silent for two seconds loses its role and its hold alone (the screen's and the other modules' stay)");
+    }
+    // 9. OBSERVE: a key held as the module came is no press when let go; the next is
+    {
+        ses.selectTarget (0, kick);
+        join (0, rBankLeft, 1003, { 15, 127 });
+        e.setRunning (true);
+        juce::AudioBuffer<float> b (2, 256);
+        auto run = [&] { for (int i = 0; i < 40; ++i) { b.clear(); e.render (b); } };
+        press (rBankLeft, 55, false); run();
+        const bool nothing = e.recState() == Engine::recIdle;
+        press (rBankLeft, 55, true); press (rBankLeft, 55, false); run();
+        const bool armed = e.recState() == Engine::recArmed && e.recLane() == kick;
+        press (rBankLeft, 55, true); press (rBankLeft, 55, false); run();
+        const bool off = e.recState() == Engine::recIdle;
+        e.setRunning (false);
+        check (nothing && armed && off, "NOTE REC down as the module came: its let-go does nothing; the next tap arms KICK, the one after gives the armed take up");
+    }
+    // 10. C05: MASTER on RIGHT: MUTE, FILL, NOTE REC refused, no lane falls back
+    {
+        press (rMixRight, 43, true); press (rMixRight, 43, false); t += 300; g.service (t);
+        std::array<float, kLanes> mutes {};
+        for (int l = 0; l < kLanes; ++l) mutes[(size_t) l] = e.target (cx::lane (l, cx::kMute));
+        press (rBankRight, 48, true); press (rBankRight, 48, false);
+        press (rBankRight, 49, true);
+        const bool fillOff = [&] { for (int l = 0; l < kLanes; ++l) if (e.fillHeldLane (l)) return false; return true; }();
+        press (rBankRight, 49, false);
+        press (rBankRight, 55, true); press (rBankRight, 55, false);
+        bool same = true;
+        for (int l = 0; l < kLanes; ++l) same = same && e.target (cx::lane (l, cx::kMute)) == mutes[(size_t) l];
+        g.service (t);
+        check (same && fillOff && e.recState() == Engine::recIdle && g.fedOf (rBankRight, 15).first == stUnavailable && g.fedOf (rBankRight, 9).first == stUnavailable,
+               "RIGHT on MASTER: MUTE, FILL and NOTE REC do nothing to any lane and show UNAVAILABLE");
+    }
+    // 11. the MASTER page: lane filters in the faders' order (RUMBLE second), DUB / SPACE / DRUM BUS levels; FINE a tenth
+    {
+        const float f0 = e.target (cx::lane (rumble, 10)), k0 = e.target (cx::lane (kick, 10)), dub = e.mixFader (Engine::kMixDub);
+        t += 500; turn (rBankRight, 1, 1);
+        const float f1 = e.target (cx::lane (rumble, 10));
+        t += 500; turn (rBankRight, 11, 1);
+        const bool page = f1 > f0 && std::abs (e.target (cx::lane (kick, 10)) - k0) < 1.0e-6f && e.mixFader (Engine::kMixDub) > dub;
+        press (rBankRight, 47, true); t += 500; turn (rBankRight, 1, 1); press (rBankRight, 47, false);
+        const float fine = e.target (cx::lane (rumble, 10)) - f1;
+        check (page && std::abs ((f1 - f0) - 1.0f / 80.0f) < 1.0e-4f && std::abs (fine - 1.0f / 800.0f) < 1.0e-4f,
+               "RIGHT on MASTER: encoder 2 is RUMBLE's FILTER (the faders' order), 12 DUB's level; a detent is 1/80 of the travel, with FINE held 1/800");
+    }
+    // 12. feedback: after READY every element is told; selection, pickup and the bank keys shown
+    {
+        sent.clear();
+        ses.selectTarget (0, kick);
+        join (0, rMixLeft, 1000, { 4, 10, 5, 127, 6, 64, 7, 96 });
+        int items = 0;
+        for (auto& [to, b] : sent) { gridcodec::Frame f; if (to == 0 && gridcodec::decode (b.data(), (int) b.size(), f) && f.op == opFeedback && f.role == rMixLeft) items += f.payload[0]; }
+        e.setMixFader (kick, 0.5f); g.service (t);
+        const auto enc = g.fedOf (rMixLeft, 0), fad = g.fedOf (rMixLeft, 4);
+        check (items == 8 && enc.first == stSelLeft && fad.first == stPickupUp && fad.second == (int) std::lround (0.5f * 127.0f),
+               "a module READY is told all eight of its elements; KICK's encoder shows LEFT's selection; its fader, the cap below SF-000's place, MOVE UP with that place as its target");
+    }
+    // 13. an input gone: every role it held let go at once; a module still beating in a session SF-000 no longer has
+    //     (SF-000 restarted under it) is asked to say HELLO at once
+    {
+        g.endpointGone (0);
+        bool none = true; for (int r = 0; r < kRoles; ++r) none = none && ! g.role (r).held;
+        sent.clear();
+        in (0, encode (opBeat, rPerformance, 4242, 77, { 0 }));
+        const auto rs = last (opResync);
+        check (none && ! g.role (rPerformance).held && rs.op == opResync && rs.role == rPerformance,
+               "an input unplugged: every role on it is let go at once; a module beating in a session not known (SF-000 restarted) is sent RESYNC");
+    }
+}
+
+static void foundationTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("MASTER, holds by owner, NOTE REC by take, the two banks, FREEZE (the hundred and fortieth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    // 1. MASTER: what the device plays and the REC key records is the mix after it; the tape (a snapshot's audio) and a
+    //    print are not; DUB's fader is not it; the set keeps it, and a set from before it is at unity
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        e.setRunning (true);
+        struct Sink : Engine::RecSink
+        {
+            bool post = false; double sum = 0.0;
+            void begin (int) noexcept override {}
+            void track (int i, const float* l, const float*, int n) noexcept override { if (i == 0) for (int k = 0; k < n; ++k) sum += std::abs (l[k]); }
+            void end (int) noexcept override {}
+            bool takesOutputMaster() const noexcept override { return post; }
+        };
+        float outL[256], outR[256]; float* outs[2] = { outL, outR };
+        auto device = [&] (int blocks) { double sum = 0.0; for (int i = 0; i < blocks; ++i) { e.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, 256, juce::AudioIODeviceCallbackContext()); for (int k = 0; k < 256; ++k) sum += std::abs (outL[k]); } return sum; };
+        device (400);
+        const double full = device (200);
+        Engine::Heard h1; e.lastHeard (h1, 1, false);
+        const float tapeFull = h1.audio.getMagnitude (0, h1.audio.getNumSamples());
+        e.setOutputMaster (0.5f);
+        device (20);
+        const double half = device (200);
+        Engine::Heard h2; e.lastHeard (h2, 1, false);
+        const float tapeHalf = h2.audio.getMagnitude (0, h2.audio.getNumSamples());
+        Sink pre, post; post.post = true;
+        e.setRecSink (&pre); device (100); e.setRecSink (&post); device (100); e.setRecSink (nullptr);
+        const double ratio = half / std::max (1.0e-9, full);
+        const bool dubApart = Engine::mixOfId (Engine::kOutputMasterId) < 0 && Engine::mixId (Engine::kMixDub) != Engine::kOutputMasterId;
+        float kept = -1.0f;
+        for (auto& kv : e.getSetup ({ Engine::kMixPage, 0, 0 })) if (kv.first == Engine::kOutputMasterId) kept = kv.second;
+        e.applySetup ({ Engine::kMixPage, 0, 0 }, {});
+        const bool oldUnity = std::abs (e.outputMaster() - 1.0f) < 1.0e-6f;
+        e.setOutputMaster (0.0f); device (40);
+        const double silent = device (50);
+        check (full > 1.0 && std::abs (ratio - 0.125) < 0.01 && std::abs (tapeHalf - tapeFull) < 0.05f * std::max (1.0e-3f, tapeFull) && post.sum < pre.sum * 0.2 && post.sum > pre.sum * 0.05
+                   && dubApart && std::abs (kept - 0.5f) < 1.0e-6f && oldUnity && silent < 1.0e-9,
+               "MASTER at half: the outputs " + juce::String (ratio, 3) + " of what they were (half cubed, 0.125), the tape a snapshot hears unchanged (" + juce::String (tapeHalf / std::max (1.0e-6f, tapeFull), 3)
+                   + "), the REC key's mix after it and a sink that does not ask before it, DUB's fader not it, the set keeps it, a set from before it at unity, right down silence");
+    }
+    // 2. holds by owner: two owners hold a lane's FILL; one lets go and it still sounds; the other's controller goes and it is let go
+    {
+        Engine e; e.prepare (48000.0, 256);
+        const int l = laneOf ("clap");
+        e.fillHoldLane (l, true, 5); e.fillHoldLane (l, true, 9);
+        const bool both = e.fillHeldLane (l);
+        e.fillHoldLane (l, false, 5);
+        const bool stillHeld = e.fillHeldLane (l);
+        e.fillHoldRig (true, 9);
+        e.releaseOwner (9);
+        const bool gone = ! e.fillHeldLane (l) && ! e.fillHeldRig();
+        e.fillHoldLane (l, true, Engine::fillByScreen); e.releaseOwner (5);
+        check (both && stillHeld && gone && e.fillHeldLane (l), "a FILL held by two owners: one letting go leaves it sounding; the other gone (unplugged) lets go of all of its own, lane and rig; another owner's hold is untouched by it");
+    }
+    // 3. NOTE REC by take: arm BASS; another lane armed meanwhile is BUSY and ends nothing; a cancel or finish of another take
+    //    is nothing; the screen's key on another lane is BUSY too; finish keeps, undo puts back, undo after an edit is refused
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        const int bass = laneOf ("bass"), lead = laneOf ("lead");
+        juce::AudioBuffer<float> b (2, 256);
+        auto run = [&] (double beats) { const double until = e.ppqForTests() + beats; for (int g = 0; g < 100000 && e.ppqForTests() < until; ++g) { b.clear(); e.render (b); } };
+        Pattern old; old.length = 16; for (int i : { 0, 4, 8, 12 }) old.steps[(size_t) i].on = true;
+        e.setPattern (bass, old);
+        e.setRunning (true); run (1.0);
+        const int t1 = e.recArm (bass); run (0.1);
+        const bool armed = e.recState() == Engine::recArmed && e.recTake() == t1 && e.recLane() == bass && e.recSaid() == Engine::rsArmed;
+        const int t2 = e.recArm (lead); run (0.1);
+        const bool busy = e.recSaid() == Engine::rsBusy && e.recSaidTake() == t2 && e.recTake() == t1;
+        e.recCancel (t2); e.recFinish (t2); run (0.1);
+        const bool untouched = e.recState() == Engine::recArmed && e.recTake() == t1;
+        e.recPress (lead); run (0.1);
+        const bool pressBusy = e.recSaid() == Engine::rsBusy && e.recTake() == t1 && e.recLane() == bass;
+        // played: the take's turn, a note on its first step
+        for (int g = 0; g < 20000 && e.recState() != Engine::recTaking; ++g) { b.clear(); e.render (b); }
+        const double startBeats = e.recStartBeats(), lag = e.recLagMs() * e.tempo() / 60000.0;
+        for (int g = 0; g < 20000 && e.ppqForTests() < startBeats + lag + 1.0; ++g)
+        {
+            if (std::abs (e.ppqForTests() - (startBeats + lag + 0.25)) < 256.0 * e.tempo() / 60.0 / 48000.0) { e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 48, (juce::uint8) 100), 0); }
+            b.clear(); e.render (b);
+        }
+        e.noteInAt (juce::MidiMessage::noteOff (bass + 1, 48), 0); run (0.1);
+        e.recFinish (t1); run (0.2);
+        const bool kept = e.recState() == Engine::recIdle && e.recSaid() == Engine::rsKept && e.recSaidTake() == t1 && e.recCanUndo (bass);
+        const Pattern took = e.pattern (bass);
+        e.recUndo (bass, t1); run (0.2);
+        const Pattern back = e.pattern (bass);
+        const bool undone = e.recSaid() == Engine::rsUndone && identicalPattern (back, old) && ! identicalPattern (took, old);
+        // again, then an edit: undo is refused
+        const int t3 = e.recArm (bass); run (0.1);
+        for (int g = 0; g < 20000 && e.recState() != Engine::recTaking; ++g) { b.clear(); e.render (b); }
+        const double s3 = e.recStartBeats();
+        for (int g = 0; g < 20000 && e.ppqForTests() < s3 + lag + 1.0; ++g)
+        {
+            if (std::abs (e.ppqForTests() - (s3 + lag + 0.25)) < 256.0 * e.tempo() / 60.0 / 48000.0) { e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 50, (juce::uint8) 100), 0); }
+            b.clear(); e.render (b);
+        }
+        e.noteInAt (juce::MidiMessage::noteOff (bass + 1, 50), 0); run (0.1);
+        e.recFinish (t3); run (0.2);
+        Pattern edited = e.pattern (bass); edited.steps[15].on = ! edited.steps[15].on; e.setPattern (bass, edited); run (0.2);
+        e.recUndo (bass, t3); run (0.2);
+        const bool refused = e.recSaid() == Engine::rsNotTop && e.pattern (bass).steps[15].on == edited.steps[15].on;
+        check (armed && busy && untouched && pressBusy && kept && undone && refused,
+               "NOTE REC by take: BASS armed (take " + juce::String (t1) + "); LEAD armed meanwhile is BUSY and ends nothing; a cancel or finish naming another take does nothing; the screen's key on LEAD is BUSY; "
+               "finished, the take is kept and can be undone, and undone the steps are as they were; a take kept and then edited is not put back over (NOT TOP)");
+        juce::ignoreUnused (armed, busy, untouched, pressBusy, kept, undone, refused);
+        if (! (armed && busy && untouched && pressBusy && kept && undone && refused)) std::printf ("    (armed %d busy %d untouched %d press %d kept %d undone %d refused %d; said %d)\n", armed, busy, untouched, pressBusy, kept, undone, refused, e.recSaid());
+    }
+    // 4. the two banks: LEFT holds KICK to BASS, RIGHT RUMBLE to VOICE and MASTER; neither is given the other's; the set keeps them
+    {
+        Engine e; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        const bool rules = ses.selectTarget (0, laneOf ("rumble")) && ses.selectTarget (0, laneOf ("perc")) && ! ses.selectTarget (0, laneOf ("bass")) && ! ses.selectTarget (0, Session::kMasterTarget)
+                        && ses.selectTarget (1, Session::kMasterTarget) && ses.selectTarget (1, laneOf ("voice")) && ses.selectTarget (1, laneOf ("bass")) && ! ses.selectTarget (1, laneOf ("kick"))
+                        && Session::bankOf (laneOf ("rumble")) == 0 && Session::bankOf (laneOf ("bass")) == 1 && Session::bankOf (Session::kMasterTarget) == 1
+                        && Session::surfaceOrder()[1] == laneOf ("rumble") && Session::surfaceSlot (laneOf ("bass")) == 6 && Session::surfaceSlot (laneOf ("voice")) == 10;
+        const auto rev = ses.banks[0].revision;
+        ses.selectTarget (0, laneOf ("clap"));
+        const bool revised = ses.banks[0].revision == rev + 1 && ses.banks[0].target == laneOf ("clap") && ses.banks[1].target == laneOf ("bass");
+        check (rules && revised, "the two banks, in the surface's order with RUMBLE beside KICK: LEFT may be on KICK RUMBLE CLOSED HAT OPEN HAT CLAP PERC only, RIGHT on BASS LEAD CHORD PAD VOICE and MASTER only, each refused the other's whoever asks; a new choice is a new revision of that bank alone");
+    }
+    // 5. DELAY: FREEZE with INPUT ALWAYS and THROW held lets no new sound into the frozen loop
+    {
+        SFProcessor p (sf::makeModule ("DELAY"));
+        auto set = [&] (const char* id, float v) { if (const int i = p.paramIndex (id); i >= 0) p.param (i)->setValueNotifyingHost (p.param (i)->convertTo0to1 (v)); };
+        set ("freeze", 1.0f); set ("throw", 1.0f); set ("input", 0.0f); set ("mix", 1.0f);
+        if (const int i = p.paramIndex ("dry"); i >= 0) p.param (i)->setValueNotifyingHost (0.0f);
+        p.setRateAndBufferSizeDetails (48000.0, 256); p.prepareToPlay (48000.0, 256);
+        juce::MidiBuffer midi; juce::AudioBuffer<float> b (2, 256);
+        for (int i = 0; i < 40; ++i) { b.clear(); p.processBlock (b, midi); }        // (frozen on silence)
+        double most = 0.0; juce::Random r (5);
+        for (int i = 0; i < 200; ++i)
+        {
+            for (int k = 0; k < 256; ++k) { const float x = r.nextFloat() * 2.0f - 1.0f; b.setSample (0, k, x * 0.5f); b.setSample (1, k, x * 0.5f); }
+            p.processBlock (b, midi);
+            if (i > 20) most = std::max (most, (double) b.getMagnitude (0, 256));
+        }
+        check (most < 1.0e-3, "DELAY frozen, INPUT ALWAYS, THROW held: loud noise in, the frozen loop takes none of it (" + juce::String (juce::Decibels::gainToDecibels ((float) most, -120.0f), 1) + " dB out)");
+    }
+}
+
 static void stepRecTest (int& bad)
 {
     using namespace sf0;
@@ -8187,7 +8615,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -10649,6 +11077,8 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     auditTest (bad);                    // (the hundred and thirty-seventh)
     songTest (bad);                     // (the hundred and thirty-eighth)
     sampleShapeTest (bad);              // (the hundred and thirty-ninth)
+    foundationTest (bad);               // (the hundred and fortieth)
+    gridTest (bad);                     // (the hundred and forty-first)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -20264,7 +20694,8 @@ private:
                          juce::dontSendNotification);
         ins.setText ("MIDI IN: " + list (midi.inputNames()) + "   (A LANE'S NUMBER IS ITS CHANNEL)", juce::dontSendNotification);
         laneOutNote.setText (laneOutSays ? laneOutSays() : juce::String(), juce::dontSendNotification);
-        e16.setText ("E16: " + (midi.e16Name().isNotEmpty() ? midi.e16Name() : juce::String ("NOT FOUND")) + (midi.pageNote().isNotEmpty() ? "   (" + midi.pageNote() + ")" : juce::String()), juce::dontSendNotification);
+        e16.setText ("E16: " + (midi.e16Name().isNotEmpty() ? midi.e16Name() : juce::String ("NOT FOUND")) + (midi.pageNote().isNotEmpty() ? "   (" + midi.pageNote() + ")" : juce::String())
+                         + (midi.surface().says().isNotEmpty() ? "   " + midi.surface().says() : juce::String()), juce::dontSendNotification);
         const bool fol = midi.followsClock(), snd = ! fol && midi.sendsClock();
         const int n = engine.notesHeard();
         const juce::String landed = "NOTES IN LAND " + juce::String (std::abs (engine.notesLateMs()), 1) + " MS " + (engine.notesLateMs() >= 0.0f ? "LATE" : "EARLY");
@@ -22082,6 +22513,7 @@ public:
         recorder = std::make_unique<sf0::Recorder> (*engine);
         recorder->root = sf0::Session::recordingsDir();
         recorder->stateAtStart = [this] { session->save(); return sf0::Session::stateFile(); };
+        midi->surface().recorder = recorder.get();          // (the Grid's SET REC)
         // a print renders on a rig of its own: this one's audio waits meanwhile (one rig sounds at a time)
         session->audioPause = [this] { devices.removeAudioCallback (engine.get()); };
         session->audioResume = [this] { devices.addAudioCallback (engine.get()); };
@@ -22198,6 +22630,7 @@ public:
     {
         if (cueWorker != nullptr) { cueWorker = nullptr; return; }      // (the cue's rig, if that is what this process is: it has nothing else to put away)
         stageGuard.settled();               // (leaving in good order, even with the stage still coming up, is not a start that died)
+        if (midi != nullptr) midi->surface().recorder = nullptr;
         recorder = nullptr;                 // a take under way is finished and kept
         if (engine != nullptr)
         {

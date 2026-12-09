@@ -178,6 +178,15 @@ public:
     static int mixOfId (const juce::String& id);        // (-1: not a fader's)
     float mixFader (int fader) const            { return fader >= 0 && fader < kMixFaders ? mixPlace[(size_t) fader].load() : kMixUnity; }
     void setMixFader (int fader, float place)   { if (fader >= 0 && fader < kMixFaders) { mixPlace[(size_t) fader] = juce::jlimit (0.0f, 1.0f, place); stateMoved(); } }
+    // (the hundred and fortieth build) MASTER: the final output's own fader, after the whole master chain (EQ, drive, TAPE,
+    // COMP, LIMIT, its last guard), which it does not touch. Its law: place p is gain p cubed, nought silence, the top unity,
+    // nothing above. Smoothed over 20 ms. The set's (with the mix), never a snapshot's. Where it reaches: the outputs and the
+    // REC key's whole mix (a fade played is recorded); not the stems, the tape a snapshot takes its audio from, a print (at
+    // unity), or the headphones' cue (PHONES' left ear is the main as it leaves, after it). Not DUB, which is fader 11.
+    static constexpr const char* kOutputMasterId = "output.master";
+    float outputMaster() const                  { return outPlace.load(); }
+    void setOutputMaster (float place)          { outPlace = juce::jlimit (0.0f, 1.0f, place); stateMoved(); }
+    static float outputGainOf (float place)     { const float p = juce::jlimit (0.0f, 1.0f, place); return p * p * p; }
     std::array<std::atomic<float>, kMixFaders> mixDb;   // each as it goes into the mix: its peak, held and let fall (dB; -100: nothing)
     // (SF-000, the hundred and fourteenth build) THE IDLE WATCH. Wiley, Nov 24: "While sitting at idle, the sf-000
     // occasionally omits a pulse of audio. I haven'y tracked down what lane/lanes its coming from". With the clock stopped
@@ -246,11 +255,16 @@ public:
     static const char* fillName (int style);
     // (the hundred and thirty-seventh build) each hand its own hold: who 0 is a controller's (CC 29, CC 96), 1 the screen's. A
     // FILL sounds while either holds it, and letting go lets go only of that hand's.
-    enum { fillByController = 0, fillByScreen = 1 };
-    void fillHoldRig (bool on, int who = fillByController)          { if (who == fillByScreen) fillRigS.store (on); else fillRigA.store (on); }
-    void fillHoldLane (int l, bool on, int who = fillByController)  { if (l >= 0 && l < kLanes) (who == fillByScreen ? fillLaneS : fillLaneA)[(size_t) l].store (on); }
-    bool fillHeldRig() const                    { return fillRigA.load() || fillRigS.load(); }
-    bool fillHeldLane (int l) const             { return l >= 0 && l < kLanes && (fillLaneA[(size_t) l].load() || fillLaneS[(size_t) l].load()); }
+    // (the hundred and fortieth build) any number of hands, each its own: who is an owner, 0 to 31 (holdOwner gives one to each
+    // control of each controller that holds; 0 and 1 are kept as before). A FILL sounds while any owner holds it; letting go
+    // lets go of that owner's alone, and an owner gone (a controller unplugged, a module lost) lets go of all of its at once.
+    enum { fillByController = 0, fillByScreen = 1, kHoldOwners = 32 };
+    void fillHoldRig (bool on, int who = fillByController)          { holdBit (fillRigM, on, who); }
+    void fillHoldLane (int l, bool on, int who = fillByController)  { if (l >= 0 && l < kLanes) holdBit (fillLaneM[(size_t) l], on, who); }
+    bool fillHeldRig() const                    { return fillRigM.load() != 0; }
+    bool fillHeldLane (int l) const             { return l >= 0 && l < kLanes && fillLaneM[(size_t) l].load() != 0; }
+    void releaseOwner (int who)                 { if (who < 0 || who >= kHoldOwners) return; const uint32_t m = ~(1u << who); fillRigM.fetch_and (m); for (auto& a : fillLaneM) a.fetch_and (m); }
+    uint32_t fillOwnersLane (int l) const       { return l >= 0 && l < kLanes ? fillLaneM[(size_t) l].load() : 0u; }
     bool fillSounding (int l) const             { return l >= 0 && l < kLanes && fillNowA[(size_t) l].load(); }    // (a fill playing on the lane now)
     void setArrFill (double from, double to)    { arrFillFrom.store (from); arrFillTo.store (to); }
     void clearArrFill()                         { arrFillTo.store (-1.0e18); arrFillFrom.store (-1.0e18); }
@@ -273,7 +287,23 @@ public:
     // sequence, from where it is heard, and lasts one turn); armed, it gives up (the steps come back); taking, it stops and
     // keeps what was played. A take with nothing in it leaves the steps as they were.
     enum { recIdle = 0, recArmed = 1, recTaking = 2 };
-    void recPress (int lane)                    { recReq.store (lane); }
+    // (the hundred and fortieth build) NOTE REC's commands, each to the take it names, queued in order and none lost: two
+    // banks (and the screen) can each work their own lane without one press ending another's take. recArm gives the take
+    // its number at once (BUSY, said back, while another take is under way); recCancel and recFinish act only on the take
+    // they name; recUndo puts back the steps a lane had before its last kept take, refused (NOT TOP) once the lane's steps
+    // have been changed since. recPress, the screen's key, is these by the state of the lane it is pressed for: idle, arm;
+    // armed, cancel; taking, finish; another lane's take, arm (and so BUSY).
+    enum RecSaid { rsNone = 0, rsArmed, rsKept, rsEmpty, rsCancelled, rsBusy, rsUndone, rsNotTop };
+    int recArm (int lane);
+    void recCancel (int take)                   { recCmd ({ 1, -1, take }); }
+    void recFinish (int take)                   { recCmd ({ 2, -1, take }); }
+    void recUndo (int lane, int take = 0)       { recCmd ({ 3, lane, take }); }
+    void recPress (int lane);
+    int recTake() const                         { return recTakeA.load(); }     // the take under way (0: none)
+    int recSaid() const                         { return recSaidA.load(); }     // what the recorder last said (RecSaid), of which take, and how many times it has spoken
+    int recSaidTake() const                     { return recSaidTakeA.load(); }
+    int recSaidCount() const                    { return recSaidN.load(); }
+    bool recCanUndo (int lane) const            { return recUndoLaneA.load() == lane; }
     int recState() const                        { return recStateA.load(); }
     int recLane() const                         { return recLaneA.load(); }
     double recStartBeats() const                { return recStartA.load(); }   // where the take begins and ends (song beats, as heard)
@@ -442,6 +472,7 @@ public:
         // it (the stems together); and the mix as the master's last stage, the limiter, is given it.
         enum { kBusOut, kMasterIn, kLimiterIn };
         virtual bool wantsMore() const noexcept { return false; }
+        virtual bool takesOutputMaster() const noexcept { return false; }      // (the REC key's: its track 0 is the mix after MASTER)
         virtual void lanePaths (int lane, const float* l, const float* r, int n, float directWas, float directNow, float busWas, float busNow) noexcept { juce::ignoreUnused (lane, l, r, n, directWas, directNow, busWas, busNow); }
         virtual void also (int which, const float* l, const float* r, int n) noexcept { juce::ignoreUnused (which, l, r, n); }
     };
@@ -918,6 +949,10 @@ private:
     // ---- the mix (the ninety-fifth build)
     EqStrip masterEq;                                           // the master's EQ: on the whole mix, before GAIN and the master's chain
     std::array<std::atomic<float>, kMixFaders> mixPlace;        // each fader, as its knob stands (kMixUnity: as it comes)
+    std::atomic<float> outPlace { 1.0f };                       // MASTER, the final output's (1: unity)
+    float outGainNow = 1.0f;                                    // (audio thread: where its gain has got to)
+    bool liveOut = false;                                       // (audio thread: render is feeding the device, and MASTER applies)
+    juce::AudioBuffer<float> postBuf;                           // (the output after MASTER, for the device and the REC key)
     float mixNow[kMixFaders], mixWas[kMixFaders];               // audio thread: its gain on its way, and as the last block left it
     float mixHold[kMixFaders];                                  // audio thread: the returns' and the bus's peaks, held and let fall
     std::atomic<bool> lufsResetAsk { false };
@@ -1027,8 +1062,10 @@ private:
     std::array<NoteEv, 128> noteKept;           // came after this block's start: for the next one
     int noteKeptN = 0;
     // FILLS (the hundred and thirty-sixth build)
-    std::atomic<bool> fillRigA { false }, fillRigS { false };
-    std::array<std::atomic<bool>, kLanes> fillLaneA {}, fillLaneS {}, fillNowA {};
+    static void holdBit (std::atomic<uint32_t>& m, bool on, int who) { if (who < 0 || who >= kHoldOwners) return; if (on) m.fetch_or (1u << who); else m.fetch_and (~(1u << who)); }
+    std::atomic<uint32_t> fillRigM { 0 };
+    std::array<std::atomic<uint32_t>, kLanes> fillLaneM {};
+    std::array<std::atomic<bool>, kLanes> fillNowA {};
     std::atomic<double> arrFillFrom { -1.0e18 }, arrFillTo { -1.0e18 };
     struct FillWin { double from = -1.0e18, to = -1.0e18; bool active (double at) const { return to > at - 1.0e-9; } };
     FillWin rigHold;                                        // (audio thread)
@@ -1050,11 +1087,19 @@ private:
     const float* liveL = nullptr; const float* liveR = nullptr;     // (this block's inputs, from the device: or none)
     bool liveFixed = false;
     // STEP REC (audio thread; the hundred and thirty-fourth build)
-    std::atomic<int> recReq { -1 }, recStateA { 0 }, recLaneA { -1 }, recDoneA { 0 }, recDoneNotesA { 0 }, recDoneLaneA { -1 };
+    std::atomic<int> recStateA { 0 }, recLaneA { -1 }, recDoneA { 0 }, recDoneNotesA { 0 }, recDoneLaneA { -1 };
+    struct RecCmd { int kind = 0, lane = -1, take = 0; };       // kind 0 arm, 1 cancel, 2 finish, 3 undo
+    std::array<RecCmd, 64> recQ;
+    juce::AbstractFifo recFifo { 64 };
+    juce::SpinLock recQLock;
+    void recCmd (RecCmd c)                      { const juce::SpinLock::ScopedLockType g (recQLock); const auto w = recFifo.write (1); if (w.blockSize1 > 0) recQ[(size_t) w.startIndex1] = c; }
+    std::atomic<int> recNextTake { 1 }, recTakeA { 0 }, recSaidA { 0 }, recSaidTakeA { 0 }, recSaidN { 0 }, recUndoLaneA { -1 };
+    void recSay (int said, int take)            { recSaidA.store (said); recSaidTakeA.store (take); recSaidN.fetch_add (1); }
+    struct TakeKept { int take = 0, lane = -1; Pattern before, after; } lastKept;     // (audio thread: the last kept take, to undo)
     std::atomic<double> recStartA { 0.0 }, recEndA { 0.0 }, recHeardA { 0.0 };
     struct Rec
     {
-        int state = 0, lane = -1, len = 16, notes = 0;
+        int state = 0, lane = -1, len = 16, notes = 0, take = 0;
         bool startSet = false, tail = false;              // tail: the take is over, the notes still held in it are let go when they are
         int64_t start = 0;
         Pattern backup;

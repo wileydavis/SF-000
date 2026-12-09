@@ -1061,6 +1061,11 @@ no input, so the lane is silent there.
   ends it as a press would. Armed while the clock is stopped, it begins at RUN.
 - One take at a time. The take replaces the lane's steps and their locks; snapshots keep the old
   ones. GROOVE then plays the take as it plays any steps.
+- **Each take is its own** (hundred and fortieth build): REC pressed on another lane while a take
+  is under way says BUSY and ends nothing (it used to end the other take). A controller arms,
+  cancels, finishes and undoes by the take it started, so two hands never end each other's. The
+  last kept take of a lane can be undone (its steps as they were before it), unless they have been
+  changed since: then it is refused, and nothing you did after it is put back over.
 
 ### GROOVE, AMOUNT, LIFE and FEEL: a table of grooves to sweep (hundred and thirty-third build)
 
@@ -1310,6 +1315,12 @@ a key makes the slot that effect and the knobs come back. The name again puts th
   fader sounds as it did). Right up is +6 dB. Right down is silence. Double-click: back to
   0 dB. The bar beside each is its level after the fader, with a mark at 0 dB; the lanes'
   bars on the master's display are after the fader too.
+- **MASTER** (hundred and fortieth build), the row's last cell, is the **final output's own
+  fader**, after the whole master chain (EQ, GAIN, TAPE, COMP, LIMIT), which it does not
+  touch: right up is as it comes, right down silence, its travel the cube of its place (half
+  way is -18 dB). It is on the outputs and on the REC key's mix (a fade you play is recorded);
+  not on the stems, the audio a snapshot keeps, a print (made at unity) or the headphones'
+  cue. It is not DUB's fader. A set from before it opens with it right up.
 - **The mix is the set's, and no snapshot's**: a recall leaves the faders where they are, and
   they are written with the set as the master's compressor is. A set from before there was a
   mix opens with every fader at 0 dB.
@@ -2276,6 +2287,37 @@ CLEAN SLATE (always first in the library) puts every knob where the rig starts i
 and no inserts. INIT is the rig as it first comes up, patterns and all. The other five are what the four
 macro knobs of a new session push toward (ENERGY, BUILD, ACID, DIST) and, all five in a row,
 the stack on knob 5 (TOUR).
+
+### The Grid: six modules (hundred and forty-first build)
+
+The rig of the Grid spec: three EF44s over two EN16s with the PBF4 between them. The profiles,
+how to install them, IDENTIFY and the twin's scenarios are in `controllers/grid/README.md`; every
+control is in `controllers/grid/LABELS.md`. SETUP's E16 line also says how many of the six are
+connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last IDENTIFY report.
+
+- **The mixer** is the twelve EF44 faders: KICK, RUMBLE, CLOSED HAT, OPEN HAT, CLAP, PERC | BASS,
+  LEAD, CHORD, PAD, VOICE, MASTER. The first six are the LEFT bank, the rest RIGHT. MASTER is the
+  output's own fader. A fader whose cap is away from where SF-000 has it writes nothing until it
+  gets there (or passes it): its light ramps the way to move it. Moved on the screen or by a
+  recall, it is picked up again.
+- **An EF44 encoder** turns its lane's SEND A (on MASTER, DUB's level); held and turned, SEND B
+  (SPACE's level). Its press puts the lane on its bank's EN16. A press while that bank's encoders
+  are turning waits until they have been still for a fifth of a second.
+- **An EN16** plays its bank's lane: the lane's twelve panel knobs in their places, then SEND B,
+  LOW, MID, HIGH. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the
+  drum bus, GLIDE and TEMPO (not while an outside clock has the tempo). The presses are the same on
+  every page: RUN/STOP, SNAPSHOT, MORPHS CUE/LIVE, FINE (held: a tenth), MUTE, FILL (held), SET REC
+  (held 0.7 s), NOTE REC (tap: arm, give up, finish; held: give up, or undo the take). FINE held
+  with RUN held a second is STOP AND PANIC. On MASTER, MUTE, FILL and NOTE REC do nothing and say
+  so. The rest (the CUE keys, TAKE, LIVE INPUT, VIEW and the pages) light dim red: still to come.
+- **The PBF4**: its pots are the first four stack knobs, its faders the four macros, both picked
+  up. Its outer buttons are FILL for LEFT's lane and RIGHT's, each held by its own button: the
+  lane is the one it was pressed on, whatever is selected by the time it is let go. The two
+  throws are still to come.
+- **Each module holds its role while it answers.** Two seconds of silence and SF-000 lets go of
+  whatever it held and waits for it to say hello again; another module claiming a role that is
+  taken is refused. Nothing else from the Grid's input is played, so its traffic never reaches a
+  lane as an ordinary CC.
 
 ### MIDI and the E16
 

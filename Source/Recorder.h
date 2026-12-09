@@ -40,6 +40,7 @@ private:
     void begin (int n) noexcept override;
     void track (int index, const float* l, const float* r, int n) noexcept override;
     void end (int n) noexcept override;
+    bool takesOutputMaster() const noexcept override { return true; }      // (the hundred and fortieth build: REC records the mix after MASTER)
     void run() override;                        // the writer's thread
     void timerCallback() override;              // message thread: a full disk or a failed write ends the take
     bool drain();                               // ring to files; false if a write failed

@@ -6,6 +6,7 @@
 //   followed (the ticks, START, CONTINUE and STOP of one input at a time, never the E16's).
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Session.h"
+#include "Grid.h"
 
 namespace sf0
 {
@@ -191,6 +192,8 @@ public:
     // Message thread, 40 times a second: knobs heard, presses, the lane in focus, the rings.
     void service();
     std::function<void (const juce::MidiMessage&)> toE16;      // tests: what would be sent to the E16
+    // (the hundred and forty-first build) the Grid modules' surface: their SysEx protocol, the roles, pickup, feedback
+    Grid& surface()                             { return grid; }
 
 private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
@@ -360,5 +363,14 @@ private:
     void letGo (int lane, bool send);           // under outLock
     void sendOut (const Engine::OutMsg&);
     int scanIn = 0;
+    // The Grid: each input has an endpoint number (its place here) while it is open; frames go back out of the output
+    // of the same name (Grid Twin's two ports are named for their direction: "Grid Twin to Instrument" in, "Instrument to
+    // Grid Twin" out). Nothing else from an input that has spoken the protocol is played: no Grid CC reaches the lanes.
+    Grid grid;
+    static constexpr int kEndpoints = 16;
+    std::array<std::atomic<const void*>, kEndpoints> epIn;
+    std::array<juce::String, kEndpoints> epName;               // (message thread)
+    int endpointOf (const void* source) const;
+    void gridSend (int endpoint, const juce::uint8* data, int size);
 };
 } // namespace sf0

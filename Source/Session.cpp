@@ -5331,6 +5331,12 @@ var Session::stateVar (bool withChips)
     for (auto& m : controlsMore) if (! other->hasProperty (m.name)) other->setProperty (m.name, m.value);
     root->setProperty ("controls", var (other));
     root->setProperty ("activeLane", activeLane);
+    {
+        // (the hundred and fortieth build) the two banks: what each is on, and its page
+        juce::Array<juce::var> bs;
+        for (auto& b : banks) { auto* o = new juce::DynamicObject(); o->setProperty ("target", b.target); o->setProperty ("page", b.page); o->setProperty ("config", b.config); bs.add (juce::var (o)); }
+        root->setProperty ("banks", bs);
+    }
     root->setProperty ("recallNotes", recallNotes);
     {
         bool any = false; for (auto& o : laneOuts) any = any || o.device.isNotEmpty();
@@ -5637,7 +5643,7 @@ void Session::takeState (const var& root)
 {
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
-    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn" };
+    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks" };
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {
@@ -5765,6 +5771,18 @@ void Session::takeState (const var& root)
     }
     else fold = knobsBroughtOver (read, stepped);
     activeLane = juce::jlimit (0, kLanes - 1, (int) root.getProperty ("activeLane", 7));
+    {
+        // the two banks as the set left them (a set from before them: KICK and BASS, PERFORM); one that names a lane not its own is left as it starts
+        banks = { { { surfaceOrder()[0], 0, false, 0 }, { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0 } } };
+        if (const auto* bs = root.getProperty ("banks", juce::var()).getArray())
+            for (int k = 0; k < kBanks && k < bs->size(); ++k)
+            {
+                const auto& v = bs->getReference (k);
+                if (const int tg = (int) v.getProperty ("target", -1); bankMayHold (k, tg)) banks[(size_t) k].target = tg;
+                banks[(size_t) k].page = juce::jlimit (0, 63, (int) v.getProperty ("page", 0));
+                banks[(size_t) k].config = (bool) v.getProperty ("config", false);
+            }
+    }
     recallNotes = (bool) root.getProperty ("recallNotes", true);
     laneOuts = laneOutsFromVar (root.getProperty ("laneOut", var()));
     applyLaneOuts();

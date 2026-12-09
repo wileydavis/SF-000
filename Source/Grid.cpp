@@ -1,0 +1,741 @@
+#include "Grid.h"
+#include "Recorder.h"
+#include <cstring>
+
+namespace sf0
+{
+using namespace gridwire;
+
+// ============================================================================================ codec
+namespace gridcodec
+{
+bool isOurs (const juce::uint8* d, int size)
+{
+    return d != nullptr && size >= 4 && d[0] == 0xF0 && d[1] == kId[0] && d[2] == kId[1] && d[3] == kId[2];
+}
+
+bool decode (const juce::uint8* d, int size, Frame& f, int* version)
+{
+    if (! isOurs (d, size) || size < 15 || size > kMaxFrame || d[size - 1] != 0xF7) return false;
+    for (int i = 1; i < size - 1; ++i) if (d[i] > 127) return false;
+    const int len = d[12];
+    if (len > kMaxPayload || size != 15 + len) return false;
+    int c = 0;
+    for (int i = 4; i <= 12 + len; ++i) c += d[i];
+    if ((c & 127) != d[13 + len]) return false;
+    if (version != nullptr) *version = d[4];
+    else if (d[4] != kVersion) return false;
+    f.op = d[5]; f.role = d[6];
+    f.session = d[7] | (d[8] << 7) | (d[9] << 14);
+    f.seq = d[10] | (d[11] << 7);
+    f.length = len;
+    for (int i = 0; i < len; ++i) f.payload[(size_t) i] = d[13 + i];
+    return true;
+}
+
+int encode (const Frame& f, juce::uint8* o)
+{
+    const int len = juce::jlimit (0, kMaxPayload, f.length);
+    int n = 0;
+    o[n++] = 0xF0; o[n++] = kId[0]; o[n++] = kId[1]; o[n++] = kId[2];
+    o[n++] = (juce::uint8) kVersion;
+    o[n++] = (juce::uint8) (f.op & 127);
+    o[n++] = (juce::uint8) (f.role & 127);
+    o[n++] = (juce::uint8) (f.session & 127); o[n++] = (juce::uint8) ((f.session >> 7) & 127); o[n++] = (juce::uint8) ((f.session >> 14) & 127);
+    o[n++] = (juce::uint8) (f.seq & 127); o[n++] = (juce::uint8) ((f.seq >> 7) & 127);
+    o[n++] = (juce::uint8) len;
+    for (int i = 0; i < len; ++i) o[n++] = (juce::uint8) (f.payload[(size_t) i] & 127);
+    int c = 0;
+    for (int i = 4; i < n; ++i) c += o[i];
+    o[n++] = (juce::uint8) (c & 127);
+    o[n++] = 0xF7;
+    return n;
+}
+} // namespace gridcodec
+
+// ============================================================================================ Grid
+namespace
+{
+    char kindOf (int role, int e)
+    {
+        const char* k = kKinds[(int) kRoleTable[role].module];
+        return e >= 0 && e < (int) std::strlen (k) ? k[e] : 0;
+    }
+    int elements (int role) { return (int) std::strlen (kKinds[(int) kRoleTable[role].module]); }
+    constexpr float kStep = 1.0f / 80.0f;               // one detent, unaccelerated: four turns of a 20-detent EN16 end to end
+    constexpr juce::uint32 kQuietMs = 200, kFlashMs = 600;
+    const char* const kModName[3] = { "EF44", "EN16", "PBF4" };
+    const char* const kEvName[8] = { "SETUP", "MOVE", "TURN", "PRESS", "UTILITY", "?", "TIMER", "ENDLESS" };
+}
+
+Grid::Grid (Engine& e, Session& s) : engine (e), ses (s)
+{
+    for (auto& g : gridEp) g = false;
+    // the manifest's faders and the session's surface are one order
+    for (int k = 0; k < kLanes; ++k) jassert (juce::String (lanes()[(size_t) Session::surfaceOrder()[(size_t) k]].slug) == kFaderSlug[k]);
+}
+
+int Grid::ownerOf (int r, int e)
+{
+    if (r == rPerformance && (e == 8 || e == 11)) return kOwnerBase + (e - 8);
+    if (r == rBankLeft && e == 9) return kOwnerBase + 4;
+    if (r == rBankRight && e == 9) return kOwnerBase + 5;
+    return -1;
+}
+
+int Grid::faderTarget (int slot)
+{
+    if (slot < 0 || slot >= kFaders) return -1;
+    return slot < kLanes ? Session::surfaceOrder()[(size_t) slot] : Session::kMasterTarget;
+}
+
+bool Grid::fromWire (int endpoint, const juce::uint8* data, int size, juce::uint32 nowMs)
+{
+    if (! gridcodec::isOurs (data, size)) return false;
+    Event ev;
+    ev.endpoint = endpoint; ev.at = nowMs == 0 ? 1u : nowMs;
+    if (! gridcodec::decode (data, size, ev.f, &ev.version)) { dropped.fetch_add (1); return true; }
+    // (only a whole frame makes an input a Grid's: a stray message that merely starts like one does not shut out its CCs)
+    if (endpoint >= 0 && endpoint < (int) gridEp.size()) gridEp[(size_t) endpoint] = true;
+    const juce::SpinLock::ScopedLockType g (qLock);
+    if (qN < kQueue) q[(size_t) qN++] = ev;
+    else { dropped.fetch_add (1); overflow = true; }
+    return true;
+}
+
+bool Grid::isGridEndpoint (int endpoint) const
+{
+    return endpoint >= 0 && endpoint < (int) gridEp.size() && gridEp[(size_t) endpoint].load();
+}
+
+void Grid::endpointGone (int endpoint)
+{
+    // (message thread: Midi's scan)
+    for (int r = 0; r < kRoles; ++r)
+        if (leases[(size_t) r].held && leases[(size_t) r].endpoint == endpoint) lose (r, "GONE");
+    if (endpoint >= 0 && endpoint < (int) gridEp.size()) gridEp[(size_t) endpoint] = false;
+}
+
+Grid::RoleView Grid::role (int r) const
+{
+    RoleView v;
+    if (r < 0 || r >= kRoles) return v;
+    const auto& L = leases[(size_t) r];
+    v.held = L.held; v.ready = L.ready; v.endpoint = L.endpoint; v.page = L.page; v.x = L.x; v.y = L.y;
+    v.session = L.session; v.instance = L.instance; v.said = L.said;
+    return v;
+}
+
+juce::String Grid::says() const
+{
+    int held = 0;
+    juce::StringArray why;
+    bool any = false;
+    for (int r = 0; r < kRoles; ++r)
+    {
+        const auto& L = leases[(size_t) r];
+        if (L.held) ++held;
+        else if (L.said.isNotEmpty()) why.add (juce::String (kRoleTable[r].name) + " " + L.said);
+        any = any || L.held || L.said.isNotEmpty();
+    }
+    if (! any && identSaid.isEmpty()) return {};
+    juce::String s = "GRID: " + juce::String (held) + " OF " + juce::String (kRoles) + " MODULES";
+    if (! why.isEmpty()) s << " (" << why.joinIntoString (", ") << ")";
+    if (identSaid.isNotEmpty()) s << "   IDENTIFY: " << identSaid;
+    return s;
+}
+
+int Grid::pickupOf (int r, int e) const
+{
+    if (r < 0 || r >= kRoles || e < 0 || e >= 16) return -1;
+    const auto& c = leases[(size_t) r].ctl[(size_t) e];
+    if (c.caught) return 0;
+    if (c.phys < 0) return -1;
+    const int t = (int) std::lround (absValue (r, e) * 127.0f);
+    return c.phys < t ? 1 : 2;
+}
+
+std::pair<int, int> Grid::fedOf (int r, int e) const
+{
+    if (r < 0 || r >= kRoles || e < 0 || e >= 16) return { -1, -1 };
+    const auto& c = leases[(size_t) r].ctl[(size_t) e];
+    return { c.fedState, c.fedLevel };
+}
+
+// -------------------------------------------------------------------------------------- service
+void Grid::service (juce::uint32 nowMs)
+{
+    now = nowMs == 0 ? 1u : nowMs;
+    std::vector<Event> got;
+    {
+        const juce::SpinLock::ScopedLockType g (qLock);
+        got.assign (q.begin(), q.begin() + qN);
+        qN = 0;
+    }
+    // (the queue overflowed: what was lost may have been a let-go. Every hold of the surface is let go, as if unplugged.)
+    if (overflow.exchange (false))
+        for (int r = 0; r < kRoles; ++r) letGoHolds (r);
+    for (auto& ev : got) take (ev);
+
+    for (int r = 0; r < kRoles; ++r)
+    {
+        auto& L = leases[(size_t) r];
+        if (! L.held) continue;
+        if ((juce::int32) (now - L.heard) > kHostExpiryMs) { lose (r, "SILENT"); continue; }
+        if (! L.ready) continue;
+        // presses held to their threshold
+        if (bankOfRole (r) >= 0)
+            for (int e : { 0, 10, 15 })
+            {
+                auto& c = L.ctl[(size_t) e];
+                if (c.down && ! c.fired && ! c.turned) bankHeld (r, e);
+            }
+        // a fader or pot that was caught, its value since changed by another hand (the screen, a recall): picked up again
+        for (int e = 0; e < elements (r); ++e)
+        {
+            const char k = kindOf (r, e);
+            auto& c = L.ctl[(size_t) e];
+            if ((k == 'f' || k == 'p') && c.caught && c.wrote >= 0.0f && std::abs (absValue (r, e) - c.wrote) > 1.5f / 127.0f) c.caught = false;
+        }
+    }
+    // a selection that waited for its bank's encoders to be still
+    for (int b = 0; b < Session::kBanks; ++b)
+    {
+        auto& h = hands[(size_t) b];
+        if (h.pending >= 0 && now - h.lastTurn >= kQuietMs) { ses.selectTarget (b, h.pending); h.pending = -1; }
+    }
+    for (int r = 0; r < kRoles; ++r)
+        if (leases[(size_t) r].held && leases[(size_t) r].ready) feed (r, false);
+}
+
+void Grid::take (const Event& ev)
+{
+    const auto& f = ev.f;
+    now = ev.at;
+    if (ev.version != kVersion)
+    {
+        // another protocol's profile: told so, and nothing else
+        if (f.op == opHello && f.length >= 5)
+            reply (f.role, ev.endpoint, opReject, { f.payload[0], f.payload[1], f.payload[2], f.payload[3], f.payload[4], rjProtocolVersion }, 0, 0);
+        return;
+    }
+    if (f.op == opHello) { hello (ev); return; }
+    if (f.op == opIdent)
+    {
+        if (f.length >= 4)
+            identSaid = juce::String (f.payload[0] < 3 ? kModName[f.payload[0]] : "?") + " ELEMENT " + juce::String (f.payload[1])
+                      + " " + (f.payload[2] < 8 ? kEvName[f.payload[2]] : "?") + " " + juce::String (f.payload[3]);
+        juce::Logger::writeToLog ("SF-000 GRID IDENTIFY: " + identSaid);
+        return;
+    }
+    if (f.op >= 64 || f.role < 0 || f.role >= kRoles) return;          // (a host's frame, heard back; or no role)
+    auto& L = leases[(size_t) f.role];
+    // (a module still beating in a session SF-000 does not know, as after SF-000 restarts: asked to say HELLO now,
+    // not two seconds from now)
+    if (! L.held && f.op == opBeat && f.session != 0) { reply (f.role, ev.endpoint, opResync, {}, 0, 0); return; }
+    if (! L.held || ev.endpoint != L.endpoint || f.session != L.session) return;      // stale: another session's
+    if (L.pseq >= 0)
+    {
+        const int d = (f.seq - L.pseq) & 16383;
+        if (d == 0 || d >= kSeqWindow) return;                          // old, or said twice
+    }
+    L.pseq = f.seq;
+    L.heard = ev.at;
+    const int r = f.role;
+    switch (f.op)
+    {
+        case opObserve:
+        {
+            const int n = f.length > 0 ? f.payload[0] : 0;
+            if (f.length != 1 + 2 * n) return;
+            for (int i = 0; i < n; ++i)
+            {
+                const int e = f.payload[(size_t) (1 + 2 * i)], v = f.payload[(size_t) (2 + 2 * i)];
+                if (e >= elements (r)) continue;
+                auto& c = L.ctl[(size_t) e];
+                const char k = kindOf (r, e);
+                if (k == 'f' || k == 'p')
+                {
+                    c.phys = v;
+                    c.caught = std::abs (v - (int) std::lround (absValue (r, e) * 127.0f)) <= 1;
+                }
+                else if (v >= 64) { c.mustRelease = true; c.down = false; }
+            }
+            return;
+        }
+        case opReady:   L.ready = true; L.said = {}; feed (r, true); return;
+        case opInput:   if (L.ready && f.length == 3 && f.payload[0] == r) input (r, f.payload[1], f.payload[2]); return;
+        case opBeat:    reply (r, L.endpoint, opAck, {}, L.session, L.hseq = (L.hseq + 1) & 16383); return;
+        default:        return;
+    }
+}
+
+void Grid::hello (const Event& ev)
+{
+    const auto& f = ev.f;
+    const auto& p = f.payload;
+    if (f.length != 15) return;
+    const juce::int64 inst = (juce::int64) p[0] | ((juce::int64) p[1] << 7) | ((juce::int64) p[2] << 14) | ((juce::int64) p[3] << 21) | ((juce::int64) p[4] << 28);
+    const auto i5 = { (int) p[0], (int) p[1], (int) p[2], (int) p[3], (int) p[4] };
+    auto refuse = [&] (int why)
+    {
+        reply (f.role, ev.endpoint, opReject, { p[0], p[1], p[2], p[3], p[4], why }, 0, 0);
+    };
+    const int r = f.role;
+    if (r < 0 || r >= kRoles) { refuse (rjUnknownRole); return; }
+    auto& L = leases[(size_t) r];
+    const std::uint32_t hash = (std::uint32_t) (p[6] | (p[7] << 7) | (p[8] << 14) | (p[9] << 21));
+    if (p[5] != kProfileRevision || hash != kRoleTable[r].hash || p[10] != (int) kRoleTable[r].module)
+    {
+        refuse (rjProfileMismatch);
+        if (! L.held) L.said = "PROFILE MISMATCH: INSTALL REVISION " + juce::String (kProfileRevision);
+        return;
+    }
+    const int x = p[13] - 64, y = p[14] - 64;
+    const bool alive = L.held && (juce::int32) (ev.at - L.heard) <= kHostExpiryMs;
+    if (alive && (L.endpoint != ev.endpoint || L.instance != inst || L.x != x || L.y != y))
+    {
+        refuse (rjRoleTaken);            // another module has it (or a copy of this one, somewhere else)
+        return;
+    }
+    if (L.held) letGoHolds (r);         // the same module again (a new page, a restart): what it held is let go
+    const auto said = L.said;
+    L = Lease();
+    L.held = true; L.endpoint = ev.endpoint; L.instance = inst; L.page = p[11]; L.x = x; L.y = y;
+    L.pseq = f.seq; L.heard = ev.at;
+    L.session = 1 + rnd.nextInt ((1 << 21) - 1);
+    L.said = said;
+    gridcodec::Frame w;
+    w.op = opWelcome; w.role = r; w.session = L.session; w.seq = L.hseq = 1; w.length = 0;
+    for (int v : i5) w.payload[(size_t) w.length++] = (juce::uint8) v;
+    sendFrame (L.endpoint, w);
+}
+
+void Grid::reply (int r, int endpoint, int op, std::initializer_list<int> payload, int session, int seq)
+{
+    gridcodec::Frame f;
+    f.op = op; f.role = r; f.session = session; f.seq = seq;
+    for (int v : payload) if (f.length < kMaxPayload) f.payload[(size_t) f.length++] = (juce::uint8) (v & 127);
+    sendFrame (endpoint, f);
+}
+
+void Grid::sendFrame (int endpoint, const gridcodec::Frame& f)
+{
+    std::array<juce::uint8, kMaxFrame> out {};
+    const int n = gridcodec::encode (f, out.data());
+    if (send) send (endpoint, out.data(), n);
+}
+
+void Grid::lose (int r, const juce::String& why)
+{
+    letGoHolds (r);
+    auto& L = leases[(size_t) r];
+    L = Lease();
+    L.said = why;
+}
+
+void Grid::letGoHolds (int r)
+{
+    auto& L = leases[(size_t) r];
+    for (int e = 0; e < 16; ++e)
+    {
+        if (const int o = ownerOf (r, e); o >= 0) engine.releaseOwner (o);
+        auto& c = L.ctl[(size_t) e];
+        c.down = false; c.fired = false; c.turned = false;
+    }
+    if (const int b = bankOfRole (r); b >= 0) hands[(size_t) b].fineBy = 0;
+}
+
+void Grid::refused (int r, int e)
+{
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    c.flash = stUnavailable; c.flashUntil = now + kFlashMs;
+}
+
+// ------------------------------------------------------------------------------------------ input
+void Grid::input (int r, int cc, int v)
+{
+    const int mod = (int) kRoleTable[r].module;
+    int e = -1, what = 0;                   // 1 turn, 2 press, 3 move
+    if (mod == modEF44)
+    {
+        if (cc >= 20 && cc < 24) { e = cc - 20; what = 1; }
+        else if (cc >= 40 && cc < 44) { e = cc - 40; what = 2; }
+        else if (cc >= 60 && cc < 64) { e = 4 + cc - 60; what = 3; }
+    }
+    else if (mod == modEN16)
+    {
+        if (cc >= 20 && cc < 36) { e = cc - 20; what = 1; }
+        else if (cc >= 40 && cc < 56) { e = cc - 40; what = 2; }
+    }
+    else
+    {
+        if (cc >= 20 && cc < 24) { e = cc - 20; what = 3; }
+        else if (cc >= 60 && cc < 64) { e = 4 + cc - 60; what = 3; }
+        else if (cc >= 40 && cc < 44) { e = 8 + cc - 40; what = 2; }
+    }
+    if (e < 0) return;
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    if (what == 1)
+    {
+        const int delta = v < 64 ? v : v - 128;
+        if (delta == 0) return;
+        if (mod == modEF44) mixTurn (r, e, delta); else bankTurn (r, e, delta);
+        return;
+    }
+    if (what == 3) { absMove (r, e, v); return; }
+    const bool down = v >= 64;
+    if (c.mustRelease) { if (! down) c.mustRelease = false; return; }     // held when it came: its let-go is no press
+    if (down == c.down) return;                                            // (an edge said twice)
+    c.down = down;
+    if (down) { c.downAt = now; c.turned = false; c.fired = false; }
+    if (mod == modEF44) mixPress (r, e, down);
+    else if (mod == modEN16) bankPress (r, e, down);
+    else perfPress (r, e, down);
+}
+
+int Grid::stepAcc (Ctl& c, int delta) const
+{
+    const auto dt = now - c.lastTurnAt;
+    c.lastTurnAt = now;
+    const int mult = dt < 30u ? 3 : dt < 80u ? 2 : 1;
+    return delta * mult;
+}
+
+void Grid::nudge (int ctl, int delta, int r, int e, bool fine)
+{
+    if (ctl < 0 || ctl >= cx::kCount) return;
+    const auto& k = engine.control (ctl);
+    if (! k.used || k.kind == Kind::Hold) return;          // (a momentary is never a turn)
+    const float cur = ses.value (ctl);
+    float v = cur;
+    if (k.kind == Kind::List)
+    {
+        const int n = k.steps();
+        if (n < 2) return;
+        const int at = juce::jlimit (0, n - 1, (int) std::lround (cur * (float) (n - 1)) + delta);
+        v = (float) at / (float) (n - 1);
+    }
+    else if (k.kind == Kind::Toggle) v = delta > 0 ? 1.0f : 0.0f;
+    else
+    {
+        auto& c = leases[(size_t) r].ctl[(size_t) e];
+        v = fine ? cur + (float) delta * kStep * 0.1f : cur + (float) stepAcc (c, delta) * kStep;
+    }
+    v = juce::jlimit (0.0f, 1.0f, v);
+    if (v == cur) return;
+    ses.moved (ctl, 1);
+    ses.userSet (ctl, v);
+}
+
+void Grid::nudgeMix (int fader, int delta, int r, int e)
+{
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    const float v = juce::jlimit (0.0f, 1.0f, engine.mixFader (fader) + (float) stepAcc (c, delta) * kStep);
+    ses.setupByHand (Engine::Target { Engine::kMixPage, 0, 0 }, Engine::mixId (fader), v);
+}
+
+void Grid::select (int bank, int target)
+{
+    if (! Session::bankMayHold (bank, target)) return;
+    auto& h = hands[(size_t) bank];
+    if (now - h.lastTurn < kQuietMs) { h.pending = target; return; }       // its encoders are moving: when they stop
+    h.pending = -1;
+    ses.selectTarget (bank, target);
+}
+
+// EF44: turn SEND A (DUB return LEVEL on MASTER); press selects; held and turned, SEND B (SPACE return LEVEL)
+void Grid::mixTurn (int r, int e, int delta)
+{
+    const int target = faderTarget (r * 4 + e);
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    if (c.down) c.turned = true;
+    if (target == Session::kMasterTarget) nudgeMix (c.down ? Engine::kMixSpace : Engine::kMixDub, delta, r, e);
+    else nudge (cx::lane (target, c.down ? cx::kSendB : cx::kSendA), delta, r, e, false);
+}
+
+void Grid::mixPress (int r, int e, bool down)
+{
+    if (! down) return;
+    const int target = faderTarget (r * 4 + e);
+    select (Session::bankOf (target), target);
+}
+
+float Grid::absValue (int r, int e) const
+{
+    if (r <= rMixRight && e >= 4)
+    {
+        const int target = faderTarget (r * 4 + e - 4);
+        return target == Session::kMasterTarget ? engine.outputMaster() : engine.mixFader (target);
+    }
+    if (r == rPerformance && e < 8) return engine.target (cx::kSnap + (e < 4 ? Session::kMacroKnobs + e : e - 4));
+    return 0.0f;
+}
+
+void Grid::absWrite (int r, int e, float v)
+{
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    c.wrote = v;
+    if (r <= rMixRight && e >= 4)
+    {
+        const int target = faderTarget (r * 4 + e - 4);
+        ses.setupByHand (Engine::Target { Engine::kMixPage, 0, 0 }, target == Session::kMasterTarget ? juce::String (Engine::kOutputMasterId) : Engine::mixId (target), v);
+    }
+    else if (r == rPerformance && e < 8)
+        ses.userSet (cx::kSnap + (e < 4 ? Session::kMacroKnobs + e : e - 4), v);     // pots: the first four stack knobs (MORPH); faders: the macros
+}
+
+// A fader or pot: nothing is written until the cap reaches SF-000's value (within a step) or crosses it.
+void Grid::absMove (int r, int e, int v)
+{
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    const int t = (int) std::lround (absValue (r, e) * 127.0f);
+    const int was = c.phys;
+    c.phys = v;
+    if (! c.caught)
+    {
+        const bool near = std::abs (v - t) <= 1;
+        const bool crossed = was >= 0 && ((was - t) < 0) != ((v - t) < 0);
+        if (! near && ! crossed) return;
+        c.caught = true;
+    }
+    absWrite (r, e, (float) v / 127.0f);
+}
+
+// EN16: PERFORM for the bank's lane (the lane's twelve panel knobs, SEND B, LOW, MID, HIGH), or the MASTER page
+void Grid::bankTurn (int r, int e, int delta)
+{
+    const int b = bankOfRole (r);
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    if (c.down)
+    {
+        if (c.fired) return;                     // a long press fired: this encoder turns nothing till let go
+        c.turned = true;
+    }
+    hands[(size_t) b].lastTurn = now;
+    const bool fine = hands[(size_t) b].fineBy != 0;
+    const int target = ses.banks[(size_t) b].target;
+    if (target >= 0 && target < kLanes)
+    {
+        static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
+        nudge (cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]), delta, r, e, fine);
+        return;
+    }
+    if (target != Session::kMasterTarget) return;
+    if (e < kLanes) { nudge (cx::lane (Session::surfaceOrder()[(size_t) e], 10), delta, r, e, fine); return; }    // (place 11: FILTER)
+    if (e == 11) { nudgeMix (Engine::kMixDub, delta, r, e); return; }
+    if (e == 12) { nudgeMix (Engine::kMixSpace, delta, r, e); return; }
+    if (e == 13) { nudgeMix (Engine::kMixBus, delta, r, e); return; }
+    if (e == 14) { nudge (cx::kGlide, delta, r, e, fine); return; }
+    if (followingClock && followingClock()) { refused (r, e); return; }    // FOLLOWING CLOCK: the tempo is the clock's
+    nudge (cx::kTempo, delta, r, e, fine);
+}
+
+void Grid::bankPress (int r, int e, bool down)
+{
+    const int b = bankOfRole (r);
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    const auto& bank = ses.banks[(size_t) b];
+    const bool master = (down ? bank.target : c.target) == Session::kMasterTarget;
+    if (down)
+    {
+        c.bank = b; c.target = bank.target; c.revision = bank.revision;
+        c.take = c.target >= 0 && c.target < kLanes && engine.recLane() == c.target ? engine.recTake() : 0;
+    }
+    switch (e)
+    {
+        case 7: if (down) hands[(size_t) b].fineBy |= 1; else hands[(size_t) b].fineBy &= ~1; return;        // FINE
+        case 9:                                                                                                    // FILL
+            if (down && master) { refused (r, e); return; }
+            if (! master) engine.fillHoldLane (c.target, down, ownerOf (r, e));
+            return;
+        case 2: case 3: case 6: case 11: case 12: case 13: case 14:
+            if (down) refused (r, e);           // (CUE, TAKE, LIVE INPUT, VIEW and the pages: still to come)
+            return;
+        case 5: case 10: return;                // (nothing; SET REC is a hold)
+        default: break;
+    }
+    if (down || c.turned || c.fired) return;    // the rest act as they are let go, if not turned or held
+    switch (e)
+    {
+        case 0: engine.setRunning (! engine.isRunning()); break;
+        case 1: ses.take(); break;
+        case 4: ses.setStackCue (! ses.stackCue); break;
+        case 8:
+            if (master) { refused (r, e); break; }
+            {
+                const int ctl = cx::lane (c.target, cx::kMute);
+                ses.userSet (ctl, ses.value (ctl) > 0.5f ? 0.0f : 1.0f);
+            }
+            break;
+        case 15:
+        {
+            if (master) { refused (r, e); break; }
+            const int lane = c.target, t = c.take;
+            if (t != 0)
+            {
+                if (engine.recTake() == t) { if (engine.recState() == Engine::recArmed) engine.recCancel (t); else engine.recFinish (t); }
+                break;
+            }
+            if (engine.recState() != Engine::recIdle && engine.recLane() != lane) { c.flash = stBusy; c.flashUntil = now + kFlashMs; break; }
+            engine.recArm (lane);
+            break;
+        }
+        default: break;
+    }
+}
+
+void Grid::bankHeld (int r, int e)
+{
+    const int b = bankOfRole (r);
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    const auto held = now - c.downAt;
+    if (e == 0)
+    {
+        // FINE held, and RUN held a second: STOP AND PANIC
+        if (hands[(size_t) b].fineBy == 0 || held < (juce::uint32) kPanicMs) return;
+        c.fired = true;
+        engine.setRunning (false);
+        engine.panic();
+        for (int k = 0; k < kRoles; ++k) letGoHolds (k);
+        return;
+    }
+    if (held < (juce::uint32) kHoldMs) return;
+    c.fired = true;
+    if (e == 10)
+    {
+        if (recorder == nullptr) { refused (r, e); return; }
+        if (recorder->recording()) recorder->stop(); else recorder->start();
+        return;
+    }
+    if (e == 15)
+    {
+        if (c.target == Session::kMasterTarget) { refused (r, e); return; }
+        // the take it was pressed on: given up if it is still under way, or undone if it was kept
+        if (c.take != 0 && engine.recTake() == c.take) engine.recCancel (c.take);
+        else if (engine.recCanUndo (c.target)) engine.recUndo (c.target, c.take);
+        else refused (r, e);
+    }
+}
+
+// PBF4 buttons: FILL LEFT, DUB THROW LEFT, SPACE THROW RIGHT, FILL RIGHT. Each its own owner; the lane pinned as it went down.
+void Grid::perfPress (int r, int e, bool down)
+{
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    if (e == 9 || e == 10) { if (down) refused (r, e); return; }    // (the throws: still to come)
+    const int b = e == 8 ? 0 : 1;
+    if (down)
+    {
+        c.target = ses.banks[(size_t) b].target;
+        if (c.target == Session::kMasterTarget || c.target < 0 || c.target >= kLanes) { c.target = -1; refused (r, e); return; }
+        engine.fillHoldLane (c.target, true, ownerOf (r, e));
+        return;
+    }
+    if (c.target >= 0) engine.fillHoldLane (c.target, false, ownerOf (r, e));
+    c.target = -1;
+}
+
+// --------------------------------------------------------------------------------------- feedback
+std::pair<int, int> Grid::want (int r, int e) const
+{
+    const auto& L = leases[(size_t) r];
+    const auto& c = L.ctl[(size_t) e];
+    if (c.flashUntil != 0 && (juce::int32) (c.flashUntil - now) > 0) return { c.flash, 0 };
+    const char k = kindOf (r, e);
+    auto level = [] (float v, int lo, int span) { return lo + (int) std::lround (juce::jlimit (0.0f, 1.0f, v) * (float) span); };
+    if (k == 'f' || k == 'p')
+    {
+        const int t = (int) std::lround (absValue (r, e) * 127.0f);
+        if (! c.caught && c.phys >= 0) return { c.phys < t ? stPickupUp : stPickupDown, t };
+        if (r == rPerformance && e < 4) return { ses.stackCue ? stCue : stLive, t };
+        if (r == rPerformance) return { stLive, t };
+        return { stLevel, t };
+    }
+    if (r <= rMixRight)
+    {
+        const int target = faderTarget (r * 4 + e);
+        if (ses.banks[0].target == target) return { stSelLeft, 0 };
+        if (ses.banks[1].target == target) return { target == Session::kMasterTarget ? stMaster : stSelRight, 0 };
+        const float v = target == Session::kMasterTarget ? engine.mixFader (Engine::kMixDub) : engine.target (cx::lane (target, cx::kSendA));
+        return { stLevel, level (v, 4, 30) };
+    }
+    if (r == rPerformance)
+    {
+        if (e == 9 || e == 10) return { stUnavailable, 0 };
+        const int o = ownerOf (r, e);
+        bool mine = false;
+        for (int l = 0; l < kLanes; ++l) mine = mine || (engine.fillOwnersLane (l) & (1u << o)) != 0;
+        return { mine ? stHold : stLevel, 8 };
+    }
+    // an EN16
+    const int b = bankOfRole (r);
+    const int target = ses.banks[(size_t) b].target;
+    const bool master = target == Session::kMasterTarget;
+    switch (e)
+    {
+        case 15:
+            if (master) return { stUnavailable, 0 };
+            if (engine.recLane() == target && engine.recState() == Engine::recTaking) return { stTaking, 0 };
+            if (engine.recLane() == target && engine.recState() == Engine::recArmed) return { stArmed, 0 };
+            break;
+        case 9:
+            if (master) return { stUnavailable, 0 };
+            if ((engine.fillOwnersLane (target) & (1u << ownerOf (r, e))) != 0) return { stHold, 0 };
+            break;
+        case 8:
+            if (master) return { stUnavailable, 0 };
+            if (engine.target (cx::lane (target, cx::kMute)) > 0.5f) return { stHold, 0 };
+            break;
+        case 10: if (recorder != nullptr && recorder->recording()) return { stTaking, 0 }; break;
+        case 7: if (hands[(size_t) b].fineBy != 0) return { stFine, 0 }; break;
+        case 4: return { ses.stackCue ? stCue : stLive, 0 };
+        default: break;
+    }
+    // the value the encoder turns
+    float v = 0.0f;
+    if (target >= 0 && target < kLanes)
+    {
+        static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
+        v = engine.target (cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]));
+    }
+    else if (master)
+    {
+        if (e < kLanes) v = engine.target (cx::lane (Session::surfaceOrder()[(size_t) e], 10));
+        else if (e == 11) v = engine.mixFader (Engine::kMixDub);
+        else if (e == 12) v = engine.mixFader (Engine::kMixSpace);
+        else if (e == 13) v = engine.mixFader (Engine::kMixBus);
+        else v = engine.target (e == 14 ? cx::kGlide : cx::kTempo);
+    }
+    return { stLevel, level (v, 4, 40) };
+}
+
+void Grid::feed (int r, bool all)
+{
+    auto& L = leases[(size_t) r];
+    gridcodec::Frame f;
+    f.op = opFeedback; f.role = r; f.session = L.session;
+    auto flush = [&]
+    {
+        if (f.length <= 1) return;
+        L.hseq = (L.hseq + 1) & 16383;
+        f.seq = L.hseq;
+        sendFrame (L.endpoint, f);
+        f.length = 1; f.payload[0] = 0;
+    };
+    int n = 0;
+    f.length = 1;
+    for (int e = 0; e < elements (r); ++e)
+    {
+        auto& c = L.ctl[(size_t) e];
+        const auto w = want (r, e);
+        if (! all && w.first == c.fedState && w.second == c.fedLevel) continue;
+        c.fedState = w.first; c.fedLevel = w.second;
+        f.payload[(size_t) f.length++] = (juce::uint8) e;
+        f.payload[(size_t) f.length++] = (juce::uint8) w.first;
+        f.payload[(size_t) f.length++] = (juce::uint8) juce::jlimit (0, 127, w.second);
+        f.payload[0] = (juce::uint8) ++n;
+        if (n == 33) { flush(); n = 0; }
+    }
+    flush();
+}
+} // namespace sf0

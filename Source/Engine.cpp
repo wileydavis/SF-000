@@ -1309,16 +1309,20 @@ void Engine::recWrite (int l)
 void Engine::recTick (double spb, int n, bool run)
 {
     juce::ignoreUnused (n);
-    const int req = recReq.exchange (-1);
     const double lagBeats = recLagMs() * blockBpm / 60000.0;
     const double heardNow = (ppq - lagBeats) / kStepBeats;
-    if (req >= 0 && req < kLanes)
+    // the commands, in the order they were given
+    for (;;)
     {
-        if (srec.state == recIdle)
+        const auto r = recFifo.read (1);
+        if (r.blockSize1 <= 0) break;
+        const RecCmd cmd = recQ[(size_t) r.startIndex1];
+        if (cmd.kind == 0 && cmd.lane >= 0 && cmd.lane < kLanes)
         {
-            auto& ln = lane[(size_t) req];
+            if (srec.state != recIdle) { recSay (rsBusy, cmd.take); continue; }
+            auto& ln = lane[(size_t) cmd.lane];
             srec = Rec();
-            srec.state = recArmed; srec.lane = req;
+            srec.state = recArmed; srec.lane = cmd.lane; srec.take = cmd.take;
             srec.len = juce::jlimit (1, kMaxSteps, ln.player.pat.length);
             srec.backup = ln.player.pat;
             std::fill (srec.openAt.begin(), srec.openAt.end(), -1.0);
@@ -1329,10 +1333,27 @@ void Engine::recTick (double spb, int n, bool run)
             ln.player.quietFrom = std::numeric_limits<int64_t>::min(); ln.player.quietTo = std::numeric_limits<int64_t>::max();
             ln.stopReq = true;      // (the hundred and thirty-seventh build: its releases written where the lane's MIDI is made, not
                                     // into a buffer about to be cleared; a note sounding as REC was pressed was never let go)
-            recWrite (req);
+            recWrite (cmd.lane);
+            recSay (rsArmed, cmd.take);
         }
-        else if (srec.state == recArmed) recEnd (false);
-        else recEnd (true);
+        else if (cmd.kind == 1 || cmd.kind == 2)
+        {
+            if (srec.state == recIdle || srec.take != cmd.take) continue;       // (not that take: nothing)
+            if (cmd.kind == 2 && srec.state == recTaking) recEnd (true); else recEnd (false);
+        }
+        else if (cmd.kind == 3)
+        {
+            if (lastKept.take == 0 || lastKept.lane != cmd.lane || (cmd.take != 0 && cmd.take != lastKept.take) || srec.state != recIdle) { recSay (rsNotTop, cmd.take); continue; }
+            auto& ln = lane[(size_t) lastKept.lane];
+            if (! identicalPattern (ln.player.pat, lastKept.after)) { recSay (rsNotTop, lastKept.take); continue; }     // (changed since: not put back over)
+            ln.player.pat = lastKept.before;
+            ln.player.quietFrom = ln.player.quietTo = 0;
+            srec.tail = false;
+            recWrite (lastKept.lane);
+            recSay (rsUndone, lastKept.take);
+            lastKept = TakeKept();
+            recUndoLaneA.store (-1);
+        }
     }
     if (srec.state == recArmed && run)
     {
@@ -1357,7 +1378,7 @@ void Engine::recTick (double spb, int n, bool run)
         auto& pl = lane[(size_t) srec.lane].player;
         if ((pl.quietFrom != 0 || pl.quietTo != 0) && (! run || ppq / kStepBeats >= (double) pl.quietTo)) pl.quietFrom = pl.quietTo = 0;
     }
-    recStateA.store (srec.state); recLaneA.store (srec.state == recIdle ? -1 : srec.lane);
+    recStateA.store (srec.state); recLaneA.store (srec.state == recIdle ? -1 : srec.lane); recTakeA.store (srec.state == recIdle ? 0 : srec.take);
     if (srec.state != recIdle && srec.startSet)
     {
         recStartA.store ((double) srec.start * kStepBeats); recEndA.store ((double) (srec.start + srec.len) * kStepBeats);
@@ -1365,6 +1386,21 @@ void Engine::recTick (double spb, int n, bool run)
     }
     recHeardA.store (heardNow * kStepBeats);
     juce::ignoreUnused (spb);
+}
+
+int Engine::recArm (int lane)
+{
+    const int take = recNextTake.fetch_add (1);
+    recCmd ({ 0, lane, take });
+    return take;
+}
+
+void Engine::recPress (int l)
+{
+    // the screen's NOTE REC key: by the state of the lane it is pressed for (never ends another lane's take)
+    const int st = recStateA.load(), on = recLaneA.load(), take = recTakeA.load();
+    if (st == recIdle || on != l) { recArm (l); return; }
+    if (st == recArmed) recCancel (take); else recFinish (take);
 }
 
 void Engine::recNote (const juce::uint8* b, double q)
@@ -1382,6 +1418,7 @@ void Engine::recNote (const juce::uint8* b, double q)
         if (srec.hits[(size_t) i] < 2) st.gate = (float) juce::jlimit (0.1, (double) srec.len, s - srec.openAt[(size_t) note]);
         srec.openAt[(size_t) note] = -1.0;
         recWrite (srec.lane);
+        if (srec.state == recIdle && lastKept.lane == srec.lane && lastKept.take == srec.take) lastKept.after = pat;      // (a late release is part of the take kept)
         if (srec.tail) { bool held = false; for (auto o : srec.openAt) held = held || o >= 0.0; srec.tail = held; }
         return;
     }
@@ -1441,6 +1478,9 @@ void Engine::recEnd (bool keep)
             }
     }
     else ln.player.pat = srec.backup;       // nothing played, or given up: the steps as they were
+    // (the hundred and fortieth build) what it says, and a kept take kept to be undone
+    if (keep && srec.notes > 0) { lastKept.take = srec.take; lastKept.lane = srec.lane; lastKept.before = srec.backup; lastKept.after = ln.player.pat; recUndoLaneA.store (srec.lane); recSay (rsKept, srec.take); }
+    else recSay (keep ? rsEmpty : rsCancelled, srec.take);
     // the steps play again from where the take ends (or now, given up)
     if (! (keep && srec.notes > 0) || ! srec.startSet) ln.player.quietTo = ln.player.quietFrom = 0;
     recWrite (srec.lane);
@@ -2218,6 +2258,16 @@ Engine::SetupPage Engine::setupPage (Target t) const
             sp.id = mixId (k); sp.name = mixName (k); sp.group = "MIX"; sp.kind = Kind::Knob;
             sp.value = mixFader (k); sp.def = kMixUnity; sp.text = mixText (sp.value);
             sp.grid = 0; sp.cell = k < kLanes ? k : 12 + (k - kLanes);
+            out.push_back (sp);
+        }
+        {
+            // (the hundred and fortieth build) MASTER, the final output's own, in the row's last cell (its law its own: p cubed)
+            SetupParam sp;
+            sp.id = kOutputMasterId; sp.name = "MASTER"; sp.group = "MIX"; sp.kind = Kind::Knob;
+            sp.value = outputMaster(); sp.def = 1.0f;
+            const float g = outputGainOf (sp.value);
+            sp.text = g <= 1.0e-5f ? juce::String ("OFF") : juce::String (20.0f * std::log10 (g), 1) + " DB";
+            sp.grid = 0; sp.cell = 15;
             out.push_back (sp);
         }
         eqList (kLanes, out);
@@ -3283,6 +3333,7 @@ void Engine::setSetup (Target t, const juce::String& id, float v)
     {
         // the mix: a fader, or a band of the master's EQ
         if (const int k = mixOfId (id); k >= 0) { setMixFader (k, v); return; }
+        if (id == kOutputMasterId) { setOutputMaster (v); return; }
         if (int b = 0, w = 0; eqId (id, b, w))
         {
             auto band = eqBand (kLanes, b);
@@ -3365,6 +3416,7 @@ Engine::SetupState Engine::getSetup (Target t) const
     {
         // the mix: every fader, and the master's EQ where it is not as it starts
         for (int k = 0; k < kMixFaders; ++k) st.push_back ({ mixId (k), mixFader (k) });
+        st.push_back ({ kOutputMasterId, outputMaster() });
         if (! eqIsDefault (kLanes))
             for (int b = 0; b < kEqBands; ++b)
             {
@@ -3451,6 +3503,7 @@ void Engine::applySetup (Target t, const SetupState& st)
     {
         // the mix as a set has it: a fader it does not name is as it comes, and so is the master's EQ if it names no band
         for (int k = 0; k < kMixFaders; ++k) mixPlace[(size_t) k] = kMixUnity;
+        outPlace = 1.0f;        // (a set from before MASTER: unity)
         eqReset (kLanes);
         for (auto& kv : st) setSetup (t, kv.first, kv.second);
         return;
@@ -3556,7 +3609,7 @@ void Engine::prepare (double rate, int block)
     prep (*busProc);
     for (int l = 0; l < kLanes; ++l) busWas[(size_t) l] = laneOnBus (l) ? 1.0f : 0.0f;
     transBuf.setSize (2, maxBlock, false, true, true); trans.prepare (sr);
-    for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry }) b->setSize (2, maxBlock, false, true, false);
+    for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry, &postBuf }) b->setSize (2, maxBlock, false, true, false);
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
     cueBuf.clear(); cueNow = nullptr; cueGain = 0.0f; cuePos = 0.0; splitGain = 0.0f;
@@ -4809,7 +4862,28 @@ void Engine::render (juce::AudioBuffer<float>& out)
     }
     idleSaw (idleMaster, juce::Decibels::gainToDecibels (out.getMagnitude (0, n), -100.0f));
     idleFor = run ? 0.0 : idleFor + (double) n / sr;
-    if (rec != nullptr) { rec->track (0, out.getReadPointer (0), out.getReadPointer (1), n); rec->end (n); }
+    // MASTER (the hundred and fortieth build): the output's own gain, ramped from where it was, onto a copy: what the device
+    // plays and what the REC key records, where it takes it; the tape and a print keep the mix as it leaves the chain
+    const bool postWanted = liveOut || (rec != nullptr && rec->takesOutputMaster());
+    if (postWanted)
+    {
+        const float want = outputGainOf (outPlace.load());
+        const float k = 1.0f - std::exp (-1.0f / (0.02f * (float) sr / 4.6f));       // (20 ms to within a percent)
+        float g = outGainNow;
+        for (int i = 0; i < n; ++i)
+        {
+            g += k * (want - g);
+            if (std::abs (g - want) < 1.0e-6f) g = want;
+            postBuf.setSample (0, i, out.getSample (0, i) * g); postBuf.setSample (1, i, out.getSample (1, i) * g);
+        }
+        outGainNow = g;
+    }
+    if (rec != nullptr)
+    {
+        const bool post = postWanted && rec->takesOutputMaster();
+        rec->track (0, post ? postBuf.getReadPointer (0) : out.getReadPointer (0), post ? postBuf.getReadPointer (1) : out.getReadPointer (1), n);
+        rec->end (n);
+    }
     renderCue (n, run, ppq, beats);
     // the tape
     {
@@ -4822,6 +4896,8 @@ void Engine::render (juce::AudioBuffer<float>& out)
         tapePos += n;
         tapeEnd = tapePos;
     }
+    if (liveOut)        // (the device's: what it plays is the mix after MASTER)
+        for (int ch = 0; ch < 2; ++ch) juce::FloatVectorOperations::copy (out.getWritePointer (ch), postBuf.getReadPointer (ch), n);
     if (run) ppq += beats;
     profAll += since (tAll);
     ppqShown = ppq;
@@ -4882,7 +4958,9 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
         juce::AudioBuffer<float> w (work.getArrayOfWritePointers(), 2, n);
         wallMs = calledMs + (double) done * 1000.0 / sr;
         if (! liveFixed) { liveL = inL != nullptr ? inL + done : nullptr; liveR = numIn > 1 && inData[1] != nullptr ? inData[1] + done : nullptr; }      // (LANE IN: IN 1 and IN 2 for this part)
+        liveOut = true;
         render (w);
+        liveOut = false;
         if (inL != nullptr) takeIn (inL + done, inR + done, n, 0);
         devCount.fetch_add (n, std::memory_order_relaxed);
         for (int ch = 0; ch < numOut; ++ch)

@@ -147,6 +147,53 @@ public:
 
     // ---- what the screens show
     int activeLane = 7;
+    // (the hundred and fortieth build) Two banks, each its own hand on the rig, neither the other's. The surface's order (its
+    // faders, its banks, the lane columns on the screen) is not the lanes' own: RUMBLE stands beside KICK (Wiley, Dec 8: "It
+    // might also be helpful to put rumble on lane 2 next to kick, as I often fade them out together."). LEFT holds the
+    // surface's first six, KICK RUMBLE CLOSED HAT OPEN HAT CLAP PERC; RIGHT the other five, BASS LEAD CHORD PAD VOICE, and
+    // MASTER. A lane keeps its own number everywhere else (its MIDI channel, its place in a snapshot). Each bank has the lane
+    // (or MASTER) it is on, its CONFIG page, and whether its EN16 plays PERFORM or that page; every change to what a bank is
+    // on is a new revision, so a gesture begun under one is not carried into another. A bank is never given a lane of the
+    // other's: that is refused, whoever asks.
+    static constexpr int kBanks = 2, kMasterTarget = kLanes, kLeftLanes = 6;
+    // the lanes in the surface's order (slot 0 is fader 1), and where a lane stands in it
+    static const std::array<int, kLanes>& surfaceOrder()
+    {
+        static const std::array<int, kLanes> order = []
+        {
+            static const char* const slugs[kLanes] = { "kick", "rumble", "closed_hat", "open_hat", "clap", "perc", "bass", "lead", "chord", "pad", "voice" };
+            std::array<int, kLanes> o {}; std::array<bool, kLanes> used {};
+            int n = 0;
+            for (auto* sl : slugs) for (int l = 0; l < kLanes; ++l) if (! used[(size_t) l] && juce::String (lanes()[(size_t) l].slug) == sl) { o[(size_t) n++] = l; used[(size_t) l] = true; break; }
+            for (int l = 0; l < kLanes && n < kLanes; ++l) if (! used[(size_t) l]) o[(size_t) n++] = l;      // (any slug not named: after, in its own order)
+            return o;
+        }();
+        return order;
+    }
+    static int surfaceSlot (int lane)   { const auto& o = surfaceOrder(); for (int k = 0; k < kLanes; ++k) if (o[(size_t) k] == lane) return k; return -1; }
+    struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; };
+    std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0 }, { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0 } } };
+    static bool bankMayHold (int bank, int target)
+    {
+        if (target == kMasterTarget) return bank == 1;
+        const int slot = surfaceSlot (target);
+        if (slot < 0) return false;
+        return bank == 0 ? slot < kLeftLanes : bank == 1 && slot >= kLeftLanes;
+    }
+    static int bankOf (int target)      { return target == kMasterTarget ? 1 : surfaceSlot (target) < 0 ? -1 : surfaceSlot (target) < kLeftLanes ? 0 : 1; }
+    bool selectTarget (int bank, int target)        // false: not this bank's to hold
+    {
+        if (! bankMayHold (bank, target)) return false;
+        auto& b = banks[(size_t) bank];
+        if (b.target != target) { b.target = target; ++b.revision; touch(); }
+        return true;
+    }
+    void setBankPage (int bank, int page, bool config)
+    {
+        if (bank < 0 || bank >= kBanks) return;
+        auto& b = banks[(size_t) bank];
+        if (b.page != page || b.config != config) { b.page = juce::jlimit (0, 63, page); b.config = config; ++b.revision; touch(); }
+    }
     int selStep = 6;                    // the selected step of the active lane; -1 none
     // ---- a step's LOCK (Sequencer.h, StepLock; the eighty-eighth build). Every step has a switch of three places:
     // OFF (the step plays at the lane's settings; what it learnt is kept), LEARN (the lane goes on playing as it is

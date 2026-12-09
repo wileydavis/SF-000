@@ -645,8 +645,11 @@ static int pickE16 (const juce::Array<juce::MidiDeviceInfo>& devs)
     return plain >= 0 ? plain : first;
 }
 
-Midi::Midi (Engine& e, Session& s, bool devices) : juce::Thread ("SF-000 clock"), engine (e), ses (s), useDevices (devices)
+Midi::Midi (Engine& e, Session& s, bool devices) : juce::Thread ("SF-000 clock"), engine (e), ses (s), useDevices (devices), grid (e, s)
 {
+    for (auto& p : epIn) p = nullptr;
+    grid.send = [this] (int ep, const juce::uint8* d, int n) { gridSend (ep, d, n); };
+    grid.followingClock = [this] { return followWanted; };
     for (auto& v : latest) v = -1;
     for (auto& v : sent) v = -1;
     for (auto& v : heardAt) v = 0;
@@ -840,6 +843,8 @@ void Midi::scan()
         for (auto& d : ins) there = there || d.identifier == inputs[i]->getIdentifier();
         if (! there)
         {
+            for (int k = 0; k < kEndpoints; ++k)
+                if (epIn[(size_t) k].load() == inputs[i].get()) { epIn[(size_t) k] = nullptr; epName[(size_t) k] = {}; grid.endpointGone (k); }
             if (e16In.load() == inputs[i].get()) e16In = nullptr;
             { const juce::SpinLock::ScopedLockType g (clockSrcLock); if (clockSrc == inputs[i].get()) clockSrc = nullptr; }
             inputs[i]->stop();
@@ -855,6 +860,8 @@ void Midi::scan()
         if (auto in = juce::MidiInput::openDevice (ins[i].identifier, this))
         {
             if (i == e16Idx) e16In = in.get();
+            for (int k = 0; k < kEndpoints; ++k)
+                if (epIn[(size_t) k].load() == nullptr) { epName[(size_t) k] = ins[i].name; epIn[(size_t) k] = in.get(); break; }
             in->start();
             inputs.push_back (std::move (in));
         }
@@ -908,8 +915,31 @@ void Midi::scan()
 }
 
 // ==================================================================================== messages
+int Midi::endpointOf (const void* source) const
+{
+    if (source != nullptr)
+        for (int k = 0; k < kEndpoints; ++k) if (epIn[(size_t) k].load() == source) return k;
+    return -1;
+}
+
+void Midi::gridSend (int endpoint, const juce::uint8* data, int size)
+{
+    if (endpoint < 0 || endpoint >= kEndpoints || size < 2) return;
+    const String in = epName[(size_t) endpoint];
+    const String out = in == "Grid Twin to Instrument" ? String ("Instrument to Grid Twin") : in;
+    const juce::ScopedLock g (outLock);
+    for (auto& o : clockOuts)
+        if (o->getName() == out) { o->sendMessageNow (juce::MidiMessage::createSysExMessage (data + 1, size - 2)); return; }
+}
+
 void Midi::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& m)
 {
+    // The Grid's frames, and nothing else from a Grid's input (its CCs are not the lanes')
+    if (const int ep = endpointOf (source); m.isSysEx())
+    {
+        if (grid.fromWire (ep, m.getRawData(), m.getRawDataSize(), juce::Time::getMillisecondCounter())) return;
+    }
+    else if (grid.isGridEndpoint (ep)) return;
     const bool fromE16 = source != nullptr && source == e16In.load();
     if (m.getRawDataSize() == 1 && ! fromE16)
     {
@@ -1234,6 +1264,7 @@ void Midi::timerCallback()
 
 void Midi::service()
 {
+    grid.service (juce::Time::getMillisecondCounter());
     // what came in since last time
     for (int slot = 0; slot < e16::kSlots; ++slot)
     {

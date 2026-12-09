@@ -363,7 +363,9 @@ public:
         const float wow = c.v (WOW);
         for (auto& f : lo) f.setHz (c.v (LOCUT), sr);
         float inGainTarget = freeze ? 0.0f : (throwOnly ? (throwOn ? 1.0f : 0.0f) : 1.0f);
-        if (throwOn && ! throwOnly) inGainTarget = 1.6f;
+        // (SF-000, the hundred and fortieth build) FREEZE wins over THROW: with INPUT ALWAYS the throw's boost overwrote FREEZE's
+        // nought, and new sound went into a frozen loop
+        if (throwOn && ! throwOnly && ! freeze) inGainTarget = 1.6f;
         auto* L = io.getWritePointer (0); auto* R = io.getWritePointer (1);
         auto* wl = wet.getWritePointer (0); auto* wr = wet.getWritePointer (1);
         const float g = 1.0f + drive * 3.0f, invG = 1.0f / g;

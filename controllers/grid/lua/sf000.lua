@@ -1,0 +1,231 @@
+-- SF-000 Grid helper, protocol 1. One file for all six roles; the System Setup of each profile
+-- says which role, instance and hash it is. Its numbers are checked against
+-- controllers/grid/sf000-grid-v1.json by controllers/grid/tests. Keep it under 15 KB.
+local M = {}
+local VER = 1
+local HELLO, OBSERVE, READY, INPUT, BEAT = 1, 2, 3, 4, 5
+local WELCOME, REJECT, FEEDBACK, ACK, RESYNC = 65, 66, 67, 68, 69
+local LAYER = 1
+local SILENT = 4         -- ticks (of 500 ms) with nothing from SF-000: it has gone
+local PULSE = 100        -- LED ticks a pulse runs before the next tick renews it
+-- state -> r, g, b, pattern (0 steady, 1 slow pulse, 2 fast blink, 3 ramp up, 4 ramp down)
+local PAL = {
+  [0] = {0, 0, 0, 0}, {255, 255, 255, 0}, {0, 170, 255, 0}, {255, 140, 0, 0},
+  {255, 255, 255, 3}, {255, 255, 255, 4}, {170, 0, 255, 0}, {0, 255, 90, 0},
+  {255, 0, 0, 1}, {255, 0, 0, 0}, {255, 0, 0, 2}, {255, 255, 255, 0},
+  {60, 0, 0, 0}, {255, 0, 140, 2}, {255, 230, 0, 2}, {70, 0, 0, 1},
+  {255, 255, 255, 0}, {0, 255, 255, 0},
+}
+local FAULT, NOHOST = 13, 15
+local S
+
+-- what each element is: 'e' encoder (with its press), 'f' fader, 'p' pot, 'b' button
+local KINDS = {[0] = "eeeeffff", "eeeeeeeeeeeeeeee", "ppppffffbbbb"}
+
+local function kind(e) return S.kinds:sub(e + 1, e + 1) end
+local function sevens(v, n)
+  local t = {}
+  for i = 1, n do t[i] = (v >> (7 * (i - 1))) & 127 end
+  return t
+end
+
+local function send(op, p)
+  S.seq = (S.seq + 1) & 16383
+  local f = {240, 125, 83, 71, VER, op, S.role, S.ses & 127, (S.ses >> 7) & 127, (S.ses >> 14) & 127,
+             S.seq & 127, (S.seq >> 7) & 127, #p}
+  for i = 1, #p do f[#f + 1] = p[i] end
+  local c = 0
+  for i = 5, #f do c = c + f[i] end
+  f[#f + 1] = c & 127
+  f[#f + 1] = 247
+  midi_sysex_send(table.unpack(f))
+end
+
+local function clamp7(v) if v < 0 then return 0 elseif v > 127 then return 127 end return v end
+
+local function hello()
+  local p = sevens(S.inst, 5)
+  p[6] = S.rev
+  local h = sevens(S.hash, 4)
+  for i = 1, 4 do p[6 + i] = h[i] end
+  p[11] = S.mod
+  p[12] = page_current()
+  p[13] = module_rotation() & 3
+  p[14] = clamp7(module_position_x() + 64)
+  p[15] = clamp7(module_position_y() + 64)
+  send(HELLO, p)
+end
+
+-- Paint one element. For a fader or pot the level is also SF-000's target: its ghost, not its cap.
+local function paint(e, st, lv)
+  local c = PAL[st] or PAL[FAULT]
+  local k = kind(e)
+  if k == "f" or k == "p" then element[e]:potmeter_value(lv) end
+  local a = element[e]:led_index()
+  led_color(a, LAYER, c[1], c[2], c[3])
+  local pat = c[4]
+  if pat == 0 then
+    local v = 255
+    if st == 1 then v = lv * 2 end
+    led_animation_phase_rate_type(a, LAYER, v, 0, 0)
+    led_timeout(a, LAYER, 0)
+    S.anim[e] = nil
+  else
+    local rate, shape = 2, 3
+    if pat == 2 then rate, shape = 8, 2 elseif pat == 3 then rate, shape = 4, 0 elseif pat == 4 then rate, shape = 4, 1 end
+    led_animation_phase_rate_type(a, LAYER, 0, rate, shape)
+    led_timeout(a, LAYER, PULSE)
+    S.anim[e] = rate
+  end
+  S.led[e] = st
+end
+
+local function paintAll(st)
+  for e = 0, S.n - 1 do paint(e, st, 0) end
+end
+
+local function lost()
+  S.ses, S.admitted, S.ready = 0, false, false
+  paintAll(NOHOST)
+end
+
+-- What is where now: positions of faders and pots, and buttons held. Observation only.
+local function observe()
+  local p = {0}
+  for e = 0, S.n - 1 do
+    local k, v = kind(e), nil
+    if k == "f" or k == "p" then v = element[e]:potmeter_state()
+    elseif S.down[e] then v = 127 end
+    if v ~= nil then
+      p[#p + 1] = e
+      p[#p + 1] = clamp7(v)
+      p[1] = p[1] + 1
+    end
+  end
+  send(OBSERVE, p)
+end
+
+function M.init(self, role, mod, inst, rev, hash)
+  S = {role = role, mod = mod, inst = inst, rev = rev, hash = hash, ses = 0, seq = 0, hseq = -1,
+       admitted = false, ready = false, silent = 0, tick = 0, n = element_count(), kinds = KINDS[mod],
+       down = {}, led = {}, anim = {}, rejected = 0}
+  self.sysexrx_cb = function(s, h, hex) M.rx(hex) end
+  for e = 0, S.n - 1 do
+    local a = element[e]:led_index()
+    for l = 0, 2 do led_color(a, l, 0, 0, 0) led_value(a, l, 0) end
+  end
+  paintAll(NOHOST)
+  timer_start(element_count(), 500)
+  hello()
+end
+
+function M.tick(self)
+  timer_start(element_count(), 500)
+  S.tick = S.tick + 1
+  if S.admitted then
+    S.silent = S.silent + 1
+    if S.silent >= SILENT then
+      lost()
+      hello()
+    else
+      send(BEAT, {page_current()})
+    end
+  elseif S.tick % 2 == 0 then
+    hello()
+  end
+  for e, _ in pairs(S.anim) do led_timeout(element[e]:led_index(), LAYER, PULSE) end
+end
+
+local function newer(seq)
+  if S.hseq < 0 then return true end
+  local d = (seq - S.hseq) & 16383
+  return d > 0 and d < 8192
+end
+
+function M.rx(hex)
+  local n = #hex // 2
+  if n < 15 or n > 115 then return end
+  local b = {}
+  for i = 1, n do
+    local v = tonumber(hex:sub(2 * i - 1, 2 * i), 16)
+    if v == nil then return end
+    b[i] = v
+  end
+  if b[1] ~= 240 or b[n] ~= 247 or b[2] ~= 125 or b[3] ~= 83 or b[4] ~= 71 or b[5] ~= VER then return end
+  local len = b[13]
+  if n ~= 15 + len then return end
+  local c = 0
+  for i = 5, 13 + len do
+    if b[i] > 127 then return end
+    c = c + b[i]
+  end
+  if (c & 127) ~= b[14 + len] then return end
+  local op, role = b[6], b[7]
+  if op < 64 then return end                       -- another module's own frame, heard on the network
+  if role ~= S.role and role ~= 127 then return end
+  local ses = b[8] | (b[9] << 7) | (b[10] << 14)
+  local seq = b[11] | (b[12] << 7)
+  local p = {}
+  for i = 1, len do p[i] = b[13 + i] end
+  if op == RESYNC then
+    if S.admitted then lost() end
+    hello()
+    return
+  end
+  if op == WELCOME or op == REJECT then
+    if len < 5 then return end
+    local inst = 0
+    for i = 1, 5 do inst = inst | (p[i] << (7 * (i - 1))) end
+    if inst ~= S.inst then return end
+    if op == REJECT then
+      lost()
+      S.rejected = p[6] or 0
+      paintAll(FAULT)
+      return
+    end
+    if ses == 0 then return end
+    S.ses, S.admitted, S.ready, S.silent, S.hseq, S.rejected = ses, true, false, 0, seq, 0
+    paintAll(0)
+    observe()
+    send(READY, {})
+    S.ready = true
+    return
+  end
+  if not S.admitted or ses ~= S.ses or not newer(seq) then return end
+  S.hseq, S.silent = seq, 0
+  if op == FEEDBACK then
+    local k = p[1] or 0
+    if len ~= 1 + 3 * k then return end
+    for i = 0, k - 1 do
+      local e, st, lv = p[2 + 3 * i], p[3 + 3 * i], p[4 + 3 * i]
+      if e < S.n then paint(e, st, lv) end
+    end
+  end
+end
+
+-- the controls --------------------------------------------------------------------------------
+local function input(cc, v)
+  if S and S.ready then send(INPUT, {S.role, cc, v & 127}) end
+end
+
+function M.turn(self)
+  local e = self:element_index()
+  local v = self:encoder_value()
+  if v ~= 0 then input(20 + e, v) end
+end
+
+function M.press(self)
+  local e = self:element_index()
+  local v = self:button_value()
+  S.down[e] = v > 0 or nil
+  if kind(e) == "b" then input(40 + e - 8, v) else input(40 + e, v) end
+end
+
+function M.move(self)
+  local e = self:element_index()
+  local v = self:potmeter_value()
+  if kind(e) == "p" then input(20 + e, v) else input(60 + e - 4, v) end
+end
+
+function M.state() return S end
+return M

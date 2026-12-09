@@ -1,0 +1,154 @@
+{
+  "schema": "sf000.grid.manifest",
+  "manifestVersion": 1,
+  "package": "SF-000 Grid",
+  "protocolRevision": 1,
+  "profileRevision": 1,
+  "status": {
+    "software": "profiles run in a Lua harness of the twin's runtime contract (controllers/grid/tests); not yet run in the twin itself",
+    "hardware": "not yet run on Grid hardware: element order, LED addresses, sysex reception, potmeter_state at power-up and USB power are unverified",
+    "elementOrder": "assumed left to right, top to bottom in each block; confirm with the IDENTIFY profiles and record here"
+  },
+  "compatibility": {
+    "gridTwinContract": 1,
+    "lua": ["5.4", "5.5"],
+    "gridEditorMinimum": "1.6.9",
+    "gridEditorReason": "the first Editor that stores page files inside a profile",
+    "gridEditorTested": null,
+    "firmwareTested": null
+  },
+
+  "wire": {
+    "transport": "SysEx, both directions; no raw CC, note or clock from a profile",
+    "id": [125, 83, 71],
+    "idNote": "0x7D is MIDI's non-commercial/educational ID, used here for development; 'S' 'G' follow it (SF-000's E16 rings use 7D 53 46: the two never meet). It is not an Intech protocol.",
+    "version": 1,
+    "layout": [
+      "F0",
+      "7D 53 47",
+      "version",
+      "op",
+      "role (0-5; 127 = every role / none)",
+      "session (3 bytes, 7 bits each, low first; 0 = not yet granted)",
+      "seq (2 bytes, 7 bits each, low first; 14-bit, wraps)",
+      "length of payload (0-100)",
+      "payload",
+      "check = sum of version..last payload byte, & 127",
+      "F7"
+    ],
+    "maxPayload": 100,
+    "maxFrame": 115,
+    "seqWindow": 8192,
+    "ops": {
+      "HELLO":    {"code": 1,  "dir": "profile", "payload": "instance(5) profileRev(1) hash(4) module(1) page(1) rotation(1) x+64(1) y+64(1)"},
+      "OBSERVE":  {"code": 2,  "dir": "profile", "payload": "count, then count x (element, value): physical positions and held buttons, observation only"},
+      "READY":    {"code": 3,  "dir": "profile", "payload": "none: observations are done, input follows"},
+      "INPUT":    {"code": 4,  "dir": "profile", "payload": "channel0, cc, value: the address table below"},
+      "BEAT":     {"code": 5,  "dir": "profile", "payload": "page"},
+      "IDENT":    {"code": 6,  "dir": "profile", "payload": "module, element, event, value: from an IDENTIFY profile, session 0"},
+      "WELCOME":  {"code": 65, "dir": "host",    "payload": "instance(5): the role is this instance's under the header's session"},
+      "REJECT":   {"code": 66, "dir": "host",    "payload": "instance(5) reason"},
+      "FEEDBACK": {"code": 67, "dir": "host",    "payload": "count, then count x (element, state, level)"},
+      "ACK":      {"code": 68, "dir": "host",    "payload": "none: answers a BEAT"},
+      "RESYNC":   {"code": 69, "dir": "host",    "payload": "none: every profile says HELLO again"}
+    },
+    "rejectReasons": {"1": "ROLE TAKEN", "2": "PROFILE MISMATCH", "3": "PROTOCOL VERSION", "4": "UNKNOWN ROLE"},
+    "modules": {"EF44": 0, "EN16": 1, "PBF4": 2},
+    "rules": [
+      "A frame that is not exactly 15 + length bytes, has a wrong id, version or check, or a byte above 127 inside it, is dropped whole.",
+      "A profile drops host frames whose role is not its own (or 127), whose session is not its own, or whose seq is not newer than the last it took; a host drops the same from a profile.",
+      "WELCOME, REJECT and RESYNC are taken without a session; WELCOME and REJECT only for the instance they name.",
+      "A profile sends no INPUT before READY. OBSERVE never moves a sound or makes a press: a button down in it must be let go before it can press.",
+      "Encoders send two's-complement deltas (1 = one step clockwise, 127 = one step back); faders and pots 0-127; buttons 127 down, 0 up.",
+      "Nothing is coalesced in the profile: every detent and every edge is its own INPUT.",
+      "SF-000 answers a BEAT in a session it does not hold (it has restarted) with RESYNC, so the module says HELLO at once.",
+      "SF-000 lets a role go after hostExpiryMs without a valid frame from it: that module's holds end and its pickups start again."
+    ]
+  },
+
+  "timing": {
+    "tickMs": 500,
+    "beatTicks": 1,
+    "helloTicks": 2,
+    "hostSilentTicks": 4,
+    "hostExpiryMs": 2000,
+    "pulseTimeoutLedTicks": 100
+  },
+
+  "feedback": {
+    "layer": 1,
+    "patterns": {"0": "steady", "1": "slow pulse", "2": "fast blink", "3": "move up (ramp)", "4": "move down (ramp)"},
+    "states": [
+      {"id": 0,  "name": "OFF",         "rgb": [0, 0, 0],       "pattern": 0},
+      {"id": 1,  "name": "LEVEL",       "rgb": [255, 255, 255], "pattern": 0, "note": "brightness is the level"},
+      {"id": 2,  "name": "SEL LEFT",    "rgb": [0, 170, 255],   "pattern": 0},
+      {"id": 3,  "name": "SEL RIGHT",   "rgb": [255, 140, 0],   "pattern": 0},
+      {"id": 4,  "name": "PICKUP UP",   "rgb": [255, 255, 255], "pattern": 3, "note": "move the cap up to take it"},
+      {"id": 5,  "name": "PICKUP DOWN", "rgb": [255, 255, 255], "pattern": 4, "note": "move the cap down to take it"},
+      {"id": 6,  "name": "CUE",         "rgb": [170, 0, 255],   "pattern": 0},
+      {"id": 7,  "name": "LIVE",        "rgb": [0, 255, 90],    "pattern": 0},
+      {"id": 8,  "name": "ARMED",       "rgb": [255, 0, 0],     "pattern": 1},
+      {"id": 9,  "name": "TAKING",      "rgb": [255, 0, 0],     "pattern": 0},
+      {"id": 10, "name": "BUSY",        "rgb": [255, 0, 0],     "pattern": 2},
+      {"id": 11, "name": "HOLD",        "rgb": [255, 255, 255], "pattern": 0},
+      {"id": 12, "name": "UNAVAILABLE", "rgb": [60, 0, 0],      "pattern": 0},
+      {"id": 13, "name": "FAULT",       "rgb": [255, 0, 140],   "pattern": 2},
+      {"id": 14, "name": "IDENTIFY",    "rgb": [255, 230, 0],   "pattern": 2},
+      {"id": 15, "name": "NO HOST",     "rgb": [70, 0, 0],      "pattern": 1, "note": "drawn by the profile itself when SF-000 is not answering"},
+      {"id": 16, "name": "MASTER",      "rgb": [255, 255, 255], "pattern": 0},
+      {"id": 17, "name": "FINE",        "rgb": [0, 255, 255],   "pattern": 0}
+    ],
+    "priority": ["FAULT", "TAKING", "ARMED", "BUSY", "HOLD", "PICKUP", "SEL", "LEVEL"],
+    "absolute": "for faders and pots the level is also the host's target, set with potmeter_value: the twin's ghost. It never moves a cap."
+  },
+
+  "surface": {
+    "note": "the mixer's twelve faders, left to right. RUMBLE is fader 2, beside KICK (Wiley, Build 140). Lane numbers and MIDI channels are unchanged.",
+    "faders": ["kick", "rumble", "closed_hat", "open_hat", "clap", "perc", "bass", "lead", "chord", "pad", "voice", "MASTER"],
+    "banks": {"LEFT": [0, 5], "RIGHT": [6, 11]}
+  },
+
+  "roles": [
+    {"role": "MIX_LEFT",    "index": 0, "module": "EF44", "channel": 1, "place": [0, 0], "faders": [0, 1, 2, 3]},
+    {"role": "MIX_CENTER",  "index": 1, "module": "EF44", "channel": 2, "place": [0, 1], "faders": [4, 5, 6, 7]},
+    {"role": "MIX_RIGHT",   "index": 2, "module": "EF44", "channel": 3, "place": [0, 2], "faders": [8, 9, 10, 11]},
+    {"role": "BANK_LEFT",   "index": 3, "module": "EN16", "channel": 4, "place": [1, 0], "bank": "LEFT"},
+    {"role": "PERFORMANCE", "index": 4, "module": "PBF4", "channel": 5, "place": [1, 1]},
+    {"role": "BANK_RIGHT",  "index": 5, "module": "EN16", "channel": 6, "place": [1, 2], "bank": "RIGHT"}
+  ],
+
+  "addresses": {
+    "EF44": [
+      {"elements": [0, 3], "kind": "encoder", "turn": 20, "press": 40, "does": "turn SEND A (DUB return LEVEL on MASTER); press selects in its bank; held and turned, SEND B (SPACE return LEVEL)"},
+      {"elements": [4, 7], "kind": "fader",   "move": 60, "does": "the lane's mix fader, or MASTER output; absolute with pickup"}
+    ],
+    "EN16": [
+      {"elements": [0, 15], "kind": "encoder", "turn": 20, "press": 40, "does": "turn: the bank's page (PERFORM, or the MASTER page); press: the fixed press map"}
+    ],
+    "PBF4": [
+      {"elements": [0, 3],  "kind": "pot",    "move": 20, "does": "MORPH 1-4, absolute with pickup"},
+      {"elements": [4, 7],  "kind": "fader",  "move": 60, "does": "MACRO 1-4, absolute with pickup"},
+      {"elements": [8, 11], "kind": "button", "press": 40, "does": "FILL LEFT, DUB THROW LEFT, SPACE THROW RIGHT, FILL RIGHT"}
+    ]
+  },
+
+  "perform": {
+    "cells": ["ENGINE 1", "ENGINE 2", "ENGINE 3", "ENGINE 4", "ENGINE 5", "ENGINE 6", "ENGINE 7", "ENGINE 8",
+              "DECAY", "DENSITY", "FILTER", "LEVEL", "SEND B", "LOW", "MID", "HIGH"],
+    "masterNote": "the lane filters follow the faders' order, so RUMBLE's is second",
+    "master": ["kick FILTER", "rumble FILTER", "closed_hat FILTER", "open_hat FILTER",
+               "clap FILTER", "perc FILTER", "bass FILTER", "lead FILTER",
+               "chord FILTER", "pad FILTER", "voice FILTER", "DUB LEVEL",
+               "SPACE LEVEL", "DRUM BUS LEVEL", "GLIDE", "TEMPO"],
+    "presses": ["RUN/STOP", "CAPTURE", "PREV CUE", "NEXT CUE", "MORPHS CUE/LIVE", "", "TAKE CUE", "FINE",
+                "MUTE", "FILL", "SET REC", "LIVE INPUT", "VIEW", "PAGE PREV", "PAGE NEXT", "NOTE REC"],
+    "holdMs": 700,
+    "panicMs": 1000
+  },
+
+  "performance": {
+    "pots": ["MORPH 1", "MORPH 2", "MORPH 3", "MORPH 4"],
+    "faders": ["MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4"],
+    "buttons": ["FILL LEFT", "DUB THROW LEFT", "SPACE THROW RIGHT", "FILL RIGHT"]
+  }
+}

@@ -1,0 +1,188 @@
+{
+ "schema": "org.gridtwin.scenario",
+ "version": 1,
+ "name": "SF-000 IDENTIFY",
+ "layout": "SF_PRESET",
+ "profiles": [
+  {
+   "role": "MIX_LEFT",
+   "path": "../profiles/SF-000 IDENTIFY EF44.json",
+   "page": "all"
+  },
+  {
+   "role": "BANK_LEFT",
+   "path": "../profiles/SF-000 IDENTIFY EN16.json",
+   "page": "all"
+  },
+  {
+   "role": "PERFORMANCE",
+   "path": "../profiles/SF-000 IDENTIFY PBF4.json",
+   "page": "all"
+  }
+ ],
+ "steps": [
+  {
+   "t": 0,
+   "type": "clear_midi"
+  },
+  {
+   "t": 10,
+   "type": "encoder",
+   "role": "MIX_LEFT",
+   "element": 3,
+   "delta": 1
+  },
+  {
+   "t": 10,
+   "type": "expect_midi",
+   "role": "MIX_LEFT",
+   "bytes": [
+    240,
+    125,
+    83,
+    71,
+    1,
+    6,
+    127,
+    0,
+    0,
+    0,
+    1,
+    0,
+    4,
+    0,
+    3,
+    2,
+    1,
+    17,
+    247
+   ],
+   "at": 10
+  },
+  {
+   "t": 10,
+   "type": "expect_led",
+   "role": "MIX_LEFT",
+   "element": 3,
+   "layer": 1,
+   "r": 255,
+   "g": 230,
+   "b": 0
+  },
+  {
+   "t": 10,
+   "type": "expect_led",
+   "role": "MIX_LEFT",
+   "element": 0,
+   "layer": 1,
+   "r": 0,
+   "g": 0,
+   "b": 0
+  },
+  {
+   "t": 11,
+   "type": "absolute",
+   "role": "MIX_LEFT",
+   "element": 6,
+   "value": 0.316929134
+  },
+  {
+   "t": 11,
+   "type": "expect_midi",
+   "role": "MIX_LEFT",
+   "bytes": [
+    240,
+    125,
+    83,
+    71,
+    1,
+    6,
+    127,
+    0,
+    0,
+    0,
+    2,
+    0,
+    4,
+    0,
+    6,
+    1,
+    40,
+    59,
+    247
+   ],
+   "at": 11
+  },
+  {
+   "t": 12,
+   "type": "button",
+   "role": "BANK_LEFT",
+   "element": 12,
+   "down": true
+  },
+  {
+   "t": 12,
+   "type": "expect_midi",
+   "role": "BANK_LEFT",
+   "bytes": [
+    240,
+    125,
+    83,
+    71,
+    1,
+    6,
+    127,
+    0,
+    0,
+    0,
+    1,
+    0,
+    4,
+    1,
+    12,
+    3,
+    127,
+    26,
+    247
+   ],
+   "at": 12
+  },
+  {
+   "t": 13,
+   "type": "button",
+   "role": "PERFORMANCE",
+   "element": 9,
+   "down": true
+  },
+  {
+   "t": 13,
+   "type": "expect_midi",
+   "role": "PERFORMANCE",
+   "bytes": [
+    240,
+    125,
+    83,
+    71,
+    1,
+    6,
+    127,
+    0,
+    0,
+    0,
+    1,
+    0,
+    4,
+    2,
+    9,
+    3,
+    127,
+    24,
+    247
+   ],
+   "at": 13
+  }
+ ],
+ "sf000": {
+  "what": "Each control reports its element and event, and only it lights."
+ }
+}
