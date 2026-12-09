@@ -6780,6 +6780,31 @@ static void gridTest (int& bad)
         check (inConfig && turned && next && perform && master,
                "VIEW puts an EN16 on its bank's CONFIG (" + id + " in cell " + juce::String (cell + 1) + " of its first page turned there, the lane's knobs untouched, its light that control's), PAGE NEXT the next page, VIEW again PERFORM; RIGHT on MASTER: the mix's faders, RUMBLE's second");
     }
+    // 15. (the hundred and forty-fourth build) an insert's MIX, as a send of the lane's own: SEND B, LOW, MID held down and
+    //     turned move inserts 1, 2, 3's MIX (Wiley, Dec 8: "map three of the 16 encoders on the main module page to be push to
+    //     adjust the mix of each inserts (trating them like internal sends)"). Turned while held, the press does nothing as it is
+    //     let go (not VIEW); held a long while first, it still turns; an empty slot's is refused, its own knob untouched.
+    {
+        ses.setInsert (kick, 0, 0);
+        const int m = Session::mixCellOf (e.insertType (kick, 0));
+        const int ctl = m < 0 ? -1 : cx::ins (kick, 0, m);
+        const float v0 = ctl < 0 ? 0.0f : e.target (ctl), sb = e.target (cx::lane (kick, cx::kSendB)), lo = e.target (cx::lane (kick, cx::kEqLow));
+        t += 500; g.service (t);
+        press (rBankLeft, 52, true);
+        t += 1200; g.service (t);                                   // (held past a hold: nothing fires)
+        turn (rBankLeft, 12, 3);
+        g.service (t);
+        const bool shows = g.fedOf (rBankLeft, 12).first == stLevel;
+        press (rBankLeft, 52, false);
+        const bool mixed = ctl >= 0 && e.target (ctl) > v0 + 0.01f && std::abs (e.target (cx::lane (kick, cx::kSendB)) - sb) < 1.0e-6f && ! ses.banks[0].config;
+        t += 300; turn (rBankLeft, 12, 1);
+        const bool plain = e.target (cx::lane (kick, cx::kSendB)) > sb;
+        press (rBankLeft, 53, true); t += 100; turn (rBankLeft, 13, 2); press (rBankLeft, 53, false);
+        const bool empty = std::abs (e.target (cx::lane (kick, cx::kEqLow)) - lo) < 1.0e-6f && ses.banks[0].config == false;
+        ses.setInsert (kick, 0, -1);
+        check (mixed && shows && plain && empty,
+               "SEND B held and turned: KICK's first insert's MIX up, SEND B untouched, the ring its MIX, no VIEW as it is let go (held a long while first, still); turned alone it is SEND B; LOW held on an empty slot turns nothing");
+    }
     // 13. an input gone: every role it held let go at once; a module still beating in a session SF-000 no longer has
     //     (SF-000 restarted under it) is asked to say HELLO at once
     {
@@ -12548,48 +12573,99 @@ static void banksUiTest (int& bad)
     auto find = [&] (std::function<bool (const Screen::TestHit&)> is) -> juce::Rectangle<float> { for (auto& h : sc.testHits()) if (is (h)) return h.r; return {}; };
     auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
     const int kick = laneOf ("kick"), voice = laneOf ("voice"), clap = laneOf ("clap"), bass = laneOf ("bass");
-    std::printf ("THE BANKS (the hundred and forty-third build)\n");
+    std::printf ("THE BANKS (the hundred and forty-third and forty-fourth builds)\n");
     sc.setBanksView (true);
     draw();
     auto same = [] (Engine::Target a, Engine::Target b) { return a.kind == b.kind && a.lane == b.lane && a.slot == b.slot; };
     const bool both = ! sc.testBankConfig (0).isEmpty() && ! sc.testBankConfig (1).isEmpty() && same (sc.testSideTarget (0), ses.banks[0].inspect) && same (sc.testSideTarget (1), ses.banks[1].inspect)
                    && ses.banks[0].inspect.lane == kick && ses.banks[1].inspect.lane == bass;
-    // a lane of RIGHT's, brought into sight by its column's wheel and clicked: RIGHT is on it, LEFT is as it was
-    sc.testScrollColumn (1, 2000.0f); draw();
-    const auto vr = find ([&] (const Screen::TestHit& h) { return Screen::testIsLanePanelOf (h, voice); });
-    const bool shown = ! vr.isEmpty() && ses.banks[1].target == bass;       // (the wheel moved the column and chose nothing)
-    if (! vr.isEmpty()) click (vr.getCentre().withY (vr.getY() + 6.0f));
-    const bool right = ses.banks[1].target == voice && ses.banks[0].target == kick && same (sc.testSideTarget (1), { 0, voice, 0 });
-    // CLAP chosen by a controller: LEFT's column brings it into sight (no more than it has to), and only LEFT's CONFIG follows
-    const float y0 = sc.testColumnScroll (0);
+    // ▼ over RIGHT's column: the next lane is RIGHT's, at the top of its column; LEFT is as it was. The arrows go round the
+    // bank's own lanes: MASTER is never one of their stops (it has its own place under them)
+    auto arrow = [&] (int side, int by) { const auto r = find ([&] (const Screen::TestHit& h) { return Screen::testIsBankStep (h, side, by); }); if (! r.isEmpty()) click (r.getCentre()); return ! r.isEmpty(); };
+    const int lead = laneOf ("lead");
+    const bool arrows = arrow (1, 1);
+    const auto lb = sc.testLaneBlock (lead);
+    const bool right = arrows && ses.banks[1].target == lead && ses.banks[0].target == kick && same (sc.testSideTarget (1), { 0, lead, 0 })
+                    && ! lb.isEmpty() && std::abs (lb.getY() - (sc.testBankColumn (1).getY() + 30.0f)) < 0.5f && sc.testLaneBlock (bass).isEmpty();
+    arrow (1, -1); arrow (1, -1);
+    const bool round = ses.banks[1].target == voice && same (sc.testSideTarget (1), { 0, voice, 0 });
+    bool neverMaster = true;
+    for (int i = 0; i < 5; ++i) { arrow (1, 1); neverMaster = neverMaster && ses.banks[1].target != Session::kMasterTarget; }
+    const bool toVoice = ses.banks[1].target == voice;
+    // CLAP chosen by a controller: at the top of LEFT's column, no insert under it (their MIX a bar each under its knobs), and
+    // only LEFT's CONFIG follows
+    ses.setInsert (clap, 1, 0);
     ses.selectTarget (0, clap); draw();
     const auto cb = sc.testLaneBlock (clap);
-    const bool revealed = sc.testBankColumn (0).contains (cb.getTopLeft()) && sc.testBankColumn (0).getBottom() >= cb.getY() + 300.0f && sc.testColumnScroll (0) > y0
+    const int mixCtl = cx::ins (clap, 1, std::max (0, Session::mixCellOf (e.insertType (clap, 1))));
+    const auto bar = find ([&] (const Screen::TestHit& h) { return Screen::testIsKnobOf (h, mixCtl) && cb.contains (h.r.getCentre()); });
+    const bool noFaces = [&] { for (auto& h : sc.testHits()) for (int k = 0; k < kSlots; ++k) if (Screen::testIsInsertFace (h, clap, k) && sc.testBankColumn (0).contains (h.r.getCentre())) return false; return true; }();
+    const bool revealed = std::abs (cb.getY() - (sc.testBankColumn (0).getY() + 30.0f)) < 0.5f && noFaces && ! bar.isEmpty()
                        && same (sc.testSideTarget (0), { 0, clap, 0 }) && same (sc.testSideTarget (1), { 0, voice, 0 });
-    // an insert's chip: LEFT inspects CLAP's second insert, its face drawn under the lane; RIGHT's untouched
-    const auto chip = find ([&] (const Screen::TestHit& h) { return Screen::testIsBankIns (h, clap, 1); });
-    if (! chip.isEmpty()) click (chip.getCentre());
+    // its CONFIG's fifth page, INSERTS: the three there; the second's face pressed: LEFT inspects it; INSERTS there, back
+    const auto tab = find ([&] (const Screen::TestHit& h) { return Screen::testIsCfgView (h, 4) && sc.testBankConfig (0).contains (h.r.getCentre()); });
+    if (! tab.isEmpty()) click (tab.getCentre());
+    const bool page = ! tab.isEmpty() && sc.testCfgSide() == 0 && sc.testCfgView() == 4
+                   && [&] { for (int k = 0; k < kSlots; ++k) if (find ([&] (const Screen::TestHit& h) { return Screen::testIsInsertFace (h, clap, k) && sc.testBankConfig (0).contains (h.r.getCentre()); }).isEmpty()) return false; return true; }();
+    const auto face = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsertFace (h, clap, 1); });
+    const auto faceAt = [&] { const auto f = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsertFace (h, clap, 1); }); return juce::Point<float> (f.getCentreX(), f.getY() + 14.0f); };
+    if (! face.isEmpty()) click (faceAt());
     const bool insert = ses.banks[0].inspect.kind == 1 && ses.banks[0].inspect.lane == clap && ses.banks[0].inspect.slot == 1 && same (sc.testSideTarget (0), { 1, clap, 1 }) && ses.banks[1].target == voice;
+    const auto backKey = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsBack (h) && sc.testBankConfig (0).contains (h.r.getCentre()); });
+    if (! backKey.isEmpty()) click (backKey.getCentre());
+    const bool backTo = ! backKey.isEmpty() && same (sc.testSideTarget (0), { 0, clap, 0 }) && sc.testCfgView() == 4;
+    if (! face.isEmpty()) click (faceAt());        // (and to the insert again, for B below)
     // a control of RIGHT's CONFIG, pressed: it is RIGHT's panel that has the hand
     const auto rset = find ([&] (const Screen::TestHit& h) { return Screen::testIsSetupHit (h) && sc.testBankConfig (1).contains (h.r.getCentre()); });
     if (! rset.isEmpty()) click (rset.getCentre());
     const bool rightHand = ! rset.isEmpty() && sc.testCfgSide() == 1 && same (sc.testSideTarget (1), { 0, voice, 0 }) && same (sc.testSideTarget (0), { 1, clap, 1 });
-    // MASTER's strip: RIGHT on MASTER, its CONFIG the mix
-    sc.testScrollColumn (1, 4000.0f); draw();
-    const auto ms = find ([] (const Screen::TestHit& h) { return Screen::testIsBankMaster (h); });
-    if (! ms.isEmpty()) click (ms.getCentre());
-    const bool master = ses.banks[1].target == Session::kMasterTarget && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 });
+    // MASTER and the snapshots, always under the two lanes, the PBF4's FILL LEFT and FILL RIGHT either side of its middle; FILL
+    // LEFT held on the screen fills LEFT's lane (CLAP) and no other; RIGHT on MASTER from a controller: its CONFIG the mix
+    const auto fl = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 0); }), fr = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 1); });
+    const float mid = (sc.testBankColumn (0).getX() + sc.testBankColumn (1).getRight()) * 0.5f;
+    bool filled = false;
+    if (! fl.isEmpty())
+    {
+        sc.mouseDown (ev (fl.getCentre()));
+        filled = (e.fillOwnersLane (clap) != 0) && e.fillOwnersLane (voice) == 0;
+        sc.mouseUp (ev (fl.getCentre())); draw();
+        filled = filled && e.fillOwnersLane (clap) == 0;
+    }
+    const bool low = ! fl.isEmpty() && ! fr.isEmpty() && std::abs ((fl.getCentreX() + fr.getCentreX()) * 0.5f - mid) < 1.0f && fl.getY() > cb.getBottom() && filled;
+    ses.selectTarget (1, Session::kMasterTarget); draw();
+    const bool master = ses.banks[1].target == Session::kMasterTarget && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 })
+                     && ! find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 0); }).isEmpty();
+    // each bank its own steps: a step pressed on RIGHT's (VOICE's) lights VOICE's and makes it the active lane; both play along
+    ses.selectTarget (1, voice); draw();
+    juce::Point<float> st;
+    for (auto& h : sc.testHits()) if (Screen::testIsStep (h) && h.a == 2 && sc.testSeqHalf (1).contains (h.r.getCentre())) st = h.r.getCentre();
+    const bool wasOn = ses.pattern (voice).steps[2].on, clapWas = ses.pattern (clap).steps[2].on;
+    if (st != juce::Point<float>()) click (st);
+    const bool ownSteps = st != juce::Point<float>() && ses.pattern (voice).steps[2].on != wasOn && ses.pattern (clap).steps[2].on == clapWas && ses.activeLane == voice;
+    e.setRunning (true);
+    juce::AudioBuffer<float> ab (2, 512);
+    auto stepNow = [&] (int lane) { return (int) (((juce::int64) std::floor (e.songPos() / kStepBeats)) % std::max (1, ses.pattern (lane).length)); };
+    for (int i = 0; i < 400 && stepNow (clap) == 0; ++i) e.render (ab);
+    sc.testTick(); draw();
+    const int s1 = sc.testSeqPlaying (0);
+    const int want = stepNow (clap);
+    for (int i = 0; i < 400 && stepNow (clap) == want; ++i) e.render (ab);
+    sc.testTick(); draw();
+    const bool plays = s1 == want && sc.testSeqPlaying (0) == stepNow (clap) && sc.testSeqPlaying (0) != s1 && sc.testSeqPlaying (1) == stepNow (voice);
+    e.setRunning (false);
+    check (ownSteps && plays, "each bank its own sequencer: a step pressed on RIGHT's lights VOICE's step (CLAP's untouched) and VOICE is the active lane; as the clock runs each shows its own lane's playing step");
     // the rig as it was, and back: what each bank had is kept
     sc.setBanksView (false); draw();
     const bool classic = ! sc.banksView() && ! ses.cfgOpen;
     sc.setBanksView (true); draw();
-    const bool back = same (sc.testSideTarget (0), { 1, clap, 1 }) && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 });
+    const bool back = same (sc.testSideTarget (0), { 1, clap, 1 }) && same (sc.testSideTarget (1), { 0, voice, 0 });
     check (both, "both CONFIG panels open, each on what its bank inspects (LEFT KICK, RIGHT BASS)");
-    check (shown && right, "the wheel over RIGHT's column moves it and chooses nothing; VOICE's panel clicked: RIGHT is on VOICE and its CONFIG with it, LEFT as it was");
-    check (revealed, "CLAP chosen by a controller: LEFT's column brings it into sight, and only LEFT's CONFIG follows");
-    check (insert, "CLAP's second insert's chip: LEFT inspects it (its face drawn under the lane), RIGHT untouched");
+    check (right && round && toVoice && neverMaster, "the arrow over RIGHT's column: the next lane is RIGHT's, at the top of its column (the one before it gone), its CONFIG with it, LEFT as it was; up from BASS goes round to VOICE, and the arrows never stop on MASTER");
+    check (revealed, "CLAP chosen by a controller: at the top of LEFT's column, no insert in the column (its second's MIX a bar under its knobs), and only LEFT's CONFIG follows");
+    check (page && insert && backTo, "LEFT's CONFIG, 5 INSERTS: CLAP's three there; the second's face pressed, LEFT inspects it (RIGHT untouched); INSERTS there goes back to the three");
     check (rightHand, "a control of RIGHT's CONFIG pressed: RIGHT's panel has the hand, and neither panel moves");
-    check (master && classic && back, "MASTER's strip: RIGHT on MASTER, its CONFIG the mix; B to the rig as it was and back keeps what each bank had");
+    check (low, "MASTER and the snapshots under the two lanes, the PBF4's FILL LEFT and FILL RIGHT either side of the middle; FILL LEFT held on the screen fills LEFT's lane alone, and lets go");
+    check (master && classic && back, "RIGHT on MASTER from a controller, its CONFIG the mix, the snapshots still there; B to the rig as it was and back keeps what each bank had");
 }
 
 static int uiTest()
@@ -17057,6 +17133,14 @@ static int shot (const juce::StringArray& args)
         if (const int rn = arg ("--right", "0").getIntValue(); rn > 0) ses.selectTarget (1, rn == 12 ? (int) Session::kMasterTarget : laneAtNumber (rn));
         if (const int is = arg ("--inspect", "0").getIntValue(); is > 0) ses.inspectBank (0, { 1, ses.banks[0].target, is - 1 });
         if (const int is = arg ("--rinspect", "0").getIntValue(); is > 0) ses.inspectBank (1, { 1, ses.banks[1].target, is - 1 });
+        if (args.contains ("--insview"))        // (LEFT's CONFIG on 5 INSERTS, its lane given two effects, its first's MIX part way)
+        {
+            const int l = ses.banks[0].target;
+            ses.setInsert (l, 0, 0); ses.setInsert (l, 2, 2);
+            for (int i = 0; i < 40; ++i) { e.render (b); juce::Thread::sleep (5); }
+            if (const int m = Session::mixCellOf (e.insertType (l, 0)); m >= 0) ses.userSet (cx::ins (l, 0, m), 0.4f);
+            sc.testInsertsPage (0);
+        }
     }
     if (args.contains ("--cue")) sc.showCue (arg ("--cue", "-1").getIntValue());                 // the library's CUE lit and a snapshot chosen (a number: that part put out of the recall)
     // --rec: a take under way (in a folder of the system's temporary ones, gone again afterwards)
@@ -20274,7 +20358,9 @@ static int stageTest()
             }
             check (! sc.testEqBox().isEmpty() && inBox > 1000 && coloured > 200, "the EQ keeps its own colours (" + juce::String (coloured) + " of the " + juce::String (inBox) + " points in it are lit and not the look's green)");
             sc.hideConfig();
-            // (put away, brought out and put away again with nothing else touched between: the lit picture is the lit picture)
+            // (put away, brought out and put away again with nothing else touched between: the lit picture is the lit picture.
+            // The knobs moved above first left long enough for the eye to have gone home from them: 2.2 s after the last.)
+            juce::Thread::sleep (2400); fresh();
             sc.setInk (Stage::inkNone);
             const auto lit = fresh();
             sc.setInk (Stage::inkPaper); fresh();
@@ -22737,10 +22823,9 @@ public:
                 const juce::String why = "the 3D stage did not finish starting last time: it is left off (3 tries it again)";
                 lookFile().getSiblingFile ("3d.log").appendText (juce::Time::getCurrentTime().toString (true, true) + "  " + why + "\n");
                 screen->sayOnBar ("3D DID NOT FINISH STARTING LAST TIME: LEFT OFF.  3 TRIES IT AGAIN");
-                if (banks) screen->setBanksView (true);
             }
-            else if (banks) { screen->setBanksView (true); screen->threeAfterBanks (three); }
             else if (three) screen->setThree (true);
+            if (banks) screen->setBanksView (true);
         }
         window = std::make_unique<MainWindow> (screen);
         screen->grabKeyboardFocus();

@@ -524,6 +524,14 @@ void Grid::bankTurn (int r, int e, int delta)
     const int target = ses.banks[(size_t) b].target;
     if (target >= 0 && target < kLanes)
     {
+        // (the hundred and forty-fourth build) SEND B, LOW and MID held down and turned: the lane's three inserts' MIX, like
+        // sends of the lane's own (an empty slot: refused)
+        if (c.down && e >= kInsMixEnc && e < kInsMixEnc + kSlots)
+        {
+            const int ctl = insMixCtl (target, e - kInsMixEnc);
+            if (ctl < 0) refused (r, e); else nudge (ctl, delta, r, e, fine);
+            return;
+        }
         static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
         nudge (cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]), delta, r, e, fine);
         return;
@@ -617,7 +625,7 @@ void Grid::bankHeld (int r, int e)
         for (int k = 0; k < kRoles; ++k) letGoHolds (k);
         return;
     }
-    if (held < (juce::uint32) kHoldMs) return;
+    if (held < (juce::uint32) kHoldMs || (e != 10 && e != 15)) return;     // (only SET REC and REC hold: the others may be held to turn)
     c.fired = true;
     if (e == 10)
     {
@@ -633,6 +641,12 @@ void Grid::bankHeld (int r, int e)
         else if (engine.recCanUndo (c.target)) engine.recUndo (c.target, c.take);
         else refused (r, e);
     }
+}
+
+int Grid::insMixCtl (int lane, int slot) const
+{
+    const int m = Session::mixCellOf (engine.insertType (lane, slot));
+    return m < 0 ? -1 : cx::ins (lane, slot, m);
 }
 
 // ---------------------------------------------------------------------------------------- CONFIG on an EN16
@@ -779,6 +793,12 @@ std::pair<int, int> Grid::want (int r, int e) const
     }
     if (target >= 0 && target < kLanes)
     {
+        const auto& cc = leases[(size_t) r].ctl[(size_t) e];
+        if (cc.down && e >= kInsMixEnc && e < kInsMixEnc + kSlots)          // held: its insert's MIX (none: nothing to show)
+        {
+            const int ctl = insMixCtl (target, e - kInsMixEnc);
+            return ctl < 0 ? std::pair<int, int> { stUnavailable, 0 } : std::pair<int, int> { stLevel, level (engine.target (ctl), 4, 40) };
+        }
         static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
         v = engine.target (cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]));
     }

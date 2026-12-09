@@ -55,16 +55,16 @@ public:
     Stage* stageOrNull() const { return stage.get(); }
     // (the hundred and forty-third build) THE BANKS (B on the keyboard): the main page as the two hands have it, left to
     // right LEFT CONFIG | LEFT'S LANES | RIGHT'S LANES | RIGHT CONFIG. Both panels always open, each on what its bank is
-    // inspecting; each column of lanes scrolled on its own. It is drawn flat (the lit skin): the 3D stage is put by while
-    // it is up and comes back with the classic page.
+    // inspecting; each column of lanes scrolled on its own. In 3D as flat: the stage draws whatever the screen lays out.
     bool banksView() const { return banksOn; }
     void setBanksView (bool on);
     bool threeWanted() const { return wantThree || threeBeforeBanks; }       // (the stage, asked for, whether or not the banks have it put by)
     void threeAfterBanks (bool on) { if (banksOn) threeBeforeBanks = on; }    // (as the app opens on THE BANKS: the stage the rig has when B leaves them)
     juce::Rectangle<float> testBankConfig (int side) const { return bankCfgRect[(size_t) side]; }
     juce::Rectangle<float> testBankColumn (int side) const { return colRect[(size_t) side]; }
-    float testColumnScroll (int side) const { return colY[(size_t) side]; }
-    void testScrollColumn (int side, float dy) { scrollColumn (side, dy); }
+    void testStepBank (int side, int by) { stepBank (side, by); }
+    int testSeqPlaying (int side) const { return seqLast[(size_t) side]; }
+    juce::Rectangle<float> testSeqHalf (int side) const { return seqRects[(size_t) side]; }
     int testCfgSide() const { return cfgSide; }
     Engine::Target testSideTarget (int side);
     juce::Rectangle<float> testLaneBlock (int lane) const;                  // where a lane's panel stands now, on the screen
@@ -216,11 +216,15 @@ public:
     void testLowView (bool on) { lowView = on; }                // LOW END up in the EQ's place
     void testCfgScroll (int view) { cfgView = juce::jlimit (0, kCfgViews - 1, view); }       // (which of CONFIG's three views is up)
     int testCfgView() const { return cfgViewShown; }
+    void testInsertsPage (int side) { sideTo (side); cfgView = Engine::SetupPage::kPages; cfgStale = true; repaint(); }
     static bool testIsCfgView (const TestHit& h, int v) { return h.kind == hAct && h.a == aCfgView1 + v; }      // (the key of CONFIG's view v, 0 to 2)
     static bool testIsSetup (const TestHit& h) { return h.kind == hSetup; }
     static bool testIsCfgSeg (const TestHit& h) { return h.kind == hCfgSeg; }
-    static bool testIsBankIns (const TestHit& h, int lane, int slot) { return h.kind == hBankIns && h.a == lane && h.b == slot; }
-    static bool testIsBankMaster (const TestHit& h) { return h.kind == hBankMaster; }
+    static bool testIsBankStep (const TestHit& h, int side, int by) { return h.kind == hBankStep && h.a == side && h.b == by; }
+    static bool testIsInsertFace (const TestHit& h, int lane, int slot) { return h.kind == hDropFx && h.a == 1 && h.b == slot + 8 * (lane + 1); }
+    static bool testIsKnobOf (const TestHit& h, int ctl) { return h.kind == hKnob && h.a == ctl; }
+    static bool testIsInsBack (const TestHit& h) { return h.kind == hAct && h.a == aInsBack; }
+    static bool testIsPbfFill (const TestHit& h, int side) { return h.kind == hAct && h.a == (side == 0 ? aPbfFill : aPbfFillR); }
     static bool testIsLanePanelOf (const TestHit& h, int lane) { return h.kind == hLanePanel && h.a == lane; }
     static bool testIsSetupHit (const TestHit& h) { return h.kind == hSetup; }        // (a key of a row of choices: a, the control; b, the choice)
     static bool testIsCfgMenu (const TestHit& h) { return h.kind == hCfgMenu; }      // (a choice of the open menu: a, which)
@@ -414,11 +418,9 @@ private:
                    // choice of the menu that is open (a: which); a graph (a: which of the page's: dragged at its point nearest the hand)
                    hCfgSeg, hCfgMenu, hCfgGraph,
                    hCfgDisp,
-                   hBankIns,    // THE BANKS: an insert's chip under a lane (a: the lane, b: the slot): its bank inspects it
-                   hBankMaster, // THE BANKS: the MASTER strip: RIGHT on MASTER
-                   hBankCol };  // THE BANKS: a column of lanes, off its panels (a: the side): the wheel scrolls it      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hBankStep }; // THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
-               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig,
+               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
                aFinish,
                aOnline, aOnlineSetup, aPhones, aLoad, aLoadUp, aNotes,
@@ -934,7 +936,6 @@ private:
     void swapSide();
     void sideTo (int side)              { if (side != cfgSide && (side == 0 || side == 1)) swapSide(); }
     int sideAt (juce::Point<float>) const;      // the side a point is on (-1: neither's)
-    std::array<float, 2> colY {}, colContent {};
     std::array<R, 2> colRect, bankCfgRect;
     std::array<juce::uint32, 2> bankRevSeen { { 0xffffffffu, 0xffffffffu } };
     std::array<int, 2> bankPageSeen { { -1, -1 } };     // (the CONFIG page an EN16 was last seen on: the panel turns to its view)
@@ -942,13 +943,24 @@ private:
     void syncBanks();
     void drawBanks (G&);
     void drawColumn (G&, int side);
-    void drawMasterStrip (G&, R);
-    void drawBankChips (G&, int lane, R);
-    struct ColItem { int kind = 0, lane = -1; float top = 0.0f, h = 0.0f; };     // kind: 0 a lane (its panel and chips), 1 the insert its bank inspects, 2 the snapshot knobs, 3 the returns, 4 MASTER
-    std::vector<ColItem> columnItems (int side) const;   // a column, top to bottom (tops from the column's top, unscrolled)
+    struct ColItem { int kind = 0, lane = -1, slot = 0; float top = 0.0f, h = 0.0f; };     // kind: 0 the lane, 1 one of its inserts, 2 the snapshot knobs, 3 the returns, 4 MASTER
+    std::vector<ColItem> columnItems (int side) const;   // a column, top to bottom (tops from the column's top)
     int insLane = -1;                                    // (drawInsert: the lane whose slot it draws, where it is not the active one)
-    void reveal (int side, int lane);
-    void scrollColumn (int side, float dy);
+    bool insCompact = false, insLit = false;             // (and drawn to fit a column under its lane; lit: its bank's CONFIG is on it)
+    bool insWide = false;                                // (drawn on a lane's CONFIG's fifth page, INSERTS: wide, its knobs larger)
+    void drawInsertsPage (G&, R, int lane);              // a lane's CONFIG, INSERTS: its three, one above the other
+    void drawMasterWide (G&, R);                         // THE BANKS: MASTER, both columns wide, under the two lanes
+    void drawSnapPbf4 (G&, R);                           // THE BANKS: the snapshots as the PBF4 has them, under MASTER
+    void drawInsMixRow (G&, int lane, float x0, float y); // under a lane's knobs: its three inserts' MIX
+    void stepBank (int side, int by);                    // ▲ ▼ over a column: the bank to its lane before or after (RIGHT: MASTER among them)
+    void drawMasterCompact (G&, R);
+    // (the hundred and forty-fourth build) each bank its own sequencer, half the strip's width: the lane its bank is on. The
+    // session's step state (the active lane's selected step and page) is lent to the side being drawn, and the side the hand
+    // goes to becomes the active lane's.
+    void drawSeqHalf (G&, R, int side);
+    std::array<int, 2> seqSel { { -1, -1 } }, seqPage { { 0, 0 } }, seqLast { { -2, -2 } };
+    std::array<R, 2> seqRects;
+    void seqSideTo (int side);
     std::unique_ptr<juce::TextEditor> editor;
     std::function<void (juce::String)> editDone;
 };

@@ -2288,24 +2288,39 @@ and no inserts. INIT is the rig as it first comes up, patterns and all. The othe
 macro knobs of a new session push toward (ENERGY, BUILD, ACID, DIST) and, all five in a row,
 the stack on knob 5 (TOUR).
 
-### THE BANKS: the main page for two hands (hundred and forty-third build)
+### THE BANKS: the main page for two hands (hundred and forty-third and forty-fourth builds)
 
-**B** switches between it and the rig as it was (the 3D stage, if it was up, comes back with the
-rig; the banks are drawn flat). It is what SF-000 opens on.
+**B** switches between it and the rig as it was. It is what SF-000 opens on, and it is drawn on the
+3D stage like the rig (**3** puts the stage up or away on either).
 
-| LEFT CONFIG | LEFT'S LANES | RIGHT'S LANES | RIGHT CONFIG |
+| LEFT CONFIG | LEFT'S LANE | RIGHT'S LANE | RIGHT CONFIG |
 |---|---|---|---|
-| always open, on what LEFT inspects | 1 KICK to 6 PERC, then the snapshot knobs | 7 BASS to 11 VOICE, the returns, MASTER | always open, on what RIGHT inspects |
+| always open, on what LEFT inspects | one of 1 KICK to 6 PERC | one of 7 BASS to 11 VOICE | always open, on what RIGHT inspects |
+| | MASTER, both columns wide | | |
+| | SNAPSHOTS, as the PBF4 has them | | |
+| LEFT's sequencer, half the width | | RIGHT's sequencer, half the width | |
 
-- **Each column scrolls on its own** (the wheel, off a knob), and scrolling never chooses anything.
-  The master and the drum bus stand under the two columns.
-- **A lane clicked is its bank's.** The bank's colour frames it (blue LEFT, orange RIGHT, as on
-  the Grid), and that side's CONFIG goes to it. A lane chosen from the Grid comes into sight in its
-  column, scrolling no more than it has to.
-- **Under each lane, its three inserts' chips.** Clicked, its bank inspects that insert: the
-  insert's face opens under the lane (its name gives the list of effects), and the CONFIG panel is
-  the insert's. The lane is still what the bank's EN16 plays on PERFORM.
-- **MASTER** at the foot of RIGHT's column puts RIGHT on MASTER: its CONFIG is the mix.
+- **Each column holds its bank's lane alone, at the top.** Its position is its selection: nothing
+  is framed. ▲ and ▼ over a column go round that bank's lanes (MASTER is never one of their
+  stops). A lane chosen from the Grid takes its column the same way, and its side's CONFIG goes to it.
+- **Under a lane's knobs, its three inserts' MIX**, a bar each, dragged like a knob (an empty slot's
+  is hollow). On the EN16 they are **SEND B, LOW and MID held down and turned**: inserts 1, 2 and 3's
+  MIX, as sends of the lane's own. Turned while held, the press does nothing as it is let go. An
+  empty slot's is refused.
+- **The inserts themselves are the lane's CONFIG, 5 INSERTS**: the three, one above the other, each
+  with its eight knobs and its list of effects (its name). A press on one's face is that insert's
+  own CONFIG; **INSERTS** in its title row comes back.
+- **MASTER** is always under the two lanes: TAPE, COMP (C: the rest of the compressor), LIMIT, GAIN,
+  CLIP, TRIM, POCKETS, FINISH, FAULT and the loudness; the drum bus's four (C: its CONFIG).
+- **SNAPSHOTS** is under MASTER, centred between the two banks as the PBF4 sits between the two
+  EN16s, laid out like it: four strips, each a pot (stack knobs 1 to 4), a button (FILL LEFT, DUB
+  THROW, SPACE THROW, FILL RIGHT) and a fader (the four macros). FILL LEFT and FILL RIGHT, held on
+  the screen, fill that bank's lane; the throws are still to come. The six stack knobs the PBF4 has
+  not (the E16's) stand three each side. Under them CUE, LOAD, LIBRARY, MACROS and ARRANGE.
+- **Each bank has its own sequencer**, half the strip: its lane, its keys, its sixteen steps and the
+  generator. A press in one makes its lane the active one; each shows its own lane's playing step.
+- **RIGHT on MASTER** (from an EF44's MASTER press) shows the returns in its column, and its CONFIG
+  is the mix.
 - Over each panel a tag says whose it is and what its EN16 is playing (PERFORM, or CONFIG 2A).
 
 ### The Grid: six modules (hundred and forty-first build)
@@ -2325,7 +2340,7 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   (SPACE's level). Its press puts the lane on its bank's EN16. A press while that bank's encoders
   are turning waits until they have been still for a fifth of a second.
 - **An EN16** plays its bank's lane: the lane's twelve panel knobs in their places, then SEND B,
-  LOW, MID, HIGH. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the
+  LOW, MID, HIGH. SEND B, LOW and MID held down and turned are the lane's three inserts' MIX. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the
   drum bus, GLIDE and TEMPO (not while an outside clock has the tempo). The presses are the same on
   every page: RUN/STOP, SNAPSHOT, MORPHS CUE/LIVE, FINE (held: a tenth), MUTE, FILL (held), SET REC
   (held 0.7 s), NOTE REC (tap: arm, give up, finish; held: give up, or undo the take). FINE held

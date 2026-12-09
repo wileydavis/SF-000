@@ -43,24 +43,24 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 ## BANK_LEFT (EN16, channel 4)
 
-| Element | Turn (PERFORM) | Turn (MASTER selected, RIGHT only) | Press |
-|---|---|---|---|
-| 0 | ENGINE 1 | KICK FILTER | RUN/STOP |
-| 1 | ENGINE 2 | RUMBLE FILTER | CAPTURE |
-| 2 | ENGINE 3 | CLOSED HAT FILTER | PREV CUE |
-| 3 | ENGINE 4 | OPEN HAT FILTER | NEXT CUE |
-| 4 | ENGINE 5 | CLAP FILTER | MORPHS CUE/LIVE |
-| 5 | ENGINE 6 | PERC FILTER | (none) |
-| 6 | ENGINE 7 | BASS FILTER | TAKE CUE |
-| 7 | ENGINE 8 | LEAD FILTER | FINE |
-| 8 | DECAY | CHORD FILTER | MUTE |
-| 9 | DENSITY | PAD FILTER | FILL |
-| 10 | FILTER | VOICE FILTER | SET REC |
-| 11 | LEVEL | DUB LEVEL | LIVE INPUT |
-| 12 | SEND B | SPACE LEVEL | VIEW |
-| 13 | LOW | DRUM BUS LEVEL | PAGE PREV |
-| 14 | MID | GLIDE | PAGE NEXT |
-| 15 | HIGH | TEMPO | NOTE REC |
+| Element | Turn (PERFORM) | Held and turned (PERFORM) | Turn (MASTER selected, RIGHT only) | Press |
+|---|---|---|---|---|
+| 0 | ENGINE 1 | - | KICK FILTER | RUN/STOP |
+| 1 | ENGINE 2 | - | RUMBLE FILTER | CAPTURE |
+| 2 | ENGINE 3 | - | CLOSED HAT FILTER | PREV CUE |
+| 3 | ENGINE 4 | - | OPEN HAT FILTER | NEXT CUE |
+| 4 | ENGINE 5 | - | CLAP FILTER | MORPHS CUE/LIVE |
+| 5 | ENGINE 6 | - | PERC FILTER | (none) |
+| 6 | ENGINE 7 | - | BASS FILTER | TAKE CUE |
+| 7 | ENGINE 8 | - | LEAD FILTER | FINE |
+| 8 | DECAY | - | CHORD FILTER | MUTE |
+| 9 | DENSITY | - | PAD FILTER | FILL |
+| 10 | FILTER | - | VOICE FILTER | SET REC |
+| 11 | LEVEL | - | DUB LEVEL | LIVE INPUT |
+| 12 | SEND B | INSERT 1 MIX | SPACE LEVEL | VIEW |
+| 13 | LOW | INSERT 2 MIX | DRUM BUS LEVEL | PAGE PREV |
+| 14 | MID | INSERT 3 MIX | GLIDE | PAGE NEXT |
+| 15 | HIGH | - | TEMPO | NOTE REC |
 
 ## PERFORMANCE (PBF4, channel 5)
 
@@ -81,21 +81,21 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 ## BANK_RIGHT (EN16, channel 6)
 
-| Element | Turn (PERFORM) | Turn (MASTER selected, RIGHT only) | Press |
-|---|---|---|---|
-| 0 | ENGINE 1 | KICK FILTER | RUN/STOP |
-| 1 | ENGINE 2 | RUMBLE FILTER | CAPTURE |
-| 2 | ENGINE 3 | CLOSED HAT FILTER | PREV CUE |
-| 3 | ENGINE 4 | OPEN HAT FILTER | NEXT CUE |
-| 4 | ENGINE 5 | CLAP FILTER | MORPHS CUE/LIVE |
-| 5 | ENGINE 6 | PERC FILTER | (none) |
-| 6 | ENGINE 7 | BASS FILTER | TAKE CUE |
-| 7 | ENGINE 8 | LEAD FILTER | FINE |
-| 8 | DECAY | CHORD FILTER | MUTE |
-| 9 | DENSITY | PAD FILTER | FILL |
-| 10 | FILTER | VOICE FILTER | SET REC |
-| 11 | LEVEL | DUB LEVEL | LIVE INPUT |
-| 12 | SEND B | SPACE LEVEL | VIEW |
-| 13 | LOW | DRUM BUS LEVEL | PAGE PREV |
-| 14 | MID | GLIDE | PAGE NEXT |
-| 15 | HIGH | TEMPO | NOTE REC |
+| Element | Turn (PERFORM) | Held and turned (PERFORM) | Turn (MASTER selected, RIGHT only) | Press |
+|---|---|---|---|---|
+| 0 | ENGINE 1 | - | KICK FILTER | RUN/STOP |
+| 1 | ENGINE 2 | - | RUMBLE FILTER | CAPTURE |
+| 2 | ENGINE 3 | - | CLOSED HAT FILTER | PREV CUE |
+| 3 | ENGINE 4 | - | OPEN HAT FILTER | NEXT CUE |
+| 4 | ENGINE 5 | - | CLAP FILTER | MORPHS CUE/LIVE |
+| 5 | ENGINE 6 | - | PERC FILTER | (none) |
+| 6 | ENGINE 7 | - | BASS FILTER | TAKE CUE |
+| 7 | ENGINE 8 | - | LEAD FILTER | FINE |
+| 8 | DECAY | - | CHORD FILTER | MUTE |
+| 9 | DENSITY | - | PAD FILTER | FILL |
+| 10 | FILTER | - | VOICE FILTER | SET REC |
+| 11 | LEVEL | - | DUB LEVEL | LIVE INPUT |
+| 12 | SEND B | INSERT 1 MIX | SPACE LEVEL | VIEW |
+| 13 | LOW | INSERT 2 MIX | DRUM BUS LEVEL | PAGE PREV |
+| 14 | MID | INSERT 3 MIX | GLIDE | PAGE NEXT |
+| 15 | HIGH | - | TEMPO | NOTE REC |

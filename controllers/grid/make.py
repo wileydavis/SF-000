@@ -503,10 +503,10 @@ def labels():
                 t = f[k].upper().replace("_", " ")
                 o.append("| %d fader | %s | | |" % (i + 4, "MASTER output" if f[k] == "MASTER" else t + " level"))
         elif r["module"] == "EN16":
-            o.append("| Element | Turn (PERFORM) | Turn (MASTER selected, RIGHT only) | Press |")
-            o.append("|---|---|---|---|")
+            o.append("| Element | Turn (PERFORM) | Held and turned (PERFORM) | Turn (MASTER selected, RIGHT only) | Press |")
+            o.append("|---|---|---|---|---|")
             for i in range(16):
-                o.append("| %d | %s | %s | %s |" % (i, M["perform"]["cells"][i], M["perform"]["master"][i].replace("_", " ").upper(), M["perform"]["presses"][i] or "(none)"))
+                o.append("| %d | %s | %s | %s | %s |" % (i, M["perform"]["cells"][i], M["perform"].get("heldTurn", [""] * 16)[i] or "-", M["perform"]["master"][i].replace("_", " ").upper(), M["perform"]["presses"][i] or "(none)"))
         else:
             o.append("| Element | Control |")
             o.append("|---|---|")

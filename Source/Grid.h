@@ -38,6 +38,7 @@ namespace gridcodec
 class Grid
 {
 public:
+    static constexpr int kInsMixEnc = 12;           // SEND B, LOW, MID: held and turned, inserts 1, 2, 3's MIX
     Grid (Engine&, Session&);
 
     // Any thread (an input's): a SysEx that came in on that endpoint (a small number SF-000 gives each input). True:
@@ -126,6 +127,7 @@ private:
     void bankTurn (int r, int e, int delta);
     void bankPress (int r, int e, bool down);
     void bankHeld (int r, int e);                   // a press held past its threshold (service)
+    int insMixCtl (int lane, int slot) const;       // the control of the MIX of a lane's insert, or -1 (an empty slot)
     void perfPress (int r, int e, bool down);
     void select (int bank, int target);
     void nudge (int ctl, int delta, int r, int e, bool fine);

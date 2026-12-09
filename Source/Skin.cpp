@@ -435,7 +435,7 @@ const Skin::Pic& Skin::panelPic (int w, int h, Colour ground)
 
 void Skin::panel (G& g, R r, Colour ground)
 {
-    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->plates.push_back ({ r.translated (shift, 0.0f), ground.getARGB(), clip, 0.0f, Parts::seedOf (r) }); return; }
+    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->plates.push_back ({ r.translated (shift, shiftY), ground.getARGB(), clip, 0.0f, Parts::seedOf (r) }); return; }
     g.setOpacity (1.0f);
     put (g, panelPic (juce::roundToInt (r.getWidth()), juce::roundToInt (r.getHeight()), ground), r.getX(), r.getY());
 }
@@ -455,7 +455,7 @@ void Skin::recordKnob (float cx, float cy, int size, int ctl, int kind, int step
 {
     if (rec == nullptr || mode != Mode::record) return;
     Parts::Knob k;
-    k.cx = cx + shift; k.cy = cy; k.big = size >= 40; k.ctl = ctl; k.kind = kind; k.steps = steps; k.light = light.getARGB(); k.clip = clip;
+    k.cx = cx + shift; k.cy = cy + shiftY; k.big = size >= 40; k.ctl = ctl; k.kind = kind; k.steps = steps; k.light = light.getARGB(); k.clip = clip;
     // (a knob of the engine's has its lights read from the engine on the drawing thread: where they
     // stand now is no part of what is recorded, so a knob travelling leaves the record as it was)
     if (ctl < 0) { k.a = a; k.b = b; k.mark = mark; }
@@ -513,7 +513,7 @@ void Skin::ringLit (G& g, float cx, float cy, int size, float a, float b, Colour
 
 void Skin::key (G& g, R r, Colour c, int press)
 {
-    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->keys.push_back ({ r.translated (shift, 0.0f), c.getARGB(), press, emits (c), clip, 0.0f }); return; }
+    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->keys.push_back ({ r.translated (shift, shiftY), c.getARGB(), press, emits (c), clip, 0.0f }); return; }
     const int w = juce::roundToInt (r.getWidth()), h = juce::roundToInt (r.getHeight());
     const auto& p = pic (Key { wKey, w, h, c.getARGB(), press }, [&]
     {
@@ -543,8 +543,8 @@ void Skin::slide (G& g, R r, Colour c, int place, bool on)
         // (on the stage: its floor a key held in, of that colour, and its cap a small key standing in it)
         if (rec != nullptr && mode == Mode::record)
         {
-            rec->keys.push_back ({ r.translated (shift, 0.0f), c.getARGB(), Parts::kHeld, on, clip, 0.0f });
-            rec->keys.push_back ({ slideCap (r, place).translated (shift, 0.0f), kBlack.getARGB(), Parts::kOn, false, clip, 0.0f });
+            rec->keys.push_back ({ r.translated (shift, shiftY), c.getARGB(), Parts::kHeld, on, clip, 0.0f });
+            rec->keys.push_back ({ slideCap (r, place).translated (shift, shiftY), kBlack.getARGB(), Parts::kOn, false, clip, 0.0f });
         }
         return;
     }
@@ -564,7 +564,7 @@ void Skin::slide (G& g, R r, Colour c, int place, bool on)
 
 void Skin::lamp (G& g, float cx, float cy, Colour c, float d, bool on)
 {
-    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->lamps.push_back ({ cx + shift, cy, d, c.getARGB(), on, clip, 0.0f }); return; }
+    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->lamps.push_back ({ cx + shift, cy + shiftY, d, c.getARGB(), on, clip, 0.0f }); return; }
     const int di = juce::roundToInt (d);
     const auto& p = pic (Key { wLamp, di, 0, c.getARGB(), on ? 1 : 0 }, [&]
     {
@@ -579,7 +579,7 @@ void Skin::lamp (G& g, float cx, float cy, Colour c, float d, bool on)
 
 void Skin::hollow (G& g, float cx, float cy, float d, bool round)
 {
-    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->hollows.push_back ({ cx + shift, cy, d, round, clip, 0.0f }); return; }
+    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->hollows.push_back ({ cx + shift, cy + shiftY, d, round, clip, 0.0f }); return; }
     const int di = juce::roundToInt (d);
     const auto& p = pic (Key { wHollow, di, 0, 0, round ? 1 : 0 }, [&]
     {
@@ -607,7 +607,7 @@ void Skin::well (G& g, R r)
     {
         if (rec != nullptr && mode == Mode::record)
         {
-            Parts::Hollow h { r.getCentreX() + shift, r.getCentreY(), std::min (r.getWidth(), r.getHeight()), false, clip, 0.0f };
+            Parts::Hollow h { r.getCentreX() + shift, r.getCentreY() + shiftY, std::min (r.getWidth(), r.getHeight()), false, clip, 0.0f };
             h.w = r.getWidth(); h.h = r.getHeight();
             rec->hollows.push_back (h);
         }
@@ -632,7 +632,7 @@ void Skin::well (G& g, R r)
 // shade the pane; its lower and right edges catch the light.
 void Skin::window (G& g, R r, Colour glass)
 {
-    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->panes.push_back ({ r.translated (shift, 0.0f), glass.getARGB(), clip, 0.0f }); return; }
+    if (mode != Mode::pictures) { if (rec != nullptr && mode == Mode::record) rec->panes.push_back ({ r.translated (shift, shiftY), glass.getARGB(), clip, 0.0f }); return; }
     const bool deep = glass.getPerceivedBrightness() < 0.4f;        // a dark pane
     g.setColour (juce::Colours::black.withAlpha (dark ? 0.60f : 0.45f));
     g.fillRoundedRectangle (r.expanded (0.8f), 2.2f);

@@ -7298,6 +7298,7 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        columns; the sequencer strip as it was.
      - *Mine:* drawn flat (the lit skin). The 3D stage is built on the rig's six-column layout and its model; B goes back
        to that rig, stage and all. Making the banks a 3D layout is a model of its own, and can come later if you want it.
+       (Overtaken by 827: the banks are on the stage.)
      - *Mine:* each bank inspects its lane or one of its inserts (MASTER: the mix, the returns, the drum bus), kept with
        the set. An insert's chips are under its lane, and the insert looked at opens its face there: in the banks there
        is no row of the active lane's inserts any more.
@@ -7305,11 +7306,40 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - VIEW and the pages on an EN16: the bank's panel a four-by-four group at a time, in the order the panel has them.
        Both panels stay open whatever the EN16s do.
 
+827. **You**, Dec 8, on THE BANKS: "This will have to work in 3d as the 3d is part of the performance visual"; "make it so
+     that the selected modules are at the top of the column and not in arbitrary vertical positions. And no need to outlne
+     the selected module, it's position indicates selection."; "so rather than scrolling, we just select. And for times
+     when I'm working just on the screen, we could have an up/down arrow over each lane to cycle through the column.";
+     "There's also a bug where the sequencer steps aren't playing correctly (or aren't updating as the current note plays
+     across. ... We'll need to make the sequencer smaller so each lane can have one. So half the width."; then "What if we
+     added a config page for inserts, and don't show them in the two columns at all. and then we map three of the 16
+     encoders on the main module page to be push to adjust the mix of each inserts (trating them like internal sends).
+     And then, we can make a permanent space for masetr and snapshot under the two selected modules. Snapshot should be
+     centered, spanning both lanes matching how the hardware controller will be laid out."; "So it's interface could match
+     the PBF4 with its encoder, fader, and button".
+     - The banks are on the 3D stage; 3 puts it up or away there as on the rig.
+     - Each column is its bank's lane alone, at the top, unframed; ▲ ▼ over it go round the bank's lanes. No scrolling.
+     - The inserts are the lane's CONFIG, a fifth page, 5 INSERTS; an insert's face there opens its own CONFIG, and
+       INSERTS in that one's title row comes back.
+     - *Mine:* the three encoders are SEND B, LOW and MID (12, 13, 14), held down and turned, as an EF44's encoder held
+       and turned is SEND B. Their presses act as they are let go (VIEW, PAGE PREV, PAGE NEXT), so a turn while held
+       takes nothing from them, and neither does a long hold: only SET REC and REC are holds. On the screen, a bar each
+       under the lane's knobs (INFO says which encoder).
+     - MASTER and SNAPSHOTS always under the two lanes, both columns wide; SNAPSHOTS laid out as the PBF4: pots (stack
+       knobs 1 to 4), buttons (FILL LEFT, DUB THROW, SPACE THROW, FILL RIGHT), faders (the macros).
+     - *Mine:* the six stack knobs the PBF4 has not stand three a side of it, smaller, marked E16. The returns' knobs are
+       no longer on the banks page except with RIGHT on MASTER (an EF44's MASTER press), where they fill its column; the
+       arrows never stop on MASTER.
+     - Each bank has its own sequencer, half the strip. *Mine:* the cause of the steps not following: the one strip showed
+       the active lane, not either bank's. Each half now shows its own lane's playing step as the clock runs (checked).
+     - *Mine:* CONFIG's tag said a lane's index, not its number (BASS 6): it is the number now.
+
 ## Not verified
 
-- **THE BANKS (826)** are checked by the screen tests (both panels, the columns, a lane and an insert chosen by the hand
-  and by a controller, the hand on RIGHT's panel, MASTER, B there and back). Not by your eye on the Mac: whether the
-  columns are wide enough, whether the tags over the panels read, and whether you miss the 3D there.
+- **THE BANKS (826, 827)** are checked by the screen tests (both panels, the arrows, a lane chosen by a controller, 5
+  INSERTS and back, the hand on RIGHT's panel, the PBF4's FILL LEFT, MASTER, both sequencers playing, B there and back)
+  and the Grid test (an insert's MIX held and turned). Not by your eye on the Mac or your hands on an EN16: whether
+  holding SEND B to turn an insert's MIX feels right, and whether the snapshots read as the PBF4.
 - **The Grid (824) has not met a Grid module or the twin itself.** The profiles run in a stand-in for the twin's Lua
   runtime written from its contract, and pass all nine scenarios there; SF-000's codec matches the reference codec byte
   for byte, and its side is tested with frames made in the test. Not yet: the scenarios in `gridtwin_runner`, the two

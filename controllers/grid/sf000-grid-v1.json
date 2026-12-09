@@ -140,6 +140,7 @@
                "clap FILTER", "perc FILTER", "bass FILTER", "lead FILTER",
                "chord FILTER", "pad FILTER", "voice FILTER", "DUB LEVEL",
                "SPACE LEVEL", "DRUM BUS LEVEL", "GLIDE", "TEMPO"],
+    "heldTurn": ["", "", "", "", "", "", "", "", "", "", "", "", "INSERT 1 MIX", "INSERT 2 MIX", "INSERT 3 MIX", ""],
     "presses": ["RUN/STOP", "CAPTURE", "PREV CUE", "NEXT CUE", "MORPHS CUE/LIVE", "", "TAKE CUE", "FINE",
                 "MUTE", "FILL", "SET REC", "LIVE INPUT", "VIEW", "PAGE PREV", "PAGE NEXT", "NOTE REC"],
     "holdMs": 700,

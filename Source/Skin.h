@@ -69,6 +69,7 @@ public:
     const Parts::Clip& clipNow() const { return clip; }
     void setClip (const R* r) { clip = Parts::Clip(); if (r != nullptr) clip = { r->getX(), r->getY(), r->getRight(), r->getBottom() }; }      // what is being recorded shows only inside this
     void setShift (float dx) { shift = dx; }                        // and stands this far to the right of where it is drawn
+    void setShiftY (float dy) { shiftY = dy; }                      // (and this far down: THE BANKS' columns, scrolled)
     // A knob, whole: which of the engine's controls it shows (or -1), and what is lit if none.
     void recordKnob (float cx, float cy, int size, int ctl, int kind, int steps, juce::Colour light, float a, float b, float mark);
 
@@ -102,7 +103,7 @@ private:
     Mode mode = Mode::pictures;
     Parts* rec = nullptr;
     Parts::Clip clip;
-    float shift = 0.0f;
+    float shift = 0.0f, shiftY = 0.0f;
     float scale = 0.0f, want = 0.0f;
     juce::uint32 wantAt = 0;
 };
