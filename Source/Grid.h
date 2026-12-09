@@ -130,6 +130,13 @@ private:
     void select (int bank, int target);
     void nudge (int ctl, int delta, int r, int e, bool fine);
     void nudgeMix (int fader, int delta, int r, int e);
+    // (the hundred and forty-third build) CONFIG on an EN16: the inspected panel's grids, four by four, one at a time
+    std::vector<int> pagesOf (int bank) const;                      // the grids the bank's panel has, in order
+    const Engine::SetupParam* cellOf (int bank, int e, std::vector<Engine::SetupParam>& list) const;
+    static const Engine::SetupParam* cellIn (const std::vector<Engine::SetupParam>& list, int page, int e);
+    std::array<std::vector<Engine::SetupParam>, 2> pageNow;           // (each bank's panel, read once a service for the feedback)
+    void turnPage (int bank, int by);                               // PAGE PREV / NEXT (on PERFORM: into the remembered page first)
+    void configTurn (int r, int e, int delta, bool fine);
     int bankOfRole (int r) const                    { return r == gridwire::rBankLeft ? 0 : r == gridwire::rBankRight ? 1 : -1; }
     static int faderTarget (int slot);              // the lane (or Session::kMasterTarget) of mixer fader slot 0-11
     float absValue (int r, int e) const;            // what a fader or pot stands for now (0-1)

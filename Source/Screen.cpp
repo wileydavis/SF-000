@@ -158,7 +158,7 @@ void Screen::dirty (R r)
 }
 void Screen::repaint() { if (three) { sheetAll = true; triggerAsyncUpdate(); } else juce::Component::repaint(); }
 void Screen::repaint (juce::Rectangle<int> r) { if (three) { sheetAll = true; triggerAsyncUpdate(); } else juce::Component::repaint (r); }
-void Screen::hit (R r, int kind, int a, int b) { if (collect) hits.push_back ({ r.translated (shift, 0.0f), kind, a, b }); }
+void Screen::hit (R r, int kind, int a, int b) { if (collect) hits.push_back ({ r.translated (shift, shiftY), kind, a, b }); }
 // Lit, a thing's picture reaches past its own edge (the shade it casts, its glow), so what is
 // near a part-paint is drawn again with it: the part then matches what a whole paint would give.
 // (Recording for the 3D stage, everything is "in what is being painted": the record is of the whole screen.)
@@ -1144,6 +1144,7 @@ void Screen::point (juce::Point<float> p)
 
 void Screen::mouseMove (const juce::MouseEvent& e)
 {
+    if (banksOn && page == pMain && ! mouseIsDown) if (const int sd = sideAt (where (e)); sd >= 0) sideTo (sd);
     pressAt = hoverAt = e.position;
     if (! info) return;
     const auto at = where (e);
@@ -1257,7 +1258,7 @@ void Screen::drawAll (G& g)
         if (const auto* sc = ses.cueNarrowed (c)) handParts = Session::lanesOf (*sc) & Session::kAllLanes;
     }
     drawBar (g);
-    if (page == pMain) drawMain (g);
+    if (page == pMain) { if (banksOn) drawBanks (g); else drawMain (g); }
     else if (page == pLibrary) drawLibrary (g);
     else if (page == pPockets) drawPockets (g);
     else if (page == pArrange) drawArrange (g);
@@ -1474,6 +1475,271 @@ void Screen::drawMain (G& g)
         drawConfig (g, cfgR);
         skin.setClip (nullptr);
     }
+}
+
+// =============================================================================================== THE BANKS
+// (the hundred and forty-third build) Wiley, Dec 8, with ChatGPT's spec for the Grid: "after that's done, get started on the
+// revamp of the main interface". LEFT CONFIG | LEFT'S LANES | RIGHT'S LANES | RIGHT CONFIG; the master below the two columns.
+namespace
+{
+    constexpr float kColTop = 78.0f, kColH = 694.0f;
+    const Colour kLeftHue (0xff2E9BD6), kRightHue (0xffD98A2B);         // (the Grid's SEL LEFT and SEL RIGHT, a little deeper)
+}
+
+void Screen::swapSide()
+{
+    auto& o = stash;
+    std::swap (cfg, o.cfg); std::swap (cfgOpen, o.open); std::swap (ses.cfgTouched, o.touched);
+    std::swap (cfgStale, o.stale); std::swap (cfgSeen, o.seen); std::swap (cfgOpenSeen, o.openSeen);
+    std::swap (cfgView, o.view); std::swap (cfgViewShown, o.viewShown); std::swap (cfgAge, o.age); std::swap (cfgRows, o.rows); std::swap (cfgSeek, o.seek);
+    std::swap (cfgMenuOf, o.menuOf); std::swap (cfgMenuClosed, o.menuClosed); std::swap (eqSel, o.eqSel);
+    std::swap (cfgAt, o.at); std::swap (cfgPage, o.page); std::swap (cfgGraphRects, o.graphRects); std::swap (cfgParams, o.params);
+    std::swap (cfgName, o.name); std::swap (cfgNote, o.note); std::swap (cfgStatus, o.status);
+    std::swap (cfgDisplay, o.display); std::swap (cfgRect, o.rect); std::swap (eqRect, o.eq); std::swap (eqGraph, o.eqGraph); std::swap (loudRect, o.loud);
+    std::swap (dispHandles, o.handles); std::swap (loadOpen, o.loadOpen); std::swap (loadScroll, o.loadScroll);
+    cfgSide = 1 - cfgSide;
+}
+
+Engine::Target Screen::testSideTarget (int side) { return side == cfgSide ? cfg : stash.cfg; }
+
+int Screen::sideAt (juce::Point<float> p) const
+{
+    for (int s = 0; s < 2; ++s) if (bankCfgRect[(size_t) s].contains (p) || colRect[(size_t) s].contains (p)) return s;
+    return -1;
+}
+
+void Screen::setBanksView (bool on)
+{
+    if (on == banksOn) return;
+    if (on)
+    {
+        threeBeforeBanks = wantThree;
+        if (wantThree) setThree (false);
+        stash = SideState();
+        stash.cfg = ses.banks[1].inspect; stash.open = true;
+        cfgSide = 0;
+        bankRevSeen = { { 0xffffffffu, 0xffffffffu } };
+        bankPageSeen = { { -1, -1 } };
+        banksOn = true;
+        syncBanks();
+    }
+    else
+    {
+        sideTo (0);
+        banksOn = false;
+        cfgOpen = false;
+        const bool back = threeBeforeBanks;
+        threeBeforeBanks = false;
+        if (back) setThree (true);
+    }
+    repaint();
+}
+
+// Each side's CONFIG is open on what its bank inspects, whatever else has moved it.
+void Screen::syncBanks()
+{
+    const int was = cfgSide;
+    for (int s : { 1 - was, was })
+    {
+        sideTo (s);
+        const auto t = ses.banks[(size_t) s].inspect;
+        if (! cfgOpen || cfg.kind != t.kind || cfg.lane != t.lane || cfg.slot != t.slot)
+        {
+            cfg = t; cfgOpen = true; cfgStale = true; cfgName = {}; cfgNote = {}; loadOpen = false;
+            cfgSeen = cfg; cfgOpenSeen = true;
+        }
+        if (const auto& bk = ses.banks[(size_t) s]; (bk.config ? bk.page : -1) != bankPageSeen[(size_t) s])
+        {
+            // (an EN16 put on a page of CONFIG: its panel shows the view that page is in)
+            bankPageSeen[(size_t) s] = bk.config ? bk.page : -1;
+            if (bk.config) { cfgView = juce::jlimit (0, kCfgViews - 1, bk.page / 2); cfgStale = true; }
+        }
+        if (ses.banks[(size_t) s].revision != bankRevSeen[(size_t) s])
+        {
+            bankRevSeen[(size_t) s] = ses.banks[(size_t) s].revision;
+            reveal (s, ses.banks[(size_t) s].target);
+        }
+    }
+}
+
+std::vector<Screen::ColItem> Screen::columnItems (int side) const
+{
+    std::vector<ColItem> v;
+    float y = 0.0f;
+    const auto& ins = ses.banks[(size_t) side].inspect;
+    const int from = side == 0 ? 0 : Session::kLeftLanes, to = side == 0 ? Session::kLeftLanes : kLanes;
+    for (int n = from; n < to; ++n)
+    {
+        const int l = laneOrder()[(size_t) n];
+        v.push_back ({ 0, l, y, 376.0f }); y += 376.0f + 10.0f;
+        if (ins.kind == 1 && ins.lane == l) { v.push_back ({ 1, l, y - 4.0f, 190.0f }); y += 186.0f + 10.0f; }      // (the insert looked at, its face under its lane)
+    }
+    if (side == 0) { v.push_back ({ 2, -1, y, 344.0f }); }
+    else { v.push_back ({ 3, -1, y, 190.0f }); y += 200.0f; v.push_back ({ 4, -1, y, 110.0f }); }
+    return v;
+}
+
+// A selection brings its lane into sight, as little as it has to: a column being looked through is not pulled away.
+void Screen::reveal (int side, int target)
+{
+    const auto items = columnItems (side);
+    float top = -1.0f, bottom = 0.0f;
+    for (auto& it : items)
+    {
+        const bool mine = target == Session::kMasterTarget ? it.kind == 4 : (it.kind <= 1 && it.lane == target);
+        if (! mine) continue;
+        if (top < 0.0f) top = it.top;
+        bottom = it.top + it.h;
+    }
+    if (top < 0.0f) return;
+    auto& y = colY[(size_t) side];
+    if (bottom - top > kColH) bottom = top + kColH;
+    if (top < y) y = top;
+    else if (bottom > y + kColH) y = bottom - kColH;
+    const auto& last = items.back();
+    y = juce::jlimit (0.0f, std::max (0.0f, last.top + last.h - kColH), y);
+}
+
+void Screen::scrollColumn (int side, float dy)
+{
+    if (side < 0 || side > 1) return;
+    auto& y = colY[(size_t) side];
+    const float to = juce::jlimit (0.0f, std::max (0.0f, colContent[(size_t) side] - kColH), y + dy);
+    if (to != y) { y = to; repaint(); }
+}
+
+juce::Rectangle<float> Screen::testLaneBlock (int lane) const
+{
+    const int side = Session::bankOf (lane);
+    if (side < 0) return {};
+    for (auto& it : columnItems (side)) if (it.kind == 0 && it.lane == lane) return R (colRect[(size_t) side].getX(), kColTop + it.top - colY[(size_t) side], 272, 344);
+    return {};
+}
+
+void Screen::drawBankChips (G& g, int l, R r)
+{
+    const int side = Session::bankOf (l);
+    const auto& ins = ses.banks[(size_t) std::max (0, side)].inspect;
+    const float w = (r.getWidth() - 12.0f) / (float) kSlots;
+    for (int k = 0; k < kSlots; ++k)
+    {
+        const R c (r.getX() + (float) k * (w + 6.0f), r.getY(), w, r.getHeight());
+        if (! vis (g, c)) { hit (c, hBankIns, l, k); continue; }
+        const int t = eng.insertType (l, k);
+        const bool on = side >= 0 && ins.kind == 1 && ins.lane == l && ins.slot == k;
+        window (g, c, on ? col::lit : col::black);
+        textRaw (g, t >= 0 ? String (effects()[(size_t) t].name) : String ("-"), c, fLbl, on ? col::black : (t >= 0 ? col::lit : col::unlit));
+        hit (c, hBankIns, l, k);
+    }
+}
+
+void Screen::drawMasterStrip (G& g, R r)
+{
+    if (vis (g, r))
+    {
+        panel (g, r, col::putty);
+        const bool sel = ses.banks[1].target == Session::kMasterTarget;
+        const R d (r.getX() + 5, r.getY() + 5, 126, 26);
+        window (g, d, sel ? col::lit : col::black);
+        textRaw (g, "MASTER", d, fLegend, sel ? col::black : col::lit);
+        const float gdb = 20.0f * std::log10 (std::max (1.0e-5f, Engine::outputGainOf (eng.outputMaster())));
+        text (g, "OUTPUT " + (eng.outputMaster() <= 0.0f ? String ("OFF") : String (gdb, 1) + " DB"), R (r.getX() + 10, r.getY() + 40, r.getWidth() - 20, 22), fLbl, col::black, juce::Justification::centredLeft);
+        text (g, "MIX, RETURNS, DRUM BUS: RIGHT'S CONFIG", R (r.getX() + 10, r.getY() + 64, r.getWidth() - 20, 36), fNote, col::black, juce::Justification::topLeft);
+    }
+    hit (r, hBankMaster, 0, 0);
+}
+
+void Screen::drawColumn (G& g, int side)
+{
+    const R cr = colRect[(size_t) side];
+    const juce::Graphics::ScopedSaveState state (g);
+    g.reduceClipRegion (cr.getSmallestIntegerContainer());
+    const R clipWas = rowsClip;
+    rowsClip = cr;
+    skin.setClip (&rowsClip);
+    hit (cr, hBankCol, side, 0);
+    const size_t first = hits.size();
+    const float y = colY[(size_t) side];
+    g.addTransform (juce::AffineTransform::translation (0.0f, -y));
+    shiftY = -y;
+    const float x = cr.getX();
+    const R view (cr.getX(), cr.getY() + y, cr.getWidth(), cr.getHeight());     // (what is in sight, in the column's own coordinates)
+    const auto hue = side == 0 ? kLeftHue : kRightHue;
+    const auto& bank = ses.banks[(size_t) side];
+    for (auto& it : columnItems (side))
+    {
+        const R ir (x, kColTop + it.top, 272, it.h);
+        if (! ir.intersects (view)) continue;
+        switch (it.kind)
+        {
+            case 0:
+            {
+                const R lr = ir.withHeight (344);
+                drawLane (g, it.lane, lr);
+                drawBankChips (g, it.lane, R (x, lr.getBottom() + 6, 272, 26));
+                if (bank.target == it.lane && vis (g, ir)) { g.setColour (hue); g.drawRect (ir, 4.0f); }
+                break;
+            }
+            case 1:
+                insLane = it.lane;
+                drawInsert (g, bank.inspect.slot, ir);
+                insLane = -1;
+                if (vis (g, ir)) { g.setColour (hue); g.drawRect (ir, 3.0f); }
+                break;
+            case 2: drawSnapPanel (g, ir); break;
+            case 3: drawReturns (g, ir); break;
+            default:
+                drawMasterStrip (g, ir);
+                if (bank.target == Session::kMasterTarget) { g.setColour (hue); g.drawRect (ir, 4.0f); }
+                break;
+        }
+    }
+    shiftY = 0.0f;
+    rowsClip = clipWas;
+    skin.setClip (nullptr);
+    // what is out of the column's sight cannot be touched, and what is half in it only where it shows
+    if (collect)
+    {
+        hits.erase (std::remove_if (hits.begin() + (long) first, hits.end(), [&cr] (const Hit& h) { return ! h.r.intersects (cr); }), hits.end());
+        for (size_t i = first; i < hits.size(); ++i) hits[i].r = hits[i].r.getIntersection (cr);
+    }
+}
+
+void Screen::drawBanks (G& g)
+{
+    bankCfgRect = { { R (23, kColTop, 554, 894), R (1151, kColTop, 554, 894) } };
+    colRect = { { R (587, kColTop, 272, kColH), R (869, kColTop, 272, kColH) } };
+    for (int sd = 0; sd < 2; ++sd) { const auto items = columnItems (sd); colContent[(size_t) sd] = items.back().top + items.back().h; }
+    syncBanks();
+    if (collect) { masterRect = {}; for (auto& lr : laneLuRect) lr = {}; }
+    rowsClip = R (9, 64, 1710, 912);
+    drawColumn (g, 0);
+    drawColumn (g, 1);
+    drawMaster (g, R (587, 782, 554, 190));
+    const int was = cfgSide;
+    for (int s : { 1 - was, was })
+    {
+        sideTo (s);
+        const R r = bankCfgRect[(size_t) s];
+        if (! collect && ! vis (g, r)) continue;
+        {
+            const juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (r.expanded (6.0f).getSmallestIntegerContainer());
+            skin.setClip (&r);
+            drawConfig (g, r);
+            skin.setClip (nullptr);
+        }
+        // whose it is, and what its EN16 plays
+        const auto& b = ses.banks[(size_t) s];
+        const auto hue = s == 0 ? kLeftHue : kRightHue;
+        g.setColour (hue); g.drawRect (r.expanded (3.0f), 3.0f);
+        const String says = String (s == 0 ? "LEFT" : "RIGHT") + "   EN16: " + (b.config ? "CONFIG " + String (b.page / 2 + 1) + (b.page % 2 == 0 ? "A" : "B") : String ("PERFORM"));
+        const R lab (r.getX() + r.getWidth() - 200, r.getY() - 14, 200, 14);
+        g.setColour (hue); g.fillRect (lab);
+        textRaw (g, says, lab, fNote, col::black);
+    }
+    sideTo (was);
+    drawSequencer (g, R (23, 980, 1682, 110));
 }
 
 void Screen::openConfig (Engine::Target t)
@@ -3104,7 +3370,7 @@ void Screen::drawLane (G& g, int l, R r)
     const auto& d = lanes()[(size_t) l];
     const float x0 = r.getX() + 5, y0 = r.getY() + 5, body = y0 + 32;
     const bool active = l == ses.activeLane;
-    stopAt (laneNumber (l) - 1 < 5 ? laneNumber (l) - 1 : laneNumber (l), r.translated (shift, 0.0f).getIntersection (rowsClip));
+    stopAt (laneNumber (l) - 1 < 5 ? laneNumber (l) - 1 : laneNumber (l), r.translated (shift, shiftY).getIntersection (rowsClip));
     hit (r, hLanePanel, l, 0);
     // (a model with a faceplate of its own, on the dark instrument: KICK FORGE's dark red)
     const unsigned int own = night() ? eng.lanePlate (l) : 0u;
@@ -3128,7 +3394,7 @@ void Screen::drawLane (G& g, int l, R r)
         {
             // beside its name, how loud it is as it reaches the mix: short-term LUFS (INFO: its channel is here)
             const R lr (x0 + 128, y0, 40, 26);
-            if (collect) if (const R sr = lr.translated (shift, 0.0f).getIntersection (rowsClip); ! sr.isEmpty()) laneLuRect[(size_t) l] = laneLuRect[(size_t) l].isEmpty() ? sr : laneLuRect[(size_t) l].getUnion (sr);
+            if (collect) if (const R sr = lr.translated (shift, shiftY).getIntersection (rowsClip); ! sr.isEmpty()) laneLuRect[(size_t) l] = laneLuRect[(size_t) l].isEmpty() ? sr : laneLuRect[(size_t) l].getUnion (sr);
             if (vis (g, lr))
             {
                 window (g, lr, col::black);
@@ -3156,7 +3422,7 @@ void Screen::drawSnapPanel (G& g, R r)
 {
     if (off (g, r)) return;
     const float x0 = r.getX() + 5, y0 = r.getY() + 5, body = y0 + 32;
-    stopAt (5, r.translated (shift, 0.0f).getIntersection (rowsClip));
+    stopAt (5, r.translated (shift, shiftY).getIntersection (rowsClip));
     hit (r, hFront, Session::fSnap, 0);
     panel (g, r, col::putty);
     if (vis (g, R (x0, y0, 262, 26)))
@@ -3238,13 +3504,13 @@ void Screen::drawInsert (G& g, int slot, R r)
 {
     if (off (g, r)) return;
     const float x0 = r.getX() + 5, y0 = r.getY() + 5, body = y0 + 32;
-    const int l = ses.shownLane(), t = eng.insertType (l, slot);       // (the active lane's; while the pointer is on a lane or its inserts, that lane's)
-    stopAt (12 + slot, r.translated (shift, 0.0f).getIntersection (rowsClip));
+    const int l = insLane >= 0 ? insLane : ses.shownLane(), t = eng.insertType (l, slot);       // (the active lane's; while the pointer is on a lane or its inserts, that lane's; THE BANKS: the lane it is under)
+    stopAt (12 + slot, r.translated (shift, shiftY).getIntersection (rowsClip));
     hit (r, hDropFx, 1, slot);
     panel (g, r, col::putty);
     const String name = t >= 0 ? String (effects()[(size_t) t].name) : String ("EMPTY");
     const float w = title (g, x0, y0, name, ses.front == Session::Front { Session::fInsert, slot });
-    hit (R (x0, y0, w, 26), hInsHead, slot, 0);
+    hit (R (x0, y0, w, 26), hInsHead, slot, insLane >= 0 ? insLane + 1 : 0);
     if (t >= 0 && w + 54 < 190) chan (g, x0 + w + 2, y0, laneNumber (l));
     if (t >= 0) headKeys (g, r.getRight() - 5, y0 + 2, 1, l, slot, cx::insMute (l, slot), cx::insSolo (l, slot));
     if (insPick == slot && insPickLane != l) insPick = -1;      // (the list was another lane's slot's)
@@ -3261,7 +3527,7 @@ void Screen::drawInsert (G& g, int slot, R r)
             const bool is = i - 1 == t;
             key (g, kr, is ? col::green : col::white, 2.0f, is);
             text (g, i == 0 ? String ("EMPTY") : String (effects()[(size_t) (i - 1)].name), kr, fNote, col::black);
-            hit (kr, hInsPick, slot, i);
+            hit (kr, hInsPick, insLane >= 0 ? slot + 8 * (insLane + 1) : slot, i);
         }
         return;
     }
@@ -3272,7 +3538,7 @@ void Screen::drawReturns (G& g, R r)
 {
     if (off (g, r)) return;
     const float x0 = r.getX() + 5, y0 = r.getY() + 5, body = y0 + 32;
-    stopAt (15, r.translated (shift, 0.0f).getIntersection (rowsClip));
+    stopAt (15, r.translated (shift, shiftY).getIntersection (rowsClip));
     hit (r, hDropFx, 2, 1);
     panel (g, r, col::putty);
     title (g, x0, y0, "RETURNS", ses.front.kind == Session::fReturns);
@@ -5986,6 +6252,7 @@ void Screen::mouseDown (const juce::MouseEvent& e)
     if (editor != nullptr) endEdit (true);
     grabKeyboardFocus();
     const auto p = where (e);
+    if (banksOn && page == pMain) if (const int sd = sideAt (p); sd >= 0) sideTo (sd);       // (THE BANKS: the hand is on that side's)
     const auto* h = hitAt (p);
     drag = {};
     pressAt = eyeLast = e.position;
@@ -6071,13 +6338,29 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         case hToggle:   ses.userSet (h->a, ses.value (h->a) > 0.5f ? 0.0f : 1.0f); break;
         case hHold:     ses.userSet (h->a, 1.0f); break;
         case hLane: case hLanePanel:    // its name, or its plate off the controls: the lane comes to the front
+            if (banksOn) ses.selectTarget (Session::bankOf (h->a), h->a);     // (THE BANKS: and it is its bank's lane)
             if (h->kind == hLanePanel && h->a == ses.activeLane && ses.front.kind == Session::fLane) break;
             ses.bringLane (h->a, 0);
             if (cfgOpen && cfg.kind < 2) { cfgStale = true; }
             break;
         case hDropFx:   ses.bring ({ h->a == 1 ? (int) Session::fInsert : (int) Session::fReturns, h->a == 1 ? h->b : 0 }, 0); break;
         case hFront:    ses.bring ({ h->a, h->b }, 0); break;
-        case hConfig:   openConfig ({ h->a, h->b / 8, h->b % 8 }); break;
+        case hConfig:
+            if (banksOn)
+            {
+                // (THE BANKS: C on a lane or an insert is its bank's to inspect; on the returns or the master, RIGHT's on MASTER)
+                const Engine::Target t { h->a, h->b / 8, h->b % 8 };
+                const int b = t.kind < 2 ? Session::bankOf (t.lane) : 1;
+                if (b >= 0) { ses.selectTarget (b, t.kind < 2 ? t.lane : (int) Session::kMasterTarget); ses.inspectBank (b, t); sideTo (b); }
+                repaint();
+                break;
+            }
+            openConfig ({ h->a, h->b / 8, h->b % 8 });
+            break;
+        case hBankIns:
+            if (const int b = Session::bankOf (h->a); b >= 0) { ses.selectTarget (b, h->a); ses.inspectBank (b, { 1, h->a, h->b }); sideTo (b); repaint(); }
+            break;
+        case hBankMaster: ses.selectTarget (1, Session::kMasterTarget); sideTo (1); repaint(); break;
         case hFile:     pickLoad (h->a); break;
         case hSetup:
             if (h->a < (int) cfgParams.size())
@@ -6150,11 +6433,14 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             ses.touch();
             break;
         case hInsHead:      // (the name: the list of effects up in the knobs' place, or put away again)
-            if (insPick == h->a && insPickLane == ses.shownLane()) insPick = -1;
-            else { insPick = h->a; insPickLane = ses.shownLane(); }
+        {
+            const int il = h->b > 0 ? h->b - 1 : ses.shownLane();         // (THE BANKS: the lane it is under)
+            if (insPick == h->a && insPickLane == il) insPick = -1;
+            else { insPick = h->a; insPickLane = il; }
             break;
+        }
         case hInsPick:
-            ses.setInsert (ses.shownLane(), h->a, h->b - 1);
+            ses.setInsert (h->a >= 8 ? h->a / 8 - 1 : ses.shownLane(), h->a % 8, h->b - 1);
             insPick = -1;
             cfgStale = true;
             break;
@@ -6644,6 +6930,7 @@ void Screen::release (const juce::MouseEvent* e)
 
 void Screen::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (banksOn && page == pMain && ! mouseIsDown) if (const int sd = sideAt (where (e)); sd >= 0) sideTo (sd);
     if (const auto* h = hitAt (where (e)))
     {
         // (a display's own: a sample's slice markers, put in and taken out)
@@ -6726,6 +7013,18 @@ void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDe
         colScroll = std::max (0, colScroll - (w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0)); repaint(); return;
     }
     if (page == pLibrary || page == pMacros || page == pArrange) { libScroll = std::max (0, libScroll - (w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0)); repaint(); return; }
+    if (banksOn && page == pMain)
+    {
+        // THE BANKS: over a column, off a knob, the wheel moves the column (and never what is selected); over a CONFIG, that side's
+        const auto at = where (e);
+        const int sd = sideAt (at);
+        if (sd >= 0 && colRect[(size_t) sd].contains (at))
+        {
+            const auto* hh = hitAt (at);
+            if (hh == nullptr || (hh->kind != hKnob && hh->kind != hRead && hh->kind != hSnapKnob)) { scrollColumn (sd, -w.deltaY * 400.0f); return; }
+        }
+        if (sd >= 0) sideTo (sd);
+    }
     if (cfgOpen && loadOpen && cfgRect.contains (where (e))) { loadScroll = std::max (0, loadScroll - (w.deltaY > 0 ? 3 : w.deltaY < 0 ? -3 : 0)); repaint(); return; }
     // (SF-000, the hundredth build) over a module's display that takes the wheel (SAMPLE's: it zooms)
     if (cfgOpen && ! loadOpen && ! cfgDisplay.isEmpty() && cfgDisplay.contains (where (e)))
@@ -6783,7 +7082,8 @@ bool Screen::keyPressed (const juce::KeyPress& k)
     // The 3D stage. 3: on and off. V: the next view (from above, the player's, from the corner).
     // K: unlock the view, so that a drag off the controls turns it, and lock it where it is put.
     // M: whether the eye goes to what a controller moves.
-    if (k.getTextCharacter() == '3') { setThree (! wantThree); if (onLook) onLook(); return true; }
+    if (k.getTextCharacter() == '3') { if (banksOn) { setBanksView (false); setThree (true); } else setThree (! wantThree); if (onLook) onLook(); return true; }
+    if ((k.getTextCharacter() == 'b' || k.getTextCharacter() == 'B') && page == pMain) { setBanksView (! banksOn); say (banksOn ? "THE BANKS: LEFT AND RIGHT, EACH WITH ITS CONFIG" : "THE RIG"); if (onLook) onLook(); return true; }
     if (wantThree && (k.getTextCharacter() == 'v' || k.getTextCharacter() == 'V'))
     {
         eyePose = Stage::Pose();
@@ -7780,6 +8080,10 @@ void Screen::takeFinish()
 
 void Screen::timerCallback()
 {
+    // THE BANKS: a bank moved by a controller (its lane, what it inspects, its EN16's page) is drawn at once
+    if (banksOn && page == pMain)
+        for (int b = 0; b < 2; ++b)
+            if (const auto& bk = ses.banks[(size_t) b]; bk.revision != bankRevSeen[(size_t) b] || (bk.config ? bk.page : -1) != bankPageSeen[(size_t) b]) { repaint(); break; }
     // STEP REC (the hundred and thirty-fourth build): the strip counts in and along while a take is armed or made, and says
     // what it took when it ends
     if (eng.recState() != Engine::recIdle) dirty (seqRect);

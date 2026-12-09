@@ -159,8 +159,25 @@ public:
     // the lanes in the surface's order (slot 0 is fader 1), and where a lane stands in it
     static const std::array<int, kLanes>& surfaceOrder()  { return laneOrder(); }     // (the lanes' numbers: Rig.h)
     static int surfaceSlot (int lane)   { return laneNumber (lane) - 1; }
-    struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; };
-    std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0 }, { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0 } } };
+    // (the hundred and forty-third build) inspect: what the bank's CONFIG panel is open on, its lane's instrument or one of
+    // its inserts (MASTER: the mix, the returns, the drum bus or the master's compressor). Its own, beside the lane: an
+    // insert looked at does not change what the bank's EN16 plays on PERFORM.
+    struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; Engine::Target inspect; };
+    std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0, { 0, surfaceOrder()[0], 0 } },
+                                       { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0, { 0, surfaceOrder()[(size_t) kLeftLanes], 0 } } } };
+    static Engine::Target lanePanelOf (int target)  { return target == kMasterTarget ? Engine::Target { Engine::kMixPage, 0, 0 } : Engine::Target { 0, target, 0 }; }
+    static bool bankMayInspect (int target, Engine::Target t)
+    {
+        if (target == kMasterTarget) return t.kind == Engine::kMixPage || t.kind == 2 || t.kind == 3 || t.kind == 4;
+        return (t.kind == 0 || t.kind == 1) && t.lane == target && t.slot >= 0 && t.slot < kSlots;
+    }
+    bool inspectBank (int bank, Engine::Target t)   // false: not of the bank's lane (or MASTER's)
+    {
+        if (bank < 0 || bank >= kBanks || ! bankMayInspect (banks[(size_t) bank].target, t)) return false;
+        auto& b = banks[(size_t) bank];
+        if (b.inspect.kind != t.kind || b.inspect.lane != t.lane || b.inspect.slot != t.slot) { b.inspect = t; b.page = 0; ++b.revision; touch(); }
+        return true;
+    }
     static bool bankMayHold (int bank, int target)
     {
         if (target == kMasterTarget) return bank == 1;
@@ -173,7 +190,7 @@ public:
     {
         if (! bankMayHold (bank, target)) return false;
         auto& b = banks[(size_t) bank];
-        if (b.target != target) { b.target = target; ++b.revision; touch(); }
+        if (b.target != target) { b.target = target; b.inspect = lanePanelOf (target); b.page = 0; ++b.revision; touch(); }
         return true;
     }
     void setBankPage (int bank, int page, bool config)

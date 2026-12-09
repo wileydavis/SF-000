@@ -53,6 +53,21 @@ public:
     bool threeShowing() const { return three; }
     juce::String threeNote() const { return stageNote; }
     Stage* stageOrNull() const { return stage.get(); }
+    // (the hundred and forty-third build) THE BANKS (B on the keyboard): the main page as the two hands have it, left to
+    // right LEFT CONFIG | LEFT'S LANES | RIGHT'S LANES | RIGHT CONFIG. Both panels always open, each on what its bank is
+    // inspecting; each column of lanes scrolled on its own. It is drawn flat (the lit skin): the 3D stage is put by while
+    // it is up and comes back with the classic page.
+    bool banksView() const { return banksOn; }
+    void setBanksView (bool on);
+    bool threeWanted() const { return wantThree || threeBeforeBanks; }       // (the stage, asked for, whether or not the banks have it put by)
+    void threeAfterBanks (bool on) { if (banksOn) threeBeforeBanks = on; }    // (as the app opens on THE BANKS: the stage the rig has when B leaves them)
+    juce::Rectangle<float> testBankConfig (int side) const { return bankCfgRect[(size_t) side]; }
+    juce::Rectangle<float> testBankColumn (int side) const { return colRect[(size_t) side]; }
+    float testColumnScroll (int side) const { return colY[(size_t) side]; }
+    void testScrollColumn (int side, float dy) { scrollColumn (side, dy); }
+    int testCfgSide() const { return cfgSide; }
+    Engine::Target testSideTarget (int side);
+    juce::Rectangle<float> testLaneBlock (int lane) const;                  // where a lane's panel stands now, on the screen
     // Where the eye is kept, whether a drag off the controls may move it (locked: it may not), and
     // whether it goes to what a controller moves.
     struct Eye { Stage::Pose pose; bool locked = true, follow = true; };
@@ -203,7 +218,11 @@ public:
     int testCfgView() const { return cfgViewShown; }
     static bool testIsCfgView (const TestHit& h, int v) { return h.kind == hAct && h.a == aCfgView1 + v; }      // (the key of CONFIG's view v, 0 to 2)
     static bool testIsSetup (const TestHit& h) { return h.kind == hSetup; }
-    static bool testIsCfgSeg (const TestHit& h) { return h.kind == hCfgSeg; }        // (a key of a row of choices: a, the control; b, the choice)
+    static bool testIsCfgSeg (const TestHit& h) { return h.kind == hCfgSeg; }
+    static bool testIsBankIns (const TestHit& h, int lane, int slot) { return h.kind == hBankIns && h.a == lane && h.b == slot; }
+    static bool testIsBankMaster (const TestHit& h) { return h.kind == hBankMaster; }
+    static bool testIsLanePanelOf (const TestHit& h, int lane) { return h.kind == hLanePanel && h.a == lane; }
+    static bool testIsSetupHit (const TestHit& h) { return h.kind == hSetup; }        // (a key of a row of choices: a, the control; b, the choice)
     static bool testIsCfgMenu (const TestHit& h) { return h.kind == hCfgMenu; }      // (a choice of the open menu: a, which)
     static bool testIsCfgGraph (const TestHit& h) { return h.kind == hCfgGraph; }
     int testCfgMenuOf() const { return cfgMenuOf; }
@@ -394,7 +413,10 @@ private:
                    // (the hundred and thirty-ninth build) a lane's CONFIG: a key of a row of choices (a: the control, b: the choice); a
                    // choice of the menu that is open (a: which); a graph (a: which of the page's: dragged at its point nearest the hand)
                    hCfgSeg, hCfgMenu, hCfgGraph,
-                   hCfgDisp };      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hCfgDisp,
+                   hBankIns,    // THE BANKS: an insert's chip under a lane (a: the lane, b: the slot): its bank inspects it
+                   hBankMaster, // THE BANKS: the MASTER strip: RIGHT on MASTER
+                   hBankCol };  // THE BANKS: a column of lanes, off its panels (a: the side): the wheel scrolls it      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -896,6 +918,37 @@ private:
     juce::String saysPath; Session::SampleSays saysOf;      // (the lane's file in CONFIG: what it is heard to be, read when the file changes)
     juce::String loopText, loopPath; juce::uint32 loopStamp = 0; int loopLane = -1; double loopTempo = 0.0;      // (and, with LOOP on, its bars and own tempo)
     R cfgDisplay, cfgRect;
+    // THE BANKS: the side whose CONFIG is the one above (the screen's own CONFIG state, and the session's cfg), and the other's
+    // kept aside; a swap makes the other the one above. Every draw and every hand goes through the side it is for.
+    bool banksOn = false, threeBeforeBanks = false;
+    struct SideState
+    {
+        Engine::Target cfg; bool open = false; juce::String touched;
+        bool stale = true; Engine::Target seen; bool openSeen = false;
+        int view = 0, viewShown = 0, age = 0, rows = 0, seek = -1, menuOf = -1, menuClosed = -1, eqSel = 0;
+        std::vector<CfgCell> at; Engine::SetupPage page; std::vector<R> graphRects; std::vector<Engine::SetupParam> params;
+        juce::String name, note, status; R display, rect, eq, eqGraph, loud; std::vector<DispHandle> handles; bool loadOpen = false; int loadScroll = 0;
+    };
+    SideState stash;
+    int cfgSide = 0;
+    void swapSide();
+    void sideTo (int side)              { if (side != cfgSide && (side == 0 || side == 1)) swapSide(); }
+    int sideAt (juce::Point<float>) const;      // the side a point is on (-1: neither's)
+    std::array<float, 2> colY {}, colContent {};
+    std::array<R, 2> colRect, bankCfgRect;
+    std::array<juce::uint32, 2> bankRevSeen { { 0xffffffffu, 0xffffffffu } };
+    std::array<int, 2> bankPageSeen { { -1, -1 } };     // (the CONFIG page an EN16 was last seen on: the panel turns to its view)
+    float shiftY = 0.0f;
+    void syncBanks();
+    void drawBanks (G&);
+    void drawColumn (G&, int side);
+    void drawMasterStrip (G&, R);
+    void drawBankChips (G&, int lane, R);
+    struct ColItem { int kind = 0, lane = -1; float top = 0.0f, h = 0.0f; };     // kind: 0 a lane (its panel and chips), 1 the insert its bank inspects, 2 the snapshot knobs, 3 the returns, 4 MASTER
+    std::vector<ColItem> columnItems (int side) const;   // a column, top to bottom (tops from the column's top, unscrolled)
+    int insLane = -1;                                    // (drawInsert: the lane whose slot it draws, where it is not the active one)
+    void reveal (int side, int lane);
+    void scrollColumn (int side, float dy);
     std::unique_ptr<juce::TextEditor> editor;
     std::function<void (juce::String)> editDone;
 };

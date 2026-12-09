@@ -2288,6 +2288,26 @@ and no inserts. INIT is the rig as it first comes up, patterns and all. The othe
 macro knobs of a new session push toward (ENERGY, BUILD, ACID, DIST) and, all five in a row,
 the stack on knob 5 (TOUR).
 
+### THE BANKS: the main page for two hands (hundred and forty-third build)
+
+**B** switches between it and the rig as it was (the 3D stage, if it was up, comes back with the
+rig; the banks are drawn flat). It is what SF-000 opens on.
+
+| LEFT CONFIG | LEFT'S LANES | RIGHT'S LANES | RIGHT CONFIG |
+|---|---|---|---|
+| always open, on what LEFT inspects | 1 KICK to 6 PERC, then the snapshot knobs | 7 BASS to 11 VOICE, the returns, MASTER | always open, on what RIGHT inspects |
+
+- **Each column scrolls on its own** (the wheel, off a knob), and scrolling never chooses anything.
+  The master and the drum bus stand under the two columns.
+- **A lane clicked is its bank's.** The bank's colour frames it (blue LEFT, orange RIGHT, as on
+  the Grid), and that side's CONFIG goes to it. A lane chosen from the Grid comes into sight in its
+  column, scrolling no more than it has to.
+- **Under each lane, its three inserts' chips.** Clicked, its bank inspects that insert: the
+  insert's face opens under the lane (its name gives the list of effects), and the CONFIG panel is
+  the insert's. The lane is still what the bank's EN16 plays on PERFORM.
+- **MASTER** at the foot of RIGHT's column puts RIGHT on MASTER: its CONFIG is the mix.
+- Over each panel a tag says whose it is and what its EN16 is playing (PERFORM, or CONFIG 2A).
+
 ### The Grid: six modules (hundred and forty-first build)
 
 The rig of the Grid spec: three EF44s over two EN16s with the PBF4 between them. The profiles,
@@ -2310,7 +2330,10 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   every page: RUN/STOP, SNAPSHOT, MORPHS CUE/LIVE, FINE (held: a tenth), MUTE, FILL (held), SET REC
   (held 0.7 s), NOTE REC (tap: arm, give up, finish; held: give up, or undo the take). FINE held
   with RUN held a second is STOP AND PANIC. On MASTER, MUTE, FILL and NOTE REC do nothing and say
-  so. The rest (the CUE keys, TAKE, LIVE INPUT, VIEW and the pages) light dim red: still to come.
+  so. **VIEW** puts the EN16 on its bank's CONFIG panel, four by four, a group at a time (the panel
+  turns to it, and its label says which: CONFIG 2A); **PAGE PREV** and **PAGE NEXT** go through the
+  groups; VIEW again is PERFORM. Neither panel ever shuts for it. The rest (the CUE keys, TAKE,
+  LIVE INPUT) light dim red: still to come.
 - **The PBF4**: its pots are the first four stack knobs, its faders the four macros, both picked
   up. Its outer buttons are FILL for LEFT's lane and RIGHT's, each held by its own button: the
   lane is the one it was pressed on, whatever is selected by the time it is let go. The two

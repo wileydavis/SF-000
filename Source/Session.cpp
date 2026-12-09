@@ -5334,7 +5334,12 @@ var Session::stateVar (bool withChips)
     {
         // (the hundred and fortieth build) the two banks: what each is on, and its page
         juce::Array<juce::var> bs;
-        for (auto& b : banks) { auto* o = new juce::DynamicObject(); o->setProperty ("target", b.target); o->setProperty ("page", b.page); o->setProperty ("config", b.config); bs.add (juce::var (o)); }
+        for (auto& b : banks)
+        {
+            auto* o = new juce::DynamicObject(); o->setProperty ("target", b.target); o->setProperty ("page", b.page); o->setProperty ("config", b.config);
+            o->setProperty ("inspect", juce::String (b.inspect.kind) + "." + juce::String (b.inspect.lane) + "." + juce::String (b.inspect.slot));
+            bs.add (juce::var (o));
+        }
         root->setProperty ("banks", bs);
     }
     root->setProperty ("recallNotes", recallNotes);
@@ -5773,12 +5778,14 @@ void Session::takeState (const var& root)
     activeLane = juce::jlimit (0, kLanes - 1, (int) root.getProperty ("activeLane", 7));
     {
         // the two banks as the set left them (a set from before them: KICK and BASS, PERFORM); one that names a lane not its own is left as it starts
-        banks = { { { surfaceOrder()[0], 0, false, 0 }, { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0 } } };
+        banks = { { { surfaceOrder()[0], 0, false, 0, lanePanelOf (surfaceOrder()[0]) }, { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0, lanePanelOf (surfaceOrder()[(size_t) kLeftLanes]) } } };
         if (const auto* bs = root.getProperty ("banks", juce::var()).getArray())
             for (int k = 0; k < kBanks && k < bs->size(); ++k)
             {
                 const auto& v = bs->getReference (k);
-                if (const int tg = (int) v.getProperty ("target", -1); bankMayHold (k, tg)) banks[(size_t) k].target = tg;
+                if (const int tg = (int) v.getProperty ("target", -1); bankMayHold (k, tg)) { banks[(size_t) k].target = tg; banks[(size_t) k].inspect = lanePanelOf (tg); }
+                if (const auto ins = juce::StringArray::fromTokens (v.getProperty ("inspect", "").toString(), ".", ""); ins.size() == 3)
+                    if (const Engine::Target t { ins[0].getIntValue(), ins[1].getIntValue(), ins[2].getIntValue() }; bankMayInspect (banks[(size_t) k].target, t)) banks[(size_t) k].inspect = t;
                 banks[(size_t) k].page = juce::jlimit (0, 63, (int) v.getProperty ("page", 0));
                 banks[(size_t) k].config = (bool) v.getProperty ("config", false);
             }

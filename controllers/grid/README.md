@@ -98,6 +98,6 @@ them.
   ports; anything on hardware: element order, LED addresses, whether a module hears SysEx without
   changing its receive settings, what `potmeter_state` reads at power-up, USB power with every
   light on.
-- **Still to come on SF-000's side:** CONFIG pages on the EN16s (VIEW, PAGE PREV, PAGE NEXT),
-  CUE STACK and TAKE, LIVE INPUT, the per-lane DUB and SPACE throws. Their buttons light dim red
-  and flash when pressed.
+- **Still to come on SF-000's side:** CUE STACK and TAKE, LIVE INPUT, the per-lane DUB and SPACE
+  throws. Their buttons light dim red and flash when pressed. (VIEW, PAGE PREV and PAGE NEXT work
+  from the hundred and forty-third build: the EN16 on its bank's CONFIG panel.)

@@ -6750,6 +6750,36 @@ static void gridTest (int& bad)
         check (items == 8 && enc.first == stSelLeft && fad.first == stPickupUp && fad.second == (int) std::lround (0.5f * 127.0f),
                "a module READY is told all eight of its elements; KICK's encoder shows LEFT's selection; its fader, the cap below SF-000's place, MOVE UP with that place as its target");
     }
+    // 14. (the hundred and forty-third build) VIEW and the pages: an EN16 on its bank's CONFIG, a page at a time; a turn moves the
+    //     control in that cell of the panel; VIEW again is PERFORM; RIGHT on MASTER has the mix's faders in their numbers' order
+    {
+        join (0, rBankLeft, 1003, {}); join (0, rBankRight, 1005, {});
+        ses.selectTarget (0, kick); ses.selectTarget (1, Session::kMasterTarget);
+        t += 500; g.service (t);
+        auto firstGrid = [&] (int b) { int m = 99; for (auto& sp : e.setupParams (ses.banks[(size_t) b].inspect)) if (sp.grid >= 0 && ! sp.away && ! sp.group.startsWith ("EQ ")) m = std::min (m, sp.grid); return m; };
+        press (rBankLeft, 52, true); press (rBankLeft, 52, false);                                   // VIEW
+        const int pg0 = ses.banks[0].page;
+        const bool inConfig = ses.banks[0].config && pg0 == firstGrid (0);
+        juce::String id; int cell = -1; float v0 = 0.0f;
+        for (auto& sp : e.setupParams (ses.banks[0].inspect))
+            if (sp.grid == pg0 && sp.cell >= 0 && sp.cell < 16 && ! sp.away && sp.kind == Kind::Knob && sp.value < 0.8f && ! sp.group.startsWith ("EQ ")) { id = sp.id; cell = sp.cell; v0 = sp.value; break; }
+        const float k2 = e.target (cx::lane (kick, 2));
+        t += 300; if (cell >= 0) turn (rBankLeft, cell, 2);
+        float v1 = -1.0f; for (auto& sp : e.setupParams (ses.banks[0].inspect)) if (sp.id == id) v1 = sp.value;
+        g.service (t);
+        const bool turned = cell >= 0 && v1 > v0 + 0.01f && std::abs (e.target (cx::lane (kick, 2)) - k2) < 1.0e-6f && g.fedOf (rBankLeft, cell).first == stLevel;
+        press (rBankLeft, 54, true); press (rBankLeft, 54, false);                                   // PAGE NEXT
+        const bool next = ses.banks[0].config && ses.banks[0].page > pg0;
+        press (rBankLeft, 52, true); press (rBankLeft, 52, false);                                   // VIEW: PERFORM again
+        t += 300; turn (rBankLeft, 2, 1);
+        const bool perform = ! ses.banks[0].config && e.target (cx::lane (kick, 2)) != k2;
+        press (rBankRight, 52, true); press (rBankRight, 52, false);
+        const float r0 = e.mixFader (rumble);
+        t += 300; turn (rBankRight, 1, -2);
+        const bool master = ses.banks[1].config && ses.banks[1].inspect.kind == Engine::kMixPage && e.mixFader (rumble) < r0;
+        check (inConfig && turned && next && perform && master,
+               "VIEW puts an EN16 on its bank's CONFIG (" + id + " in cell " + juce::String (cell + 1) + " of its first page turned there, the lane's knobs untouched, its light that control's), PAGE NEXT the next page, VIEW again PERFORM; RIGHT on MASTER: the mix's faders, RUMBLE's second");
+    }
     // 13. an input gone: every role it held let go at once; a module still beating in a session SF-000 no longer has
     //     (SF-000 restarted under it) is asked to say HELLO at once
     {
@@ -12502,10 +12532,71 @@ static bool configStays (juce::String& says)
         return panels > 45 && turned > 1000 && moved == 0 && clash == 0 && loose == 0;
 }
 
+// THE BANKS (the hundred and forty-third build): the main page as the two hands have it
+static void banksUiTest (int& bad)
+{
+    using namespace sf0;
+    auto check = [&] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 512);
+    Session ses (e, false);
+    Screen sc (ses);
+    sc.setSize ((int) Screen::kW, (int) Screen::kH);
+    auto draw = [&] { sc.createComponentSnapshot (sc.getLocalBounds(), false, 0.25f); };
+    auto ev = [&] (juce::Point<float> p) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                                    &sc, &sc, juce::Time::getCurrentTime(), p, juce::Time::getCurrentTime(), 1, false); };
+    auto click = [&] (juce::Point<float> p) { sc.mouseDown (ev (p)); sc.mouseUp (ev (p)); draw(); };
+    auto find = [&] (std::function<bool (const Screen::TestHit&)> is) -> juce::Rectangle<float> { for (auto& h : sc.testHits()) if (is (h)) return h.r; return {}; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    const int kick = laneOf ("kick"), voice = laneOf ("voice"), clap = laneOf ("clap"), bass = laneOf ("bass");
+    std::printf ("THE BANKS (the hundred and forty-third build)\n");
+    sc.setBanksView (true);
+    draw();
+    auto same = [] (Engine::Target a, Engine::Target b) { return a.kind == b.kind && a.lane == b.lane && a.slot == b.slot; };
+    const bool both = ! sc.testBankConfig (0).isEmpty() && ! sc.testBankConfig (1).isEmpty() && same (sc.testSideTarget (0), ses.banks[0].inspect) && same (sc.testSideTarget (1), ses.banks[1].inspect)
+                   && ses.banks[0].inspect.lane == kick && ses.banks[1].inspect.lane == bass;
+    // a lane of RIGHT's, brought into sight by its column's wheel and clicked: RIGHT is on it, LEFT is as it was
+    sc.testScrollColumn (1, 2000.0f); draw();
+    const auto vr = find ([&] (const Screen::TestHit& h) { return Screen::testIsLanePanelOf (h, voice); });
+    const bool shown = ! vr.isEmpty() && ses.banks[1].target == bass;       // (the wheel moved the column and chose nothing)
+    if (! vr.isEmpty()) click (vr.getCentre().withY (vr.getY() + 6.0f));
+    const bool right = ses.banks[1].target == voice && ses.banks[0].target == kick && same (sc.testSideTarget (1), { 0, voice, 0 });
+    // CLAP chosen by a controller: LEFT's column brings it into sight (no more than it has to), and only LEFT's CONFIG follows
+    const float y0 = sc.testColumnScroll (0);
+    ses.selectTarget (0, clap); draw();
+    const auto cb = sc.testLaneBlock (clap);
+    const bool revealed = sc.testBankColumn (0).contains (cb.getTopLeft()) && sc.testBankColumn (0).getBottom() >= cb.getY() + 300.0f && sc.testColumnScroll (0) > y0
+                       && same (sc.testSideTarget (0), { 0, clap, 0 }) && same (sc.testSideTarget (1), { 0, voice, 0 });
+    // an insert's chip: LEFT inspects CLAP's second insert, its face drawn under the lane; RIGHT's untouched
+    const auto chip = find ([&] (const Screen::TestHit& h) { return Screen::testIsBankIns (h, clap, 1); });
+    if (! chip.isEmpty()) click (chip.getCentre());
+    const bool insert = ses.banks[0].inspect.kind == 1 && ses.banks[0].inspect.lane == clap && ses.banks[0].inspect.slot == 1 && same (sc.testSideTarget (0), { 1, clap, 1 }) && ses.banks[1].target == voice;
+    // a control of RIGHT's CONFIG, pressed: it is RIGHT's panel that has the hand
+    const auto rset = find ([&] (const Screen::TestHit& h) { return Screen::testIsSetupHit (h) && sc.testBankConfig (1).contains (h.r.getCentre()); });
+    if (! rset.isEmpty()) click (rset.getCentre());
+    const bool rightHand = ! rset.isEmpty() && sc.testCfgSide() == 1 && same (sc.testSideTarget (1), { 0, voice, 0 }) && same (sc.testSideTarget (0), { 1, clap, 1 });
+    // MASTER's strip: RIGHT on MASTER, its CONFIG the mix
+    sc.testScrollColumn (1, 4000.0f); draw();
+    const auto ms = find ([] (const Screen::TestHit& h) { return Screen::testIsBankMaster (h); });
+    if (! ms.isEmpty()) click (ms.getCentre());
+    const bool master = ses.banks[1].target == Session::kMasterTarget && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 });
+    // the rig as it was, and back: what each bank had is kept
+    sc.setBanksView (false); draw();
+    const bool classic = ! sc.banksView() && ! ses.cfgOpen;
+    sc.setBanksView (true); draw();
+    const bool back = same (sc.testSideTarget (0), { 1, clap, 1 }) && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 });
+    check (both, "both CONFIG panels open, each on what its bank inspects (LEFT KICK, RIGHT BASS)");
+    check (shown && right, "the wheel over RIGHT's column moves it and chooses nothing; VOICE's panel clicked: RIGHT is on VOICE and its CONFIG with it, LEFT as it was");
+    check (revealed, "CLAP chosen by a controller: LEFT's column brings it into sight, and only LEFT's CONFIG follows");
+    check (insert, "CLAP's second insert's chip: LEFT inspects it (its face drawn under the lane), RIGHT untouched");
+    check (rightHand, "a control of RIGHT's CONFIG pressed: RIGHT's panel has the hand, and neither panel moves");
+    check (master && classic && back, "MASTER's strip: RIGHT on MASTER, its CONFIG the mix; B to the rig as it was and back keeps what each bank had");
+}
+
 static int uiTest()
 {
     using namespace sf0;
     int bad = 0;
+    if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "banks") { banksUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     auto check = [&] (bool ok, const char* what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what); if (! ok) ++bad; };
     Engine e;
     e.prepare (48000.0, 512);
@@ -16719,6 +16810,7 @@ static int uiTest()
         Session::stateFileForTests = juce::File();
         tmp.deleteRecursively();
     }
+    banksUiTest (bad);
     std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad);
     return bad;
 }
@@ -16958,6 +17050,14 @@ static int shot (const juce::StringArray& args)
         sc.showConfig (t);
     }
     if (cfg.isNotEmpty() && args.contains ("--load")) sc.showLoad (arg ("--load", ""));         // LOAD's list, open on that folder
+    if (args.contains ("--banks"))
+    {
+        // THE BANKS (--banks; --right L: RIGHT on lane number L, or 12 for MASTER; --inspect S: LEFT on its lane's insert S, 1 to 3)
+        sc.setBanksView (true);
+        if (const int rn = arg ("--right", "0").getIntValue(); rn > 0) ses.selectTarget (1, rn == 12 ? (int) Session::kMasterTarget : laneAtNumber (rn));
+        if (const int is = arg ("--inspect", "0").getIntValue(); is > 0) ses.inspectBank (0, { 1, ses.banks[0].target, is - 1 });
+        if (const int is = arg ("--rinspect", "0").getIntValue(); is > 0) ses.inspectBank (1, { 1, ses.banks[1].target, is - 1 });
+    }
     if (args.contains ("--cue")) sc.showCue (arg ("--cue", "-1").getIntValue());                 // the library's CUE lit and a snapshot chosen (a number: that part put out of the recall)
     // --rec: a take under way (in a folder of the system's temporary ones, gone again afterwards)
     const auto recDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_shot_rec");
@@ -22608,7 +22708,8 @@ public:
                 auto* o = new juce::DynamicObject();
                 o->setProperty ("lit", screen->isLit());
                 o->setProperty ("dark", screen->isDark());
-                o->setProperty ("three", screen->isThree() || screen->threeNote().isNotEmpty());     // (asked for, even if it could not start this time)
+                o->setProperty ("three", screen->threeWanted() || screen->threeNote().isNotEmpty());     // (asked for, even if it could not start this time, or put by for THE BANKS)
+                o->setProperty ("banks", screen->banksView());
                 const auto e = screen->eye();
                 auto* v = new juce::DynamicObject();
                 v->setProperty ("view", e.pose.view); v->setProperty ("turn", e.pose.turn); v->setProperty ("tilt", e.pose.tilt); v->setProperty ("away", e.pose.away);
@@ -22628,12 +22729,17 @@ public:
             stageGuard.settled();
             screen->onThreeStarting = [this] { stageGuard.starting(); };
             screen->onThreeSettled = [this] { stageGuard.settled(); };
+            // (the hundred and forty-third build) THE BANKS, the main page as the two hands have it (B: the rig as it was, with its
+            // stage if it had one; the stage is not started under them)
+            const bool banks = look.isObject() ? (bool) look.getProperty ("banks", true) : true;
             if (three && died)
             {
                 const juce::String why = "the 3D stage did not finish starting last time: it is left off (3 tries it again)";
                 lookFile().getSiblingFile ("3d.log").appendText (juce::Time::getCurrentTime().toString (true, true) + "  " + why + "\n");
                 screen->sayOnBar ("3D DID NOT FINISH STARTING LAST TIME: LEFT OFF.  3 TRIES IT AGAIN");
+                if (banks) screen->setBanksView (true);
             }
+            else if (banks) { screen->setBanksView (true); screen->threeAfterBanks (three); }
             else if (three) screen->setThree (true);
         }
         window = std::make_unique<MainWindow> (screen);

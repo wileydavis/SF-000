@@ -204,6 +204,12 @@ void Grid::service (juce::uint32 nowMs)
         auto& h = hands[(size_t) b];
         if (h.pending >= 0 && now - h.lastTurn >= kQuietMs) { ses.selectTarget (b, h.pending); h.pending = -1; }
     }
+    for (int b = 0; b < Session::kBanks; ++b)
+    {
+        const int r = b == 0 ? rBankLeft : rBankRight;
+        if (ses.banks[(size_t) b].config && leases[(size_t) r].held && leases[(size_t) r].ready) pageNow[(size_t) b] = engine.setupParams (ses.banks[(size_t) b].inspect);
+        else pageNow[(size_t) b].clear();
+    }
     for (int r = 0; r < kRoles; ++r)
         if (leases[(size_t) r].held && leases[(size_t) r].ready) feed (r, false);
 }
@@ -514,6 +520,7 @@ void Grid::bankTurn (int r, int e, int delta)
     }
     hands[(size_t) b].lastTurn = now;
     const bool fine = hands[(size_t) b].fineBy != 0;
+    if (ses.banks[(size_t) b].config) { configTurn (r, e, delta, fine); return; }
     const int target = ses.banks[(size_t) b].target;
     if (target >= 0 && target < kLanes)
     {
@@ -549,8 +556,8 @@ void Grid::bankPress (int r, int e, bool down)
             if (down && master) { refused (r, e); return; }
             if (! master) engine.fillHoldLane (c.target, down, ownerOf (r, e));
             return;
-        case 2: case 3: case 6: case 11: case 12: case 13: case 14:
-            if (down) refused (r, e);           // (CUE, TAKE, LIVE INPUT, VIEW and the pages: still to come)
+        case 2: case 3: case 6: case 11:
+            if (down) refused (r, e);           // (CUE, TAKE and LIVE INPUT: still to come)
             return;
         case 5: case 10: return;                // (nothing; SET REC is a hold)
         default: break;
@@ -561,6 +568,16 @@ void Grid::bankPress (int r, int e, bool down)
         case 0: engine.setRunning (! engine.isRunning()); break;
         case 1: ses.take(); break;
         case 4: ses.setStackCue (! ses.stackCue); break;
+        case 12:                                // VIEW: PERFORM, or the bank's CONFIG page as it was left (neither panel shuts)
+        {
+            const auto pages = pagesOf (b);
+            if (pages.empty()) { refused (r, e); break; }
+            const auto& bk = ses.banks[(size_t) b];
+            const int pg = std::find (pages.begin(), pages.end(), bk.page) != pages.end() ? bk.page : pages.front();
+            ses.setBankPage (b, pg, ! bk.config);
+            break;
+        }
+        case 13: case 14: turnPage (b, e == 13 ? -1 : 1); break;
         case 8:
             if (master) { refused (r, e); break; }
             {
@@ -616,6 +633,68 @@ void Grid::bankHeld (int r, int e)
         else if (engine.recCanUndo (c.target)) engine.recUndo (c.target, c.take);
         else refused (r, e);
     }
+}
+
+// ---------------------------------------------------------------------------------------- CONFIG on an EN16
+std::vector<int> Grid::pagesOf (int bank) const
+{
+    std::vector<int> v;
+    for (auto& sp : engine.setupParams (ses.banks[(size_t) bank].inspect))
+        if (sp.grid >= 0 && ! sp.away && ! sp.group.startsWith ("EQ ") && std::find (v.begin(), v.end(), sp.grid) == v.end()) v.push_back (sp.grid);
+    std::sort (v.begin(), v.end());
+    return v;
+}
+
+const Engine::SetupParam* Grid::cellIn (const std::vector<Engine::SetupParam>& list, int page, int e)
+{
+    for (auto& sp : list)
+        if (sp.grid == page && sp.cell == e && ! sp.away && ! sp.group.startsWith ("EQ ")) return &sp;
+    // (a control that spans cells answers from each of them)
+    for (auto& sp : list)
+        if (sp.grid == page && ! sp.away && sp.cell >= 0 && sp.w > 1 && e / 4 == sp.cell / 4 && e % 4 >= sp.cell % 4 && e % 4 < sp.cell % 4 + sp.w) return &sp;
+    return nullptr;
+}
+
+const Engine::SetupParam* Grid::cellOf (int bank, int e, std::vector<Engine::SetupParam>& list) const
+{
+    const auto& b = ses.banks[(size_t) bank];
+    list = engine.setupParams (b.inspect);
+    return cellIn (list, b.page, e);
+}
+
+void Grid::turnPage (int bank, int by)
+{
+    const auto pages = pagesOf (bank);
+    if (pages.empty()) return;
+    const auto& b = ses.banks[(size_t) bank];
+    auto at = std::find (pages.begin(), pages.end(), b.page);
+    int i = at == pages.end() ? 0 : (int) (at - pages.begin());
+    if (b.config || at == pages.end()) i = juce::jlimit (0, (int) pages.size() - 1, i + (b.config ? by : 0));
+    else i = juce::jlimit (0, (int) pages.size() - 1, i + by);
+    ses.setBankPage (bank, pages[(size_t) i], true);
+}
+
+void Grid::configTurn (int r, int e, int delta, bool fine)
+{
+    const int b = bankOfRole (r);
+    std::vector<Engine::SetupParam> list;
+    const auto* sp = cellOf (b, e, list);
+    if (sp == nullptr || sp->kind == Kind::Hold) return;        // (an empty cell, or a key that is held: nothing to turn)
+    float v = sp->value;
+    if (sp->kind == Kind::List)
+    {
+        const int n = sp->choices.size();
+        if (n < 2) return;
+        v = (float) juce::jlimit (0, n - 1, (int) std::lround (sp->value * (float) (n - 1)) + delta) / (float) (n - 1);
+    }
+    else if (sp->kind == Kind::Toggle) v = delta > 0 ? 1.0f : 0.0f;
+    else
+    {
+        auto& c = leases[(size_t) r].ctl[(size_t) e];
+        v = fine ? v + (float) delta * kStep * 0.1f : v + (float) stepAcc (c, delta) * kStep;
+    }
+    v = juce::jlimit (0.0f, 1.0f, v);
+    if (v != sp->value) ses.setupByHand (ses.banks[(size_t) b].inspect, sp->id, v);
 }
 
 // PBF4 buttons: FILL LEFT, DUB THROW LEFT, SPACE THROW RIGHT, FILL RIGHT. Each its own owner; the lane pinned as it went down.
@@ -693,6 +772,11 @@ std::pair<int, int> Grid::want (int r, int e) const
     }
     // the value the encoder turns
     float v = 0.0f;
+    if (ses.banks[(size_t) b].config)
+    {
+        const auto* sp = cellIn (pageNow[(size_t) b], ses.banks[(size_t) b].page, e);
+        return sp == nullptr ? std::pair<int, int> { stOff, 0 } : std::pair<int, int> { stLevel, level (sp->value, 4, 40) };
+    }
     if (target >= 0 && target < kLanes)
     {
         static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };

@@ -7291,8 +7291,25 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        renumbered too.
      - The banks stay as they were (823): drums LEFT, BASS and the instruments RIGHT with MASTER.
 
+826. **You** (823): "get started on the revamp of the main interface". The spec's 10.1: LEFT CONFIG | LEFT LANE COLUMN |
+     RIGHT LANE COLUMN | RIGHT CONFIG, both panels always open; 3.3: VIEW, PAGE PREV and PAGE NEXT.
+     - THE BANKS, the main page as SF-000 opens: the two CONFIG panels where the one panel stood and in the last two
+       columns, the two lane columns between them, each scrolling on its own; the master and the drum bus under the
+       columns; the sequencer strip as it was.
+     - *Mine:* drawn flat (the lit skin). The 3D stage is built on the rig's six-column layout and its model; B goes back
+       to that rig, stage and all. Making the banks a 3D layout is a model of its own, and can come later if you want it.
+     - *Mine:* each bank inspects its lane or one of its inserts (MASTER: the mix, the returns, the drum bus), kept with
+       the set. An insert's chips are under its lane, and the insert looked at opens its face there: in the banks there
+       is no row of the active lane's inserts any more.
+     - *Mine:* the snapshot knobs at the foot of LEFT's column, the returns and the MASTER strip at the foot of RIGHT's.
+     - VIEW and the pages on an EN16: the bank's panel a four-by-four group at a time, in the order the panel has them.
+       Both panels stay open whatever the EN16s do.
+
 ## Not verified
 
+- **THE BANKS (826)** are checked by the screen tests (both panels, the columns, a lane and an insert chosen by the hand
+  and by a controller, the hand on RIGHT's panel, MASTER, B there and back). Not by your eye on the Mac: whether the
+  columns are wide enough, whether the tags over the panels read, and whether you miss the 3D there.
 - **The Grid (824) has not met a Grid module or the twin itself.** The profiles run in a stand-in for the twin's Lua
   runtime written from its contract, and pass all nine scenarios there; SF-000's codec matches the reference codec byte
   for byte, and its side is tested with frames made in the test. Not yet: the scenarios in `gridtwin_runner`, the two
