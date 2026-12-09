@@ -750,7 +750,8 @@ void Session::turnSnapKnob (int k, float v)
     if (! isStack (k))
     {
         if (k != learning) engine.set (cx::kSnap + k, v);   // (the knob being taught stands at its full turn)
-        applyMorph (glideBeats());
+        applyMorph (0.0);           // (the hundred and forty-seventh build: a hand on a knob is heard at once, and takes what it moves from a glide)
+        takeFromGlide (k);
         touch();
         return;
     }
@@ -773,6 +774,12 @@ void Session::turnSnapKnob (int k, float v)
                 if (onChange) onChange();
             }
         }
+        else if (kn.picked != 0)
+        {
+            kn.picked = 0;                                  // (OFF: nothing in the headphones from this knob)
+            if (cueId != 0 && std::find (kn.snaps.begin(), kn.snaps.end(), cueId) != kn.snaps.end()) cue (0);
+            if (onChange) onChange();
+        }
     }
     else
     {
@@ -781,7 +788,8 @@ void Session::turnSnapKnob (int k, float v)
         if (v != was) kn.going = v > was ? 1 : -1;
         sweepKnob (k, was, v);
         engine.set (cx::kSnap + k, v);
-        applyMorph (glideBeats());
+        applyMorph (0.0);           // (the hundred and forty-seventh build: at once, a hand takes what it moves from a glide)
+        takeFromGlide (k);
         if (kn.picked != on && onChange) onChange();        // (it has come to one, or left it: the panel names the one it stands on)
         if (kn.picked != on && kn.picked != 0) logAction ("knob", kn.picked, { { "knob", k + 1 }, { "how", "turn" } });
     }
@@ -837,7 +845,8 @@ int Session::nearest (int k, float v) const
     int n = 0;
     if (k >= 0 && k < 16) for (auto id : knobs[(size_t) k].snaps) if (findSnap (id) != nullptr) ++n;
     if (n == 0) return -1;
-    return n == 1 ? 0 : juce::jlimit (0, n - 1, (int) std::lround (v * (float) (n - 1)));
+    // (the hundred and forty-seventh build) OFF at the bottom, the snapshots at 1/n ... 1: -1 nearer OFF than the first
+    return juce::jlimit (-1, n - 1, (int) std::lround (v * (float) n) - 1);
 }
 
 juce::int64 Session::pickAt (int k) const
@@ -980,18 +989,30 @@ static bool scopeTakes (const Session::Scope& sc, int i)
 // jump from; at a snapshot's place the scene is that snapshot, for the parts of the rig it takes.
 void Session::sweepKnob (int k, float from, float to)
 {
-    const auto h = held (k);
+    const auto hs = held (k);
+    const int ns = (int) hs.size();
+    if (ns == 0 || from == to) return;
+    // (the hundred and forty-seventh build) OFF, at the bottom of the turn: the sound as it was when the knob left it (or, with
+    // none, as it is now: a recall since, or a knob that has not left it), a stop of the path below the snapshots, for the
+    // parts of the rig any of them takes. Turned all the way down, the set is that again.
+    auto& kn = knobs[(size_t) k];
+    if (kn.origin == nullptr || from <= kKnobOff) kn.origin = std::make_shared<const Snapshot> (capture());
+    juce::uint32 any = 0;
+    for (const auto& it : hs) any |= it.lanes;
+    std::vector<Held> h;
+    { Held o; o.s = kn.origin.get(); o.id = 0; o.lanes = any; h.push_back (o); }
+    for (const auto& it : hs) h.push_back (it);
     const int n = (int) h.size();
-    if (n == 0 || from == to) return;
+    auto placeOf = [n] (int i) { return (float) i / (float) (n - 1); };     // (OFF at 0, the snapshots after it)
     const float dir = to > from ? 1.0f : -1.0f;
     float at = from;
     for (int guard = 0; guard < 256 && dir * (to - at) > 1.0e-6f; ++guard)
     {
         int next = -1;
-        if (dir > 0.0f) { for (int i = 0; i < n; ++i) if (placeOf (i, n) > at + 1.0e-6f) { next = i; break; } }
-        else            { for (int i = n - 1; i >= 0; --i) if (placeOf (i, n) < at - 1.0e-6f) { next = i; break; } }
+        if (dir > 0.0f) { for (int i = 0; i < n; ++i) if (placeOf (i) > at + 1.0e-6f) { next = i; break; } }
+        else            { for (int i = n - 1; i >= 0; --i) if (placeOf (i) < at - 1.0e-6f) { next = i; break; } }
         if (next < 0) break;                            // (past its last: nothing further to go toward)
-        const float span = std::abs (placeOf (next, n) - at), step = std::min (std::abs (to - at), span);
+        const float span = std::abs (placeOf (next) - at), step = std::min (std::abs (to - at), span);
         const float f = span > 1.0e-6f ? step / span : 1.0f;
         const auto& snap = *h[(size_t) next].s;
         const auto sc = scopeOf (h[(size_t) next].lanes);
@@ -1003,7 +1024,7 @@ void Session::sweepKnob (int k, float from, float to)
         }
         {
             // the effects in the racks go with it (sweepSlots). How far the knob is between the place behind it and the one ahead:
-            const float ahead = placeOf (next, n), behind = (next - (int) dir >= 0 && next - (int) dir < n) ? placeOf (next - (int) dir, n) : (dir > 0.0f ? 0.0f : 1.0f);
+            const float ahead = placeOf (next), behind = (next - (int) dir >= 0 && next - (int) dir < n) ? placeOf (next - (int) dir) : (dir > 0.0f ? 0.0f : 1.0f);
             const float whole = std::abs (ahead - behind);
             const float g0 = whole > 1.0e-6f ? juce::jlimit (0.0f, 1.0f, std::abs (at - behind) / whole) : 1.0f;
             const float g1 = whole > 1.0e-6f ? juce::jlimit (0.0f, 1.0f, std::abs (at + dir * step - behind) / whole) : 1.0f;
@@ -1014,7 +1035,7 @@ void Session::sweepKnob (int k, float from, float to)
             sweepInstruments (h[(size_t) next], bi >= 0 && bi < n ? h[(size_t) bi].id : 0, g1, step >= span);
         }
         at += dir * step;
-        knobs[(size_t) k].picked = step >= span ? h[(size_t) next].id : 0;
+        kn.picked = step >= span ? h[(size_t) next].id : 0;
         // come to one whose N is lit (or through it, on the way to the next): its notes, into the lanes it takes. The sound
         // came with the turn; what cannot travel comes with the arrival, as a part's notes come with its bar line.
         if (step >= span && h[(size_t) next].notes) bringNotes (snap, sc);
@@ -1142,17 +1163,23 @@ Session::StackWay Session::stackWay (int k, float v) const
     v = juce::jlimit (0.0f, 1.0f, v);
     const float click = 0.6f / 127.0f;                      // (as a press takes "on its place": within a click of the E16's knob)
     w.at = juce::roundToInt (v * 127.0f); w.count = n;
-    if (n == 1) { w.to = 0; w.part = v; if (v >= 1.0f - click) w.on = 0; }          // (one snapshot stands at the top of the turn)
-    else
+    // (the hundred and forty-seventh build) OFF at the bottom, the snapshots at 1/n ... 1: below the first, from OFF toward it
     {
         const bool down = knobs[(size_t) k].going < 0;
-        const float x = v * (float) (n - 1);
-        const int lo = juce::jlimit (0, n - 2, (int) std::floor (x)), near = juce::jlimit (0, n - 1, (int) std::lround (x));
-        const float t = juce::jlimit (0.0f, 1.0f, x - (float) lo);
-        w.from = down ? lo + 1 : lo; w.to = down ? lo : lo + 1; w.part = down ? 1.0f - t : t;
-        if (std::abs (v - placeOf (near, n)) <= click) w.on = near;
+        const float x = v * (float) n - 1.0f;               // (-1 at OFF, i at the i-th's place)
+        if (x < 0.0f) { w.from = -1; w.to = 0; w.part = x + 1.0f; }
+        else
+        {
+            const int lo = juce::jlimit (0, std::max (0, n - 2), (int) std::floor (x));
+            const float t = n >= 2 ? juce::jlimit (0.0f, 1.0f, x - (float) lo) : 1.0f;
+            if (n == 1) { w.to = 0; w.part = 1.0f; }
+            else { w.from = down ? lo + 1 : lo; w.to = down ? lo : lo + 1; w.part = down ? 1.0f - t : t; }
+        }
+        const int near = nearest (k, v);
+        if (near >= 0 && std::abs (v - placeOf (near, n)) <= click) w.on = near;
     }
     if (w.from >= 0) w.fromName = h[(size_t) w.from].s->name;
+    else w.fromName = "OFF";
     w.toName = h[(size_t) (w.on >= 0 ? w.on : w.to)].s->name;
     w.notes = h[(size_t) (w.on >= 0 ? w.on : w.to)].notes;
     return w;
@@ -1162,8 +1189,49 @@ Session::StackWay Session::stackWay (int k, float v) const
 // of its own any more. (With CUE lit a knob's snapshot is the one it has chosen in the headphones: left as it is.)
 void Session::stacksLeft (int but)
 {
+    // (a recall, the hundred and forty-seventh build: no knob's OFF is what was before it; the next turn takes it as it is then)
+    if (but < 0) for (auto& kn : knobs) kn.origin.reset();
     if (stackCue) return;
     for (int k = kMacroKnobs; k < 16; ++k) if (k != but) knobs[(size_t) k].picked = 0;
+}
+
+// (the hundred and forty-seventh build) a hand on a snapshot knob: what it moves that is still gliding (a recall, TAKE CUE, a
+// press) is where it was going at once, and the hand has it from there
+void Session::takeFromGlide (int k)
+{
+    if (k < 0 || k >= 16 || isCorner (k)) return;
+    const auto& kn = knobs[(size_t) k];
+    if (! isStack (k))
+    {
+        for (const auto& l : kn.links) if (reaches (engine, l.ctl) && engine.isGliding (l.ctl)) engine.set (l.ctl, engine.target (l.ctl), 0.0);
+        return;
+    }
+    juce::uint32 any = 0;
+    for (const auto& it : held (k)) any |= it.lanes;
+    if (any == 0) return;
+    const auto sc = scopeOf (any);
+    for (int i = 0; i < kMorphEnd; ++i)
+        if (engine.control (i).morph && scopeTakes (sc, i) && engine.isGliding (i)) engine.set (i, engine.target (i), 0.0);
+}
+
+// (the hundred and forty-seventh build) whether what a snapshot knob moves is still on its way: a macro's links; a stack knob's
+// parts of the rig (any of its snapshots takes them). For the screen and the PBF4 to show.
+bool Session::knobGliding (int k) const
+{
+    if (k < 0 || k >= 16 || isCorner (k)) return false;
+    const auto& kn = knobs[(size_t) k];
+    if (! isStack (k))
+    {
+        for (const auto& l : kn.links) if (reaches (engine, l.ctl) && engine.isGliding (l.ctl)) return true;
+        return false;
+    }
+    juce::uint32 any = 0;
+    for (const auto& it : held (k)) any |= it.lanes;
+    if (any == 0) return false;
+    const auto sc = scopeOf (any);
+    for (int i = 0; i < kMorphEnd; ++i)
+        if (engine.control (i).morph && scopeTakes (sc, i) && engine.isGliding (i)) return true;
+    return false;
 }
 
 void Session::applyMorph (double glide)
@@ -1234,7 +1302,8 @@ void Session::motionLaws()
         // first one that speaks of it. (More snapshots than a law has places: the path is read at that many even places.)
         const auto hs = isStack (k) ? held (k) : std::vector<Held>();
         const int n = (int) hs.size();
-        law.nodes = n >= 2 ? juce::jmin (n, Engine::KnobLaw::kNodes) : 0;
+        // (the hundred and forty-seventh build) the snapshots stand above OFF: a node more, at the bottom, as the first has it
+        law.nodes = isStack (k) && n >= 1 ? juce::jmin (n + 1, Engine::KnobLaw::kNodes) : 0;
         law.centre = isStack (k) && stackCue ? kn.sweptAt : -1.0f;
         for (int i = 0; i < kMorphEnd; ++i)
         {
@@ -1254,7 +1323,8 @@ void Session::motionLaws()
             for (int j = 0; j < law.nodes; ++j)
             {
                 // (the snapshot at this place of the law: the stack's own, or the nearest of them where there are more than places)
-                const auto& it = hs[(size_t) (law.nodes == n ? j : (int) std::lround ((float) j / (float) (law.nodes - 1) * (float) (n - 1)))];
+                const int at = law.nodes == n + 1 ? j - 1 : (int) std::lround ((float) j / (float) (law.nodes - 1) * (float) n) - 1;
+                const auto& it = hs[(size_t) juce::jlimit (0, n - 1, at)];
                 if (! speaks (it)) { r.node[(size_t) j] = Engine::KnobLaw::kNone; continue; }
                 const float val = it.s->values[(size_t) i];
                 if (! got) { first = val; got = true; }
@@ -1298,7 +1368,8 @@ void Session::pressSnapKnob (int k)
     const float v = engine.target (cx::kSnap + k);
     const int at = nearest (k, v);
     kn.sweptAt = v;                                         // (where the set now is, along this knob)
-    if (n == 1 || std::abs (v - placeOf (at, n)) <= 0.6f / 127.0f)
+    if (v <= kKnobOff && ! stackCue) return;                // (the hundred and forty-seventh build: OFF, pressed, is nothing to go to)
+    if (at >= 0 && (n == 1 || std::abs (v - placeOf (at, n)) <= kKnobOff))
     {
         const auto it = h[(size_t) at];
         auto sc = scopeOf (it.lanes);
@@ -1310,10 +1381,19 @@ void Session::pressSnapKnob (int k)
     }
     else
     {
-        const float p = v * (float) (n - 1);
-        const int a = juce::jlimit (0, n - 2, (int) p);
-        const float f = p - (float) a;
-        const auto& A = h[(size_t) a];
+        // (the hundred and forty-seventh build) OFF at the bottom, the snapshots at 1/n ... 1: below the first, between OFF (the
+        // sound the knob left, or as it is now) and the first
+        const float p = v * (float) n - 1.0f;
+        const int a = juce::jlimit (-1, n - 2, (int) std::floor (p));
+        const float f = juce::jlimit (0.0f, 1.0f, p - (float) a);
+        Held off;
+        if (a < 0)
+        {
+            if (kn.origin == nullptr) kn.origin = std::make_shared<const Snapshot> (capture());
+            off.s = kn.origin.get(); off.id = 0;
+            off.lanes = 0; for (const auto& it : h) off.lanes |= it.lanes;
+        }
+        const auto& A = a < 0 ? off : h[(size_t) a];
         const auto& B = h[(size_t) a + 1];
         const auto sa = scopeOf (A.lanes), sb = scopeOf (B.lanes);
         for (int i = 0; i < kMorphEnd; ++i)

@@ -54,7 +54,7 @@ First run:
 | **REC** (top bar) | press: start a take. Its key turns red and its name becomes the time it has run. **Hold** the key to end it. See Recording, below |
 | **SNAPSHOT** (top bar, beside REC and RUN) | keep everything on the main screen as a new snapshot. If the clock is running, the last four bars are kept with it as a clip and it is given a profile: nothing to name or tag (see The library, below) |
 | Turn knob 1 to 4 of the snapshot module (a **macro knob**) | push the knobs it is tied to, from wherever they stand, over the GLIDE time |
-| Turn knob 5 to 12, 14 or 15 (a **stack knob**) | **CUE** out: morph the set from wherever it is toward the next of the knob's snapshots, the way the knob is going. **CUE** lit: go through its snapshots in the headphones. A press takes the set to where the knob is: a snapshot on its place, between two that far between them (see The snapshot module, below) |
+| Turn knob 5 to 12, 14 or 15 (a **stack knob**) | All the way down is **OFF** (the hundred and forty-seventh build): the snapshots stand above it, the first a step up, the last at the top. Turned down to OFF, the set goes back to the sound it was making when the knob last left OFF (after a recall: the recalled sound, untouched). **CUE** out: morph the set from wherever it is toward the next of the knob's snapshots, the way the knob is going, heard at once (a knob turned by hand never glides; it takes what it moves from a glide that is under way). **CUE** lit: go through its snapshots in the headphones. A press takes the set to where the knob is: a snapshot on its place, between two that far between them (see The snapshot module, below) |
 | Recall a snapshot | sound knobs travel over the GLIDE time; step patterns change on a bar line while the clock runs: the next one, or, with a glide of a bar or more, the first at or after the glide's end; the rest changes at once |
 | **NOTES** (on the snapshot module, in the library; **N**) | whether a recall brings a snapshot's notes. Lit: each lane's sequencer is given what the lane was playing, and plays it. Out: a recall is the sound alone and every sequencer stays as it is (see What a snapshot holds of the playing, below) |
 | Double-click a stack knob (its press on the E16) | the set goes to its nearest snapshot, over the GLIDE time |
@@ -2312,6 +2312,9 @@ the stack on knob 5 (TOUR).
   own CONFIG; **INSERTS** in its title row comes back.
 - **MASTER** is always under the two lanes: TAPE, COMP (C: the rest of the compressor), LIMIT, GAIN,
   CLIP, TRIM, POCKETS, FINISH, FAULT and the loudness; the drum bus's four (C: its CONFIG).
+- **Gliding is shown.** A morph pot or macro fader whose sound is still gliding to where a recall,
+  TAKE CUE or a press sent it is drawn green, and its PBF4 light pulses GLIDE (green). Moving it
+  by hand stops that glide on what it moves (the hundred and forty-seventh build).
 - **SNAPSHOTS** is under MASTER, centred between the two banks as the PBF4 sits between the two
   EN16s, laid out like it: pots at the top (stack knobs 1 to 4), faders in the middle (the four
   macros), buttons at the bottom (FILL LEFT, DUB THROW, SPACE THROW, FILL RIGHT, each held on the

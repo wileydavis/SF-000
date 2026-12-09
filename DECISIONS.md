@@ -7385,6 +7385,31 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        (they were raw black, lost on the dark instrument the outline is drawn from); LIVE lit is white there, not green.
      - The PBF4's pots have no press: nothing of the morph pots relies on one (TAKE CUE and the EN16s' presses do that work).
 
+830. **You**, Dec 9: "for the faders (mix and snapshot) as well as thee snapshot pots for the morphs (theyre pots not
+     encoders) we should make sure od a few things: 1. that glide still works but that if a fader or pot is moved guring a
+     glide it takes control back. and that moving faders indicate they're in a glide. 2. that on the snapshot morph, turning
+     it all the way counterclockwise essentially turns it off. the goal is that Im playing live and I've made a certain sound.
+     If i use the snapshot morph but then turn it all the way down, it goes back to whatever sound was playing before I
+     turned it. Also acts as a way to recall a snapshot and not have the morph pots affect it by having them all tuned off
+     fully counterclockwise." Asked how a hand and GLIDE meet: "Hand is instant"; and where gliding shows: "Both" (screen and
+     hardware).
+     - OFF: a stack knob's snapshots stand above the bottom of its turn (of n, the i-th at (i+1)/n; one alone, at the top).
+       The bottom is OFF: the sound as it was when the knob last left it, for the parts of the rig any of its snapshots takes.
+       Turned down, the set morphs back to it; at the bottom it is that sound.
+     - *Mine:* a recall makes every knob's OFF the sound as it is when the knob is next turned: a knob up when a recall comes,
+       turned down, leaves the recalled sound alone (the pots never undo a recall). Another knob's turn does not move this
+       one's OFF: two knobs up and the first turned down takes back its own parts as they were when it left OFF.
+     - *Mine:* the press (the screen, an E16) on OFF does nothing; between OFF and the first snapshot it goes that far between.
+       With CUE lit, OFF plays nothing in the headphones from that knob. MOTION on a stack knob holds the first snapshot's
+       place down to OFF.
+     - A hand on a morph pot or a macro (the screen, the PBF4, an E16) is heard at once: GLIDE is for recalls, TAKE CUE, a
+       press and the arrangement. What a hand moves leaves any glide under way at once.
+     - Gliding shown: a snapshot knob whose sound is gliding is drawn green (its pot's light, its fader's cap), on the banks'
+       SNAPSHOTS and the rig's snapshot panel; on the PBF4, a new light, GLIDE (18, green, slow pulse), added to the wire
+       protocol's states (an addition: the profiles regenerated).
+     - The mix faders (EF44s, the MIX page) are not snapshot and never glide: nothing to show there.
+     - Old sets: a stack knob left at a place keeps its figure, which now falls nearer OFF (accepted: old snapshots may change).
+
 ## Not verified
 
 - **Step 4 (828)** is checked offline: LIVE INPUT, the hand-off at the loop's start (to the block), undo and cancel, FOLLOW

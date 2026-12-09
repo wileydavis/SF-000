@@ -96,7 +96,8 @@
       {"id": 14, "name": "IDENTIFY",    "rgb": [255, 230, 0],   "pattern": 2},
       {"id": 15, "name": "NO HOST",     "rgb": [70, 0, 0],      "pattern": 1, "note": "drawn by the profile itself when SF-000 is not answering"},
       {"id": 16, "name": "MASTER",      "rgb": [255, 255, 255], "pattern": 0},
-      {"id": 17, "name": "FINE",        "rgb": [0, 255, 255],   "pattern": 0}
+      {"id": 17, "name": "FINE",        "rgb": [0, 255, 255],   "pattern": 0},
+      {"id": 18, "name": "GLIDE",       "rgb": [120, 255, 0],   "pattern": 1, "note": "a pot or fader whose sound is still gliding to where it was sent"}
     ],
     "priority": ["FAULT", "TAKING", "ARMED", "BUSY", "HOLD", "PICKUP", "SEL", "LEVEL"],
     "absolute": "for faders and pots the level is also the host's target, set with potmeter_value: the twin's ghost. It never moves a cap."

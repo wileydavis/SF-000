@@ -3759,7 +3759,7 @@ void Screen::drawSnapPanel (G& g, R r)
                 // the headphones. Standing on one of its snapshots, it says which: the one in the headphones, or the one the set has come to.)
                 const auto& kn = ses.knobs[(size_t) k];
                 const bool stack = Session::isStack (k);
-                const auto light = ! stack ? col::white : ses.stackCue ? col::amber : col::teal;
+                const auto light = ses.knobGliding (k) ? col::green : ! stack ? col::white : ses.stackCue ? col::amber : col::teal;     // (green: gliding, the hundred and forty-seventh build)
                 knobCtl = cx::kSnap + k; knobLight = light;
                 knob (g, cxm, y + 20, 40, v, Kind::Knob, 0, light);
                 knobCtl = -1;
@@ -4001,7 +4001,8 @@ void Screen::drawSnapPbf4 (G& g, R r)
             if (seen (g, all)) lastShown[(size_t) (cx::kSnap + k)] = v;
             const auto& kn = ses.knobs[(size_t) k];
             const bool stack = Session::isStack (k);
-            const auto light = ! stack ? col::white : ses.stackCue ? col::amber : col::teal;
+            // (the hundred and forty-seventh build) green while what it moves is still gliding (a recall, TAKE CUE, a press)
+            const auto light = ses.knobGliding (k) ? col::green : ! stack ? col::white : ses.stackCue ? col::amber : col::teal;
             knobCtl = cx::kSnap + k; knobLight = light;
             knob (g, cxm, y + (float) size * 0.5f, size, v, Kind::Knob, 0, light);
             knobCtl = -1;
@@ -4056,7 +4057,7 @@ void Screen::drawSnapPbf4 (G& g, R r)
                     g.setColour (Colour (0xff0b0c0b)); g.fillRoundedRectangle (tr, 3.0f);
                     const float cy = tr.getBottom() - tr.getHeight() * juce::jlimit (0.0f, 1.0f, v);
                     g.setColour (col::lit.withAlpha (0.8f)); g.fillRect (R (tr.getX() + 1, cy, tr.getWidth() - 2, tr.getBottom() - cy));
-                    key (g, R (cxm - 20, cy - 8, 40, 16), col::white, 2.0f);
+                    key (g, R (cxm - 20, cy - 8, 40, 16), ses.knobGliding (k) ? col::green : col::white, 2.0f);     // (green: gliding)
                     g.setColour (tone (col::black)); g.fillRect (R (cxm - 14, cy - 1, 28, 2));
                     String says = ses.knobs[(size_t) k].name;
                     while (says.length() > 1 && tw (fLbl, says) > 82.0f) says = says.dropLastCharacters (1);
@@ -8944,6 +8945,12 @@ void Screen::timerCallback()
             const juce::int64 cs = ((juce::int64) ses.cueCursor * 7919 + (juce::int64) ses.cueStack.size() * 131 + ses.readyCue.id * 3
                                    + (ses.takePending() ? 1 : 0) + (nowMs - ses.takeSaidAt < 3000u ? 2 : 0) + (juce::int64) ses.takeSaid * 17);
             if (cs != cueSig) { cueSig = cs; repaint(); }
+        }
+        {
+            // (the hundred and forty-seventh build) the snapshot knobs whose sound is gliding: drawn green, and again as they stop
+            int gm = 0;
+            for (int k = 0; k < 16; ++k) if (ses.knobLive (k) && ses.knobGliding (k)) gm |= 1 << k;
+            if (gm != glideMask) { glideMask = gm; repaint(); }
         }
         if ((run || wasRunning) && banksOn)
         {

@@ -967,7 +967,7 @@ private:
     std::array<R, 2> seqRects;
     // (the hundred and forty-fifth build) NOTE REC's and LIVE INPUT's word under each half, and when it changes
     juce::String recStatus (int lane) const;
-    int recSaidSeen = -1; juce::uint32 recSaidAt = 0; juce::int64 recSig = -1, cueSig = -1;
+    int recSaidSeen = -1; juce::uint32 recSaidAt = 0; juce::int64 recSig = -1, cueSig = -1; int glideMask = 0;
     std::array<int, 2> throwPressed { { -1, -1 } };     // (the screen's DUB THROW and SPACE THROW: the lane each was pressed on)
     void seqSideTo (int side);
     std::unique_ptr<juce::TextEditor> editor;

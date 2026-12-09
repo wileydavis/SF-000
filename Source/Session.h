@@ -93,6 +93,9 @@ struct MacroKnob
     juce::int64 picked = 0;             // a stack knob: the one it was last on (0: none come to yet)
     int going = 0;                      // a stack knob: the way it was last turned (1 up its stack, -1 down, 0 not yet). Not kept in the file
     float sweptAt = 0.0f;               // a stack knob while CUE is lit: where it stood before it was used to choose
+    // (the hundred and forty-seventh build) a stack knob's OFF: the sound as it was when the knob last left the bottom of its turn
+    // (or, since a recall, when it was next turned). Turned all the way down, the set goes back to it. Not kept in the file.
+    std::shared_ptr<const Snapshot> origin;
     juce::NamedValueSet more;           // what the file says of it that this build does not know: carried
     juce::Array<juce::var> linksKept;   // links to knobs this build does not have, as the file had them: carried
 };
@@ -458,7 +461,12 @@ public:
     static juce::uint32 lanesOf (const Scope&);
     struct Held { const Snapshot* s = nullptr; juce::int64 id = 0; juce::uint32 lanes = kAllLanes; bool notes = false, blend = false; };       // (notes: its N is lit. blend: its M)
     std::vector<Held> held (int k) const;                   // a knob's snapshots that are here, in order, each with its lanes
-    static float placeOf (int i, int n)  { return n <= 1 ? 1.0f : (float) i / (float) (n - 1); }
+    // (the hundred and forty-seventh build) a stack knob's snapshots stand above the bottom of its turn, which is OFF: the
+    // first at 1/n, the last at the top (Wiley, Dec 9: "turning it all the way counterclockwise essentially turns it off")
+    static float placeOf (int i, int n)  { return n <= 1 ? 1.0f : (float) (i + 1) / (float) n; }
+    static constexpr float kKnobOff = 0.6f / 127.0f;        // (the bottom of a turn, to within a click of a controller's pot)
+    bool knobGliding (int k) const;                         // what that snapshot knob moves is still gliding to where it was sent
+    void takeFromGlide (int k);                             // (a hand on it: what it moves is where it was going, at once)
     int nearest (int k, float v) const;                     // the index (in held) of the snapshot nearest that place of the knob; -1: none
     juce::int64 pickAt (int k) const;                       // the snapshot a stack knob stands on (0: it holds none)
     void sweepKnob (int k, float from, float to);           // CUE out: the set, morphed as that turn of the knob has it

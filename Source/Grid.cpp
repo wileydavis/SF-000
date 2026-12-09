@@ -770,6 +770,8 @@ std::pair<int, int> Grid::want (int r, int e) const
     {
         const int t = (int) std::lround (absValue (r, e) * 127.0f);
         if (! c.caught && c.phys >= 0) return { c.phys < t ? stPickupUp : stPickupDown, t };
+        // (the hundred and forty-seventh build) a morph pot or macro fader whose sound is still gliding (a recall, TAKE CUE)
+        if (r == rPerformance && e < 8 && ses.knobGliding (e < 4 ? Session::kMacroKnobs + e : e - 4)) return { stGlide, t };
         if (r == rPerformance && e < 4) return { ses.stackCue ? stCue : stLive, t };
         if (r == rPerformance) return { stLive, t };
         return { stLevel, t };

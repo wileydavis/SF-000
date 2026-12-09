@@ -631,7 +631,9 @@ static void knobMotionTest (int& bad)
                     ++looked;
                 }
         }
-        const bool ok3 = looked >= 6 && worst < 0.01f && std::abs (hand[1][0] - 0.80f) < 1.0e-4f && std::abs (hand[3][1] - 0.90f) < 1.0e-4f && ses.motionOn (4) == 4;
+        // (the hundred and forty-seventh build: the three stand above OFF, at a third, two thirds and the top; half way round is
+        // half way from the first to the second)
+        const bool ok3 = looked >= 6 && worst < 0.01f && std::abs (hand[1][0] - 0.50f) < 1.0e-4f && std::abs (hand[3][1] - 0.90f) < 1.0e-4f && ses.motionOn (4) == 4;
         say (ok3, "on a knob of three snapshots, a RAMP UP over the whole turn takes TUNE, a second knob and the pad's through them exactly as the hand does: a quarter, a half and three quarters of the way round, each is where the knob turned there by hand puts it ("
                       + juce::String (worst, 4) + " off at most, over " + juce::String (looked) + " looks)");
 
@@ -1279,6 +1281,8 @@ static void stackNotesTest (int& bad)
         Session ses (e, false);
         const int bass = 5, cut = cx::lane (bass, 6), k = 4, k2 = 5;
         auto near = [] (float x, float y) { return std::abs (x - y) < 2.0e-3f; };
+        // (the hundred and forty-seventh build: OFF at the bottom, the two at a half and the top; x of the way from the first to the second)
+        auto P = [] (float x) { return 0.5f + 0.5f * x; };
         ses.userSet (cx::kGlide, 0.0f);
         const bool was = e.pattern (bass).steps[3].on;
         ses.userSet (cut, 0.2f); const auto a = ses.take();
@@ -1288,42 +1292,42 @@ static void stackNotesTest (int& bad)
         ses.stackAdd (k, a); ses.stackAdd (k, b);
         const bool noneLit = ! ses.knobs[(size_t) k].notesAt (0) && ! ses.knobs[(size_t) k].notesAt (1) && ses.knobs[(size_t) k].keysAt (1) == Session::kAllLanes;
         // N out on both: turned down to the first, the sound goes there and the notes stay the second's
-        ses.turnSnapKnob (k, 1.0f); ses.turnSnapKnob (k, 0.0f);
+        ses.turnSnapKnob (k, 1.0f); ses.turnSnapKnob (k, P (0.0f));
         const bool soundOnly = near (ses.value (cut), 0.2f) && e.pattern (bass).steps[3].on != was;
         // N lit on the first: come to it again, its notes come
         ses.stackLanes (k, 0, Session::kAllLanes | Session::kNotesKey);
-        ses.turnSnapKnob (k, 0.4f);
-        const auto mid = ses.stackWay (k, 0.4f);
+        ses.turnSnapKnob (k, P (0.4f));
+        const auto mid = ses.stackWay (k, P (0.4f));
         const bool between = e.pattern (bass).steps[3].on != was && mid.on < 0 && mid.to == 1 && mid.from == 0 && near (mid.part, 0.4f) && ! mid.notes;
-        ses.turnSnapKnob (k, 0.0f);
-        const auto home = ses.stackWay (k, 0.0f);
+        ses.turnSnapKnob (k, P (0.0f));
+        const auto home = ses.stackWay (k, P (0.0f));
         const bool came = e.pattern (bass).steps[3].on == was && near (ses.value (cut), 0.2f) && home.on == 0 && home.notes && home.toName == ses.findSnap (a)->name;
         // up to the second, whose N is out: the notes stay the first's. On the way the screen is told it is going up to it
-        ses.turnSnapKnob (k, 0.75f);
-        const auto up = ses.stackWay (k, 0.75f);
+        ses.turnSnapKnob (k, P (0.75f));
+        const auto up = ses.stackWay (k, P (0.75f));
         ses.turnSnapKnob (k, 1.0f);
         const bool stays = e.pattern (bass).steps[3].on == was && near (ses.value (cut), 0.9f) && up.to == 1 && near (up.part, 0.75f) && ses.stackWay (k, 1.0f).on == 1;
         // going down again, the way is said the other way round: toward the first, a quarter of the way there
-        ses.turnSnapKnob (k, 0.75f);
-        const auto down = ses.stackWay (k, 0.75f);
+        ses.turnSnapKnob (k, P (0.75f));
+        const auto down = ses.stackWay (k, P (0.75f));
         const bool downWay = down.to == 0 && down.from == 1 && near (down.part, 0.25f) && down.notes
-                             && down.at == 95 && up.at == 95 && mid.at == 51 && home.at == 0 && down.count == 2;       // (its own place, of 127: the same going up as coming down)
+                             && down.at == 111 && up.at == 111 && mid.at == 89 && home.at == 64 && down.count == 2;       // (its own place, of 127: the same going up as coming down)
         // the second lit too, but without the bass: its notes do not reach the bass. With the bass: they do. A press on its place also brings them
         ses.stackLanes (k, 1, (Session::kAllLanes & ~(1u << bass)) | Session::kNotesKey);
         ses.turnSnapKnob (k, 1.0f);
         const bool scoped = e.pattern (bass).steps[3].on == was;
         ses.stackLanes (k, 1, Session::kAllLanes | Session::kNotesKey);
-        ses.turnSnapKnob (k, 0.9f); ses.turnSnapKnob (k, 1.0f);
+        ses.turnSnapKnob (k, P (0.9f)); ses.turnSnapKnob (k, 1.0f);
         const bool second = e.pattern (bass).steps[3].on != was;
         { auto p = e.pattern (bass); p.steps[3].on = was; e.setPattern (bass, p, false); }
         ses.recallNotes = false;
         ses.pressSnapKnob (k);
         const bool pressed = e.pattern (bass).steps[3].on != was;
         // through one on the way to the next: three on the knob, turned from the first past the second in one move
-        ses.stackAdd (k, a);                                            // (a, b, a: the last with N out)
-        ses.turnSnapKnob (k, 0.0f);
+        ses.stackAdd (k, a);                                            // (a, b, a: the last with N out; at a third, two thirds, the top)
+        ses.turnSnapKnob (k, 1.0f / 3.0f);
         const bool atFirst = e.pattern (bass).steps[3].on == was;
-        ses.turnSnapKnob (k, 0.6f);
+        ses.turnSnapKnob (k, 0.8f);
         const bool through = atFirst && e.pattern (bass).steps[3].on != was && ses.knobs[(size_t) k].picked == 0;
         // the file; the rack and another knob; an older file's keys (no N among them)
         Engine e2; e2.prepare (48000.0, 256);
@@ -1377,6 +1381,7 @@ static void stackBlendTest (int& bad)
     };
     const int kick = 0, k = 4, st = kSlots;
     auto near = [] (float x, float y) { return std::abs (x - y) < 2.0e-3f; };
+    auto P = [] (float x) { return 0.5f + 0.5f * x; };       // (the hundred and forty-seventh build: OFF at the bottom, the two at a half and the top)
     auto model = [&] { for (auto& kv : e.getSetup ({ 0, kick, 0 })) if (kv.first == "model") return kv.second; return -1.0f; };
     int knob = -1;
     for (int q = 0; q < kLaneKnobs && knob < 0; ++q) if (const auto& c = e.control (cx::lane (kick, q)); c.used && c.morph && c.glides) knob = cx::lane (kick, q);
@@ -1391,41 +1396,41 @@ static void stackBlendTest (int& bad)
     ses.knobClear (k); ses.stackAdd (k, a); ses.stackAdd (k, b);
     const bool setUp = knob >= 0 && mA >= 0.0f && ! near (mA, mB) && near (model(), mA) && ! ses.knobs[(size_t) k].blendAt (0) && ! ses.knobs[(size_t) k].blendAt (1);
     // M out: the knob all the way, and the model is still the first's
-    ses.turnSnapKnob (k, 1.0f); run (16);
+    ses.turnSnapKnob (k, P (1.0f)); run (16);
     const bool mOut = near (model(), mA) && near (e.target (knob), 0.9f) && ! e.holding (kick) && e.leaving() == 0;
-    ses.turnSnapKnob (k, 0.0f); run (16);
+    ses.turnSnapKnob (k, P (0.0f)); run (16);
     // M lit on the second: half way, the lane is held between the two, half of each; at the snapshot it is the snapshot's
     ses.stackLanes (k, 1, Session::kAllLanes | Session::kBlendKey);
-    ses.turnSnapKnob (k, 0.5f); run (48);
+    ses.turnSnapKnob (k, P (0.5f)); run (48);
     const bool half = e.holding (kick) && e.leaving() == 1 && near (model(), mB) && std::abs (e.fadeShown (kick, st) - 0.5f) < 0.01f && near (e.target (knob), 0.55f);
-    ses.turnSnapKnob (k, 0.75f); run (48);
+    ses.turnSnapKnob (k, P (0.75f)); run (48);
     const bool further = e.holding (kick) && std::abs (e.fadeShown (kick, st) - 0.75f) < 0.01f;
-    ses.turnSnapKnob (k, 1.0f); run (48);
+    ses.turnSnapKnob (k, P (1.0f)); run (48);
     bool isB = near (model(), mB) && ! e.holding (kick) && e.leaving() == 0;
     if (const auto* sb = ses.findSnap (b)) for (int q = 0; q < kLaneKnobs; ++q) { const int i = cx::lane (kick, q); if (e.control (i).used && sb->values[(size_t) i] >= 0.0f) isB = isB && near (e.target (i), sb->values[(size_t) i]); }
     // back toward the first, whose M is out: the lane keeps the second's model all the way
-    ses.turnSnapKnob (k, 0.3f); run (16);
+    ses.turnSnapKnob (k, P (0.3f)); run (16);
     const bool keeps = near (model(), mB) && ! e.holding (kick);
-    ses.turnSnapKnob (k, 0.0f); run (16);
+    ses.turnSnapKnob (k, P (0.0f)); run (16);
     // M lit on the first too: toward it the lane is held again; turned back before it gets there, the lane is the second's again
     ses.stackLanes (k, 0, Session::kAllLanes | Session::kBlendKey);
-    ses.turnSnapKnob (k, 1.0f); run (16);
-    ses.turnSnapKnob (k, 0.5f); run (48);
+    ses.turnSnapKnob (k, P (1.0f)); run (16);
+    ses.turnSnapKnob (k, P (0.5f)); run (48);
     const bool toFirst = e.holding (kick) && near (model(), mA) && std::abs (e.fadeShown (kick, st) - 0.5f) < 0.01f;
-    ses.turnSnapKnob (k, 0.8f); run (48);
+    ses.turnSnapKnob (k, P (0.8f)); run (48);
     const bool less = e.holding (kick) && std::abs (e.fadeShown (kick, st) - 0.2f) < 0.01f;
-    ses.turnSnapKnob (k, 1.0f); run (48);
+    ses.turnSnapKnob (k, P (1.0f)); run (48);
     const bool back = ! e.holding (kick) && e.leaving() == 0 && near (model(), mB);
     // all the way down: the first's; and a recall while a lane is held settles it
-    ses.turnSnapKnob (k, 0.0f); run (48);
+    ses.turnSnapKnob (k, P (0.0f)); run (48);
     const bool down = ! e.holding (kick) && e.leaving() == 0 && near (model(), mA) && near (e.target (knob), 0.2f);
-    ses.turnSnapKnob (k, 0.4f); run (8);
+    ses.turnSnapKnob (k, P (0.4f)); run (8);
     const bool heldAgain = e.holding (kick);
     ses.recall (b); run (48);
     const bool settled = heldAgain && ! e.holding (kick) && e.leaving() == 0 && near (model(), mB);
     // a jump of the knob across the whole turn in one go (a press of a controller's key, a step in a sequence)
     ses.recall (a); run (48);
-    ses.turnSnapKnob (k, 1.0f); run (48);
+    ses.turnSnapKnob (k, P (1.0f)); run (48);
     const bool jump = ! e.holding (kick) && e.leaving() == 0 && near (model(), mB);
     // the file
     Engine e2; e2.prepare (48000.0, 256);
@@ -6541,20 +6546,23 @@ static void liveThrowTest (int& bad)
         Session ses (e, false);
         Midi m (e, ses, false);
         auto wall = [&] (int k) { for (int i = 0; i < k; ++i) { e.wallForTests (juce::Time::getMillisecondCounterHiRes()); b.clear(); e.render (b); juce::Thread::sleep (6); } };
+        // (a note in by the wall clock lands in a block after it came: given up to forty, however busy the machine is)
+        auto until = [&] (std::function<bool()> ok) { for (int i = 0; i < 40 && ! ok(); ++i) wall (1); return ok(); };
         m.setFollowChannel (12);
         e.liveInputPress (lead);
         const bool named = e.followMode() && e.followLane() == lead && e.liveInput (lead);
-        m.followIn (juce::MidiMessage::noteOn (12, 50, (juce::uint8) 100)); wall (3);
-        const bool toLead = e.liveHeldForTests (lead) == 1 && e.liveHeldForTests (bass) == 0;
+        m.followIn (juce::MidiMessage::noteOn (12, 50, (juce::uint8) 100));
+        const bool toLead = until ([&] { return e.liveHeldForTests (lead) == 1; }) && e.liveHeldForTests (bass) == 0;
         e.liveInputPress (bass);
-        m.followIn (juce::MidiMessage::noteOff (12, 50)); wall (3);
-        const bool offWent = e.liveHeldForTests (lead) == 0 && e.followLane() == bass;
+        m.followIn (juce::MidiMessage::noteOff (12, 50));
+        const bool offWent = until ([&] { return e.liveHeldForTests (lead) == 0; }) && e.followLane() == bass;
         const bool fixedNot = ! m.followIn (juce::MidiMessage::noteOn (3, 50, (juce::uint8) 100));
         e.setRunning (true);
-        e.recPress (clap); wall (2);
+        e.recPress (clap);
+        until ([&] { return e.recState() != Engine::recIdle; });
         const bool takeHas = e.followLane() == clap && ! e.liveInputPress (lead) && e.followTarget() == bass;
-        m.followIn (juce::MidiMessage::noteOn (12, 52, (juce::uint8) 100)); wall (3);
-        const bool toTake = e.liveHeldForTests (clap) == 1;
+        m.followIn (juce::MidiMessage::noteOn (12, 52, (juce::uint8) 100));
+        const bool toTake = until ([&] { return e.liveHeldForTests (clap) == 1; });
         m.setFollowChannel (0);
         check (named && toLead && offWent && fixedNot && takeHas && toTake && ! e.followMode(),
                "FOLLOW on channel 12: LIVE INPUT names LEAD and a note goes there; BASS named while it is held, its release still goes to LEAD; a lane's own channel is not FOLLOW's; armed on CLAP, the notes go to CLAP and LIVE INPUT on another lane is refused");
@@ -6681,6 +6689,59 @@ static void cueTakeTest (int& bad)
     const auto cs = st.getProperty ("cueStack", juce::var());
     const bool kept = cs.isObject() && cs.getProperty ("entries", juce::var()).size() == 3 && (int) cs.getProperty ("knob", -1) == k && (int) cs.getProperty ("at", -1) == ses.cueCursor;
     check (kept, "the CUE STACK is kept with the set: its three snapshots, where it stood, the knob it came from");
+}
+
+// (the hundred and forty-seventh build) A morph pot's OFF at the bottom of its turn, a hand heard at once (taking what it moves
+// from a glide), and gliding shown.
+static void morphOffTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("A morph pot's OFF, a hand at once, gliding shown (the hundred and forty-seventh build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    juce::AudioBuffer<float> b (2, 256);
+    auto blocks = [&] (int k) { for (int i = 0; i < k; ++i) { b.clear(); e.render (b); } };
+    const int tune = cx::lane (0, 2);
+    ses.userSet (cx::kGlide, 0.9f);         // (long, in the snapshots too: their recalls glide; a hand never does)
+    ses.userSet (tune, 0.8f); blocks (10); const auto a = ses.take();
+    ses.userSet (tune, 0.6f); blocks (10); const auto c = ses.take();
+    ses.userSet (tune, 0.2f); blocks (10);
+    const int k = 4;
+    ses.knobClear (k); ses.stackAdd (k, a);
+    // 1. the places: OFF at the bottom, the snapshots above it; nearest at the bottom is none
+    const bool places = std::abs (Session::placeOf (0, 3) - 1.0f / 3.0f) < 1.0e-6f && Session::placeOf (2, 3) == 1.0f && Session::placeOf (0, 1) == 1.0f && ses.nearest (k, 0.0f) == -1 && ses.nearest (k, 1.0f) == 0;
+    check (places, "a stack knob's snapshots stand above OFF: of three, at a third, two thirds and the top; one, at the top; at the bottom none is nearest");
+    // 2. up to the snapshot and back down: the sound before; a hand change at the bottom is the new OFF
+    ses.userSet (cx::kSnap + k, 1.0f);
+    const bool up = std::abs (e.target (tune) - 0.8f) < 1.0e-4f;
+    ses.userSet (cx::kSnap + k, 0.4f);
+    const bool half = std::abs (e.target (tune) - (0.2f + 0.6f * 0.4f)) < 1.0e-3f;
+    ses.userSet (cx::kSnap + k, 0.0f);
+    const bool down = std::abs (e.target (tune) - 0.2f) < 1.0e-4f;
+    ses.userSet (tune, 0.3f);
+    ses.userSet (cx::kSnap + k, 1.0f); ses.userSet (cx::kSnap + k, 0.0f);
+    const bool fresh = std::abs (e.target (tune) - 0.3f) < 1.0e-4f;
+    check (up && half && down && fresh, "turned to the top: the snapshot (0.8); part way back: as far between (" + juce::String (e.target (tune), 2) + " at the bottom); all the way down: the sound it left (0.2); changed by hand at the bottom, up and down again: back to that (0.3)");
+    // 3. a recall while the knob is up: turned down, it leaves the recalled sound as it is (the pots do not undo a recall)
+    ses.userSet (cx::kSnap + k, 1.0f);
+    ses.recall (c); blocks (40);
+    ses.userSet (cx::kSnap + k, 0.5f); ses.userSet (cx::kSnap + k, 0.0f);
+    const bool keepsRecall = std::abs (e.target (tune) - 0.6f) < 1.0e-4f;
+    check (keepsRecall, "a recall while the knob is up, then the knob turned down: the recalled sound stays (0.6); the knob's OFF is what was playing when it was next turned");
+    // 4. a hand at once: with GLIDE long, a recall glides (the knob shows it); the knob turned meanwhile is heard at once and
+    //    takes what it moves from the glide; a macro knob tied to it likewise
+    ses.recall (a); blocks (4);
+    const bool gliding = e.isGliding (tune) && ses.knobGliding (k);
+    ses.userSet (cx::kSnap + k, 0.6f);
+    const bool taken = ! e.isGliding (tune) && ! ses.knobGliding (k);
+    ses.knobs[0].links.clear(); ses.knobs[0].links.push_back ({ tune, 0.2f }); ses.knobs[0].depth = 1.0f;
+    ses.recall (c); blocks (4);
+    const bool macroGlides = ses.knobGliding (0);
+    const float before = e.target (tune);
+    ses.userSet (cx::kSnap + 0, 1.0f);
+    const bool macroAtOnce = ! e.isGliding (tune) && std::abs (e.target (tune) - before) > 1.0e-3f && ! ses.knobGliding (0);
+    check (gliding && taken && macroGlides && macroAtOnce, "GLIDE long, a recall glides and the stack knob shows it gliding; the knob turned meanwhile is heard at once and the glide on what it moves stops; a macro knob tied to TUNE: the same");
 }
 
 static void gridTest (int& bad)
@@ -7077,6 +7138,20 @@ static void gridTest (int& bad)
         e.setRunning (false);
         check (first && nextOk && atOnce && waits && givenUp,
                "PREVIOUS CUE at the first: refused; NEXT CUE (the other EN16's): the second cued and READY, TAKE CUE lit; TAKE CUE stopped: recalled at once; running: waits for its bar line, lit ARMED; TAKE CUE again (either EN16): given up");
+    }
+    // 18. (the hundred and forty-seventh build) a morph pot whose sound is gliding (GLIDE long, a recall): its light is GLIDE
+    {
+        const int tune = cx::lane (kick, 2);
+        ses.userSet (cx::kGlide, 0.9f);         // (long, in the snapshots too: their recall glides)
+        ses.userSet (tune, 0.1f); const auto ga = ses.take();
+        ses.userSet (tune, 0.9f);
+        ses.knobClear (Session::kMacroKnobs); ses.stackAdd (Session::kMacroKnobs, ga);
+        ses.recall (ga);                        // (TUNE at 0.9 now: gliding to 0.1)
+        juce::AudioBuffer<float> ab (2, 256); for (int i = 0; i < 4; ++i) e.render (ab);
+        t += 50; g.service (t);
+        const bool lit = ses.knobGliding (Session::kMacroKnobs) && g.fedOf (rPerformance, 0).first == stGlide;
+        ses.userSet (cx::kGlide, 0.0f);
+        check (lit, "a morph pot whose sound is still gliding (GLIDE long, a recall of what it takes): the PBF4 lights it GLIDE");
     }
     // 13. an input gone: every role it held let go at once; a module still beating in a session SF-000 no longer has
     //     (SF-000 restarted under it) is asked to say HELLO at once
@@ -8961,7 +9036,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -11427,6 +11502,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     gridTest (bad);                     // (the hundred and forty-first)
     liveThrowTest (bad);                // (the hundred and forty-fifth)
     cueTakeTest (bad);                  // (the hundred and forty-sixth)
+    morphOffTest (bad);                 // (the hundred and forty-seventh)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -20351,12 +20427,14 @@ static int stageTest()
         const int ctl = cx::lane (7, 6);
         const auto laneRect = [&] (int lane) { for (auto& h : sc.testHits()) if (Screen::testIsPanelOf (h, { 0, lane, 0 })) return h.r; return juce::Rectangle<float>(); };
         fromOutside (ctl, 0.8f, 1); sc.testTick(); sc.testTick();
+        const auto movedAt = juce::Time::getMillisecondCounter();
         const auto box = sc.testFollowing();
         check (! box.isEmpty() && box.contains (laneRect (7)) && box.getWidth() < laneRect (7).getWidth() + 40.0f, "a knob turned on the controller: the eye goes to its module (" + box.toString() + ")");
         check (knobTags().size() == 1 && knobTags()[0] == ctl && sc.testTagText (ctl).startsWith ("ACCENT|"), "and its tag is up: " + sc.testTagText (ctl));
         fresh();
         check (st->isAway(), "the eye has left home");
-        restFor (1500);
+        // (1.7 s after the knob moved, however long the pictures above took to draw: the tag has gone, the eye is still there)
+        restFor (std::max (100, 1700 - (int) (juce::Time::getMillisecondCounter() - movedAt)));
         check (! sc.testFollowing().isEmpty() && knobTags().empty(), "the tag goes; the eye stays a moment longer");
         restFor (1500);
         check (sc.testFollowing().isEmpty(), "left alone, it goes home");
@@ -20645,7 +20723,11 @@ static int stageTest()
             // a knob on its way somewhere: green on white and on red, red on green
             const float glideWas = e.target (cx::kGlide), knobWas = e.target (cx::kSnap);
             ses.userSet (cx::kGlide, 5.0f / 11.0f);
-            ses.turnSnapKnob (0, knobWas > 0.5f ? 0.0f : 1.0f);
+            // (the hundred and forty-seventh build: a hand on a knob is heard at once; its press, short of half way, sends what it
+            // pushed back home over GLIDE)
+            ses.turnSnapKnob (0, 0.4f);
+            { juce::AudioBuffer<float> gb (2, 512); for (int i = 0; i < 8; ++i) { gb.clear(); e.render (gb); } }
+            ses.pressSnapKnob (0);
             { juce::AudioBuffer<float> gb (2, 512); for (int i = 0; i < 40; ++i) { gb.clear(); e.render (gb); } }
             bool going = false;
             for (int i = 0; i < cx::kCount && ! going; ++i) going = e.isGliding (i);
