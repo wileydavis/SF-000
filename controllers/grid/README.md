@@ -55,6 +55,29 @@ Faders and pots are picked up: until the cap reaches SF-000's value or crosses i
 nothing, and its light ramps up or down to say which way to move. In the twin the target is the
 ghost; the cap never moves.
 
+## Profile revision 3 (Dec 9): the PBF4 that went red, the pots, the lights
+
+On the real rig revision 2 worked, except that turning the PBF4's second pot sometimes turned
+every module dim red and left them dead for a moment. The Debug Monitor showed `#stdoFull` (a
+module's output for one batch of events is 255 characters; a pot sent a message for every step
+it moved) and `MIDI TX dropped` (the USB link overflowing). With messages dropped, the heartbeats
+were lost too, and the modules took SF-000 for gone. Revision 3:
+
+1. **A control sends at most one INPUT each 40 ms** (its own timer, event 6): the first at once,
+   what came meanwhile at the end (a fader's or pot's newest place; an encoder's detents summed,
+   at most 63). A press sends what is waiting first, then itself: it is never overtaken.
+2. **SF-000 paces the lights**: at most one FEEDBACK frame to a module each 60 ms, two modules at
+   a time, in turn. And it applies a fader's or pot's newest value once a service, not each one.
+3. **Four seconds of silence**, not two, before either side lets the other go (eight ticks).
+4. **The PBF4's pots are absolute**: no pickup; where they stand is their stack knobs, set when
+   the PBF4 connects and when another module goes in the chassis.
+5. **The lights**: red at a brightness for everything; amber a lane chosen (and IDENTIFY's);
+   green a glide.
+
+`commissioned/` holds your six with their instances (`commissioned/instances.json`), made again
+by `make.py` with every revision: load those, not `profiles/` (instance 0). Their names and ids
+are the ones already in Grid Editor, so each replaces its old self.
+
 ## Install on the modules
 
 Grid Editor 1.6.9 or later (the first that stores page files inside a profile).

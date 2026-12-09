@@ -26,15 +26,19 @@ local VER = 1
 local HELLO, OBSERVE, READY, INPUT, BEAT = 1, 2, 3, 4, 5
 local WELCOME, REJECT, FEEDBACK, ACK, RESYNC = 65, 66, 67, 68, 69
 local LAYER = 1
-local SILENT = 4         -- ticks (of 500 ms) with nothing from SF-000: it has gone
+local SILENT = 8         -- ticks (of 500 ms) with nothing from SF-000: it has gone (revision 3: four seconds, so a busy moment is not a loss)
 local PULSE = 100        -- LED ticks a pulse runs before the next tick renews it
--- state -> r, g, b, pattern (0 steady, 1 slow pulse, 2 fast blink, 3 ramp up, 4 ramp down)
+local GAP = 40           -- (revision 3) ms: a fader, pot or encoder sends at most one INPUT a GAP; what comes meanwhile goes at its
+                         -- end (a fader or pot: its newest place; an encoder: its turns summed). Sent at every change, a pot swept
+                         -- filled the module's output (#stdoFull) and the USB link (MIDI TX dropped), and the heartbeats were lost.
+-- state -> r, g, b, pattern (0 steady, 1 slow pulse, 2 fast blink, 3 ramp up, 4 ramp down). Revision 3: every light a
+-- brightness of red; amber an active selection; green a glide
 local PAL = {
-  [0] = {0, 0, 0, 0}, {255, 255, 255, 0}, {0, 170, 255, 0}, {255, 140, 0, 0},
-  {255, 255, 255, 3}, {255, 255, 255, 4}, {170, 0, 255, 0}, {0, 255, 90, 0},
-  {255, 0, 0, 1}, {255, 0, 0, 0}, {255, 0, 0, 2}, {255, 255, 255, 0},
-  {60, 0, 0, 0}, {255, 0, 140, 2}, {255, 230, 0, 2}, {70, 0, 0, 1},
-  {255, 255, 255, 0}, {0, 255, 255, 0}, {120, 255, 0, 1},
+  [0] = {0, 0, 0, 0}, {255, 0, 0, 0}, {255, 140, 0, 0}, {255, 140, 0, 0},
+  {255, 0, 0, 3}, {255, 0, 0, 4}, {120, 0, 0, 0}, {255, 0, 0, 0},
+  {255, 0, 0, 1}, {255, 0, 0, 0}, {255, 0, 0, 2}, {255, 0, 0, 0},
+  {30, 0, 0, 0}, {255, 0, 0, 2}, {255, 140, 0, 2}, {70, 0, 0, 1},
+  {255, 140, 0, 0}, {255, 0, 0, 0}, {0, 255, 0, 1},
 }
 local FAULT, NOHOST = 13, 15
 local S
@@ -128,7 +132,7 @@ end
 function M.init(self, role, mod, inst, rev, hash)
   S = {role = role, mod = mod, inst = inst, rev = rev, hash = hash, ses = 0, seq = 0, hseq = -1,
        admitted = false, ready = false, silent = 0, tick = 0, n = #KINDS[mod], kinds = KINDS[mod],
-       down = {}, led = {}, anim = {}, rejected = 0}
+       down = {}, led = {}, anim = {}, rejected = 0, gap = {}, pend = {}}
   -- Firmware counts the System element too. KINDS counts only physical controls;
   -- the System element's timer index is therefore S.n on both hardware and Twin.
   -- SysEx defaults off in firmware: handle host messages and forward USB to the Grid network.
@@ -232,23 +236,59 @@ local function input(cc, v)
   if S and S.ready then send(INPUT, {S.role, cc, v & 127}) end
 end
 
+-- (revision 3) one INPUT a GAP for each turning or moving control; its element's own timer sends what came meanwhile
+local function soon(e, cc, v, sum)
+  if not S.ready then return end                  -- (before READY nothing is sent, nor kept to send later)
+  if S.gap[e] then
+    S.pend[e] = {cc, v, sum}
+  else
+    input(cc, v)
+    S.gap[e] = true
+    timer_start(e, GAP)
+  end
+end
+
+local function flushOne(e)
+  local p = S.pend[e]
+  if p == nil then return false end
+  S.pend[e] = nil
+  input(p[1], p[2])
+  return true
+end
+
+function M.flush(self)
+  if not S then return end
+  local e = elementIndex(self)
+  if flushOne(e) then timer_start(e, GAP) else S.gap[e] = nil end
+end
+
 function M.turn(self)
+  if not S then return end
   local e = elementIndex(self)
   local v = encoderValue(self)
-  if v ~= 0 then input(20 + e, v) end
+  if v == 0 then return end
+  local d = v
+  if d >= 64 then d = d - 128 end
+  local p = S.pend[e]
+  if S.gap[e] and p ~= nil then d = d + p[3] end
+  if d > 63 then d = 63 elseif d < -63 then d = -63 end
+  soon(e, 20 + e, d & 127, d)
 end
 
 function M.press(self)
+  if not S then return end
   local e = elementIndex(self)
   local v = buttonValue(self)
+  flushOne(e)                                     -- (a turn waiting goes first: a press never overtakes it)
   S.down[e] = v > 0 or nil
   if kind(e) == "b" then input(40 + e - 8, v) else input(40 + e, v) end
 end
 
 function M.move(self)
+  if not S then return end
   local e = elementIndex(self)
   local v = potValue(self)
-  if kind(e) == "p" then input(20 + e, v) else input(60 + e - 4, v) end
+  if kind(e) == "p" then soon(e, 20 + e, v, 0) else soon(e, 60 + e - 4, v, 0) end
 end
 
 function M.state() return S end

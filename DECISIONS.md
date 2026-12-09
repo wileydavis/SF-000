@@ -7435,8 +7435,36 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - Not done here: the module's USB and firmware drivers are not run, only their Lua as the source says. The firmware's
        output buffer can fill when many controls move at once (the audit's note): to be tried on the rig.
 
+## The PBF4 that went red; the pots; the lights (Dec 9): profile revision 3
+
+832. **You**, Dec 9, on revision 2 on the real rig: "everything seems to work well with the exception of the performance
+     snapshot controller. turning the second snapshot knob sometimes results in what seems like a controller crash where
+     everything flashed red and the controllers stop responding temporarily. Also, because the performance encoders are
+     pots, sf-000 should read them and always start wherever they're set. And finally, I'd like to make sure that all the
+     lights on the grid controllers are varying brightennses of red, with amber being used for an active selection and
+     green being used to show active glides." Then the Debug Monitor's log: `#stdoFull` seven times, `MIDI TX dropped`.
+     - What it was: a pot sends a message for every step it moves; the firmware's output for one batch of events is 255
+       characters (the audit's warning) and the USB link has a queue of its own. Overflowing, messages were dropped, the
+       heartbeats with them, and each module, hearing nothing, took SF-000 for gone (the dim red). SF-000 also sent the
+       lights as fast as a stack knob's morph moved what they show, and every module parses every frame.
+     - *Mine:* each control sends at most one INPUT each 40 ms on its own timer: the first at once, then its newest place
+       (an encoder: its detents summed); a press sends what waits first. SF-000 sends a module at most one frame of lights
+       each 60 ms, two modules a service, in turn, and applies a fader's or pot's newest value once a service. Eight ticks
+       (four seconds) of silence, not four, before either side lets go. A summed turn of three or more detents counts as a
+       fast one (the acceleration).
+     - The pots: never picked up. A turn is the stack knob at once; the positions the PBF4 reports on connecting are laid
+       on the knobs, and again when another module goes in the chassis (*mine*: a pot is where it is, whatever module).
+     - The lights: every state a red at a brightness (LEVEL by its level; CUE half; UNAVAILABLE faint; ARMED pulsing; BUSY
+       and FAULT blinking); amber for a lane chosen by either bank and for MASTER chosen (*mine*: both banks the same amber);
+       IDENTIFY's touched control amber; GLIDE green. NO HOST stays the dim red pulse.
+     - Profile revision 3 (the wire protocol is still 1): your six made again with their instances kept, in
+       `controllers/grid/commissioned/` (the same names and ids Grid Editor has: each replaces its old self).
+     - Not run on the rig: whether 40 ms feels as quick under the hand, and whether the red pulse is gone under a fast sweep.
+
 ## Not verified
 
+- **The Grid profiles, revision 3 (832)**: the pacing is checked in both stand-in runtimes and in SF-000's own Grid checks; not
+  under your hands. If a fast sweep still turns the modules red, send the Debug Monitor's log again.
 - **The Grid profiles, revision 2 (831)** are checked against the firmware's names and rules as its source has them, in a
   stand-in runtime; not on a module. Start with one EF44 on its own cable (controllers/grid/README.md).
 

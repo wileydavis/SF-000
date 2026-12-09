@@ -2359,6 +2359,16 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   output's own fader. A fader whose cap is away from where SF-000 has it writes nothing until it
   gets there (or passes it): its light ramps the way to move it. Moved on the screen or by a
   recall, it is picked up again.
+- **The PBF4's four pots are where they stand** (profile revision 3). They are never picked up:
+  a turn is its stack knob at once, and when the PBF4 connects (and when another module goes in
+  the chassis) the knobs are set to where the pots are.
+- **The lights** (profile revision 3): every light is a brightness of red; **amber** is a lane
+  chosen (either bank, MASTER too, and IDENTIFY's control); **green** is a pot or fader whose
+  sound is gliding. A level's brightness is the level. Dim red pulsing, on every control, is a
+  module that has not heard from SF-000 for four seconds.
+- **Paced both ways** (profile revision 3): a fader, pot or encoder sends at most one message
+  each 40 ms (its newest place; an encoder's detents summed, a press never overtaking them), and
+  SF-000 sends each module at most one frame of lights each 60 ms, two modules at a time.
 - **An EF44 encoder** turns its lane's SEND A (on MASTER, DUB's level); held and turned, SEND B
   (SPACE's level). Its press puts the lane on its bank's EN16. A press while that bank's encoders
   are turning waits until they have been still for a fifth of a second.

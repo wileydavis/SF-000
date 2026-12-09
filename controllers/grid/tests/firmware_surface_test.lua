@@ -100,7 +100,7 @@ local function device(mod, longNames)
   end)
   bind("gtt","timer_start",function(e,ms)
     check(math.type(e)=="integer" and e>=0 and e<=n,"timer index")
-    check(ms==500,"500 ms heartbeat timer")
+    check((e==n and ms==500) or (e<n and ms==40),"500 ms heartbeat on System; a control's 40 ms GAP on its own (revision 3)")
     d.timer[e]=ms
   end)
   bind("grxm","rx_mode",function(typ,mode)
@@ -214,7 +214,7 @@ for mod=0,2 do
     seq=seq+1
     check(equal(d.sent[#d.sent],frame(6,127,0,seq,{mod,e,ev,value})),"exact IDENT bytes")
     for i=0,d.n-1 do
-      check(equal(d.leds[i][1].color,i==e and {255,230,0} or {0,0,0}),"IDENT lights touched control only")
+      check(equal(d.leds[i][1].color,i==e and {255,140,0} or {0,0,0}),"IDENT lights touched control only (amber)")
     end
   end
   for e=0,d.n-1 do
@@ -231,13 +231,13 @@ for role=0,5 do
   local mod=role<3 and 0 or (role==4 and 2 or 1)
   local d=device(mod,false)
   local sf=moduleAt(d,helperDir,"sf000")
-  d:invoke(sf.init,d.system,role,mod,instance,2,profileHash)
+  d:invoke(sf.init,d.system,role,mod,instance,3,profileHash)
   check(d.timer[d.n]==500,"System timer armed at physical-control count")
   check(d.rx[1]==3,"SysEx RX armed")
   check(#d.sent==1 and d.sent[1][6]==1,"initial HELLO")
   local h=d.sent[1]
   check(decodeSeven(h,14,5)==instance,"HELLO instance exact")
-  check(h[19]==2,"HELLO corrected profile revision")
+  check(h[19]==3,"HELLO profile revision 3")
   check(decodeSeven(h,20,4)==profileHash,"HELLO hash exact")
   check(h[24]==mod and h[25]==0 and h[26]==2 and h[27]==62 and h[28]==65,"HELLO topology fields")
   d:receive(frame(65,role,session,1,seven(instance,5)))
@@ -253,6 +253,8 @@ for role=0,5 do
     local b=d.sent[#d.sent]
     check(b[6]==4 and b[7]==role and decodeSeven(b,8,3)==session,"INPUT operation role/session")
     check(b[14]==role and b[15]==cc and b[16]==value,"INPUT CC/value")
+    -- (revision 3) the control's GAP runs out: its own timer, nothing waiting, sends nothing more
+    if field~="button" then local n0=#d.sent d:invoke(sf.flush,d.ele[e]) check(#d.sent==n0,"GAP ends with nothing waiting") end
   end
   for e=0,d.n-1 do
     local k=kinds[mod]:sub(e+1,e+1)
@@ -267,9 +269,9 @@ for role=0,5 do
   end
   d:receive(frame(67,role,session,2,{1,d.n-1,7,99}))
   check(sf.state().led[d.n-1]==7,"FEEDBACK reaches last physical control")
-  for i=1,3 do d:invoke(sf.tick,d.system) check(d.sent[#d.sent][6]==5,"heartbeat") end
+  for i=1,7 do d:invoke(sf.tick,d.system) check(d.sent[#d.sent][6]==5,"heartbeat") end
   d:invoke(sf.tick,d.system)
-  check(not sf.state().ready and d.sent[#d.sent][6]==1,"four silent ticks lose session and HELLO again")
+  check(not sf.state().ready and d.sent[#d.sent][6]==1,"eight silent ticks (revision 3) lose session and HELLO again")
   d:receive(frame(65,role,session-1,1,seven(instance,5)))
   check(sf.state().ready and sf.state().ses==session-1,"reconnect handshake")
   d:receive(frame(69,127,0,2,{}))

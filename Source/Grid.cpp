@@ -176,6 +176,21 @@ void Grid::service (juce::uint32 nowMs)
     if (overflow.exchange (false))
         for (int r = 0; r < kRoles; ++r) letGoHolds (r);
     for (auto& ev : got) take (ev);
+    // (profile revision 3) a fader's or pot's moves, coalesced: its newest value only, once a service
+    for (int r = 0; r < kRoles; ++r)
+        for (int e = 0; e < 16; ++e)
+            if (auto& c = leases[(size_t) r].ctl[(size_t) e]; c.pendAbs >= 0)
+            {
+                const int v = c.pendAbs;
+                c.pendAbs = -1;
+                if (leases[(size_t) r].held && leases[(size_t) r].ready) absMove (r, e, v);
+            }
+    // (profile revision 3) the PBF4's pots are where the hand left them: another module in the chassis is laid under them
+    if (ses.moduleAt != moduleSeen)
+    {
+        moduleSeen = ses.moduleAt;
+        layPots();
+    }
 
     for (int r = 0; r < kRoles; ++r)
     {
@@ -195,6 +210,7 @@ void Grid::service (juce::uint32 nowMs)
         {
             const char k = kindOf (r, e);
             auto& c = L.ctl[(size_t) e];
+            if (r == rPerformance && e < 4) continue;          // (the pots are never let go: where they stand is the knob)
             if ((k == 'f' || k == 'p') && c.caught && c.wrote >= 0.0f && std::abs (absValue (r, e) - c.wrote) > 1.5f / 127.0f) c.caught = false;
         }
     }
@@ -210,8 +226,29 @@ void Grid::service (juce::uint32 nowMs)
         if (ses.banks[(size_t) b].config && leases[(size_t) r].held && leases[(size_t) r].ready) pageNow[(size_t) b] = engine.setupParams (ses.banks[(size_t) b].inspect);
         else pageNow[(size_t) b].clear();
     }
-    for (int r = 0; r < kRoles; ++r)
-        if (leases[(size_t) r].held && leases[(size_t) r].ready) feed (r, false);
+    // feedback, paced (kFeedMs, kFeedsPerService), the modules in turn
+    for (int q = 0, sent = 0; q < kRoles && (sent < kFeedsPerService || ! paced); ++q)
+    {
+        const int r = (feedTurn + q) % kRoles;
+        auto& L = leases[(size_t) r];
+        if (! L.held || ! L.ready || (paced && (juce::int32) (now - L.fedAt) < (juce::int32) kFeedMs)) continue;
+        if (feed (r, false)) { ++sent; feedTurn = (r + 1) % kRoles; }
+    }
+}
+
+// (profile revision 3) The PBF4's four pots are absolute and are never picked up: wherever a pot stands is its stack knob.
+// Laid on the knobs when the module says where they are (OBSERVE, on connecting), and when another module goes in.
+void Grid::layPots()
+{
+    const auto& L = leases[(size_t) rPerformance];
+    if (! L.held) return;
+    for (int e = 0; e < 4; ++e)
+    {
+        auto& c = leases[(size_t) rPerformance].ctl[(size_t) e];
+        if (c.phys < 0) continue;
+        c.caught = true;
+        if (std::abs (c.phys - (int) std::lround (absValue (rPerformance, e) * 127.0f)) > 0) absWrite (rPerformance, e, (float) c.phys / 127.0f);
+    }
 }
 
 void Grid::take (const Event& ev)
@@ -265,6 +302,7 @@ void Grid::take (const Event& ev)
                     c.phys = v;
                     c.caught = std::abs (v - (int) std::lround (absValue (r, e) * 127.0f)) <= 1;
                 }
+                if (r == rPerformance && e < 4) { moduleSeen = ses.moduleAt; layPots(); }
                 else if (v >= 64) { c.mustRelease = true; c.down = false; }
             }
             return;
@@ -389,7 +427,7 @@ void Grid::input (int r, int cc, int v)
         if (mod == modEF44) mixTurn (r, e, delta); else bankTurn (r, e, delta);
         return;
     }
-    if (what == 3) { absMove (r, e, v); return; }
+    if (what == 3) { c.pendAbs = v; return; }      // (applied once a service, the newest: see service)
     const bool down = v >= 64;
     if (c.mustRelease) { if (! down) c.mustRelease = false; return; }     // held when it came: its let-go is no press
     if (down == c.down) return;                                            // (an edge said twice)
@@ -404,7 +442,9 @@ int Grid::stepAcc (Ctl& c, int delta) const
 {
     const auto dt = now - c.lastTurnAt;
     c.lastTurnAt = now;
-    const int mult = dt < 30u ? 3 : dt < 80u ? 2 : 1;
+    // (revision 3: a module sends an encoder's turns at most once a GAP of 40 ms, summed: three or more detents in one frame are a
+    // fast turn as three detents 30 ms apart were)
+    const int mult = dt < 30u || std::abs (delta) >= 3 ? 3 : dt < 80u ? 2 : 1;
     return delta * mult;
 }
 
@@ -498,6 +538,7 @@ void Grid::absMove (int r, int e, int v)
     const int t = (int) std::lround (absValue (r, e) * 127.0f);
     const int was = c.phys;
     c.phys = v;
+    if (r == rPerformance && e < 4) c.caught = true;        // (a pot: where it stands is the knob, at once)
     if (! c.caught)
     {
         const bool near = std::abs (v - t) <= 1;
@@ -864,9 +905,10 @@ std::pair<int, int> Grid::want (int r, int e) const
     return { stLevel, level (v, 4, 40) };
 }
 
-void Grid::feed (int r, bool all)
+bool Grid::feed (int r, bool all)
 {
     auto& L = leases[(size_t) r];
+    bool sentAny = false;
     gridcodec::Frame f;
     f.op = opFeedback; f.role = r; f.session = L.session;
     auto flush = [&]
@@ -875,6 +917,7 @@ void Grid::feed (int r, bool all)
         L.hseq = (L.hseq + 1) & 16383;
         f.seq = L.hseq;
         sendFrame (L.endpoint, f);
+        L.fedAt = now; sentAny = true;
         f.length = 1; f.payload[0] = 0;
     };
     int n = 0;
@@ -892,5 +935,6 @@ void Grid::feed (int r, bool all)
         if (n == 33) { flush(); n = 0; }
     }
     flush();
+    return sentAny;
 }
 } // namespace sf0

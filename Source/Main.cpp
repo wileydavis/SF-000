@@ -6805,6 +6805,7 @@ static void gridTest (int& bad)
     auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
     Session ses (e, false);
     Grid g (e, ses);
+    g.paced = false;            // (each check below sees its feedback at once; pacing has its own check, at the end)
     std::vector<std::pair<int, Bytes>> sent;
     g.send = [&] (int to, const juce::uint8* d, int n) { sent.push_back ({ to, Bytes (d, d + n) }); };
     juce::uint32 t = 1000;
@@ -6956,13 +6957,12 @@ static void gridTest (int& bad)
         // BANK_LEFT falls silent: its FILL is let go, no one else's
         e.fillHoldLane (clap, true, Engine::fillByScreen);
         for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 });
-        t += 1200; for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 });
-        t += 1000; for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 });
+        for (int q = 0; q < 4; ++q) { t += 1100; for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 }); }      // (revision 3: four seconds)
         g.service (t);
         const bool lost = ! g.role (rBankLeft).held && g.role (rBankLeft).said == "SILENT" && (e.fillOwnersLane (clap) & (1u << o2)) == 0
                        && (e.fillOwnersLane (clap) & (1u << Engine::fillByScreen)) != 0 && g.role (rMixLeft).held;
         e.fillHoldLane (clap, false, Engine::fillByScreen);
-        check (both && pinned && lost, "two owners hold CLAP's FILL; the selection moves on, and letting go ends the hold on the lane pressed; a module silent for two seconds loses its role and its hold alone (the screen's and the other modules' stay)");
+        check (both && pinned && lost, "two owners hold CLAP's FILL; the selection moves on, and letting go ends the hold on the lane pressed; a module silent for four seconds loses its role and its hold alone (the screen's and the other modules' stay)");
     }
     // 9. OBSERVE: a key held as the module came is no press when let go; the next is
     {
@@ -7152,6 +7152,52 @@ static void gridTest (int& bad)
         const bool lit = ses.knobGliding (Session::kMacroKnobs) && g.fedOf (rPerformance, 0).first == stGlide;
         ses.userSet (cx::kGlide, 0.0f);
         check (lit, "a morph pot whose sound is still gliding (GLIDE long, a recall of what it takes): the PBF4 lights it GLIDE");
+    }
+    // 19. (profile revision 3) the PBF4's pots are absolute: no pickup, a move is the knob at once; several moves in one service:
+    //     the newest; the positions the module reports when it connects are laid on the knobs, and again when a module goes in
+    {
+        const int k1 = Session::kMacroKnobs + 1, k2 = Session::kMacroKnobs + 2;
+        ses.userSet (cx::kSnap + k1, 0.2f);                  // (the screen put it somewhere else)
+        move (rPerformance, 21, 100);
+        const bool atOnce = std::abs (e.target (cx::kSnap + k1) - 100.0f / 127.0f) < 1.0e-3f && g.fedOf (rPerformance, 1).first != stPickupUp && g.fedOf (rPerformance, 1).first != stPickupDown;
+        auto raw = [&] (int r, int op, const std::vector<int>& p) { pseq[(size_t) r] = (pseq[(size_t) r] + 1) & 16383; const auto b = encode (op, r, sesOf[(size_t) r], pseq[(size_t) r], p); g.fromWire (0, b.data(), (int) b.size(), t); };
+        raw (rPerformance, opInput, { rPerformance, 21, 90 }); raw (rPerformance, opInput, { rPerformance, 21, 50 }); raw (rPerformance, opInput, { rPerformance, 21, 30 });
+        t += 25; g.service (t);
+        const bool newest = std::abs (e.target (cx::kSnap + k1) - 30.0f / 127.0f) < 1.0e-3f;
+        const auto inst = g.role (rPerformance).instance;
+        const bool rejoined = join (0, rPerformance, inst, { 2, 64 });
+        const bool laid = rejoined && std::abs (e.target (cx::kSnap + k2) - 64.0f / 127.0f) < 1.0e-3f;
+        ses.moduleNew ("pots");
+        t += 25; g.service (t);
+        const bool laidAgain = std::abs (e.target (cx::kSnap + k2) - 64.0f / 127.0f) < 1.0e-3f && ses.moduleName() == "POTS";
+        check (atOnce && newest && laid && laidAgain, "the PBF4's pots are where they stand: a move is its stack knob at once, never a pickup; three moves in one service, the newest; on connecting, "
+                                                      "the positions the module reports are laid on the knobs, and again when another module goes in");
+        if (! (atOnce && newest && laid && laidAgain)) std::printf ("    (at once %d newest %d rejoined %d laid %d again %d)\n", (int) atOnce, (int) newest, (int) rejoined, (int) laid, (int) laidAgain);
+    }
+    // 20. (profile revision 3) feedback paced: no more than two modules sent a frame a service, none more often than every 60 ms;
+    //     all of them reached within a few services
+    {
+        g.paced = true;
+        ses.setStackCue (! ses.stackCue);                   // (every module has something new to show: CUE on the EN16s and pots, the faders' levels)
+        for (int l = 0; l < kLanes; ++l) e.setMixFader (l, 0.3f + 0.05f * (float) l);
+        auto frames = [&] { std::set<int> roles; int n = 0; for (auto& sb : sent) { gridcodec::Frame k; if (gridcodec::decode (sb.second.data(), (int) sb.second.size(), k) && k.op == opFeedback) { ++n; roles.insert (k.role); } } return std::make_pair (n, roles); };
+        sent.clear(); t += 100; g.service (t);
+        const auto one = frames();
+        sent.clear(); t += 10; g.service (t);
+        const auto two = frames();
+        std::set<int> reached = one.second; reached.insert (two.second.begin(), two.second.end());
+        int most = std::max (one.first, two.first);
+        for (int q = 0; q < 6; ++q) { sent.clear(); t += 25; g.service (t); const auto f = frames(); most = std::max (most, f.first); reached.insert (f.second.begin(), f.second.end()); }
+        bool againSoon = false;
+        for (int r : one.second) againSoon = againSoon || two.second.count (r) != 0;
+        g.paced = false;
+        ses.setStackCue (! ses.stackCue);
+        t += 100; g.service (t);
+        int ready = 0; for (int r = 0; r < kRoles; ++r) ready += g.role (r).held && g.role (r).ready ? 1 : 0;
+        if (std::getenv ("SF000_KB_DEBUG") != nullptr) { std::printf ("    (frames %d %d most %d again %d ready %d reached:", one.first, two.first, most, (int) againSoon, ready); for (int r : reached) std::printf (" %d", r); std::printf (")\n"); }
+        check (one.first <= 2 && two.first <= 2 && most <= 2 && ! againSoon && (int) reached.size() == ready && ready >= 3,
+               "feedback paced: at most two modules sent a frame a service, none again within 60 ms; every module reached within a few services ("
+               + juce::String ((int) reached.size()) + " of the " + juce::String (ready) + " connected)");
     }
     // 13. an input gone: every role it held let go at once; a module still beating in a session SF-000 no longer has
     //     (SF-000 restarted under it) is asked to say HELLO at once

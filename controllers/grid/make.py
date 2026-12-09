@@ -51,13 +51,13 @@ def element_events(kind, ident=False):
             (0, "--[[@cb]] self:encoder_mode(2) self:encoder_velocity(0) self:encoder_sensitivity(100) self:button_mode(0) self:button_min(0) self:button_max(127)"),
             (2, "--[[@cb]] %s.turn(self)" % mod),
             (3, "--[[@cb]] %s.press(self)" % mod),
-            (6, "--[[@cb]]"),
+            (6, "--[[@cb]]" if ident else "--[[@cb]] SF.flush(self)"),        # (revision 3: what turned meanwhile, at the end of its GAP)
         ]
     if kind in "fp":
         return [
             (0, "--[[@cb]] self:potmeter_resolution(7) self:potmeter_min(0) self:potmeter_max(127)"),
             (1, "--[[@cb]] %s.move(self)" % mod),
-            (6, "--[[@cb]]"),
+            (6, "--[[@cb]]" if ident else "--[[@cb]] SF.flush(self)"),
         ]
     return [
         (0, "--[[@cb]] self:button_mode(0) self:button_min(0) self:button_max(127)"),
@@ -259,19 +259,18 @@ def sc_handshake():
 def sc_mixer():
     s = Sc("SF-000 mixer modules", "EF44 turns (two's complement, one frame per detent), press, hold-turn, release, faders, the bank boundary on MIX_CENTER.")
     handshake(s)
+    # (revision 3) a control sends at most one INPUT a GAP (40 ms): the first at once, what comes meanwhile at the GAP's end, an
+    # encoder's turns summed; a press never overtakes a turn waiting
     s.step(20, "encoder", role="MIX_LEFT", element=0, delta=1)
     s.input(20, "MIX_LEFT", 20, 1)
     s.step(21, "encoder", role="MIX_LEFT", element=0, delta=-1)
-    s.input(21, "MIX_LEFT", 20, 127)
     s.step(22, "encoder", role="MIX_LEFT", element=0, delta=3)
-    for _ in range(3):
-        s.input(22, "MIX_LEFT", 20, 1)
     s.step(30, "button", role="MIX_LEFT", element=1, down=True)
     s.input(30, "MIX_LEFT", 41, 127)
     s.step(31, "encoder", role="MIX_LEFT", element=1, delta=-2)
     s.input(31, "MIX_LEFT", 21, 127)
-    s.input(31, "MIX_LEFT", 21, 127)
     s.step(32, "button", role="MIX_LEFT", element=1, down=False)
+    s.input(32, "MIX_LEFT", 21, 127)
     s.input(32, "MIX_LEFT", 41, 0)
     s.step(40, "absolute", role="MIX_LEFT", element=4, value=pos(95))
     s.input(40, "MIX_LEFT", 60, 95)
@@ -284,11 +283,13 @@ def sc_mixer():
     s.input(44, "MIX_RIGHT", 63, 0)
     s.step(45, "encoder", role="MIX_RIGHT", element=3, delta=1)
     s.input(45, "MIX_RIGHT", 23, 1)
+    s.step(61, "advance")
+    s.input(61, "MIX_LEFT", 20, 2)                                     # (-1 and +3, summed, at the end of its GAP)
     return s
 
 
 def sc_banks():
-    s = Sc("SF-000 bank encoders", "Both EN16s: clockwise and back, bursts as one frame per detent, every press address.")
+    s = Sc("SF-000 bank encoders", "Both EN16s: clockwise and back, a burst as its first detent and then the rest summed at the end of its GAP, every press address.")
     handshake(s)
     for e in (0, 7, 15):
         s.step(20 + e, "encoder", role="BANK_LEFT", element=e, delta=1)
@@ -296,13 +297,14 @@ def sc_banks():
         s.step(20 + e, "encoder", role="BANK_RIGHT", element=e, delta=-1)
         s.input(20 + e, "BANK_RIGHT", 20 + e, 127)
     s.step(50, "encoder", role="BANK_LEFT", element=10, delta=5)
-    for _ in range(5):
-        s.input(50, "BANK_LEFT", 30, 1)
+    s.input(50, "BANK_LEFT", 30, 1)                                     # (the first detent at once; the other four at its GAP's end)
     for e in range(16):
         s.step(60 + e, "button", role="BANK_RIGHT", element=e, down=True)
         s.input(60 + e, "BANK_RIGHT", 40 + e, 127)
         s.step(60 + e, "button", role="BANK_RIGHT", element=e, down=False)
         s.input(60 + e, "BANK_RIGHT", 40 + e, 0)
+    s.step(91, "advance")
+    s.input(91, "BANK_LEFT", 30, 4)
     return s
 
 
@@ -322,10 +324,10 @@ def sc_performance():
     s.host(50, "PERFORMANCE", "FEEDBACK", W.feedback_payload([(4, "PICKUP UP", 100), (0, "LIVE", 64)]))
     s.step(50, "expect_control", role="PERFORMANCE", element=4, physical=round(pos(33), 9), feedback=round(100 / 127, 9))
     s.step(50, "expect_control", role="PERFORMANCE", element=0, physical=round(pos(70), 9), feedback=round(64 / 127, 9))
-    s.step(50, "expect_led", role="PERFORMANCE", element=4, layer=1, r=255, g=255, b=255)
-    s.step(50, "expect_led", role="PERFORMANCE", element=0, layer=1, r=0, g=255, b=90, value=255)
-    s.step(60, "absolute", role="PERFORMANCE", element=4, value=pos(34))
-    s.input(60, "PERFORMANCE", 60, 34)
+    s.step(50, "expect_led", role="PERFORMANCE", element=4, layer=1, r=255, g=0, b=0)
+    s.step(50, "expect_led", role="PERFORMANCE", element=0, layer=1, r=255, g=0, b=0, value=255)
+    s.step(62, "absolute", role="PERFORMANCE", element=4, value=pos(34))   # (its GAP from 21 over at 61)
+    s.input(62, "PERFORMANCE", 60, 34)
     return s
 
 
@@ -333,8 +335,8 @@ def sc_feedback():
     s = Sc("SF-000 feedback", "A known FEEDBACK frame paints LEDs; stale, wrong-session, wrong-role and broken frames change nothing.")
     handshake(s)
     s.host(20, "MIX_LEFT", "FEEDBACK", W.feedback_payload([(0, "SEL LEFT", 0), (1, "LEVEL", 64), (4, "LEVEL", 127)]))
-    s.step(20, "expect_led", role="MIX_LEFT", element=0, layer=1, r=0, g=170, b=255, value=255)
-    s.step(20, "expect_led", role="MIX_LEFT", element=1, layer=1, r=255, g=255, b=255, value=128)
+    s.step(20, "expect_led", role="MIX_LEFT", element=0, layer=1, r=255, g=140, b=0, value=255)
+    s.step(20, "expect_led", role="MIX_LEFT", element=1, layer=1, r=255, g=0, b=0, value=128)
     s.step(20, "expect_control", role="MIX_LEFT", element=4, feedback=1, physical=round(pos(10), 9))
     s.host(21, "MIX_LEFT", "FEEDBACK", W.feedback_payload([(0, "FAULT", 0)]), seq=1)                 # stale
     s.host(22, "MIX_LEFT", "FEEDBACK", W.feedback_payload([(0, "FAULT", 0)]), seq=50, session=999)   # wrong session
@@ -342,11 +344,11 @@ def sc_feedback():
     bad[-2] = (bad[-2] + 1) & 127
     s.step(23, "receive", role="MIX_LEFT", bytes=bad)                                                    # bad check
     s.host(24, "MIX_CENTER", "FEEDBACK", W.feedback_payload([(0, "FAULT", 0)]), session=SESSION["MIX_LEFT"], seq=70)  # MIX_CENTER's role, MIX_LEFT's session
-    s.step(25, "expect_led", role="MIX_LEFT", element=0, layer=1, r=0, g=170, b=255, value=255)
+    s.step(25, "expect_led", role="MIX_LEFT", element=0, layer=1, r=255, g=140, b=0, value=255)
     s.step(25, "expect_led", role="MIX_CENTER", element=0, layer=1, r=0, g=0, b=0)
     s.host(30, "BANK_RIGHT", "FEEDBACK", W.feedback_payload([(15, "ARMED", 0), (8, "UNAVAILABLE", 0)]))
     s.step(30, "expect_led", role="BANK_RIGHT", element=15, layer=1, r=255, g=0, b=0)
-    s.step(30, "expect_led", role="BANK_RIGHT", element=8, layer=1, r=60, g=0, b=0, value=255)
+    s.step(30, "expect_led", role="BANK_RIGHT", element=8, layer=1, r=30, g=0, b=0, value=255)
     return s
 
 
@@ -358,14 +360,15 @@ def sc_heartbeat():
             s.out(t, r, "BEAT", [0])
     for r in LAYOUT:
         s.host(510, r, "ACK", [])
-    for t in (1000, 1500, 2000):
+    # (revision 3: eight ticks of silence, four seconds, before the profile takes SF-000 for gone)
+    for t in (1000, 1500, 2000, 2500, 3000, 3500, 4000):
         for r in LAYOUT:
             s.out(t, r, "BEAT", [0])
     for r in LAYOUT:
         s.ses[r] = 0
-        s.hello(2500, r)
-    s.step(2500, "expect_led", role="MIX_LEFT", element=0, layer=1, r=70, g=0, b=0)
-    s.step(2500, "expect_led", role="PERFORMANCE", element=11, layer=1, r=70, g=0, b=0)
+        s.hello(4500, r)
+    s.step(4500, "expect_led", role="MIX_LEFT", element=0, layer=1, r=70, g=0, b=0)
+    s.step(4500, "expect_led", role="PERFORMANCE", element=11, layer=1, r=70, g=0, b=0)
     return s
 
 
@@ -392,7 +395,7 @@ def sc_reject():
     for r in LAYOUT:
         s.hello(0, r)
     s.host(10, "BANK_LEFT", "REJECT", W.sevens(0, 5) + [1], session=0, to_all=True)
-    s.step(10, "expect_led", role="BANK_LEFT", element=0, layer=1, r=255, g=0, b=140)
+    s.step(10, "expect_led", role="BANK_LEFT", element=0, layer=1, r=255, g=0, b=0)
     s.step(11, "encoder", role="BANK_LEFT", element=0, delta=1)        # not admitted: sends nothing
     b = W.encode("RESYNC", 127, 0, 0, [])
     s.step(20, "receive", role="BANK_LEFT", bytes=b)
@@ -414,7 +417,7 @@ def sc_identify():
     s.step(0, "clear_midi")
     s.step(10, "encoder", role="MIX_LEFT", element=3, delta=1)
     ident(10, "MIX_LEFT", 3, 2, 1)
-    s.step(10, "expect_led", role="MIX_LEFT", element=3, layer=1, r=255, g=230, b=0)
+    s.step(10, "expect_led", role="MIX_LEFT", element=3, layer=1, r=255, g=140, b=0)
     s.step(10, "expect_led", role="MIX_LEFT", element=0, layer=1, r=0, g=0, b=0)
     s.step(11, "absolute", role="MIX_LEFT", element=6, value=pos(40))
     ident(11, "MIX_LEFT", 6, 1, 40)
@@ -546,6 +549,14 @@ def outputs():
         s = fn()
         out["scenarios/%s.json" % name] = json.dumps(s.done() if isinstance(s, Sc) else s, indent=1) + "\n"
     out["LABELS.md"] = labels()
+    # Wiley's six, commissioned (their instances in commissioned/instances.json): made again with every revision, to load as they are
+    kept = os.path.join(HERE, "commissioned", "instances.json")
+    if os.path.exists(kept):
+        inst = json.load(open(kept, encoding="utf-8"))
+        for r in M["roles"]:
+            if r["role"] in inst:
+                i = int(inst[r["role"]])
+                out["commissioned/SF-000 %s.json" % r["role"]] = json.dumps(role_profile(r, i, " #%05X" % (i & 0xFFFFF)), indent=2) + "\n"
     out[os.path.relpath(os.path.join(REPO, "Source", "GridWire.h"), HERE)] = cxx()
     return out
 
@@ -555,8 +566,10 @@ def main():
     if args[:1] == ["--commission"]:
         dest = args[1]
         os.makedirs(dest, exist_ok=True)
+        # --keep FILE: the instances of a set already commissioned ({"MIX_LEFT": 8858764195, ...}), so its modules stay themselves
+        keep = json.load(open(args[args.index("--keep") + 1], encoding="utf-8")) if "--keep" in args else {}
         for r in M["roles"]:
-            inst = secrets.randbits(35) or 1
+            inst = int(keep[r["role"]]) if r["role"] in keep else (secrets.randbits(35) or 1)
             p = role_profile(r, inst, " #%05X" % (inst & 0xFFFFF))
             with open(os.path.join(dest, "SF-000 %s.json" % r["role"]), "w", encoding="utf-8") as fh:
                 json.dump(p, fh, indent=2)

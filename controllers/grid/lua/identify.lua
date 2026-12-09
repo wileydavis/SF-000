@@ -30,7 +30,7 @@ function M.report(self, ev, v)
   for i = 0, S.n - 1 do
     local a = ledIndex(element[i])
     if i == e then
-      led_color(a, 1, 255, 230, 0)
+      led_color(a, 1, 255, 140, 0)          -- (amber: the control just touched)
       led_animation_phase_rate_type(a, 1, 0, 8, 2)
       led_timeout(a, 1, 300)
     else

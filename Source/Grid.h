@@ -89,17 +89,28 @@ private:
         juce::uint32 flashUntil = 0;                // a refusal shown
         int flash = 0;
         int fedState = -1, fedLevel = -1;
+        int pendAbs = -1;                           // (profile revision 3) a fader's or pot's newest value, applied once a service
     };
     struct Lease
     {
         bool held = false, ready = false;
         int endpoint = -1, session = 0, page = 0, x = 0, y = 0, pseq = -1, hseq = 0;
         juce::int64 instance = 0;
-        juce::uint32 heard = 0;
+        juce::uint32 heard = 0, fedAt = 0;          // (fedAt: when it was last sent feedback)
         std::array<Ctl, 16> ctl {};
         juce::String said;
     };
     std::array<Lease, gridwire::kRoles> leases;
+    // (profile revision 3) feedback paced: a module is sent at most one frame each kFeedMs, and no more than kFeedsPerService modules
+    // a service, in turn. Turning a stack knob moves many values shown on the surface: sent as fast as they changed, every
+    // module (each hears every frame) was kept parsing SysEx and stopped answering.
+    static constexpr juce::uint32 kFeedMs = 60;
+    static constexpr int kFeedsPerService = 2;
+public:
+    bool paced = true;                              // (tests: false, every module fed at every service)
+private:
+    int feedTurn = 0;
+    juce::String moduleSeen;                        // the module in the chassis when the PBF4's pots were last laid on it
     juce::String identSaid;
     juce::Random rnd;
 
@@ -146,7 +157,8 @@ private:
     int stepAcc (Ctl&, int delta) const;
 
     // feedback
-    void feed (int r, bool all);
+    bool feed (int r, bool all);                    // (true: a frame went)
+    void layPots();
     std::pair<int, int> want (int r, int e) const;
 };
 } // namespace sf0

@@ -63,7 +63,7 @@ function page_load(i) HOST_page(i) end
 function module_rotation() return ROT end
 function module_position_x() return X end
 function module_position_y() return Y end
-function timer_start(i, ms) assert(i == N, "only the System timer is expected") HOST_timer(i, ms) end
+function timer_start(i, ms) assert(math.type(i) == "integer" and i >= 0 and i <= N, "timer index out of range") HOST_timer(i, ms) end
 local function L(a, l)
   assert(LED[a] ~= nil, "bad LED address") assert(LED[a][l] ~= nil, "bad LED layer") return LED[a][l]
 end
@@ -166,14 +166,14 @@ class Module:
         self.plog = {e: 0 for e in self.phys}
         self.pressed = set()
         self.lua = None
-        self.timer = None            # deadline in ms
+        self.timers = {}             # element -> deadline in ms (System's: the heartbeat; a control's: its GAP)
         self.pending_page = None
 
     # -------------------------------------------------------------------------- VM
     def activate(self, page, now):
         prof = self.profiles.get(page)
         self.page = page
-        self.timer = None
+        self.timers = {}
         if prof is None:
             self.lua = None
             return
@@ -183,7 +183,10 @@ class Module:
         def timer(i, ms):
             if not (0 <= ms <= 3600000):
                 raise Fail("timer_start out of range")
-            self.timer = None if ms == 0 else self.sim.now + ms
+            if ms == 0:
+                self.timers.pop(int(i), None)
+            else:
+                self.timers[int(i)] = self.sim.now + ms
 
         def page_req(i):
             self.pending_page = int(i)
@@ -288,9 +291,14 @@ class Module:
         self.after()
 
     def advance(self, t):
-        if self.timer is not None and self.timer <= t:
-            self.timer = None
-            self.call(self.n, 6)
+        # every timer due by then, earliest first (a control's GAP, the System's heartbeat)
+        while True:
+            due = [(d, e) for e, d in self.timers.items() if d <= t]
+            if not due:
+                return
+            d, e = min(due)
+            del self.timers[e]
+            self.call(e, 6)
 
     def led(self, e, layer):
         x = self.lua.globals().LED[e][layer]
