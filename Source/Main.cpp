@@ -6474,6 +6474,145 @@ static void keptOverRestartTest (int& bad)
 // two banks, each refusing the other's lanes; DELAY's FREEZE over THROW.
 // The Grid surface (the hundred and forty-first build): the wire against the reference codec's vectors, the handshake,
 // roles and their loss, pickup, the mixer and the banks, holds by owner, stale and broken frames, the feedback.
+// (the hundred and forty-fifth build) The spec's 5.3 and 8.3/8.4: a lane thrown into a return, LIVE INPUT, the hand-off from what
+// is played in to the loop a kept take makes, and FOLLOW's one channel.
+static void liveThrowTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("LIVE INPUT, the hand-off to the loop, FOLLOW, and a lane's throws (the hundred and forty-fifth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    const int bass = laneOf ("bass"), kick = laneOf ("kick"), lead = laneOf ("lead"), clap = laneOf ("clap");
+    juce::AudioBuffer<float> b (2, 256);
+    auto blocks = [&] (Engine& e, int k) { for (int i = 0; i < k; ++i) { b.clear(); e.render (b); } };
+    // 1. LIVE INPUT: open, a note in sounds and is held; shut, what it holds is let go and nothing more comes through; open again
+    {
+        Engine e; e.prepare (48000.0, 256);
+        e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 40, (juce::uint8) 100), 10); blocks (e, 1);
+        const bool sounds = e.liveHeldForTests (bass) == 1 && e.liveInput (bass);
+        e.setLiveInput (bass, false); blocks (e, 1);
+        const bool letGo = e.liveHeldForTests (bass) == 0;
+        e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 43, (juce::uint8) 100), 10); blocks (e, 1);
+        const bool kept = e.liveHeldForTests (bass) == 0;
+        e.noteInAt (juce::MidiMessage::noteOff (bass + 1, 43), 10); blocks (e, 1);
+        const bool other = e.liveInput (kick);
+        e.liveInputPress (bass); e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 45, (juce::uint8) 100), 10); blocks (e, 1);
+        const bool again = e.liveInput (bass) && e.liveHeldForTests (bass) == 1;
+        e.noteInAt (juce::MidiMessage::noteOff (bass + 1, 45), 10); blocks (e, 1);
+        check (sounds && letGo && kept && other && again && e.liveHeldForTests (bass) == 0,
+               "LIVE INPUT: open, a note in from outside sounds through BASS; shut, what it held is let go and a new note does not come through (KICK's own untouched); pressed, open again");
+    }
+    // 2. the hand-off: a take kept shuts LIVE INPUT where its loop begins, letting go of a note held over the end there and
+    //    playing nothing more from outside; undone, it is open again; a take given up puts it back as it was (shut)
+    {
+        Engine e; e.prepare (48000.0, 256);
+        for (int l = 0; l < kLanes; ++l) e.setPattern (l, Pattern());
+        e.setRunning (true);
+        const double spb = 48000.0 * 60.0 / e.tempo(), bl = 256.0 / spb;
+        auto runTo = [&] (double beats, std::function<void (double)> each = {}) { for (int g = 0; g < 100000 && e.ppqForTests() < beats; ++g) { if (each) each (e.ppqForTests()); b.clear(); e.render (b); } };
+        runTo (4.6);
+        e.recPress (bass);
+        runTo (8.6);
+        const bool taking = e.recState() == Engine::recTaking && e.recLane() == bass && e.liveInput (bass);
+        e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 40, (juce::uint8) 100), 5); runTo (9.0);
+        e.noteInAt (juce::MidiMessage::noteOff (bass + 1, 40), 5); runTo (11.5);
+        e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 47, (juce::uint8) 100), 5); runTo (11.6);        // (held over the take's end)
+        const bool heldIn = e.liveHeldForTests (bass) == 1;
+        double shutAt = -1.0;
+        runTo (12.6, [&] (double q) { if (shutAt < 0.0 && ! e.liveInput (bass)) shutAt = q; });
+        const bool handed = e.recSaid() == Engine::rsKept && ! e.liveInput (bass) && e.liveHeldForTests (bass) == 0 && shutAt > 12.0 - 1.0e-9 && shutAt <= 12.0 + bl + 1.0e-9;
+        e.noteInAt (juce::MidiMessage::noteOn (bass + 1, 50, (juce::uint8) 100), 5); runTo (12.8);
+        const bool closed = e.liveHeldForTests (bass) == 0;
+        e.noteInAt (juce::MidiMessage::noteOff (bass + 1, 47), 5); runTo (12.9);          // (its release, late: nowhere to go)
+        e.recUndo (bass); runTo (13.1);
+        const bool undone = e.recSaid() == Engine::rsUndone && e.liveInput (bass);
+        e.setLiveInput (bass, false);
+        e.recPress (bass); runTo (13.3);
+        const bool opened = e.recState() == Engine::recArmed && e.liveInput (bass);
+        e.recPress (bass); runTo (13.5);
+        const bool back = e.recState() == Engine::recIdle && e.recSaid() == Engine::rsCancelled && ! e.liveInput (bass);
+        check (taking && heldIn && handed && closed && undone && opened && back,
+               "the hand-off: kept, BASS's LIVE INPUT shuts where its loop begins (song beat " + juce::String (shutAt, 3) + ", the take ending at 12), the note held over the end let go there and nothing more played in comes through (LOOP, LIVE INPUT OFF); undone, open again; armed with it shut, it opens, and cancelled it is shut again");
+    }
+    // 3. FOLLOW: one channel (12) to the lane LIVE INPUT named, a release where its note went; during a take, the take's lane,
+    //    and another lane's LIVE INPUT refused (BUSY)
+    {
+        Engine e; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        Midi m (e, ses, false);
+        auto wall = [&] (int k) { for (int i = 0; i < k; ++i) { e.wallForTests (juce::Time::getMillisecondCounterHiRes()); b.clear(); e.render (b); juce::Thread::sleep (6); } };
+        m.setFollowChannel (12);
+        e.liveInputPress (lead);
+        const bool named = e.followMode() && e.followLane() == lead && e.liveInput (lead);
+        m.followIn (juce::MidiMessage::noteOn (12, 50, (juce::uint8) 100)); wall (3);
+        const bool toLead = e.liveHeldForTests (lead) == 1 && e.liveHeldForTests (bass) == 0;
+        e.liveInputPress (bass);
+        m.followIn (juce::MidiMessage::noteOff (12, 50)); wall (3);
+        const bool offWent = e.liveHeldForTests (lead) == 0 && e.followLane() == bass;
+        const bool fixedNot = ! m.followIn (juce::MidiMessage::noteOn (3, 50, (juce::uint8) 100));
+        e.setRunning (true);
+        e.recPress (clap); wall (2);
+        const bool takeHas = e.followLane() == clap && ! e.liveInputPress (lead) && e.followTarget() == bass;
+        m.followIn (juce::MidiMessage::noteOn (12, 52, (juce::uint8) 100)); wall (3);
+        const bool toTake = e.liveHeldForTests (clap) == 1;
+        m.setFollowChannel (0);
+        check (named && toLead && offWent && fixedNot && takeHas && toTake && ! e.followMode(),
+               "FOLLOW on channel 12: LIVE INPUT names LEAD and a note goes there; BASS named while it is held, its release still goes to LEAD; a lane's own channel is not FOLLOW's; armed on CLAP, the notes go to CLAP and LIVE INPUT on another lane is refused");
+    }
+    // 4. a lane's throws: into DUB with its SEND at nought, it alone sounds there; THROW ONLY admits it alone; FREEZE keeps it
+    //    out; with the whole return thrown and its send full it adds nothing (not counted twice); let go, it leaves
+    {
+        Engine e; e.prepare (48000.0, 256);
+        for (int l = 0; l < kLanes; ++l) { e.setPattern (l, Pattern()); e.set (cx::lane (l, cx::kSendA), 0.0f); e.set (cx::lane (l, cx::kSendB), 0.0f); }
+        Pattern four; four.length = 16; for (int i : { 0, 4, 8, 12 }) four.steps[(size_t) i].on = true;
+        e.setPattern (kick, four);
+        e.setRunning (true);
+        blocks (e, 400);
+        const float dry = e.mixDb[(size_t) Engine::kMixDub].load();
+        e.throwHoldLane (0, kick, true, 5);
+        blocks (e, 400);
+        const float wet = e.mixDb[(size_t) Engine::kMixDub].load();
+        const bool alone = std::abs (e.throwInForTests (0, kick) - 1.0f) < 1.0e-3f && e.throwInForTests (0, clap) == 0.0f && e.throwInForTests (1, kick) == 0.0f;
+        e.throwHoldLane (0, kick, false, 5);
+        blocks (e, 40);
+        const bool gone = e.throwInForTests (0, kick) == 0.0f;
+        // THROW ONLY, KICK's send full: nothing in until it is thrown, and then the throw is all of it
+        e.setSetup ({ 2, 0, 0 }, "input", 1.0f);
+        e.set (cx::lane (kick, cx::kSendA), 1.0f);
+        e.throwHoldLane (0, kick, true, 7);
+        blocks (e, 40);
+        const bool only = std::abs (e.throwInForTests (0, kick) - 1.0f) < 1.0e-3f;
+        // ALWAYS, the whole return thrown (its boost) and KICK's send full: the lane's own already more than full: nothing added
+        e.setSetup ({ 2, 0, 0 }, "input", 0.0f);
+        e.setSetup ({ 2, 0, 0 }, "throw", 1.0f);
+        blocks (e, 40);
+        const bool notTwice = e.throwInForTests (0, kick) == 0.0f;
+        e.setSetup ({ 2, 0, 0 }, "throw", 0.0f);
+        e.set (cx::lane (kick, cx::kSendA), 0.0f);
+        blocks (e, 40);
+        const bool full = std::abs (e.throwInForTests (0, kick) - 1.0f) < 1.0e-3f;
+        e.setSetup ({ 2, 0, 0 }, "freeze", 1.0f);
+        blocks (e, 40);
+        const bool frozen = e.throwInForTests (0, kick) == 0.0f;
+        e.setSetup ({ 2, 0, 0 }, "freeze", 0.0f);
+        e.releaseOwner (7);
+        blocks (e, 40);
+        // SPACE, each model: the lane thrown there too
+        bool space = true;
+        for (int model = 0; model < kSpaceModels; ++model)
+        {
+            e.setSpaceModel (model); blocks (e, 20);
+            e.throwHoldLane (1, kick, true, 9); blocks (e, 40);
+            space = space && std::abs (e.throwInForTests (1, kick) - 1.0f) < 1.0e-3f;
+            e.throwHoldLane (1, kick, false, 9); blocks (e, 40);
+            space = space && e.throwInForTests (1, kick) == 0.0f;
+        }
+        e.setSpaceModel (0);
+        check (dry < -90.0f && wet > -60.0f && alone && gone && only && notTwice && full && frozen && e.throwInForTests (0, kick) == 0.0f && space,
+               "KICK thrown into DUB with its SEND A at nought: DUB sounds (" + juce::String ((int) std::lround (dry)) + " to " + juce::String ((int) std::lround (wet)) + " dB), KICK alone, SPACE untouched; let go, it leaves; THROW ONLY: thrown, it is all of it; the whole return thrown with KICK's send full: nothing added (not twice); FREEZE: nothing new goes in; an owner gone lets go; SPACE as REVERB, CONVOLUTION and GALAXY takes it too");
+    }
+}
+
 static void gridTest (int& bad)
 {
     using namespace sf0;
@@ -6804,6 +6943,41 @@ static void gridTest (int& bad)
         ses.setInsert (kick, 0, -1);
         check (mixed && shows && plain && empty,
                "SEND B held and turned: KICK's first insert's MIX up, SEND B untouched, the ring its MIX, no VIEW as it is let go (held a long while first, still); turned alone it is SEND B; LOW held on an empty slot turns nothing");
+    }
+    // 16. (the hundred and forty-fifth build) the PBF4's DUB THROW LEFT and SPACE THROW RIGHT: held, the bank's lane into its
+    //     return, each button its own owner, the lane pinned at the press; RIGHT on MASTER: SPACE THROW refused and unlit. An
+    //     EN16's LIVE INPUT: a tap shuts or opens its lane's notes in, lit while open; on MASTER refused.
+    {
+        join (0, rPerformance, 1004, {}); join (0, rBankLeft, 1003, {}); join (0, rBankRight, 1005, {});
+        ses.selectTarget (0, kick); ses.selectTarget (1, voice);
+        t += 300; g.service (t);
+        const int oDub = Grid::ownerOf (rPerformance, 9), oSpace = Grid::ownerOf (rPerformance, 10);
+        press (rPerformance, 41, true); press (rPerformance, 42, true);
+        g.service (t);
+        const bool held = (e.throwOwnersLane (0, kick) & (1u << oDub)) != 0 && (e.throwOwnersLane (1, voice) & (1u << oSpace)) != 0
+                       && oDub != oSpace && oDub >= 0 && g.fedOf (rPerformance, 9).first == stHold;
+        ses.selectTarget (0, clap);
+        press (rPerformance, 41, false); press (rPerformance, 42, false);
+        const bool pinned = e.throwOwnersLane (0, kick) == 0 && e.throwOwnersLane (1, voice) == 0 && e.throwOwnersLane (0, clap) == 0;
+        ses.selectTarget (1, Session::kMasterTarget);
+        t += 100; g.service (t);
+        press (rPerformance, 42, true);
+        bool none = true; for (int l = 0; l < kLanes; ++l) none = none && e.throwOwnersLane (1, l) == 0;
+        g.service (t);
+        const bool refusedM = none && g.fedOf (rPerformance, 10).first != stHold;
+        press (rPerformance, 42, false);
+        // LIVE INPUT on LEFT (CLAP): shut, then open; on MASTER refused
+        press (rBankLeft, 51, true); press (rBankLeft, 51, false);
+        g.service (t);
+        const bool shut = ! e.liveInput (clap) && g.fedOf (rBankLeft, 11).first == stOff;
+        press (rBankLeft, 51, true); press (rBankLeft, 51, false);
+        g.service (t);
+        const bool open = e.liveInput (clap) && g.fedOf (rBankLeft, 11).first == stLive;
+        press (rBankRight, 51, true); press (rBankRight, 51, false);
+        bool allOpen = true; for (int l = 0; l < kLanes; ++l) allOpen = allOpen && e.liveInput (l);
+        ses.selectTarget (1, voice);
+        check (held && pinned && refusedM && shut && open && allOpen,
+               "DUB THROW LEFT and SPACE THROW RIGHT held: KICK into DUB, VOICE into SPACE, each its own owner, lit HOLD; let go after LEFT moved to CLAP, they let go of KICK and VOICE; RIGHT on MASTER: SPACE THROW throws nothing; LIVE INPUT on LEFT shuts CLAP's notes in (unlit) and opens them (LIVE); on MASTER nothing");
     }
     // 13. an input gone: every role it held let go at once; a module still beating in a session SF-000 no longer has
     //     (SF-000 restarted under it) is asked to say HELLO at once
@@ -8688,7 +8862,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -11152,6 +11326,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     sampleShapeTest (bad);              // (the hundred and thirty-ninth)
     foundationTest (bad);               // (the hundred and fortieth)
     gridTest (bad);                     // (the hundred and forty-first)
+    liveThrowTest (bad);                // (the hundred and forty-fifth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -12654,6 +12829,48 @@ static void banksUiTest (int& bad)
     const bool plays = s1 == want && sc.testSeqPlaying (0) == stepNow (clap) && sc.testSeqPlaying (0) != s1 && sc.testSeqPlaying (1) == stepNow (voice);
     e.setRunning (false);
     check (ownSteps && plays, "each bank its own sequencer: a step pressed on RIGHT's lights VOICE's step (CLAP's untouched) and VOICE is the active lane; as the clock runs each shows its own lane's playing step");
+    // (the hundred and forty-fifth build) a gate dragged on the half strip: a step of the hand a step of gate, so a note drawn
+    // across the steps after it ties over them; LIVE under RIGHT's lane shuts and opens VOICE's notes in, and says so; the PBF4's
+    // DUB THROW held on the screen throws LEFT's lane; MIX on MASTER opens the mixer in RIGHT's CONFIG
+    bool gateDrawn = false, livePressed = false, thrown = false, mixOpen = false;
+    {
+        Pattern p0 = ses.pattern (voice);
+        for (auto& x : p0.steps) x.on = false;
+        p0.length = 16; p0.steps[4].on = true; p0.steps[4].gate = 1.0f; p0.steps[4].ratchet = 1;
+        ses.setPattern (voice, p0); draw();
+        juce::Rectangle<float> s5;
+        for (auto& h : sc.testHits()) if (Screen::testIsStep (h) && h.a == 4 && sc.testSeqHalf (1).contains (h.r.getCentre())) s5 = h.r;
+        if (! s5.isEmpty())
+        {
+            const auto from = s5.getCentre();
+            sc.mouseDown (ev (from));
+            sc.mouseDrag (ev (from + juce::Point<float> (50.0f, 0.0f)));
+            sc.mouseUp (ev (from + juce::Point<float> (50.0f, 0.0f))); draw();
+            const float gt = ses.pattern (voice).steps[4].gate;
+            gateDrawn = gt > 2.5f && gt < 3.6f && ! ses.pattern (voice).steps[5].on;
+        }
+        const auto lk = find ([&] (const Screen::TestHit& h) { return Screen::testIsLiveKey (h) && sc.testSeqHalf (1).contains (h.r.getCentre()); });
+        if (! lk.isEmpty())
+        {
+            click (lk.getCentre());
+            const bool shut = ! e.liveInput (voice) && sc.testRecStatus (voice) == "LOOP: LIVE INPUT OFF";
+            click (lk.getCentre());
+            livePressed = shut && e.liveInput (voice) && sc.testRecStatus (voice).isEmpty();
+        }
+        const auto dub = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfThrow (h, 0); });
+        if (! dub.isEmpty())
+        {
+            sc.mouseDown (ev (dub.getCentre()));
+            const bool on = (e.throwOwnersLane (0, ses.banks[0].target) & (1u << Engine::fillByScreen)) != 0;
+            sc.mouseUp (ev (dub.getCentre())); draw();
+            thrown = on && e.throwOwnersLane (0, ses.banks[0].target) == 0;
+        }
+        const auto mk = find ([] (const Screen::TestHit& h) { return Screen::testIsConfigOf (h, Engine::kMixPage); });
+        if (! mk.isEmpty()) click (mk.getCentre());
+        mixOpen = ! mk.isEmpty() && ses.banks[1].target == Session::kMasterTarget && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 });
+        ses.selectTarget (1, voice); draw();
+    }
+    check (gateDrawn && livePressed && thrown && mixOpen, "the half strip: a gate drawn 50 px right on VOICE's fifth step is three steps long (a tie, the steps after it unlit); LIVE under RIGHT's lane shuts VOICE's notes in (LOOP: LIVE INPUT OFF) and opens them; DUB THROW held on the screen throws LEFT's lane and lets go; MIX on MASTER opens the mixer in RIGHT's CONFIG");
     // the rig as it was, and back: what each bank had is kept
     sc.setBanksView (false); draw();
     const bool classic = ! sc.banksView() && ! ses.cfgOpen;
@@ -20698,6 +20915,24 @@ public:
         laneOutKey.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff4D514E));
         laneOutKey.setColour (juce::TextButton::textColourOffId, juce::Colour (0xffE8E5E1));
         laneOutKey.onClick = [this] { if (onLaneOut) onLaneOut(); };
+        // ---- NOTES IN (the hundred and forty-fifth build): FIXED, a lane a channel (1 KICK to 11 VOICE); or FOLLOW, one
+        // channel's notes to the lane NOTE REC is taking, else the one LIVE INPUT last named
+        addAndMakeVisible (notesInLabel);
+        notesInLabel.setColour (juce::Label::textColourId, juce::Colour (0xffE8E5E1));
+        notesInLabel.setFont (juce::FontOptions (14.0f));
+        notesInLabel.setText ("NOTES IN", juce::dontSendNotification);
+        radio (notesFixed, "LANE CHANNELS", 4, [this] { midi.setFollowChannel (0); notesCh.setEnabled (false); });
+        radio (notesFollow, "FOLLOW REC ON", 4, [this] { midi.setFollowChannel (notesCh.getSelectedId()); notesCh.setEnabled (true); });
+        notesFixed.setTooltip ("Each lane plays from its own number's channel: 1 KICK to 11 VOICE, as the OXI project has them.");
+        notesFollow.setTooltip ("One channel (12 suits an OXI track no lane uses) plays the lane NOTE REC is taking, pinned as it arms; outside a take, the lane LIVE INPUT last named. A note's release goes where it went.");
+        addAndMakeVisible (notesCh);
+        notesCh.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff4D514E));
+        notesCh.setColour (juce::ComboBox::textColourId, juce::Colour (0xffE8E5E1));
+        for (int ch = 12; ch <= 16; ++ch) notesCh.addItem ("CH " + juce::String (ch), ch);
+        notesCh.setSelectedId (midi.followChannel() > 0 ? midi.followChannel() : 12, juce::dontSendNotification);
+        notesCh.setEnabled (midi.followChannel() > 0);
+        notesCh.onChange = [this] { if (notesFollow.getToggleState()) midi.setFollowChannel (notesCh.getSelectedId()); };
+        (midi.followChannel() > 0 ? notesFollow : notesFixed).setToggleState (true, juce::dontSendNotification);
         // ---- the look: full screen, and the glow under the case (the 3D stage)
         for (auto* l : { &lookLabel, &hueLabel, &brightLabel })
         {
@@ -20760,7 +20995,7 @@ public:
         libChoose.onClick = [this] { choose (true); };
         recChoose.onClick = [this] { choose (false); };
         showFiles();
-        setSize (520, 882 + 98 + 22 + 62 + 30 + 110);       // (+110, the hundred and thirty-second build: the inputs RECORD takes)
+        setSize (520, 882 + 98 + 22 + 62 + 30 + 110 + 30);      // (+110, the hundred and thirty-second build: the inputs RECORD takes; +30, the hundred and forty-fifth: NOTES IN)
         show();
         startTimerHz (4);
     }
@@ -20809,6 +21044,12 @@ public:
         laneOutLabel.setBounds (row.removeFromLeft (110));
         laneOutKey.setBounds (row.removeFromLeft (96)); row.removeFromLeft (8);
         laneOutNote.setBounds (row);
+        r.removeFromTop (4);
+        row = r.removeFromTop (26);
+        notesInLabel.setBounds (row.removeFromLeft (110));
+        notesFixed.setBounds (row.removeFromLeft (130)); row.removeFromLeft (6);
+        notesFollow.setBounds (row.removeFromLeft (130)); row.removeFromLeft (6);
+        notesCh.setBounds (row.removeFromLeft (80));
         r.removeFromTop (2);
         {
             // FILES, at the foot: the library's folder, the takes' folder, and a line about them
@@ -20937,6 +21178,10 @@ private:
     juce::TextButton laneOutKey;
     juce::ComboBox pcBox, slotA, slotB;
     juce::TextButton off, send, follow, onBeat, withNotes, cueRigKey, cueClipKey;
+    // (the hundred and forty-fifth build) NOTES IN: the lanes' own channels, or one channel that follows NOTE REC and LIVE INPUT
+    juce::Label notesInLabel;
+    juce::TextButton notesFixed, notesFollow;
+    juce::ComboBox notesCh;
     juce::Slider lead, trim;
     juce::Label lookLabel, glowLabel, hueLabel, brightLabel, pulseLabel;
     juce::Slider glowHue, glowBright, glowPulse;

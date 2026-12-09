@@ -850,6 +850,8 @@ void SFProcessor::processChunk (juce::AudioBuffer<float>& buffer, juce::AudioBuf
         panicInPos = std::min (panicLen, panicInPos + n);
     }
 
+    c.heldL = heldIn[0] != nullptr ? heldIn[0] + start : nullptr;      // (SF-000)
+    c.heldR = heldIn[1] != nullptr ? heldIn[1] + start : nullptr;
     c.recallWaiting = pendingSong.load() >= 0;
     c.recalledThisBlock = recalledInBlock;
     c.lastChunk = lastChunk;

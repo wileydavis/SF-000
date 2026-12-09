@@ -366,3 +366,11 @@ To take newer suite code: copy the three folders again and re-apply the changes 
 - **The hundred and fortieth build: FREEZE over THROW.** `modules/FxTime.cpp`, DELAY: with INPUT ALWAYS a held THROW's boost
   overwrote FREEZE's nought, and new sound went into the frozen loop; FREEZE now wins. A fix worth carrying back to
   SF-Live-Suite's DELAY as it is. Marked `(SF-000, the hundred and fortieth build)` (DECISIONS 823).
+
+- **The hundred and forty-fifth build: a return's held input.** `core/Module.h`: `Ctx::heldL`, `heldR`, what a host throws into
+  a return for a block (nullptr: nothing); `core/Processor.h`, `.cpp`: `SFProcessor::heldIn`, set by the host around a
+  `processBlock`, offset into each chunk. `modules/FxTime.cpp` DELAY and REVERB, `modules/Terroir.cpp`: the held input added
+  after the INPUT gate (THROW ONLY does not keep it out), REVERB's and TERROIR's through a LO CUT of its own, and kept out
+  by FREEZE as the rest is (`heldG`, its own gate, moving as `inGain` does). With nothing held every return plays exactly as
+  before. For SF-000's per-lane throws (DECISIONS 828); SF-Live-Suite has no host to throw a lane, so nothing to carry back.
+  Marked `(SF-000)`.

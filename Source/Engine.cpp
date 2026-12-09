@@ -372,6 +372,8 @@ void Engine::applyBind (const Bind& b, float v)
 Engine::Engine()
 {
     SFProcessor::keyFromHost = true;        // KEY is this rig's own: the modules follow it with no SF CONTROL running
+    for (auto& a : liveCloseAtA) a.store (-1.0);
+    liveWasOpen.fill (true);
     for (auto& ln : lane)
         for (int b = 0; b < kEqBands; ++b)
         {
@@ -1319,12 +1321,16 @@ void Engine::recTick (double spb, int n, bool run)
         const RecCmd cmd = recQ[(size_t) r.startIndex1];
         if (cmd.kind == 0 && cmd.lane >= 0 && cmd.lane < kLanes)
         {
-            if (srec.state != recIdle) { recSay (rsBusy, cmd.take); continue; }
+            if (srec.state != recIdle) { recSay (rsBusy, cmd.take, cmd.lane); continue; }
             auto& ln = lane[(size_t) cmd.lane];
             srec = Rec();
             srec.state = recArmed; srec.lane = cmd.lane; srec.take = cmd.take;
             srec.len = juce::jlimit (1, kMaxSteps, ln.player.pat.length);
             srec.backup = ln.player.pat;
+            // (the hundred and forty-fifth build) LIVE INPUT open while the take is made: what is played is heard
+            srec.liveShutWas = liveShutA[(size_t) cmd.lane].load();
+            liveCloseAtA[(size_t) cmd.lane].store (-1.0);
+            liveShutA[(size_t) cmd.lane].store (false);
             std::fill (srec.openAt.begin(), srec.openAt.end(), -1.0);
             // its steps go quiet now, and are cleared: what is played from here is all that will be on them
             for (auto& st : ln.player.pat.steps) st.on = false;
@@ -1343,14 +1349,16 @@ void Engine::recTick (double spb, int n, bool run)
         }
         else if (cmd.kind == 3)
         {
-            if (lastKept.take == 0 || lastKept.lane != cmd.lane || (cmd.take != 0 && cmd.take != lastKept.take) || srec.state != recIdle) { recSay (rsNotTop, cmd.take); continue; }
+            if (lastKept.take == 0 || lastKept.lane != cmd.lane || (cmd.take != 0 && cmd.take != lastKept.take) || srec.state != recIdle) { recSay (rsNotTop, cmd.take, cmd.lane); continue; }
             auto& ln = lane[(size_t) lastKept.lane];
-            if (! identicalPattern (ln.player.pat, lastKept.after)) { recSay (rsNotTop, lastKept.take); continue; }     // (changed since: not put back over)
+            if (! identicalPattern (ln.player.pat, lastKept.after)) { recSay (rsNotTop, lastKept.take, lastKept.lane); continue; }     // (changed since: not put back over)
             ln.player.pat = lastKept.before;
             ln.player.quietFrom = ln.player.quietTo = 0;
             srec.tail = false;
             recWrite (lastKept.lane);
-            recSay (rsUndone, lastKept.take);
+            liveCloseAtA[(size_t) lastKept.lane].store (-1.0);
+            liveShutA[(size_t) lastKept.lane].store (lastKept.liveShutBefore);       // (LIVE INPUT as it was before the take)
+            recSay (rsUndone, lastKept.take, lastKept.lane);
             lastKept = TakeKept();
             recUndoLaneA.store (-1);
         }
@@ -1386,6 +1394,35 @@ void Engine::recTick (double spb, int n, bool run)
     }
     recHeardA.store (heardNow * kStepBeats);
     juce::ignoreUnused (spb);
+}
+
+bool Engine::liveInputPress (int l)
+{
+    if (l < 0 || l >= kLanes) return false;
+    if (followModeA.load())
+    {
+        if (recStateA.load() != recIdle && recLaneA.load() != l) return false;      // (the take has the notes in: BUSY)
+        if (followTargetA.load() == l && liveInput (l) && ! liveClosing (l)) { setLiveInput (l, false); return true; }
+        followTargetA.store (l);
+        setLiveInput (l, true);
+        return true;
+    }
+    setLiveInput (l, ! liveInput (l) || liveClosing (l));
+    return true;
+}
+
+void Engine::returnGate (int ret, float& gate, bool& frozen) const
+{
+    // the return's INPUT as its module has it: FREEZE nothing; THROW ONLY, its THROW or nothing; ALWAYS, its THROW's boost or all
+    gate = 1.0f; frozen = false;
+    SFProcessor* p = ret == 0 ? retA.get() : space[(size_t) spaceNow].get();
+    if (p == nullptr) return;
+    auto val = [p] (const char* id) { const int i = p->paramIndex (id); return i < 0 ? -1.0f : p->param (i)->getValue(); };
+    const float fz = val ("freeze"), th = val ("throw"), in = val ("input");
+    if (fz < 0.0f && th < 0.0f) return;                 // (GALAXY: no INPUT of its own)
+    frozen = fz > 0.5f;
+    const bool throwOn = th > 0.5f, only = in > 0.5f;
+    gate = frozen ? 0.0f : only ? (throwOn ? 1.0f : 0.0f) : (throwOn ? (ret == 0 ? 1.6f : 1.8f) : 1.0f);
 }
 
 int Engine::recArm (int lane)
@@ -1479,8 +1516,21 @@ void Engine::recEnd (bool keep)
     }
     else ln.player.pat = srec.backup;       // nothing played, or given up: the steps as they were
     // (the hundred and fortieth build) what it says, and a kept take kept to be undone
-    if (keep && srec.notes > 0) { lastKept.take = srec.take; lastKept.lane = srec.lane; lastKept.before = srec.backup; lastKept.after = ln.player.pat; recUndoLaneA.store (srec.lane); recSay (rsKept, srec.take); }
-    else recSay (keep ? rsEmpty : rsCancelled, srec.take);
+    if (keep && srec.notes > 0)
+    {
+        lastKept.take = srec.take; lastKept.lane = srec.lane; lastKept.before = srec.backup; lastKept.after = ln.player.pat; lastKept.liveShutBefore = srec.liveShutWas;
+        recUndoLaneA.store (srec.lane);
+        // (the hundred and forty-fifth build) LOOP, LIVE INPUT OFF: shut where the loop begins to play (where the take ends; the
+        // clock stopped, at once), what is held from outside let go there
+        liveCloseAtA[(size_t) srec.lane].store (wasRunning && srec.startSet ? (double) (srec.start + srec.len) * kStepBeats : 0.0);
+        recSay (rsKept, srec.take);
+    }
+    else
+    {
+        liveCloseAtA[(size_t) srec.lane].store (-1.0);
+        liveShutA[(size_t) srec.lane].store (srec.liveShutWas);
+        recSay (keep ? rsEmpty : rsCancelled, srec.take);
+    }
     // the steps play again from where the take ends (or now, given up)
     if (! (keep && srec.notes > 0) || ! srec.startSet) ln.player.quietTo = ln.player.quietFrom = 0;
     recWrite (srec.lane);
@@ -3611,6 +3661,7 @@ void Engine::prepare (double rate, int block)
     for (int l = 0; l < kLanes; ++l) busWas[(size_t) l] = laneOnBus (l) ? 1.0f : 0.0f;
     transBuf.setSize (2, maxBlock, false, true, true); trans.prepare (sr);
     for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry, &postBuf }) b->setSize (2, maxBlock, false, true, false);
+    for (auto& b : heldBuf) b.setSize (2, maxBlock, false, true, false);
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
     cueBuf.clear(); cueNow = nullptr; cueGain = 0.0f; cuePos = 0.0; splitGain = 0.0f;
@@ -4185,6 +4236,10 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const bool laneKeysClearNow = laneKeysClear.exchange (false);
 
     for (auto* b : { &mix, &sendA, &sendB, &busBuf }) b->clear (0, n);
+    // (the hundred and forty-fifth build) the returns' INPUTs as they stand, for the lanes thrown into them this block
+    float retGateNow[2] { 1.0f, 1.0f };
+    bool retFrozenNow[2] { false, false }, thrownAny[2] { false, false };
+    for (int rt = 0; rt < 2; ++rt) { returnGate (rt, retGateNow[rt], retFrozenNow[rt]); heldBuf[rt].clear (0, n); }
     // who is heard: a soloed lane silences the other lanes; a soloed return silences every lane's dry signal
     bool anySolo = false;
     for (int l = 0; l < kLanes; ++l) anySolo = anySolo || snd[(size_t) cx::lane (l, cx::kSolo)] > 0.5f;
@@ -4363,15 +4418,52 @@ void Engine::render (juce::AudioBuffer<float>& out)
             auto* vp = voice != nullptr ? voice->proc.get() : nullptr;
             laneOut (l, ln.midi, heardOut, vp != nullptr ? vp->motionUnit (0) : 0.0f, vp != nullptr ? vp->motionUnit (1) : 0.0f, outBase);
         }
-        // notes from outside, on this lane's channel
-        if (! liveMidi.isEmpty())
-            for (const auto meta : liveMidi)
+        // notes from outside, on this lane's channel, through its LIVE INPUT (the hundred and forty-fifth build): shut, nothing
+        // comes through; shutting (pressed, or where a kept take's loop begins), what it holds is let go a sample before that
+        // (so a note of the loop starting there is not the one let go), and what comes after is not played
+        {
+            auto& held = liveHeld[(size_t) l];
+            const bool shut = liveShutA[(size_t) l].load (std::memory_order_relaxed);
+            const double closeAt = liveCloseAtA[(size_t) l].load (std::memory_order_relaxed);
+            int cut = -1;
+            if (! shut && closeAt >= 0.0 && (! run || closeAt < ppq + (double) n / spb))
+                cut = juce::jlimit (0, n - 1, (int) std::floor ((closeAt - ppq) * spb) - 1);
+            else if (shut && liveWasOpen[(size_t) l]) cut = 0;
+            bool flushed = false;
+            auto flush = [&] (int at)
             {
-                auto m = meta.getMessage();
-                if (m.getChannel() != l + 1) continue;
-                m.setChannel (1);
-                ln.midi.addEvent (m, meta.samplePosition);
-            }
+                if (flushed) return;
+                flushed = true;
+                for (int nn = 0; nn < 128; ++nn)
+                    if (held.test ((size_t) nn)) ln.midi.addEvent (juce::MidiMessage::noteOff (1, nn), at);
+                held.reset();
+            };
+            if (! liveMidi.isEmpty())
+                for (const auto meta : liveMidi)
+                {
+                    auto m = meta.getMessage();
+                    if (m.getChannel() != l + 1 || ! m.isNoteOnOrOff()) continue;
+                    const int at = meta.samplePosition;
+                    if (cut >= 0 && at >= cut) flush (cut);
+                    const bool open = cut >= 0 ? at < cut : ! shut;
+                    const int nn = m.getNoteNumber();
+                    if (m.isNoteOn())
+                    {
+                        if (! open) continue;
+                        held.set ((size_t) nn);
+                    }
+                    else
+                    {
+                        if (! open || ! held.test ((size_t) nn)) continue;
+                        held.reset ((size_t) nn);
+                    }
+                    m.setChannel (1);
+                    ln.midi.addEvent (m, at);
+                }
+            if (cut >= 0) flush (cut);
+            if (cut >= 0 && ! shut) { liveShutA[(size_t) l].store (true); liveCloseAtA[(size_t) l].store (-1.0); }
+            liveWasOpen[(size_t) l] = ! shut && cut < 0;
+        }
 
         if (grLive)
         {
@@ -4525,7 +4617,8 @@ void Engine::render (juce::AudioBuffer<float>& out)
         const bool eqOn = eqUpdate (ln, l, snd.data());
         const int dly = ln.delay.load();
         // (what the EQ costs, for the lane being watched: its level after against before, over the last seconds)
-        const bool costs = eqWatch.load (std::memory_order_relaxed) == l;
+        const int costSlot = eqWatch[0].load (std::memory_order_relaxed) == l ? 0 : eqWatch[1].load (std::memory_order_relaxed) == l ? 1 : -1;
+        const bool costs = costSlot >= 0;
         double sqPre = 0.0, sqPost = 0.0;
         if (costs) for (int ch = 0; ch < 2; ++ch) { const float* x = b2.getReadPointer (ch); for (int i = 0; i < n; ++i) sqPre += (double) x[i] * x[i]; }
         if (eqOn)
@@ -4537,10 +4630,13 @@ void Engine::render (juce::AudioBuffer<float>& out)
         if (costs)
         {
             for (int ch = 0; ch < 2; ++ch) { const float* x = b2.getReadPointer (ch); for (int i = 0; i < n; ++i) sqPost += (double) x[i] * x[i]; }
-            if (eqCostLane != l) { eqCostLane = l; eqPre = eqPost = 0.0; }
+            const auto cs = (size_t) costSlot;
+            if (eqCostLane[cs] != l) { eqCostLane[cs] = l; eqPre[cs] = eqPost[cs] = 0.0; }
             const double a = std::exp (-(double) n / (1.5 * sr));
-            eqPre = a * eqPre + (1.0 - a) * sqPre / (double) n; eqPost = a * eqPost + (1.0 - a) * sqPost / (double) n;
-            eqCostDb = eqPre > 1.0e-10 ? (float) (10.0 * std::log10 ((eqPost + 1.0e-20) / eqPre)) : 0.0f;
+            eqPre[cs] = a * eqPre[cs] + (1.0 - a) * sqPre / (double) n; eqPost[cs] = a * eqPost[cs] + (1.0 - a) * sqPost / (double) n;
+            const float cost = eqPre[cs] > 1.0e-10 ? (float) (10.0 * std::log10 ((eqPost[cs] + 1.0e-20) / eqPre[cs])) : 0.0f;
+            eqCostDb[cs] = cost;
+            if (eqWatch[1 - cs].load (std::memory_order_relaxed) == l) eqCostDb[1 - cs] = cost;     // (both sides on the one lane)
         }
         // the pocket, where the lane has it after its effects (and its shape, for the lane being watched)
         postPocket (l, b2, n, false);
@@ -4643,6 +4739,20 @@ void Engine::render (juce::AudioBuffer<float>& out)
             sendB.addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, ln.sendWas[1], gb);
         }
         ln.sendWas[0] = ga; ln.sendWas[1] = gb;
+        // (the hundred and forty-fifth build) the lane thrown: what its send through the return's input does not already give
+        // of full, by the held path (after the return's INPUT, before what it does with it); half way there each block
+        for (int rt = 0; rt < 2; ++rt)
+        {
+            const bool held = throwM[(size_t) rt][(size_t) l].load (std::memory_order_relaxed) != 0;
+            const float want = held && ! retFrozenNow[rt] ? std::max (0.0f, kThrowGain - (rt == 0 ? ga : gb) * retGateNow[rt]) : 0.0f;
+            float& was = throwWas[(size_t) rt][(size_t) l];
+            float now = was + 0.5f * (want - was);
+            if (std::abs (now - want) < 1.0e-4f) now = want;
+            if (now > 0.0f || was > 0.0f)
+                for (int ch = 0; ch < 2; ++ch) heldBuf[rt].addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, was, now);
+            thrownAny[rt] = thrownAny[rt] || now > 0.0f || was > 0.0f;
+            was = now;
+        }
     }
     dryMixWas = dryNow;
     if (outBlkN > 0)
@@ -4722,7 +4832,10 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const bool spaceSwap = spaceNext != spaceNow;
     if (pan) { retA->panic(); space[(size_t) spaceNow]->panic(); }
     auto tr = clock();
+    // (the hundred and forty-fifth build) the lanes thrown, into each return after its INPUT (GALAXY has none: added as a send)
+    if (thrownAny[0]) { retA->heldIn[0] = heldBuf[0].getReadPointer (0); retA->heldIn[1] = heldBuf[0].getReadPointer (1); }
     retA->processBlock (a2, noMidi);
+    retA->heldIn[0] = retA->heldIn[1] = nullptr;
     {
         // (the hundred and seventh build) DUB TO SPACE: what DUB sounds, by its fader and its MUTE (not its SOLO: soloing
         // SPACE still hears DUB in it), on into SPACE with the lanes' sends: the echoes into the reverb. Before POCKETS, so
@@ -4732,7 +4845,14 @@ void Engine::render (juce::AudioBuffer<float>& out)
             for (int ch = 0; ch < 2; ++ch) bb2.addFromWithRamp (ch, 0, a2.getReadPointer (ch), n, toSpaceWas, want);
         toSpaceWas = want;
     }
-    space[(size_t) spaceNow]->processBlock (bb2, noMidi);
+    auto* spaceP = space[(size_t) spaceNow].get();
+    if (thrownAny[1])
+    {
+        if (spaceP->paramIndex ("freeze") >= 0) { spaceP->heldIn[0] = heldBuf[1].getReadPointer (0); spaceP->heldIn[1] = heldBuf[1].getReadPointer (1); }
+        else for (int ch = 0; ch < 2; ++ch) bb2.addFrom (ch, 0, heldBuf[1], ch, 0, n);
+    }
+    spaceP->processBlock (bb2, noMidi);
+    spaceP->heldIn[0] = spaceP->heldIn[1] = nullptr;
     profRet += since (tr);
     {
         // POCKETS: the returns have no pocket, and give way to every lane

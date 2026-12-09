@@ -717,7 +717,11 @@ void Midi::load()
     sceneSlots[0] = juce::jlimit (1, 16, (int) v.getProperty ("e16_scene", 1));
     sceneSlots[1] = juce::jlimit (1, 16, (int) v.getProperty ("e16_scene_fx", 2));
     pageFirst = juce::jlimit (0, 1, (int) v.getProperty ("e16_page_first", 0));
-    sceneAlways = (bool) v.getProperty ("e16_scene_always", false);         // (not "e16_bank_always", which was true in every file written before the scene was left out of a turn within it)
+    sceneAlways = (bool) v.getProperty ("e16_scene_always", false);
+    {
+        const int fc = (int) v.getProperty ("notes_in_follow", 0);
+        followCh = fc == 0 ? 0 : juce::jlimit (12, 16, fc);
+    }         // (not "e16_bank_always", which was true in every file written before the scene was left out of a turn within it)
 }
 
 void Midi::save() const
@@ -735,6 +739,7 @@ void Midi::save() const
     o->setProperty ("e16_scene_fx", sceneSlots[1]);
     o->setProperty ("e16_scene_always", sceneAlways);
     o->setProperty ("e16_page_first", pageFirst);
+    o->setProperty ("notes_in_follow", followCh.load());
     file().getParentDirectory().createDirectory();
     file().replaceWithText (juce::JSON::toString (juce::var (o)));
 }
@@ -743,6 +748,7 @@ void Midi::save() const
 void Midi::apply()
 {
     engine.setOutTrim (outTrimMs);
+    engine.setFollowMode (followCh.load() > 0);
     engine.setFollow (followWanted, beatWanted, trimMs);
     engine.setClockOut (clockWanted && ! followWanted && ! clockOuts.empty(), leadMs);
 }
@@ -753,6 +759,7 @@ void Midi::setFollowsClock (bool on)    { followWanted = on; apply(); save(); }
 void Midi::setOnBeat (bool on)          { beatWanted = on; apply(); save(); }
 void Midi::setTrim (float ms)           { trimMs = juce::jlimit (-40.0f, 40.0f, ms); apply(); save(); }
 void Midi::setOutTrim (float ms)        { outTrimMs = juce::jlimit (-40.0f, 60.0f, ms); apply(); save(); }
+void Midi::setFollowChannel (int ch)    { followCh = ch == 0 ? 0 : juce::jlimit (12, 16, ch); apply(); save(); }
 
 // ---- LANE OUT
 void Midi::setLaneDevices (const std::array<String, kLanes>& names)
@@ -932,6 +939,30 @@ void Midi::gridSend (int endpoint, const juce::uint8* data, int size)
         if (o->getName() == out) { o->sendMessageNow (juce::MidiMessage::createSysExMessage (data + 1, size - 2)); return; }
 }
 
+// (the hundred and forty-fifth build) FOLLOW: the one channel whose notes go to the lane that takes them now (NOTE REC's, else
+// LIVE INPUT's), each release where its note went. Nothing else on it is played or read as a control. True: it was that channel's.
+bool Midi::followIn (const juce::MidiMessage& m)
+{
+    const int fc = followCh.load();
+    if (fc <= 0 || m.getChannel() != fc) return false;
+    if (m.isNoteOnOrOff())
+    {
+        const int nn = m.getNoteNumber();
+        int dest;
+        if (m.isNoteOn()) { dest = engine.followLane(); followDest[(size_t) nn].store (dest + 1); }
+        else dest = followDest[(size_t) nn].exchange (0) - 1;
+        if (dest < 0 || dest >= kLanes) return true;
+        juce::MidiMessage in (m);
+        in.setChannel (dest + 1);
+        incoming (in, false);
+    }
+    else if (m.isPitchWheel())
+    {
+        if (const int dest = engine.followLane(); dest >= 0 && dest < kLanes) engine.bendIn (dest, (float) (m.getPitchWheelValue() - 8192) / 8192.0f);
+    }
+    return true;
+}
+
 void Midi::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& m)
 {
     // The Grid's frames, and nothing else from a Grid's input (its CCs are not the lanes')
@@ -940,6 +971,8 @@ void Midi::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiM
         if (grid.fromWire (ep, m.getRawData(), m.getRawDataSize(), juce::Time::getMillisecondCounter())) return;
     }
     else if (grid.isGridEndpoint (ep)) return;
+    // (the hundred and forty-fifth build) FOLLOW's channel: to the lane taking notes now (followIn)
+    if (source != nullptr && source != e16In.load() && followIn (m)) return;
     // A lane is played from outside on its NUMBER's channel (Rig.h: 2 RUMBLE, 3 CLOSED HAT ...). Inside, a channel is the lane's
     // place in the list plus one, as it always was; the channel is put right here, where a message comes in from a device, and
     // nowhere else. (Not the E16's: its scene is SF-000's own, written with the inside channels.)

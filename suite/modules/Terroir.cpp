@@ -422,12 +422,15 @@ public:
         static const double preB[] = { 0.0, 1.0 / 16, 0.125, 0.25, 0.5, 1.0 };
         const float preS = (float) (preB[juce::jlimit (0, 5, c.ci (PREDELAY))] * c.samplesPerBeat());
         lo.setHz (c.v (LOCUT), sr);
+        loH.setHz (c.v (LOCUT), sr);        // (SF-000)
         auto* L = io.getWritePointer (0); auto* R = io.getWritePointer (1);
         auto* wl = wet.getWritePointer (0); auto* wr = wet.getWritePointer (1);
         for (int i = 0; i < n; ++i)
         {
             inGain += 0.002f * (inTarget - inGain);
-            const float m = lo.hp (0.5f * (L[i] + R[i])) * inGain;
+            float m = lo.hp (0.5f * (L[i] + R[i])) * inGain;
+            heldG += 0.002f * ((frozen ? 0.0f : 1.0f) - heldG);
+            if (c.heldL != nullptr) m += loH.hp (0.5f * (c.heldL[i] + c.heldR[i])) * heldG;      // (SF-000) a lane thrown in, after INPUT
             pre[0].push (m);
             mono[(size_t) i] = preS > 1.0f ? pre[0].read (preS) : m;
         }
@@ -1364,11 +1367,12 @@ private:
     DryRamp dryRamp;
     DelayLine pre[1], dry[2];
     OnePole lo;
+    OnePole loH;        // (SF-000) the held input's LO CUT
     Pocket pocket;
     Follower dryFol;
     juce::AudioBuffer<float> wet;
     std::vector<float> mono;
-    float inGain = 1.0f;
+    float inGain = 1.0f, heldG = 1.0f;
     std::atomic<float> dispFreeze { 0.0f };
 
     // Slots: message thread and worker (never the audio thread, which reads only the versions).

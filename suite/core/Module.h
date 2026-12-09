@@ -126,6 +126,10 @@ struct Ctx
     const float* p = nullptr;     // parameter values at block end (glided, macro applied)
     const float* p0 = nullptr;    // values at block start (for per-sample ramps)
     Bus* bus = nullptr;
+    // (SF-000, the hundred and forty-fifth build) a return's held input: lanes thrown into it, added after its INPUT gate (THROW
+    // ONLY does not keep them out; FREEZE does). nullptr: none this block.
+    const float* heldL = nullptr;
+    const float* heldR = nullptr;
     const char* trackName = "";  // Live track name (VST3 only; empty if unknown)
     uint32_t trackNameSeq = 0;
     std::atomic<uint64_t>* uid = nullptr;   // this plugin instance's id, saved with the set (ALLOC's order)

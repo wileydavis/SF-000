@@ -7334,8 +7334,41 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        the active lane, not either bank's. Each half now shows its own lane's playing step as the clock runs (checked).
      - *Mine:* CONFIG's tag said a lane's index, not its number (BASS 6): it is the number now.
 
+828. **You**, Dec 9, on 144's next step ("do it": NOTE REC's input and hand-off, LIVE INPUT, a lane's own throws, the
+     spec's 5.3 and 8.3 to 8.5); then: "might be the mixer settings too. Not aure how to access the main mixer from the
+     screen"; "only one side eq plays at a time. the whole idea is thT i'll be making simultaneous adjustments to two lanes at
+     a time (hence the two columns) with two EN16s, so each side is always fully active."; "and gate adjustments don't work
+     in the sequencer steps. can't draga note across steps either". Asked whether the sends are kept with snapshots: they
+     are (21), and a throw never touches them.
+     - THROWS: the PBF4's DUB THROW LEFT and SPACE THROW RIGHT, and the same keys on the screen's PBF4: held by owner, the lane
+       pinned at the press. *Mine:* a held lane gets max (its send through the return's input as it stands, full send),
+       through a held path the returns take after their INPUT gate (DELAY, REVERB, TERROIR; GALAXY has no INPUT and takes it
+       as a send). So THROW ONLY admits the thrown lane alone, the whole return's THROW also held does not count it twice,
+       and FREEZE keeps it out. Half way to its new amount each block. RIGHT on MASTER: SPACE THROW refused and unlit.
+     - LIVE INPUT: a lane's notes in from outside on or off (EN16 press 12, LIVE on each sequencer half). Shut, what it holds
+       is let go and nothing more comes through; the take's own bookkeeping still hears releases.
+     - THE HAND-OFF: NOTE REC opens LIVE INPUT as it arms; a kept take shuts it where its loop begins to play, letting go of
+       what is held a sample before so the loop's own note there is not the one let go; cancelled, empty or undone, it is put
+       back as it was.
+     - NOTES IN in SETUP: LANE CHANNELS, or FOLLOW REC ON one channel (12 to 16), which plays the lane NOTE REC is taking
+       (pinned as it arms) or else the lane LIVE last named; a release goes where its note went; LIVE on another lane during
+       a take is BUSY. *Mine:* nothing else on FOLLOW's channel is played or read as a control except the pitch wheel.
+     - NOTE REC's words under each half: ARMED: IN n, RECORDING n / len, KEPT: LOOP, LIVE INPUT OFF, EMPTY, CANCELLED, BUSY,
+       UNDONE, NOT UNDONE; and LOOP: LIVE INPUT OFF while it stays off.
+     - MIX on the banks' MASTER strip: the mixer in RIGHT's CONFIG (there was no way to it on the banks page).
+     - Both sides live: the side not in hand redraws its EQ, its display and its EQ's cost as the lanes play. *Mine:* the
+       engine measures two lanes' EQ cost at once. GROOVE's low view stays one side's at a time.
+     - The half strip's gate: a step of the hand is a step of gate there (25 px, not the whole strip's 45), and ties and
+       legato are drawn there as on the whole strip.
+     - *Mine:* the screen's PBF4 is pots, faders, buttons top to bottom, as the hardware and the spec's section 5 have it.
+     - The arrangement that sounded different: left for now, as asked ("It could be the shapes").
+
 ## Not verified
 
+- **Step 4 (828)** is checked offline: LIVE INPUT, the hand-off at the loop's start (to the block), undo and cancel, FOLLOW
+  on channel 12, every throw case on DUB and on SPACE's three models, the Grid's presses and lights, and the screen's keys.
+  Not with the OXI playing in over a real port, nor by your ears: whether a throw at full send is the right amount, and
+  whether the hand-off's cut is clean with an arpeggio running.
 - **THE BANKS (826, 827)** are checked by the screen tests (both panels, the arrows, a lane chosen by a controller, 5
   INSERTS and back, the hand on RIGHT's panel, the PBF4's FILL LEFT, MASTER, both sequencers playing, B there and back)
   and the Grid test (an insert's MIX held and turned). Not by your eye on the Mac or your hands on an EN16: whether

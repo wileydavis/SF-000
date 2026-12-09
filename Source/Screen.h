@@ -225,6 +225,9 @@ public:
     static bool testIsKnobOf (const TestHit& h, int ctl) { return h.kind == hKnob && h.a == ctl; }
     static bool testIsInsBack (const TestHit& h) { return h.kind == hAct && h.a == aInsBack; }
     static bool testIsPbfFill (const TestHit& h, int side) { return h.kind == hAct && h.a == (side == 0 ? aPbfFill : aPbfFillR); }
+    static bool testIsPbfThrow (const TestHit& h, int ret) { return h.kind == hAct && h.a == (ret == 0 ? aPbfDub : aPbfSpace); }
+    static bool testIsLiveKey (const TestHit& h) { return h.kind == hAct && h.a == aLiveIn; }
+    juce::String testRecStatus (int lane) const { return recStatus (lane); }
     static bool testIsLanePanelOf (const TestHit& h, int lane) { return h.kind == hLanePanel && h.a == lane; }
     static bool testIsSetupHit (const TestHit& h) { return h.kind == hSetup; }        // (a key of a row of choices: a, the control; b, the choice)
     static bool testIsCfgMenu (const TestHit& h) { return h.kind == hCfgMenu; }      // (a choice of the open menu: a, which)
@@ -420,7 +423,7 @@ private:
                    hCfgDisp,
                    hBankStep }; // THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
-               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack,
+               aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
                aFinish,
                aOnline, aOnlineSetup, aPhones, aLoad, aLoadUp, aNotes,
@@ -751,7 +754,7 @@ private:
     float learnKeysX() const;           // where KEEP stands in the top bar (DROP is 96 on)
     int lastStep = -1;
 
-    struct Drag { Engine::Target cfgAt; juce::String holdId; int kind = 0, a = 0, b = 0, page = 0, lane = 0; juce::Point<float> start; float v0 = 0, g0 = 0; int r0 = 1; bool moved = false; char axis = 0; juce::uint32 t0 = 0; bool fired = false; } drag;
+    struct Drag { Engine::Target cfgAt; juce::String holdId; int kind = 0, a = 0, b = 0, page = 0, lane = 0; juce::Point<float> start; float v0 = 0, g0 = 0; int r0 = 1; bool moved = false; char axis = 0; juce::uint32 t0 = 0; bool fired = false; float stepPx = 45.0f; } drag;
     juce::int64 selSnap = 0;
     // The library, with a snapshot cued or chosen: what RECALL will take from it. All of it, unless
     // parts are put out first; and all again for the next (0 to 10: the lanes; 11: the returns; 12: the key).
@@ -930,6 +933,7 @@ private:
         int view = 0, viewShown = 0, age = 0, rows = 0, seek = -1, menuOf = -1, menuClosed = -1, eqSel = 0;
         std::vector<CfgCell> at; Engine::SetupPage page; std::vector<R> graphRects; std::vector<Engine::SetupParam> params;
         juce::String name, note, status; R display, rect, eq, eqGraph, loud; std::vector<DispHandle> handles; bool loadOpen = false; int loadScroll = 0;
+        float eqCost = 0.0f;
     };
     SideState stash;
     int cfgSide = 0;
@@ -960,6 +964,10 @@ private:
     void drawSeqHalf (G&, R, int side);
     std::array<int, 2> seqSel { { -1, -1 } }, seqPage { { 0, 0 } }, seqLast { { -2, -2 } };
     std::array<R, 2> seqRects;
+    // (the hundred and forty-fifth build) NOTE REC's and LIVE INPUT's word under each half, and when it changes
+    juce::String recStatus (int lane) const;
+    int recSaidSeen = -1; juce::uint32 recSaidAt = 0; juce::int64 recSig = -1;
+    std::array<int, 2> throwPressed { { -1, -1 } };     // (the screen's DUB THROW and SPACE THROW: the lane each was pressed on)
     void seqSideTo (int side);
     std::unique_ptr<juce::TextEditor> editor;
     std::function<void (juce::String)> editDone;

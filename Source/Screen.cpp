@@ -124,7 +124,7 @@ Screen::Screen (Session& s)
     startTimerHz (30);
 }
 
-Screen::~Screen() { juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchLow (-1); eng.watchGroove (false); }
+Screen::~Screen() { juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
 
 void Screen::setPage (Page p)
 {
@@ -1500,7 +1500,7 @@ void Screen::swapSide()
     std::swap (cfgAt, o.at); std::swap (cfgPage, o.page); std::swap (cfgGraphRects, o.graphRects); std::swap (cfgParams, o.params);
     std::swap (cfgName, o.name); std::swap (cfgNote, o.note); std::swap (cfgStatus, o.status);
     std::swap (cfgDisplay, o.display); std::swap (cfgRect, o.rect); std::swap (eqRect, o.eq); std::swap (eqGraph, o.eqGraph); std::swap (loudRect, o.loud);
-    std::swap (dispHandles, o.handles); std::swap (loadOpen, o.loadOpen); std::swap (loadScroll, o.loadScroll);
+    std::swap (dispHandles, o.handles); std::swap (loadOpen, o.loadOpen); std::swap (loadScroll, o.loadScroll); std::swap (eqCostShown, o.eqCost);
     cfgSide = 1 - cfgSide;
 }
 
@@ -1693,6 +1693,37 @@ void Screen::drawColumn (G& g, int side)
     skin.setClip (nullptr);
 }
 
+// NOTE REC and LIVE INPUT, in a few words, for a lane: what the take is doing, what was last said of it (three seconds), or that
+// its notes in from outside are off (LOOP: a take kept)
+juce::String Screen::recStatus (int l) const
+{
+    const int st = eng.recLane() == l ? eng.recState() : Engine::recIdle;
+    if (st == Engine::recArmed)
+    {
+        const double to = (eng.recStartBeats() - eng.recHeardBeats()) / kStepBeats;
+        return eng.isRunning() && eng.recStartBeats() > 0.0 && to > 0.0 ? "ARMED: IN " + String ((int) std::ceil (to)) : String ("ARMED: WAITING FOR RUN");
+    }
+    if (st == Engine::recTaking)
+    {
+        const int len = (int) std::lround ((eng.recEndBeats() - eng.recStartBeats()) / kStepBeats);
+        const int at = juce::jlimit (1, std::max (1, len), (int) std::floor ((eng.recHeardBeats() - eng.recStartBeats()) / kStepBeats) + 1);
+        return "RECORDING " + String (at) + " / " + String (len);
+    }
+    if (eng.recSaidLane() == l && recSaidSeen == eng.recSaidCount() && juce::Time::getMillisecondCounter() - recSaidAt < 3000u)
+        switch (eng.recSaid())
+        {
+            case Engine::rsKept:      return "KEPT: LOOP, LIVE INPUT OFF";
+            case Engine::rsEmpty:     return "EMPTY: NOTHING PLAYED";
+            case Engine::rsCancelled: return "CANCELLED";
+            case Engine::rsBusy:      return "BUSY: ANOTHER LANE IS RECORDING";
+            case Engine::rsUndone:    return "UNDONE";
+            case Engine::rsNotTop:    return "NOT UNDONE: CHANGED SINCE";
+            default: break;
+        }
+    if (! eng.liveInput (l) || eng.liveClosing (l)) return "LOOP: LIVE INPUT OFF";
+    return {};
+}
+
 void Screen::seqSideTo (int side)
 {
     const int lane = ses.banks[(size_t) side].target;
@@ -1774,6 +1805,17 @@ void Screen::drawSeqHalf (G& g, R r, int side)
             hit (kr.expanded (1), hAct, acts[k], 0);
         }
     }
+    // (the hundred and forty-fifth build) LIVE INPUT, at the right of the header: lit while notes in from outside come through
+    // this lane; and under the keys what NOTE REC and LIVE INPUT have to say
+    {
+        const bool open = eng.liveInput (l) && (! eng.followMode() || eng.followLane() == l);
+        const R lk (r.getRight() - 5 - 38, y0, 38, 22);
+        smallKey (lk, "LIVE", open ? col::green : col::putty, open);
+        hit (lk.expanded (1), hAct, aLiveIn, 0);
+        const String says = recStatus (l);
+        if (says.isNotEmpty() && vis (g, R (x0, r.getBottom() - 19, 210, 14)))
+            textRaw (g, says, R (x0, r.getBottom() - 19, 210, 14), fNote, recSt != Engine::recIdle ? col::red : tone (col::black), juce::Justification::centredLeft);
+    }
     // the overview over the steps (eight pages of sixteen), and the sixteen
     const float x1 = x0 + 216;
     const int playing = eng.isRunning() ? (int) (((juce::int64) std::floor (eng.songPos() / kStepBeats)) % len) : -1;
@@ -1810,6 +1852,18 @@ void Screen::drawSeqHalf (G& g, R r, int side)
         if (in) hit (lk.expanded (0, 2), hLock, i, 0);
         if (! vis (g, R (sx - 4, y0 + 17, 30, 84))) continue;
         const bool now = in && i == playing;
+        // (the hundred and forty-fifth build) a gate over one step runs on, as on the whole strip: through unlit steps as a tie,
+        // into a lit one as legato
+        int k = -1;
+        if (in) for (int q = i - 1; q >= 0; --q) if (pat.steps[(size_t) q].on) { k = q; break; }
+        const bool tied = k >= 0 && pat.steps[(size_t) k].ratchet == 1;
+        const float end = tied ? std::min ((float) k + pat.steps[(size_t) k].gate, (float) len) : 0.0f;
+        float carry = 0.0f; bool bridge = false;
+        if (tied)
+        {
+            if (on) bridge = end >= (float) i + kLegatoOver - 0.001f;
+            else { carry = juce::jlimit (0.0f, 1.0f, end - (float) i); if (carry < 0.03f) carry = 0.0f; bridge = carry > 0.0f; }
+        }
         if (in)
         {
             const int state = learning && ses.lockStep == i ? Session::lkLearn : x.lock ? Session::lkLocked : Session::lkOff;
@@ -1829,6 +1883,17 @@ void Screen::drawSeqHalf (G& g, R r, int side)
                 const float w = std::max (2.0f, std::round (std::min (x.gate, 1.0f) * slotW) - (rr > 1 ? 1.0f : 0.0f));
                 g.fillRect (R (inner.getX() + std::round ((float) q * slotW), inner.getBottom() - h, w, h));
             }
+        }
+        else if (carry > 0.0f)
+        {
+            const float h = std::round (pat.steps[(size_t) k].vel * inner.getHeight());
+            g.fillRect (R (inner.getX(), inner.getBottom() - h, std::round (carry * inner.getWidth()), h));
+        }
+        if (bridge && j > 0)
+        {
+            const float gap = 2.0f + (j % 4 == 0 ? 4.0f : 0.0f), hk = std::round (pat.steps[(size_t) k].vel * inner.getHeight());
+            const float h = on ? std::min (5.0f, hk) : hk;
+            g.fillRect (R (sx - gap - 2, inner.getBottom() - h, gap + 4, h));
         }
         const bool sel = in && i == ses.selStep;
         const R nb (sx - 3, ky + 32, 28, 13);
@@ -3813,7 +3878,12 @@ void Screen::drawMasterWide (G& g, R r)
         hit (R (fx - 2, y0 + 3, fw + 4, 20), hAct, aFinish, 0);
         const float lu = eng.lufs.load();
         const String loud = "LUFS " + (lu < -60.0f ? String ("--") : db (lu)) + "   LIMIT " + db (-eng.limGr.load()) + "   CLIP " + db (-eng.clipGr.load());
-        text (g, loud, R (r.getRight() - 265, y0, 260, 26), fNote, col::black, juce::Justification::centredRight);
+        text (g, loud, R (r.getRight() - 325, y0, 260, 26), fNote, col::black, juce::Justification::centredRight);
+        // MIX: the mixer (a fader a lane, the returns, the drum bus, MASTER, the master's EQ) in RIGHT's CONFIG
+        const R kr (r.getRight() - 55, y0 + 1, 50, 24);
+        const bool open = ses.banks[1].target == Session::kMasterTarget && ses.banks[1].inspect.kind == Engine::kMixPage;
+        if (vis (g, kr)) { key (g, kr, open ? col::yellow : col::white, 2.0f, open); text (g, "MIX", kr, fLbl, col::black); }
+        hit (kr.expanded (1), hConfig, Engine::kMixPage, 0);
     }
     for (int k = 0; k < 3; ++k) control (g, cx::kMaster + k, x0 + (float) k * 66, body, 64, col::lit);
     control (g, cx::kGain, x0 + 198, body, 64, col::lit);
@@ -3896,9 +3966,10 @@ void Screen::drawSnapPbf4 (G& g, R r)
     // the PBF4: pots, buttons, faders
     const float sw = 88.0f, fx0 = r.getCentreX() - sw * 2.0f;
     const float keyY = r.getBottom() - 34;
-    const float by = body + 62, fy = by + 36, fh = keyY - 22 - fy;
+    // (as the PBF4 is: its pots at the top, its faders in the middle, its buttons at the bottom; the spec's section 5)
+    const float fy = body + 60, by = keyY - 34, fh = by - 20 - fy;
     {
-        const R face (fx0 - 4, body - 4, sw * 4.0f + 8, keyY - body);
+        const R face (fx0 - 4, body - 4, sw * 4.0f + 8, keyY - 2 - body);
         if (vis (g, face)) { g.setColour (tone (col::black).withAlpha (0.10f)); g.fillRoundedRectangle (face, 6.0f); }
     }
     static const char* const btn[4] = { "FILL LEFT", "DUB THROW", "SPACE THROW", "FILL RIGHT" };
@@ -3910,16 +3981,17 @@ void Screen::drawSnapPbf4 (G& g, R r)
         {
             const R kr (cxm - 42, by, 84, 26);
             const bool fill = i == 0 || i == 3;
-            const int lane = fill ? ses.banks[(size_t) (i == 0 ? 0 : 1)].target : -1;
-            const bool can = fill && lane >= 0 && lane < kLanes;
-            const bool on = can && fillLanePressed == lane;
+            const int lane = ses.banks[(size_t) (i < 2 ? 0 : 1)].target;      // (FILL LEFT, DUB THROW LEFT; SPACE THROW RIGHT, FILL RIGHT)
+            const bool can = lane >= 0 && lane < kLanes;
+            const int ret = i == 1 ? 0 : 1;
+            const bool on = can && (fill ? fillLanePressed == lane : eng.throwOwnersLane (ret, lane) != 0);
             if (vis (g, kr))
             {
                 key (g, kr, ! can ? col::putty : on ? col::yellow : col::white, on ? 6.0f : 2.0f, on);
                 if (can) text (g, btn[i], kr, fNote, col::black);
                 else textRaw (g, btn[i], kr, fNote, inkOn (glass (col::putty), col::black).withAlpha (0.45f));
             }
-            if (can) hit (kr.expanded (1), hAct, i == 0 ? aPbfFill : aPbfFillR, 0);
+            if (can) hit (kr.expanded (1), hAct, i == 0 ? aPbfFill : i == 1 ? aPbfDub : i == 2 ? aPbfSpace : aPbfFillR, 0);
         }
         // the fader: a macro
         {
@@ -6632,6 +6704,17 @@ void Screen::act (int a)
             if (const int lane = ses.banks[a == aPbfFill ? 0u : 1u].target; lane >= 0 && lane < kLanes)
             { eng.fillHoldLane (lane, true, Engine::fillByScreen); fillLanePressed = lane; repaint(); }
             break;
+        case aPbfDub: case aPbfSpace:          // (THE BANKS: the PBF4's DUB THROW LEFT or SPACE THROW RIGHT, held: the bank's lane)
+        {
+            const int k = a == aPbfDub ? 0 : 1;
+            if (const int lane = ses.banks[(size_t) k].target; lane >= 0 && lane < kLanes)
+            { eng.throwHoldLane (k, lane, true, Engine::fillByScreen); throwPressed[(size_t) k] = lane; repaint(); }
+            break;
+        }
+        case aLiveIn:           // LIVE INPUT, for the lane whose half it is (the press made it the active one)
+            if (! eng.liveInputPress (ses.activeLane)) recSaidAt = 0;
+            repaint();
+            break;
         case aInsBack:          // (an insert's CONFIG: back to its lane's, on INSERTS)
             if (ses.inspectBank (cfgSide, { 0, cfg.lane, 0 })) { syncBanks(); cfgView = Engine::SetupPage::kPages; cfgStale = true; }
             repaint();
@@ -6914,6 +6997,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             const auto& s = pat.steps[(size_t) h->a];
             const Step fresh;
             drag.v0 = s.on ? s.vel : fresh.vel; drag.g0 = s.on ? s.gate : fresh.gate; drag.r0 = s.on ? s.ratchet : 1;
+            drag.stepPx = h->r.getWidth() < 30.0f ? 25.0f : 45.0f;     // (THE BANKS' half strip: its steps nearer together, a step of gate a step of the hand)
             break;
         }
         case hAct:
@@ -7273,7 +7357,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
                 // next lit step's edge; a little past that edge it is legato into that step.
                 const float dist = (float) stepsToNext (pat, i);
                 const float mx = drag.r0 == 1 ? dist + 0.25f : 1.0f;
-                float gt = drag.g0 + dx / 45.0f;
+                float gt = drag.g0 + dx / drag.stepPx;
                 if (std::abs (gt - 1.0f) < 0.07f) gt = 1.0f;
                 if (std::abs (gt - dist) < 0.07f) gt = dist;
                 s.gate = juce::jlimit (0.15f, mx, gt);
@@ -7326,6 +7410,13 @@ void Screen::release (const juce::MouseEvent* e)
     mouseIsDown = false;
     if (drag.kind == hHold) ses.userSet (drag.a, 0.0f);
     // (FILL let go: the screen's hold on the lane it was pressed on, and only that; a controller's holds are its own)
+    if (drag.kind == hAct && (drag.a == aPbfDub || drag.a == aPbfSpace))
+    {
+        const int k = drag.a == aPbfDub ? 0 : 1;
+        if (throwPressed[(size_t) k] >= 0) eng.throwHoldLane (k, throwPressed[(size_t) k], false, Engine::fillByScreen);
+        throwPressed[(size_t) k] = -1;
+        repaint();
+    }
     if (drag.kind == hAct && (drag.a == aFillLane || drag.a == aPbfFill || drag.a == aPbfFillR) && fillLanePressed >= 0) { eng.fillHoldLane (fillLanePressed, false, Engine::fillByScreen); fillLanePressed = -1; dirty (seqRect); }
     if (drag.kind == hAct && drag.a == aFillRig) { eng.fillHoldRig (false, Engine::fillByScreen); repaint(); }
     if (drag.holdId.isNotEmpty()) { eng.setSetup (drag.cfgAt, drag.holdId, 0.0f); drag.holdId = {}; }     // (let go where it was held, if CONFIG has moved on since)
@@ -8684,6 +8775,26 @@ void Screen::timerCallback()
     if (page == pArrange && arrangeSig() != arrSig) repaint();      // the part playing, the beat it is on, what the print last said
     if (page == pMain && ses.arrPlaying() != arrLit) { arrLit = ses.arrPlaying(); repaint(); }
     if (page == pMacros && motionSig() != motSig) repaint();       // MOTION turned from a controller: its words, and the marks on the knobs' cards
+    // (the hundred and forty-fifth build) THE BANKS: the side not in hand is as alive as the one that is: its EQ drawn as the
+    // lanes play, what it costs its lane, its mix page's meters (Wiley, Dec 9: "each side is always fully active")
+    if (banksOn && page == pMain)
+    {
+        const int was = cfgSide;
+        sideTo (1 - was);
+        const bool eqShown = cfgOpen && eqPage() && ! eqRect.isEmpty();
+        const bool eqUp = eqShown && cfg.kind == 0;
+        if (eqShown) dirty (eqRect);
+        if (cfgOpen && cfg.kind == Engine::kMixPage) dirty (cfgRect);
+        if (cfgOpen && ! cfgDisplay.isEmpty()) dirty (cfgDisplay);            // (its display: the wave, the synth, the sample)
+        if (cfgOpen)
+            if (auto* pr = eng.processorFor (cfg))
+                if (const String st = pr->mod().statusLine(); st != cfgStatus) { cfgStatus = st; cfgStale = true; dirty (cfgRect); }
+        const int want = eqUp ? cfg.lane : -1;
+        if (eng.eqWatched (cfgSide) != want) eng.watchEq (want, cfgSide);
+        eqCostShown = eqUp ? eng.eqCost (cfgSide) : 0.0f;
+        sideTo (was);
+        if (eqShown && ! eng.pocketsWatched()) eng.watchPockets (true);
+    }
     // (the lane EQ's graph: POCKETS looks at the lanes while it is up, and it is drawn again as they play)
     {
         const bool eqShown = page == pMain && cfgOpen && eqPage() && ! eqRect.isEmpty();       // (a lane's, or the master's on the mix page)
@@ -8694,9 +8805,10 @@ void Screen::timerCallback()
         if (page == pMain && cfgOpen && cfg.kind == Engine::kMixPage) dirty (cfgRect);
         // (and what the EQ costs the lane; or, with GROOVE up, every lane across the bar and the lane's pocket over it)
         const bool lowUp = eqUp && lowView;
-        if (eng.eqWatched() != (eqUp && ! lowView ? cfg.lane : -1)) eng.watchEq (eqUp && ! lowView ? cfg.lane : -1);
+        if (eng.eqWatched (banksOn ? cfgSide : 0) != (eqUp && ! lowView ? cfg.lane : -1)) eng.watchEq (eqUp && ! lowView ? cfg.lane : -1, banksOn ? cfgSide : 0);
+        if (! banksOn && eng.eqWatched (1) >= 0) eng.watchEq (-1, 1);
         if (eng.lowWatched() != (lowUp ? cfg.lane : -1)) eng.watchLow (lowUp ? cfg.lane : -1);
-        eqCostShown = eqUp && ! lowView ? eng.eqCost() : 0.0f;
+        eqCostShown = eqUp && ! lowView ? eng.eqCost (banksOn ? cfgSide : 0) : 0.0f;
         if (eng.grooveWatched() != lowUp) eng.watchGroove (lowUp);
         if (lowUp)
         {
@@ -8759,6 +8871,16 @@ void Screen::timerCallback()
             if (now != laneLu[(size_t) l]) { laneLu[(size_t) l] = now; if (! laneLuRect[(size_t) l].isEmpty()) dirty (laneLuRect[(size_t) l]); }
         }
         const bool run = eng.isRunning();
+        if (banksOn)
+        {
+            // (NOTE REC's and LIVE INPUT's words under each half: as they change, and as a message runs out)
+            const auto nowMs = juce::Time::getMillisecondCounter();
+            if (eng.recSaidCount() != recSaidSeen) { recSaidSeen = eng.recSaidCount(); recSaidAt = nowMs; }
+            juce::int64 sig = (juce::int64) eng.recState() * 31 + eng.recLane() + 7 * (juce::int64) recSaidSeen + (nowMs - recSaidAt < 3000u ? 1000000 : 0);
+            for (int l = 0; l < kLanes; ++l) sig = sig * 3 + (eng.liveInput (l) ? 1 : 0) + (eng.liveClosing (l) ? 2 : 0);
+            sig = sig * 13 + eng.followLane() + (eng.recState() == Engine::recArmed ? (juce::int64) std::floor (eng.recHeardBeats() / kStepBeats) * 17 : 0);
+            if (sig != recSig) { recSig = sig; for (auto& sr : seqRects) if (! sr.isEmpty()) dirty (sr); }
+        }
         if ((run || wasRunning) && banksOn)
         {
             // (THE BANKS: each bank's steps, as its own lane's playing step moves)

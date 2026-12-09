@@ -1,4 +1,5 @@
 #pragma once
+#include <bitset>
 // SF-000 engine: one clock, eleven lanes of the suite's instruments, three inserts a lane, two
 // returns, a built-in lane EQ and master chain, in one fixed graph with delay compensation.
 // Every screen control is a Control with a stable id and a value from 0 to 1; the engine glides
@@ -202,9 +203,10 @@ public:
     void lufsReset()                            { lufsResetAsk = true; }
     // ---- what a lane's EQ costs: its level after the EQ against before it, over the last seconds (dB), for the lane
     // being watched (-1: none, and nothing is measured)
-    void watchEq (int lane)                     { eqWatch = lane; }
-    float eqCost() const                        { return eqCostDb.load(); }
-    int eqWatched() const                       { return eqWatch.load(); }
+    // (the hundred and forty-fifth build) two at once, a slot each: THE BANKS has a CONFIG panel open on each side
+    void watchEq (int lane, int slot = 0)       { if (slot == 0 || slot == 1) eqWatch[(size_t) slot] = lane; }
+    float eqCost (int slot = 0) const           { return slot == 0 || slot == 1 ? eqCostDb[(size_t) slot].load() : 0.0f; }
+    int eqWatched (int slot = 0) const          { return slot == 0 || slot == 1 ? eqWatch[(size_t) slot].load() : -1; }
     int lowWatched() const                      { return lowWatch.load(); }
     // a lane's pocket as it is set: 0 its depth, 1 its shape, 2 whether it is made after the lane's effects (0: no pocket there)
     float pocketNow (int lane, int which) const;
@@ -264,11 +266,50 @@ public:
     void fillHoldLane (int l, bool on, int who = fillByController)  { if (l >= 0 && l < kLanes) holdBit (fillLaneM[(size_t) l], on, who); }
     bool fillHeldRig() const                    { return fillRigM.load() != 0; }
     bool fillHeldLane (int l) const             { return l >= 0 && l < kLanes && fillLaneM[(size_t) l].load() != 0; }
-    void releaseOwner (int who)                 { if (who < 0 || who >= kHoldOwners) return; const uint32_t m = ~(1u << who); fillRigM.fetch_and (m); for (auto& a : fillLaneM) a.fetch_and (m); }
+    void releaseOwner (int who)
+    {
+        if (who < 0 || who >= kHoldOwners) return;
+        const uint32_t m = ~(1u << who);
+        fillRigM.fetch_and (m); for (auto& a : fillLaneM) a.fetch_and (m);
+        for (auto& r : throwM) for (auto& a : r) a.fetch_and (m);
+    }
     uint32_t fillOwnersLane (int l) const       { return l >= 0 && l < kLanes ? fillLaneM[(size_t) l].load() : 0u; }
     bool fillSounding (int l) const             { return l >= 0 && l < kLanes && fillNowA[(size_t) l].load(); }    // (a fill playing on the lane now)
     void setArrFill (double from, double to)    { arrFillFrom.store (from); arrFillTo.store (to); }
     void clearArrFill()                         { arrFillTo.store (-1.0e18); arrFillFrom.store (-1.0e18); }
+    // (the hundred and forty-fifth build) A LANE'S THROWS: the spec's 5.3, the PBF4's DUB THROW LEFT and SPACE THROW RIGHT.
+    // Held by any owner (as FILL is), one lane's sound goes into a return (0 DUB, 1 SPACE) at full send, whatever its SEND
+    // is and whatever the return's INPUT is (THROW ONLY admits it alone); the other lanes' sends stay as they are. A lane's
+    // most with its own send, not added to it: max (its send through the return's input as it stands, full), so a THROW of
+    // the whole return also held does not count it twice. FREEZE wins: nothing new goes into a frozen return. Let go, it
+    // leaves over a few blocks; what is already echoing goes on. Any thread.
+    static constexpr float kThrowGain = 1.0f;       // (a send's travel, all the way: its gain, as a send's is its square)
+    void throwHoldLane (int ret, int l, bool on, int who = fillByController)
+    {
+        if (ret >= 0 && ret < 2 && l >= 0 && l < kLanes) holdBit (throwM[(size_t) ret][(size_t) l], on, who);
+    }
+    uint32_t throwOwnersLane (int ret, int l) const { return ret >= 0 && ret < 2 && l >= 0 && l < kLanes ? throwM[(size_t) ret][(size_t) l].load() : 0u; }
+    float throwInForTests (int ret, int l) const    { return ret >= 0 && ret < 2 && l >= 0 && l < kLanes ? throwWas[(size_t) ret][(size_t) l] : 0.0f; }
+    // (the hundred and forty-fifth build) LIVE INPUT (the spec's 8.3 and 8.4): whether notes played in from outside sound
+    // through a lane (open, as they always did) or not. Shut, what it is playing from outside is let go and nothing more
+    // comes through (the take's own bookkeeping still hears the releases). NOTE REC opens it as it arms; a kept take shuts it
+    // where the loop begins to play (LOOP, LIVE INPUT OFF), so an arpeggio still running outside does not play over its own
+    // loop; a take given up or empty, or undone, puts it back as it was. LIVE INPUT pressed opens it again.
+    // FOLLOW (SETUP: notes in on one channel that follows the take): the lane they go to, outside a take the one LIVE INPUT
+    // last named, during one the take's own. Message thread, but read from any.
+    bool liveInput (int l) const                { return l >= 0 && l < kLanes && ! liveShutA[(size_t) l].load(); }
+    void setLiveInput (int l, bool on)          { if (l < 0 || l >= kLanes) return; liveCloseAtA[(size_t) l].store (-1.0); liveShutA[(size_t) l].store (! on); }
+    bool liveClosing (int l) const              { return l >= 0 && l < kLanes && liveCloseAtA[(size_t) l].load() >= 0.0; }
+    void wallForTests (double ms)               { wallMs = ms; }      // (the next block is at this time on the wall: notes in by noteIn land in it)
+    int liveHeldForTests (int l) const          { return l >= 0 && l < kLanes ? (int) liveHeld[(size_t) l].count() : 0; }
+    void setFollowMode (bool on)                { followModeA.store (on); }
+    bool followMode() const                     { return followModeA.load(); }
+    int followLane() const                      { return recStateA.load() != recIdle ? recLaneA.load() : followTargetA.load(); }
+    int followTarget() const                    { return followTargetA.load(); }
+    void setFollowTarget (int l)                { followTargetA.store (l >= 0 && l < kLanes ? l : -1); }
+    // LIVE INPUT pressed for a lane: on FIXED channels its own opens or shuts; on FOLLOW it names the lane (open) or, named
+    // and open already, shuts it. False: refused (FOLLOW, while another lane's take has the notes in: BUSY).
+    bool liveInputPress (int l);
     // LANE IN (the hundred and thirty-sixth build): what comes in, played live through a lane in its instrument's place (its
     // inserts, EQ, pocket, fader and sends after it). src 0 OFF, 1 IN 1, 2 IN 2, 3 IN 1+2 (the inputs chosen in SETUP);
     // gate: only while the lane holds a note (its steps, or notes played in), or always; db: its level. Any thread.
@@ -304,6 +345,7 @@ public:
     int recSaid() const                         { return recSaidA.load(); }     // what the recorder last said (RecSaid), of which take, and how many times it has spoken
     int recSaidTake() const                     { return recSaidTakeA.load(); }
     int recSaidCount() const                    { return recSaidN.load(); }
+    int recSaidLane() const                     { return recSaidLaneA.load(); }   // (the lane of the take it said it of)
     bool recCanUndo (int lane) const            { return recUndoLaneA.load() == lane; }
     int recState() const                        { return recStateA.load(); }
     int recLane() const                         { return recLaneA.load(); }
@@ -1020,7 +1062,8 @@ public:
     float dubToSpacePlace() const               { return dubToSpace.load(); }
 private:
     float mixGainWas = 1.0f;            // GAIN, at the last block's end
-    std::atomic<int> eqWatch { -1 }, lowWatch { -1 };
+    std::array<std::atomic<int>, 2> eqWatch { { -1, -1 } };
+    std::atomic<int> lowWatch { -1 };
     // GROOVE: the two bars' bins ([which][row][bin]), which is the bar going on, the count of bars finished; each row's own
     // as the audio thread fills a bin; this block's bin and bar for each sample; each lane's notes struck (a ring)
     std::atomic<bool> grooveOn { false };
@@ -1044,8 +1087,8 @@ private:
     bool grTurned = false, grLive = false;
     std::array<std::atomic<juce::uint32>, kLanes> grHitN {};
     void grooveMeasure (int row, const float* a, const float* b, float gain, int n);
-    std::atomic<float> eqCostDb { 0.0f };
-    int eqCostLane = -1; double eqPre = 0.0, eqPost = 0.0;
+    std::array<std::atomic<float>, 2> eqCostDb {};
+    std::array<int, 2> eqCostLane { { -1, -1 } }; std::array<double, 2> eqPre {}, eqPost {};
     std::array<std::array<std::atomic<float>, kLowBins>, kLanes> lowBins {};
     std::array<std::atomic<float>, kLowBins> lowPk {};
     int lowPkBin = -1; float lowPkMin = 1.0f;
@@ -1066,6 +1109,16 @@ private:
     static void holdBit (std::atomic<uint32_t>& m, bool on, int who) { if (who < 0 || who >= kHoldOwners) return; if (on) m.fetch_or (1u << who); else m.fetch_and (~(1u << who)); }
     std::atomic<uint32_t> fillRigM { 0 };
     std::array<std::atomic<uint32_t>, kLanes> fillLaneM {};
+    std::array<std::array<std::atomic<uint32_t>, kLanes>, 2> throwM {};
+    std::array<std::array<float, kLanes>, 2> throwWas {};      // (audio thread) what each lane's throw put in, last block
+    juce::AudioBuffer<float> heldBuf[2];                       // the lanes thrown into each return, this block
+    void returnGate (int ret, float& gate, bool& frozen) const; // a return's INPUT as it stands (THROW ONLY, its THROW, FREEZE)
+    std::array<std::atomic<bool>, kLanes> liveShutA {};
+    std::array<std::atomic<double>, kLanes> liveCloseAtA {};
+    std::array<std::bitset<128>, kLanes> liveHeld {};          // (audio thread) the notes from outside sounding through a lane
+    std::array<bool, kLanes> liveWasOpen {};
+    std::atomic<bool> followModeA { false };
+    std::atomic<int> followTargetA { -1 };
     std::array<std::atomic<bool>, kLanes> fillNowA {};
     std::atomic<double> arrFillFrom { -1.0e18 }, arrFillTo { -1.0e18 };
     struct FillWin { double from = -1.0e18, to = -1.0e18; bool active (double at) const { return to > at - 1.0e-9; } };
@@ -1094,14 +1147,15 @@ private:
     juce::AbstractFifo recFifo { 64 };
     juce::SpinLock recQLock;
     void recCmd (RecCmd c)                      { const juce::SpinLock::ScopedLockType g (recQLock); const auto w = recFifo.write (1); if (w.blockSize1 > 0) recQ[(size_t) w.startIndex1] = c; }
-    std::atomic<int> recNextTake { 1 }, recTakeA { 0 }, recSaidA { 0 }, recSaidTakeA { 0 }, recSaidN { 0 }, recUndoLaneA { -1 };
-    void recSay (int said, int take)            { recSaidA.store (said); recSaidTakeA.store (take); recSaidN.fetch_add (1); }
-    struct TakeKept { int take = 0, lane = -1; Pattern before, after; } lastKept;     // (audio thread: the last kept take, to undo)
+    std::atomic<int> recNextTake { 1 }, recTakeA { 0 }, recSaidA { 0 }, recSaidTakeA { 0 }, recSaidN { 0 }, recUndoLaneA { -1 }, recSaidLaneA { -1 };
+    void recSay (int said, int take, int ln = -2) { recSaidLaneA.store (ln == -2 ? srec.lane : ln); recSaidA.store (said); recSaidTakeA.store (take); recSaidN.fetch_add (1); }
+    struct TakeKept { int take = 0, lane = -1; Pattern before, after; bool liveShutBefore = false; } lastKept;     // (audio thread: the last kept take, to undo)
     std::atomic<double> recStartA { 0.0 }, recEndA { 0.0 }, recHeardA { 0.0 };
     struct Rec
     {
         int state = 0, lane = -1, len = 16, notes = 0, take = 0;
         bool startSet = false, tail = false;              // tail: the take is over, the notes still held in it are let go when they are
+        bool liveShutWas = false;                         // (LIVE INPUT as it was when it armed: put back if nothing is kept)
         int64_t start = 0;
         Pattern backup;
         std::array<double, kMaxSteps> firstAt {};          // (heard, in steps) the first note put on each step of the take

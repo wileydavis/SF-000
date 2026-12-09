@@ -77,7 +77,7 @@ Grid::Grid (Engine& e, Session& s) : engine (e), ses (s)
 
 int Grid::ownerOf (int r, int e)
 {
-    if (r == rPerformance && (e == 8 || e == 11)) return kOwnerBase + (e - 8);
+    if (r == rPerformance && e >= 8 && e <= 11) return kOwnerBase + (e - 8);     // (FILL LEFT, the two throws, FILL RIGHT)
     if (r == rBankLeft && e == 9) return kOwnerBase + 4;
     if (r == rBankRight && e == 9) return kOwnerBase + 5;
     return -1;
@@ -564,8 +564,8 @@ void Grid::bankPress (int r, int e, bool down)
             if (down && master) { refused (r, e); return; }
             if (! master) engine.fillHoldLane (c.target, down, ownerOf (r, e));
             return;
-        case 2: case 3: case 6: case 11:
-            if (down) refused (r, e);           // (CUE, TAKE and LIVE INPUT: still to come)
+        case 2: case 3: case 6:
+            if (down) refused (r, e);           // (CUE and TAKE: still to come)
             return;
         case 5: case 10: return;                // (nothing; SET REC is a hold)
         default: break;
@@ -586,6 +586,10 @@ void Grid::bankPress (int r, int e, bool down)
             break;
         }
         case 13: case 14: turnPage (b, e == 13 ? -1 : 1); break;
+        case 11:                                // LIVE INPUT (the hundred and forty-fifth build): the lane's notes in from outside, on or off
+            if (master) { refused (r, e); break; }
+            if (! engine.liveInputPress (c.target)) { c.flash = stBusy; c.flashUntil = now + kFlashMs; }
+            break;
         case 8:
             if (master) { refused (r, e); break; }
             {
@@ -715,7 +719,22 @@ void Grid::configTurn (int r, int e, int delta, bool fine)
 void Grid::perfPress (int r, int e, bool down)
 {
     auto& c = leases[(size_t) r].ctl[(size_t) e];
-    if (e == 9 || e == 10) { if (down) refused (r, e); return; }    // (the throws: still to come)
+    if (e == 9 || e == 10)
+    {
+        // (the hundred and forty-fifth build) DUB THROW LEFT, SPACE THROW RIGHT: the bank's lane into its return, held; the
+        // lane pinned as it went down, each button its own owner. RIGHT on MASTER: refused (never the last lane)
+        const int b = e == 9 ? 0 : 1, ret = e == 9 ? 0 : 1;
+        if (down)
+        {
+            c.target = ses.banks[(size_t) b].target;
+            if (c.target < 0 || c.target >= kLanes) { c.target = -1; refused (r, e); return; }
+            engine.throwHoldLane (ret, c.target, true, ownerOf (r, e));
+            return;
+        }
+        if (c.target >= 0) engine.throwHoldLane (ret, c.target, false, ownerOf (r, e));
+        c.target = -1;
+        return;
+    }
     const int b = e == 8 ? 0 : 1;
     if (down)
     {
@@ -754,8 +773,15 @@ std::pair<int, int> Grid::want (int r, int e) const
     }
     if (r == rPerformance)
     {
-        if (e == 9 || e == 10) return { stUnavailable, 0 };
         const int o = ownerOf (r, e);
+        if (e == 9 || e == 10)
+        {
+            const int b = e == 9 ? 0 : 1, t = ses.banks[(size_t) b].target;
+            if (t < 0 || t >= kLanes) return { stUnavailable, 0 };
+            bool mine = false;
+            for (int l = 0; l < kLanes; ++l) mine = mine || (engine.throwOwnersLane (e == 9 ? 0 : 1, l) & (1u << o)) != 0;
+            return { mine ? stHold : stLevel, 8 };
+        }
         bool mine = false;
         for (int l = 0; l < kLanes; ++l) mine = mine || (engine.fillOwnersLane (l) & (1u << o)) != 0;
         return { mine ? stHold : stLevel, 8 };
@@ -780,6 +806,9 @@ std::pair<int, int> Grid::want (int r, int e) const
             if (engine.target (cx::lane (target, cx::kMute)) > 0.5f) return { stHold, 0 };
             break;
         case 10: if (recorder != nullptr && recorder->recording()) return { stTaking, 0 }; break;
+        case 11:                                // LIVE INPUT: lit while the lane's notes in come through (FOLLOW: and they follow it)
+            if (master) return { stUnavailable, 0 };
+            return { engine.liveInput (target) && (! engine.followMode() || engine.followLane() == target) ? stLive : stOff, 0 };
         case 7: if (hands[(size_t) b].fineBy != 0) return { stFine, 0 }; break;
         case 4: return { ses.stackCue ? stCue : stLive, 0 };
         default: break;

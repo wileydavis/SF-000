@@ -366,6 +366,7 @@ public:
         // (SF-000, the hundred and fortieth build) FREEZE wins over THROW: with INPUT ALWAYS the throw's boost overwrote FREEZE's
         // nought, and new sound went into a frozen loop
         if (throwOn && ! throwOnly && ! freeze) inGainTarget = 1.6f;
+        const float heldTarget = freeze ? 0.0f : 1.0f;      // (SF-000)
         auto* L = io.getWritePointer (0); auto* R = io.getWritePointer (1);
         auto* wl = wet.getWritePointer (0); auto* wr = wet.getWritePointer (1);
         const float g = 1.0f + drive * 3.0f, invG = 1.0f / g;
@@ -404,7 +405,10 @@ public:
                 upF[0].up (fl, a0, a1); fl = dnF[0].down (satF (a0), satF (a1));
                 upF[1].up (fr, a0, a1); fr = dnF[1].down (satF (a0), satF (a1));
             }
-            const float il = L[i] * inGain, ir = R[i] * inGain;
+            float il = L[i] * inGain, ir = R[i] * inGain;
+            // (SF-000) a lane thrown in, after the INPUT gate; FREEZE keeps it out as it keeps the rest
+            heldG += 0.002f * (heldTarget - heldG);
+            if (c.heldL != nullptr) { il += c.heldL[i] * heldG; ir += c.heldR[i] * heldG; }
             float w0, w1;
             if (ping) { w0 = 0.5f * (il + ir) + fr; w1 = fl; }
             else      { w0 = il + fl; w1 = ir + fr; }
@@ -460,6 +464,7 @@ private:
     Pocket pocket;
     juce::AudioBuffer<float> wet;
     float curDelay = -1, inGain = 1.0f, wowPhase = 0, osDelay = 0.0f, freezeX = 0.0f, snapX = 0.0f, snapTo = 0.0f;
+    float heldG = 1.0f;     // (SF-000) the held input's gate: shut by FREEZE
     DryRamp dryRamp;
     std::atomic<float> disp { 0 };
 };
@@ -526,6 +531,7 @@ public:
         static const double preB[] = { 0.0, 1.0 / 16, 0.125, 0.25, 0.5, 1.0 };
         const float preS = (float) (preB[juce::jlimit (0, 5, c.ci (PREDELAY))] * c.samplesPerBeat());
         for (auto& f : lo) f.setHz (c.v (LOCUT), sr);
+        for (auto& f : loH) f.setHz (c.v (LOCUT), sr);      // (SF-000)
         static const double gB[] = { 0.25, 0.5, 1.0, 2.0 };
         const int gateLen = (int) (gB[juce::jlimit (0, 3, c.ci (GATETIME))] * c.samplesPerBeat());
         const bool gated = c.b (GATED), throwOnly = c.ci (INPUT) == 1;
@@ -536,7 +542,17 @@ public:
         for (int i = 0; i < n; ++i)
         {
             inGain += 0.002f * (inTarget - inGain);
-            pre[0].push (lo[0].hp (L[i]) * inGain); pre[1].push (lo[1].hp (R[i]) * inGain);
+            if (c.heldL != nullptr)
+            {
+                // (SF-000) a lane thrown in, after the INPUT gate, through its own LO CUT; FREEZE keeps it out
+                heldG += 0.002f * ((freeze ? 0.0f : 1.0f) - heldG);
+                pre[0].push (lo[0].hp (L[i]) * inGain + loH[0].hp (c.heldL[i]) * heldG); pre[1].push (lo[1].hp (R[i]) * inGain + loH[1].hp (c.heldR[i]) * heldG);
+            }
+            else
+            {
+                heldG += 0.002f * ((freeze ? 0.0f : 1.0f) - heldG);
+                pre[0].push (lo[0].hp (L[i]) * inGain); pre[1].push (lo[1].hp (R[i]) * inGain);
+            }
             const float il = preS > 1 ? pre[0].read (preS) : pre[0].tap (0), ir = preS > 1 ? pre[1].read (preS) : pre[1].tap (0);
             float ol, orr;
             fdn.tick (il, ir, ol, orr, freeze);
@@ -576,10 +592,11 @@ private:
     DryRamp dryRamp;
     DelayLine pre[2], dry[2];
     OnePole lo[2];
+    OnePole loH[2];     // (SF-000) the held input's LO CUT
     Pocket pocket;
     Follower dryFol, onsetFast, onsetSlow;
     juce::AudioBuffer<float> wet;
-    float inGain = 1.0f, gateZ = 0.0f;
+    float inGain = 1.0f, gateZ = 0.0f, heldG = 1.0f;
     int gateCount = 0;
 };
 ModulePtr makeREVERB() { return std::make_unique<ReverbModule>(); }

@@ -2313,12 +2313,17 @@ the stack on knob 5 (TOUR).
 - **MASTER** is always under the two lanes: TAPE, COMP (C: the rest of the compressor), LIMIT, GAIN,
   CLIP, TRIM, POCKETS, FINISH, FAULT and the loudness; the drum bus's four (C: its CONFIG).
 - **SNAPSHOTS** is under MASTER, centred between the two banks as the PBF4 sits between the two
-  EN16s, laid out like it: four strips, each a pot (stack knobs 1 to 4), a button (FILL LEFT, DUB
-  THROW, SPACE THROW, FILL RIGHT) and a fader (the four macros). FILL LEFT and FILL RIGHT, held on
-  the screen, fill that bank's lane; the throws are still to come. The six stack knobs the PBF4 has
+  EN16s, laid out like it: pots at the top (stack knobs 1 to 4), faders in the middle (the four
+  macros), buttons at the bottom (FILL LEFT, DUB THROW, SPACE THROW, FILL RIGHT, each held on the
+  screen as on the PBF4). The six stack knobs the PBF4 has
   not (the E16's) stand three each side. Under them CUE, LOAD, LIBRARY, MACROS and ARRANGE.
 - **Each bank has its own sequencer**, half the strip: its lane, its keys, its sixteen steps and the
   generator. A press in one makes its lane the active one; each shows its own lane's playing step.
+  A step dragged right draws its gate a step of gate per step of the hand, over the steps after it
+  as a tie.
+- **Both sides are live at once**: each CONFIG's EQ graph, its display and what its EQ costs move
+  as the lanes play, whichever side was touched last. (GROOVE's view is one side's at a time.)
+- **MIX** on the MASTER strip opens the mixer in RIGHT's CONFIG.
 - **RIGHT on MASTER** (from an EF44's MASTER press) shows the returns in its column, and its CONFIG
   is the mix.
 - Over each panel a tag says whose it is and what its EN16 is playing (PERFORM, or CONFIG 2A).
@@ -2347,12 +2352,17 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   with RUN held a second is STOP AND PANIC. On MASTER, MUTE, FILL and NOTE REC do nothing and say
   so. **VIEW** puts the EN16 on its bank's CONFIG panel, four by four, a group at a time (the panel
   turns to it, and its label says which: CONFIG 2A); **PAGE PREV** and **PAGE NEXT** go through the
-  groups; VIEW again is PERFORM. Neither panel ever shuts for it. The rest (the CUE keys, TAKE,
-  LIVE INPUT) light dim red: still to come.
+  groups; VIEW again is PERFORM. Neither panel ever shuts for it. **LIVE INPUT** (the hundred and
+  forty-fifth build) turns the lane's notes in from outside on or off; lit while they come through.
+  The rest (the CUE keys, TAKE) light dim red: still to come.
 - **The PBF4**: its pots are the first four stack knobs, its faders the four macros, both picked
   up. Its outer buttons are FILL for LEFT's lane and RIGHT's, each held by its own button: the
-  lane is the one it was pressed on, whatever is selected by the time it is let go. The two
-  throws are still to come.
+  lane is the one it was pressed on, whatever is selected by the time it is let go. The inner two
+  are **DUB THROW** (LEFT's lane into DUB) and **SPACE THROW** (RIGHT's lane into SPACE), held the
+  same way. A throw puts that one lane into the return at full send, whatever its SEND knob says
+  (the knob is not touched, so a snapshot never keeps a throw); the other lanes' sends stay as they
+  are. With the return on THROW ONLY, the thrown lane alone gets in. FREEZE keeps it out. With
+  RIGHT on MASTER, SPACE THROW does nothing and is unlit.
 - **Each module holds its role while it answers.** Two seconds of silence and SF-000 lets go of
   whatever it held and waits for it to say hello again; another module claiming a role that is
   taken is refused. Nothing else from the Grid's input is played, so its traffic never reaches a
@@ -2367,6 +2377,19 @@ Open SETUP to see what is connected. Nothing needs choosing.
   Grid's faders (the hundred and forty-second build; before it RUMBLE was 7 and BASS 6, and the hats,
   CLAP and PERC one lower). The OXI project in `controllers/oxi-one` is on these channels. Notes and the lane's own steps sound
   together; **M** in the sequencer strip mutes a lane's own steps, so only the One plays it.
+- **LIVE INPUT** (the hundred and forty-fifth build, **LIVE** at the right of each sequencer half,
+  and press 12 on an EN16): whether a lane's notes in from outside sound. Off, what is held is let
+  go and nothing more comes through. **NOTE REC** turns it on as it arms; a kept take turns it off
+  exactly where the loop starts playing (an arpeggio still running on the OXI does not play over
+  its own loop), and the half says **LOOP: LIVE INPUT OFF**. Press LIVE to play over the loop
+  again. A take given up, empty or undone puts LIVE INPUT back as it was. Under each half NOTE REC
+  says what it is doing: ARMED (and how many steps to go), RECORDING 5 / 16, KEPT, EMPTY,
+  CANCELLED, BUSY, UNDONE.
+- **NOTES IN** in SETUP: **LANE CHANNELS** (as above), or **FOLLOW REC ON** one channel (12 to 16;
+  12 suits an OXI track no lane uses). FOLLOW's notes go to the lane NOTE REC is taking, pinned as
+  it arms; outside a take, to the lane whose LIVE was last pressed. A note's release goes where the
+  note went. While a take has them, LIVE on another lane says BUSY. The lanes' own channels still
+  play their lanes.
 - **LATENCY** in SETUP is how long SF-000 takes from a note arriving to its sound, to a
   tenth of a millisecond, and what it is made of: the wait for a buffer, the way out through the
   interface, and 4 ms inside (the limiter's look-ahead). About 10 ms at 128 samples, less at 64. It

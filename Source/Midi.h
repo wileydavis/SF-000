@@ -162,6 +162,12 @@ public:
     // LANE OUT (the hundred and twenty-seventh build): when a lane's notes go out, against its own sound (positive: later),
     // for this machine's gear (midi.json). Which device each lane's go to is the session's (Session::laneOut): told here
     // by name, and found among the outputs as they come and go.
+    // (the hundred and forty-fifth build) NOTES IN, the spec's 8.3: FIXED (0), every lane on its own number's channel, as
+    // always; or FOLLOW on one channel (12 to 16), whose notes go to the lane NOTE REC is taking (pinned as it arms), or
+    // outside a take the lane LIVE INPUT last named. A note's release goes where its start went, whatever has changed since.
+    int followChannel() const                   { return followCh.load(); }
+    void setFollowChannel (int ch);
+    bool followIn (const juce::MidiMessage&);   // (a message from a device: FOLLOW's channel's, sent on; true if it was)
     float outTrim() const                       { return outTrimMs; }
     void setOutTrim (float ms);
     void setLaneDevices (const std::array<juce::String, kLanes>& names);
@@ -241,6 +247,8 @@ private:
     Session& ses;
     const bool useDevices;
     bool clockWanted = true, followWanted = false, beatWanted = false;
+    std::atomic<int> followCh { 0 };            // (NOTES IN: 0 FIXED, else FOLLOW on this channel)
+    std::array<std::atomic<int>, 128> followDest {};      // where each note held on the follow channel went (-1 nowhere: kept + 1)
     float leadMs = 0.0f, trimMs = 0.0f;
     mutable juce::SpinLock clockSrcLock;
     const void* clockSrc = nullptr;
