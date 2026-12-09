@@ -14238,9 +14238,10 @@ static int uiTest()
             const float mid = eg.shown (dens), to = eg.target (dens);
             const bool going = eg.isGliding (dens);
             for (int i = 0; i < 600; ++i) eg.render (bg);                 // past two bars
-            check (set == "2 BARS" && to > d0 + 0.2f && going && mid > d0 + 0.02f && mid < to - 0.02f && std::abs (eg.shown (dens) - to) < 1e-4f,
-                   (juce::String (running == 1 ? "running" : "stopped") + ": GLIDE at " + set + ", ENERGY turned up on the screen: CLOSED HAT DENSITY is on its way after a second ("
-                    + juce::String (d0, 2) + " > " + juce::String (mid, 2) + " > " + juce::String (to, 2) + ") and there after two bars").toRawUTF8());
+            // (the hundred and forty-seventh build: a hand on a snapshot knob is heard at once, whatever GLIDE is)
+            check (set == "2 BARS" && to > d0 + 0.2f && ! going && std::abs (mid - to) < 1e-4f && std::abs (eg.shown (dens) - to) < 1e-4f,
+                   (juce::String (running == 1 ? "running" : "stopped") + ": GLIDE at " + set + ", ENERGY turned up on the screen: CLOSED HAT DENSITY is there at once ("
+                    + juce::String (d0, 2) + " > " + juce::String (mid, 2) + " of " + juce::String (to, 2) + "), not gliding").toRawUTF8());
 
             // a knob under the hand travels too: the kick's PUNCH, and a knob of the lead's delay
             sg.activeLane = 7;
@@ -14666,6 +14667,9 @@ static int uiTest()
                 // A stack knob (5 to 12, 14, 15). CUE out: a turn morphs the set itself, from wherever it is toward the next snapshot the way
                 // the knob is going, and never jumps. CUE lit: a turn chooses in the headphones, and a press takes the set there.
                 const int k = 11, bassLane = cut / cx::kPerLane;
+                // (the hundred and forty-seventh build: OFF at the bottom, the snapshots above it. A place x of the way along
+                // n of them, first to last, is at P (n, x))
+                auto P = [] (int n, float x) { return (1.0f + x * (float) (n - 1)) / (float) n; };
                 auto& kn = s2.knobs[(size_t) k];
                 const auto knobWas = kn;
                 const bool notTaught = (s2.learnBegin (k), s2.learning < 0);
@@ -14679,14 +14683,15 @@ static int uiTest()
                 const bool held = s2.stackAdd (k, ta) && s2.stackAdd (k, tb) && s2.stackAdd (k, tc) && ! s2.stackAdd (3, ta) && s2.knobLive (k) && s2.knobs[3].snaps.empty()
                                   && ! s2.stackAdd (12, ta) && ! s2.stackAdd (15, ta) && ! s2.knobLive (12) && Session::isStack (13) && Session::isStack (14);      // (13 and 16 are no knob of the module)
                 // from somewhere that is none of them: the first of the turn moves it a little, toward the one ahead
+                s2.userSet (cx::kSnap + k, P (3, 0.0f));                            // (on the first's place)
                 s2.userSet (cut, 0.10f);
-                s2.userSet (cx::kSnap + k, 0.05f);                                  // (a tenth of the way to the second one's place, half way round)
+                s2.userSet (cx::kSnap + k, P (3, 0.05f));                           // (a tenth of the way to the second one's place)
                 const bool noJump = std::abs (at (cut) - (0.10f + (0.75f - 0.10f) * 0.1f)) < 1e-4f && kn.picked == 0;
-                s2.userSet (cx::kSnap + k, 0.5f);
+                s2.userSet (cx::kSnap + k, P (3, 0.5f));
                 const bool onSecond = std::abs (at (cut) - 0.75f) < 1e-5f && kn.picked == tb;
-                s2.userSet (cx::kSnap + k, 0.75f);
+                s2.userSet (cx::kSnap + k, P (3, 0.75f));
                 const bool between = std::abs (at (cut) - 0.625f) < 1e-4f && kn.picked == 0;
-                s2.userSet (cx::kSnap + k, 0.6f);                                   // (turned back: toward the one it left, three fifths of what is left of the way)
+                s2.userSet (cx::kSnap + k, P (3, 0.6f));                            // (turned back: toward the one it left, three fifths of what is left of the way)
                 const bool turnedBack = std::abs (at (cut) - 0.70f) < 1e-4f;
                 s2.userSet (cx::kSnap + k, 1.0f);
                 const bool onThird = std::abs (at (cut) - 0.50f) < 1e-5f && kn.picked == tc;
@@ -14694,7 +14699,7 @@ static int uiTest()
                 // clip), and what the macro knob adds is its to take away again (let down, the knob goes under the snapshot)
                 s2.turnSnapKnob (0, 1.0f);
                 const float withEnergy = at (cut);
-                s2.userSet (cx::kSnap + k, 0.5f);
+                s2.userSet (cx::kSnap + k, P (3, 0.5f));
                 const bool onIt = std::abs (at (cut) - 0.75f) < 1e-4f;
                 s2.turnSnapKnob (0, 0.0f);
                 const bool under = onIt && withEnergy > 0.50f + 1e-3f && std::abs (at (cut) - juce::jmax (0.0f, 0.75f - (withEnergy - 0.50f))) < 1e-4f;
@@ -14703,7 +14708,7 @@ static int uiTest()
                 s2.recall (ta);
                 s2.userSet (cx::kSnap + k, 0.0f);
                 s2.stackLanes (k, 1, Session::kAllLanes & ~(1u << bassLane));
-                s2.userSet (cx::kSnap + k, 0.5f);
+                s2.userSet (cx::kSnap + k, P (3, 0.5f));
                 const bool lanesKept = std::abs (at (cut) - 0.25f) < 1e-5f && kn.picked == tb;
                 s2.userSet (cx::kSnap + k, 1.0f);
                 const bool lanesThen = std::abs (at (cut) - 0.50f) < 1e-5f;
@@ -14711,7 +14716,7 @@ static int uiTest()
                 // CUE lit: the set is not touched; the one the knob comes to is in the headphones; a press takes the set to it
                 std::vector<float> was; for (int i = 0; i < cx::kRetMS; ++i) was.push_back (e2.target (i));
                 s2.setStackCue (true);
-                s2.userSet (cx::kSnap + k, 0.5f);
+                s2.userSet (cx::kSnap + k, P (3, 0.5f));
                 std::vector<float> chosen; for (int i = 0; i < cx::kRetMS; ++i) chosen.push_back (e2.target (i));
                 const bool chooses = chosen == was && s2.pickAt (k) == tb && kn.picked == tb && (s2.cueing() == tb || ! s2.clipFile (tb).existsAsFile());
                 // MOTION on it still swings what it holds, about where it stood when CUE was lit (the top of its turn), wherever it is turned to choose
@@ -14724,12 +14729,12 @@ static int uiTest()
                 const bool motion = s2.motionOn (k) != 0 && push > 0.05f && knobOff == 0.0f;
                 s2.userSet (cx::mot (0, 0), 0.0f); s2.userSet (cx::mot (0, 3), 0.5f);
                 s2.pressSnapKnob (k);
-                const bool onPlace = s2.baseId == tb && std::abs (at (cut) - 0.75f) < 1e-5f && std::abs (at (cx::kSnap + k) - 0.5f) < 1.0e-6f && s2.cueing() == 0;
+                const bool onPlace = s2.baseId == tb && std::abs (at (cut) - 0.75f) < 1e-5f && std::abs (at (cx::kSnap + k) - P (3, 0.5f)) < 1.0e-6f && s2.cueing() == 0;
                 // pressed between two: the set goes to what lies that far between them, and the knob stays where it was left
-                s2.userSet (cx::kSnap + k, 0.25f);                                  // (half way from the first, whose cutoff is 0.25, to the second, whose is 0.75)
+                s2.userSet (cx::kSnap + k, P (3, 0.25f));                           // (half way from the first, whose cutoff is 0.25, to the second, whose is 0.75)
                 const bool hearsFirstOrSecond = s2.pickAt (k) == ta || s2.pickAt (k) == tb;
                 s2.pressSnapKnob (k);
-                const bool pressed = onPlace && hearsFirstOrSecond && s2.baseId == 0 && kn.picked == 0 && std::abs (at (cut) - 0.50f) < 1e-5f && std::abs (at (cx::kSnap + k) - 0.25f) < 1.0e-6f && s2.cueing() == 0;
+                const bool pressed = onPlace && hearsFirstOrSecond && s2.baseId == 0 && kn.picked == 0 && std::abs (at (cut) - 0.50f) < 1e-5f && std::abs (at (cx::kSnap + k) - P (3, 0.25f)) < 1.0e-6f && s2.cueing() == 0;
                 // chosen and not pressed: CUE out leaves the knob where it was left, and nothing has moved
                 s2.userSet (cx::kSnap + k, 0.8f);
                 s2.setStackCue (false);
@@ -14740,10 +14745,10 @@ static int uiTest()
                 s2.pressSnapKnob (Session::kCueKnob);
                 // CUE out, a press: the set goes to what the knob's place says, wherever it had got to. Between two: that far
                 // between them. On a snapshot's place: that snapshot, notes and all. The knob is not moved by either.
-                s2.userSet (cx::kSnap + k, 0.9f);
+                s2.userSet (cx::kSnap + k, P (3, 0.9f));
                 s2.userSet (cut, 0.10f);
                 s2.pressSnapKnob (k);
-                const bool blended = s2.baseId == 0 && std::abs (at (cut) - (0.75f + (0.50f - 0.75f) * 0.8f)) < 1e-4f && std::abs (at (cx::kSnap + k) - 0.9f) < 1.0e-6f;
+                const bool blended = s2.baseId == 0 && std::abs (at (cut) - (0.75f + (0.50f - 0.75f) * 0.8f)) < 1e-4f && std::abs (at (cx::kSnap + k) - P (3, 0.9f)) < 1.0e-6f;
                 s2.userSet (cx::kSnap + k, 1.0f);
                 s2.userSet (cut, 0.10f);
                 s2.pressSnapKnob (k);
@@ -14783,42 +14788,42 @@ static int uiTest()
                     const auto rv = s2.take();
                     s2.finishTakes (true);
                     kn.clearSnaps();
-                    for (auto id : { dry, d1, d2, rv }) s2.stackAdd (k, id);          // (their places: 0, a third, two thirds, the top)
+                    for (auto id : { dry, d1, d2, rv }) s2.stackAdd (k, id);          // (their places: a quarter, a half, three quarters, the top)
                     const bool mixes = Session::mixCellOf (0) == 6 && Session::mixCellOf (1) == 6 && Session::mixCellOf (-1) < 0;      // (the hundred and sixth build: MIX seventh on every insert)
                     auto pressAt = [&] (float v) { s2.setStackCue (true); s2.userSet (cx::kSnap + k, v); s2.pressSnapKnob (k); s2.setStackCue (false); };
                     // pressed between two (CUE lit, so that the turn to the place changes nothing by itself)
                     s2.recall (dry);
-                    pressAt (1.0f / 6.0f);                                      // half way from dry to the first DELAY: the DELAY, at half its MIX
+                    pressAt (P (4, 1.0f / 6.0f));                                      // half way from dry to the first DELAY: the DELAY, at half its MIX
                     const bool fromDry = e2.insertType (L, 0) == 0 && std::abs (mixNow() - 0.3f) < 1e-4f && std::abs (e2.target (dlyFb) - 0.2f) < 1e-4f;
-                    pressAt (0.5f);                                             // half way between the two DELAYs: every knob of it half way
+                    pressAt (P (4, 0.5f));                                             // half way between the two DELAYs: every knob of it half way
                     const bool sameOne = e2.insertType (L, 0) == 0 && std::abs (mixNow() - 0.4f) < 1e-4f && std::abs (e2.target (dlyFb) - 0.5f) < 1e-4f;
-                    pressAt (2.0f / 3.0f + 0.25f / 3.0f);                       // a quarter of the way from the second DELAY to the REVERB: the DELAY, its MIX half down
+                    pressAt (P (4, 2.0f / 3.0f + 0.25f / 3.0f));                       // a quarter of the way from the second DELAY to the REVERB: the DELAY, its MIX half down
                     const bool firstHalf = e2.insertType (L, 0) == 0 && std::abs (mixNow() - 0.1f) < 1e-4f && std::abs (e2.target (dlyFb) - 0.8f) < 1e-4f;
-                    pressAt (2.0f / 3.0f + 0.75f / 3.0f);                       // three quarters: the REVERB, its MIX half up
+                    pressAt (P (4, 2.0f / 3.0f + 0.75f / 3.0f));                       // three quarters: the REVERB, its MIX half up
                     const bool secondHalf = e2.insertType (L, 0) == 1 && std::abs (mixNow() - 0.2f) < 1e-4f;
-                    pressAt (0.0f);                                             // on dry's place: dry, whole
+                    pressAt (P (4, 0.0f));                                             // on dry's place: dry, whole
                     const bool backDry = e2.insertType (L, 0) == -1 && s2.baseId == dry;
                     // CUE out, turned: the rack goes with the sound, and nothing jumps
-                    s2.userSet (cx::kSnap + k, 1.0f / 60.0f);                    // (a twentieth of the way to the DELAY: it is in, almost silent)
+                    s2.userSet (cx::kSnap + k, P (4, 1.0f / 60.0f));                    // (a twentieth of the way to the DELAY: it is in, almost silent)
                     const bool comesIn = e2.insertType (L, 0) == 0 && std::abs (mixNow() - 0.03f) < 1e-4f;
-                    s2.userSet (cx::kSnap + k, 1.0f / 6.0f);
+                    s2.userSet (cx::kSnap + k, P (4, 1.0f / 6.0f));
                     const bool halfIn = std::abs (mixNow() - 0.3f) < 1e-4f && std::abs (e2.target (dlyFb) - 0.2f) < 1e-4f;
-                    s2.userSet (cx::kSnap + k, 1.0f / 12.0f);                    // turned back: half of what is left of the way to dry
+                    s2.userSet (cx::kSnap + k, P (4, 1.0f / 12.0f));                    // turned back: half of what is left of the way to dry
                     const bool backsOff = e2.insertType (L, 0) == 0 && std::abs (mixNow() - 0.15f) < 1e-4f;
-                    s2.userSet (cx::kSnap + k, 0.0f);
+                    s2.userSet (cx::kSnap + k, P (4, 0.0f));
                     const bool goesOut = e2.insertType (L, 0) == -1;
-                    s2.userSet (cx::kSnap + k, 1.0f / 3.0f); s2.userSet (cx::kSnap + k, 0.5f);
+                    s2.userSet (cx::kSnap + k, P (4, 1.0f / 3.0f)); s2.userSet (cx::kSnap + k, P (4, 0.5f));
                     const bool between = e2.insertType (L, 0) == 0 && std::abs (mixNow() - 0.4f) < 1e-4f && std::abs (e2.target (dlyFb) - 0.5f) < 1e-4f;
-                    s2.userSet (cx::kSnap + k, 2.0f / 3.0f);
-                    s2.userSet (cx::kSnap + k, 2.0f / 3.0f + 0.25f / 3.0f);      // toward the REVERB: the DELAY's MIX comes down, to be nothing at half way
+                    s2.userSet (cx::kSnap + k, P (4, 2.0f / 3.0f));
+                    s2.userSet (cx::kSnap + k, P (4, 2.0f / 3.0f + 0.25f / 3.0f));      // toward the REVERB: the DELAY's MIX comes down, to be nothing at half way
                     const bool down = e2.insertType (L, 0) == 0 && std::abs (mixNow() - 0.1f) < 1e-4f;
-                    s2.userSet (cx::kSnap + k, 2.0f / 3.0f + 0.75f / 3.0f);      // past half way: the REVERB has the slot, half up
+                    s2.userSet (cx::kSnap + k, P (4, 2.0f / 3.0f + 0.75f / 3.0f));      // past half way: the REVERB has the slot, half up
                     const bool up = e2.insertType (L, 0) == 1 && std::abs (mixNow() - 0.2f) < 1e-4f;
                     s2.userSet (cx::kSnap + k, 1.0f);
                     const bool there = e2.insertType (L, 0) == 1 && std::abs (mixNow() - 0.4f) < 1e-4f;
                     // a snapshot that does not take the bass leaves the bass's rack alone, pressed or turned
                     s2.stackLanes (k, 2, Session::kAllLanes & ~(1u << L));
-                    s2.userSet (cx::kSnap + k, 0.8f);
+                    s2.userSet (cx::kSnap + k, P (4, 0.8f));
                     const bool laneOut = e2.insertType (L, 0) == 1 && std::abs (mixNow() - 0.4f) < 1e-4f;
                     s2.stackLanes (k, 2, Session::kAllLanes);
                     const bool all = mixes && fromDry && sameOne && firstHalf && secondHalf && backDry && comesIn && halfIn && backsOff && goesOut && between && down && up && there && laneOut;
@@ -15209,13 +15214,14 @@ static int uiTest()
             s6.finishTakes (true);
             s6.knobs[4].name = "STACK"; s6.knobs[4].add (low); s6.knobs[4].add (id);
             s6.turnSnapKnob (0, 1.0f);                                  // ENERGY up again: 0.3 on the bass's knob
-            s6.turnSnapKnob (4, 0.0f); s6.turnSnapKnob (4, 0.02f); s6.turnSnapKnob (4, 0.0f);
+            // (the hundred and forty-seventh build: OFF at the bottom; the two at a half and the top)
+            s6.turnSnapKnob (4, 0.5f); s6.turnSnapKnob (4, 0.52f); s6.turnSnapKnob (4, 0.5f);
             const bool onLow = near (sounds (cut), 0.20f);
-            s6.turnSnapKnob (4, 0.5f);
+            s6.turnSnapKnob (4, 0.75f);
             const bool between = near (sounds (cut), 0.45f);
             s6.turnSnapKnob (4, 1.0f);
             const bool onHigh = near (sounds (cut), 0.70f);
-            s6.turnSnapKnob (4, 0.5f); s6.pressSnapKnob (4);
+            s6.turnSnapKnob (4, 0.75f); s6.pressSnapKnob (4);
             const bool pressed = near (sounds (cut), 0.45f);
             check (pushed && holds && sameAtOnce && sameHalfUp && underIt && sameAtRest && partOnly && onLow && between && onHigh && pressed,
                    "a snapshot put back is what sounded when it was taken, whatever the macro knobs add now: taken with ENERGY up and recalled at once nothing moves (it was pushed twice); recalled with ENERGY half up or at rest "
