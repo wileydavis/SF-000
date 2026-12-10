@@ -2423,13 +2423,15 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
 - **An EN16** plays its bank's lane: the lane's twelve panel knobs in their places, then SEND B,
   LOW, MID, HIGH. SEND B, LOW and MID held down and turned are the lane's three inserts' MIX. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the
   drum bus, GLIDE and TEMPO (not while an outside clock has the tempo). The presses are the same on
-  every page: RUN/STOP, SNAPSHOT, MORPHS CUE/LIVE, FINE (held: a tenth), MUTE, FILL (held), SET REC
-  (held 0.7 s), NOTE REC (tap: arm, give up, finish; **held: a take that goes round** for as long
+  every page, by encoder: 1 **GLIDE** (pressed, the encoder turns GLIDE, lit amber, until it is
+  pressed again, as the E16's knob 1; held down and turned, GLIDE too), 2 SNAPSHOT, 3 and 4
+  PREVIOUS and NEXT CUE, 5 MORPHS CUE/LIVE, **6 RUN/STOP** (the hundred and forty-ninth build;
+  before it, encoder 1's), 7 TAKE CUE, 8 FINE (held: a tenth), 9 MUTE, 10 FILL (held), 11 SET REC
+  (held 0.7 s), 12 LIVE INPUT, 13 VIEW, 14 and 15 PAGE PREV and NEXT, 16 NOTE REC (tap: arm, give up, finish; **held: a take that goes round** for as long
   as it is held, each turn you play into replacing the last, a turn left empty changing nothing;
   let go, it ends at the end of the turn you are playing into, or at once if you have played
   nothing in it yet; FINE held and a tap: give up the take, or undo the last one kept). FINE held
-  with RUN held a second is STOP AND PANIC. **Encoder 1 held down and turned is GLIDE** (on any
-  page; let go after a turn, it does not RUN or STOP). A knob whose sound is still gliding is
+  with RUN (encoder 6) held a second is STOP AND PANIC. A knob whose sound is still gliding is
   green on the EN16. On MASTER, MUTE, FILL and NOTE REC do nothing and say
   so. **VIEW** puts the EN16 on its bank's CONFIG panel, four by four, a group at a time (the panel
   turns to it, and its label says which: CONFIG 2A); **PAGE PREV** and **PAGE NEXT** go through the

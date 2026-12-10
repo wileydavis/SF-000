@@ -200,7 +200,7 @@ void Grid::service (juce::uint32 nowMs)
         if (! L.ready) continue;
         // presses held to their threshold
         if (bankOfRole (r) >= 0)
-            for (int e : { 0, 10, 15 })
+            for (int e : { kRunPress, 10, 15 })
             {
                 auto& c = L.ctl[(size_t) e];
                 if (c.down && ! c.fired && ! c.turned) bankHeld (r, e);
@@ -577,7 +577,7 @@ void Grid::bankTurn (int r, int e, int delta)
     const bool fine = hands[(size_t) b].fineBy != 0;
     // (the hundred and forty-eighth build) encoder 1 held down and turned: GLIDE, on any page (its press, let go after a turn,
     // does not RUN or STOP). "need the ability to adjust glide via banks knobs 1 press like with the e16"
-    if (c.down && e == 0) { nudge (cx::kGlide, delta, r, e, fine); return; }
+    if (e == 0 && (c.down || hands[(size_t) b].glide)) { nudge (cx::kGlide, delta, r, e, fine); return; }    // (and while it is GLIDE)
     if (ses.banks[(size_t) b].config) { configTurn (r, e, delta, fine); return; }
     const int target = ses.banks[(size_t) b].target;
     if (target >= 0 && target < kLanes)
@@ -622,7 +622,7 @@ void Grid::bankPress (int r, int e, bool down)
             if (down && master) { refused (r, e); return; }
             if (! master) engine.fillHoldLane (c.target, down, ownerOf (r, e));
             return;
-        case 5: case 10: return;                // (nothing; SET REC is a hold)
+        case 10: return;                        // (nothing; SET REC is a hold)
         case 15:
             // (the hundred and forty-eighth build) NOTE REC held: the take going round ends as it is let go
             if (! down && c.loopTake != 0) { engine.recFinish (c.loopTake); c.loopTake = 0; return; }
@@ -632,7 +632,10 @@ void Grid::bankPress (int r, int e, bool down)
     if (down || c.turned || c.fired) return;    // the rest act as they are let go, if not turned or held
     switch (e)
     {
-        case 0: engine.setRunning (! engine.isRunning()); break;
+        // (the hundred and forty-ninth build) encoder 1's press: GLIDE, as the E16's knob 1 is: pressed, the encoder turns
+        // GLIDE (lit amber) until it is pressed again. "a press of encoder 1 stops transport, not initiate glide adjustment"
+        case 0: hands[(size_t) b].glide = ! hands[(size_t) b].glide; break;
+        case kRunPress: engine.setRunning (! engine.isRunning()); break;        // RUN/STOP: encoder 6's press
         case 1: ses.take(); break;
         case 4: ses.setStackCue (! ses.stackCue); break;
         // (the hundred and forty-sixth build) PREVIOUS CUE, NEXT CUE: the prepared CUE STACK's one before or after, in the
@@ -701,7 +704,7 @@ void Grid::bankHeld (int r, int e)
     const int b = bankOfRole (r);
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     const auto held = now - c.downAt;
-    if (e == 0)
+    if (e == kRunPress)
     {
         // FINE held, and RUN held a second: STOP AND PANIC
         if (hands[(size_t) b].fineBy == 0 || held < (juce::uint32) kPanicMs) return;
@@ -914,6 +917,7 @@ std::pair<int, int> Grid::want (int r, int e) const
         default: break;
     }
     // the value the encoder turns (encoder 1 held: GLIDE, which it turns then)
+    if (e == 0 && hands[(size_t) b].glide) return { stSelLeft, 0 };          // (GLIDE: amber, a mode chosen)
     if (e == 0 && leases[(size_t) r].ctl[0].down) return { stLevel, level (engine.target (cx::kGlide), 4, 40) };
     float v = 0.0f;
     if (ses.banks[(size_t) b].config)

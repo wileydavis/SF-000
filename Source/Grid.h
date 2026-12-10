@@ -38,6 +38,7 @@ namespace gridcodec
 class Grid
 {
 public:
+    static constexpr int kRunPress = 5;             // (the hundred and forty-ninth build) RUN/STOP: encoder 6's press (encoder 1's is GLIDE)
     static constexpr int kInsMixEnc = 12;           // SEND B, LOW, MID: held and turned, inserts 1, 2, 3's MIX
     Grid (Engine&, Session&);
 
@@ -116,7 +117,7 @@ private:
     juce::Random rnd;
 
     // the banks' own: FINE held, the last turn (a selection waits for 200 ms of quiet), a selection waiting
-    struct BankHand { int fineBy = 0; juce::uint32 lastTurn = 0; int pending = -1; };
+    struct BankHand { int fineBy = 0; juce::uint32 lastTurn = 0; int pending = -1; bool glide = false; };     // (glide: encoder 1 is GLIDE, the hundred and forty-ninth build)
     std::array<BankHand, Session::kBanks> hands;
 
     Engine& engine;

@@ -7523,6 +7523,18 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        finished first, or, with nothing played in it yet, it ends at once with the last turn played. A tap is as before.
      - *Mine:* what holding did (give up the take, undo the last kept) is now FINE held and a tap.
 
+## Encoder 1 is GLIDE; RUN/STOP on encoder 6 (Dec 9): the hundred and forty-ninth build
+
+836. **You**, Dec 9: "I have the latest module configs but I still get no green light on the EN16s when gliding, and a press
+     of encoder 1 stops transport, not initiate glide adjustment."
+     - Encoder 1's press is GLIDE, as the E16's knob 1: pressed, the encoder turns GLIDE until pressed again (lit amber,
+       a mode chosen). Held and turned is still GLIDE.
+     - *Mine:* RUN/STOP moves to encoder 6's press, the one press that did nothing; STOP AND PANIC is FINE held with
+       encoder 6 held a second.
+     - The green: checked again with made-up modules (a lane's knob turned with GLIDE on is green on its EN16), and it was
+       in Build 148, not 147c. *Mine:* the window's title now says the build (SF-000 (BUILD 149)), so which one is running
+       can be seen.
+
 ## Not verified
 
 - **GLIDE on the Grid and NOTE REC going round (835)** are checked with made-up modules and notes played into the engine;

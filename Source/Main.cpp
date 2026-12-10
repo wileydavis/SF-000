@@ -7136,6 +7136,21 @@ static void gridTest (int& bad)
         const float glideWas = e.target (cx::kGlide);
         press (rBankLeft, 40, true); turn (rBankLeft, 0, 3); press (rBankLeft, 40, false);
         const bool glided = e.target (cx::kGlide) > glideWas && e.isRunning() == ranWas;
+        // (the hundred and forty-ninth build) a press of encoder 1: it is GLIDE (amber) until pressed again, as the E16's knob 1;
+        // RUN/STOP is encoder 6's press
+        const float g1 = e.target (cx::kGlide);
+        const float knob0 = e.target (cx::lane (kick, 0));
+        press (rBankLeft, 40, true); press (rBankLeft, 40, false); t += 100; g.service (t);
+        const bool modeLit = g.fedOf (rBankLeft, 0).first == stSelLeft && e.isRunning() == ranWas;
+        turn (rBankLeft, 0, -2);
+        const bool modeTurns = e.target (cx::kGlide) < g1 && std::abs (e.target (cx::lane (kick, 0)) - knob0) < 1.0e-6f;
+        press (rBankLeft, 40, true); press (rBankLeft, 40, false);
+        turn (rBankLeft, 0, 2);
+        const bool modeOff = std::abs (e.target (cx::lane (kick, 0)) - knob0) > 1.0e-6f;
+        press (rBankLeft, 45, true); press (rBankLeft, 45, false);
+        const bool runs = e.isRunning() != ranWas;
+        press (rBankLeft, 45, true); press (rBankLeft, 45, false);
+        const bool glideMode = modeLit && modeTurns && modeOff && runs && e.isRunning() == ranWas;
         ses.userSet (cx::kGlide, 0.6f);
         turn (rBankLeft, 1, 20);                                            // KICK's second knob, over the GLIDE time
         t += 100; g.service (t);
@@ -7151,7 +7166,8 @@ static void gridTest (int& bad)
         move (rMixLeft, 60, 30);
         for (int i = 0; i < 4; ++i) { b.clear(); e.render (b); }
         const bool faderAtOnce = ! e.mixGliding (kick) && std::abs (e.mixFader (kick) - 30.0f / 127.0f) < 1.0e-5f;
-        check (glided && green && faderGlides && faderAtOnce, "encoder 1 held and turned is GLIDE (and no RUN or STOP); a lane's knob turned with GLIDE on glides, green on the EN16, and the PBF4's pot and fader are not; "
+        if (! (glided && glideMode && green && faderGlides && faderAtOnce)) std::printf ("    (glided %d mode %d %d %d %d green %d fader %d %d)\n", (int) glided, (int) modeLit, (int) modeTurns, (int) modeOff, (int) runs, (int) green, (int) faderGlides, (int) faderAtOnce);
+        check (glided && glideMode && green && faderGlides && faderAtOnce, "encoder 1 held and turned is GLIDE (and no RUN or STOP); pressed, it is GLIDE (amber) until pressed again; encoder 6's press is RUN/STOP; a lane's knob turned with GLIDE on glides, green on the EN16, and the PBF4's pot and fader are not; "
                                                               "a mixer's fader glides too (green while its level travels), and with GLIDE off it is there at once");
         ses.userSet (cx::kGlide, glideWas);
     }
@@ -21157,7 +21173,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)
+        : DocumentWindow ("SF-000  (BUILD 149)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
