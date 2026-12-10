@@ -666,6 +666,21 @@ int Session::arrsCopy (const juce::String& name)
     return (int) arrs.size() - 1;
 }
 
+// (the hundred and forty-eighth build) SAVE COPY: kept again under a name of its own, and not put on the page
+int Session::arrsSaveCopy (int index)
+{
+    arrsReady();
+    if (index < 0 || index >= (int) arrs.size()) return -1;
+    KeptArr a;
+    a.id = arrsId();
+    a.name = arrsNamed (arrs[(size_t) index].name, arrs);
+    a.parts = index == arrsIndex() ? arrToVar() : juce::JSON::parse (juce::JSON::toString (arrs[(size_t) index].parts));
+    arrs.push_back (a);
+    touch();
+    if (onChange) onChange();
+    return (int) arrs.size() - 1;
+}
+
 int Session::arrsNew (const juce::String& name)
 {
     arrsReady();

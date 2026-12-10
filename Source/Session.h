@@ -465,6 +465,7 @@ public:
     // first at 1/n, the last at the top (Wiley, Dec 9: "turning it all the way counterclockwise essentially turns it off")
     static float placeOf (int i, int n)  { return n <= 1 ? 1.0f : (float) (i + 1) / (float) n; }
     static constexpr float kKnobOff = 0.6f / 127.0f;        // (the bottom of a turn, to within a click of a controller's pot)
+    mutable std::array<bool, 16> glideSent {};             // (which knobs a glide under way was sent by: knobGliding)
     bool knobGliding (int k) const;                         // what that snapshot knob moves is still gliding to where it was sent
     void takeFromGlide (int k);                             // (a hand on it: what it moves is where it was going, at once)
     int nearest (int k, float v) const;                     // the index (in held) of the snapshot nearest that place of the knob; -1: none
@@ -804,8 +805,8 @@ public:
     // parts, its name, where it stands, which module of the library it is), and MOTION follows it. LOAD makes room so.
     bool knobMove (int from, int to);
     // The rack: stacks kept on the instrument, off the knobs (and those LOAD brought for the library screen).
-    // A stack knob's stack kept under its name: a copy, each snapshot with the parts it takes. One kept here under
-    // that name before is replaced by it. Gives its place among the stacks, or -1.
+    // A stack knob's stack kept: a copy, each snapshot with the parts it takes, as a new stack under a name of its own
+    // (the hundred and forty-eighth build: a name is never written over). Gives its place among the stacks, or -1.
     int stackKeep (int k);
     // A stack of the rack put onto a stack knob: its snapshots, each with its parts, at the end of what the knob
     // holds (a knob that held nothing takes the stack's name too). False: not a stack knob, or no room for them all.
@@ -830,7 +831,11 @@ public:
     // ---- the knobs kept: a collection of macro knobs and stack knobs, each a copy, to put on a place of whatever module is
     // in the chassis. No network is asked.
     std::vector<KeptKnob> keptKnobs;
-    int knobKeep (int k);                                   // that knob, as it is, kept under its name (one of its kind kept under that name before is replaced). Its place, or -1: it holds nothing
+    // That knob, as it is, kept: a new one under a name of its own (SAVE COPY), or, update, written over the knob kept it
+    // came from (keptFrom: UPDATE, named; a knob that came from none is kept new). Its place, or -1: it holds nothing.
+    // (Before the hundred and forty-eighth build a knob of its kind kept under the same name was written over.)
+    int knobKeep (int k, bool update = false);
+    int keptFrom (int k) const;                             // the knob kept that place's knob was put from or last kept as; -1: none
     enum PutSays { putDone, putWrongKind, putHolds, putNothing };
     PutSays knobPut (int index, int k);                     // a kept knob onto that place: only one of the place's kind, and only where the knob holds nothing
     void knobForget (int index);
@@ -852,6 +857,44 @@ public:
     void moduleRename (int index, const juce::String&);
     bool moduleRemove (int index);                          // out of the kept ones. Never the one in the chassis
     juce::String moduleSays (int index) const;              // what it holds, in a line
+    // ---- (the hundred and forty-eighth build) the workbench: what LIBRARY and ARRANGE do with the things they hold, alike
+    // on both. ARCHIVE puts a chip, a stack, a knob kept, a module or an arrangement out of the way of browsing (it is
+    // listed only under ARCHIVED), and changes nothing else: it is whole, still plays, and still is wherever it was used.
+    // Deleting is a separate act, only of a chip that is archived and that nothing uses (USED BY says what does). A
+    // chip can be a FAVOURITE. SAVE COPY makes a new one under a name of its own and does not put it in play; nothing
+    // is ever written over because a name is the same. Kept with the set, by the chips' uids and the things' ids.
+    std::set<juce::int64> favs, chipsArchived;
+    std::set<juce::String> thingsArchived;                  // stacks', knobs kept's, modules', arrangements' ids
+    bool isFav (juce::int64 id) const                       { return favs.count (id) != 0; }
+    bool isArchived (juce::int64 id) const                  { return chipsArchived.count (id) != 0; }
+    bool isArchived (const juce::String& thing) const       { return thing.isNotEmpty() && thingsArchived.count (thing) != 0; }
+    void setFav (juce::int64 id, bool on);
+    void setArchived (juce::int64 id, bool on);
+    void setArchived (const juce::String& thing, bool on);  // (never the module in the chassis or the arrangement on the page)
+    juce::StringArray usedBy (juce::int64 id) const;        // everything that holds the chip, in words: empty when nothing does
+    juce::StringArray usedByThing (const juce::String& thing) const;     // the same, of a stack, a knob kept, a module or an arrangement
+    bool deleteForGood (juce::int64 id, juce::String& why); // a chip archived and used by nothing, gone with its sound. why: what stopped it
+    int keptSaveCopy (int index);                           // a knob kept, again, under a name of its own. Its place, or -1
+    int moduleSaveCopy (int index);                         // a module, kept again under a name of its own, not put in the chassis
+    int arrsSaveCopy (int index);                           // an arrangement, kept again, not put on the page
+    // A CUE STACK prepared from anything with chips in an order (a stack, a knob's pile, a module's knob, an arrangement's
+    // parts): copied, with where it came from, so that changing the source later does not move it.
+    bool prepareCueFrom (const std::vector<CueEntry>&, const juce::String& from, const juce::String& fromId = {});
+    juce::String cueFromId;                                 // the stack, knob kept or arrangement it was prepared from (a knob of the module: none)
+    // (the hundred and forty-eighth build) NOTE REC's lane is the take's: nothing else writes its steps while a take is
+    // armed or under way (a recall's notes, an arrangement's, a stack knob's N, TAKE, the generator, a hand). What would
+    // have is left out of that lane alone, and said (recRefused, the lane: the screen shows RECORDING).
+    bool laneRecHeld (int lane) const;
+    std::atomic<int> recRefusedLane { -1 };
+    std::atomic<juce::uint32> recRefusedAt { 0 };
+    void recRefused (int lane)                              { recRefusedLane = lane; recRefusedAt = juce::Time::getMillisecondCounter(); }
+    // (the hundred and forty-eighth build) the set's own layout version, apart from the snapshots' lists (kListsNow) and
+    // the file's format (kFormat). A set from before it is copied aside for good (session-before-workspace-2.json) the
+    // first time this build opens it, and what moved is said once (migrationNote).
+    static constexpr int kWorkspace = 2;
+    int workspaceWas = kWorkspace;
+    juce::String migrationNote;
+    juce::String workspaceReport() const;
     // ---- the rack and the web library. ONLINE keeps the two the same, each way: a stack kept here goes there (lit for
     // the instrument, off its module), and one made, changed, unlit or removed there is so here. Where both have changed
     // the instrument's stands. Nothing is sent that names a snapshot the library lacks; nothing is taken until every

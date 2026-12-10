@@ -608,6 +608,13 @@ void Session::loadedByHand (Engine::Target t)
 
 void Session::setupByHand (Engine::Target t, const juce::String& id, float v)
 {
+    // (the hundred and forty-eighth build) a fader of the mix, or MASTER, moved by a hand (the screen, a Grid mixer): over the
+    // GLIDE time, as a knob is. "the mix faders don't obey glide"
+    if (t.kind == Engine::kMixPage)
+    {
+        if (const int k = Engine::mixOfId (id); k >= 0) { engine.setMixFader (k, v, glideBeats()); return; }
+        if (id == Engine::kOutputMasterId) { engine.setOutputMaster (v, glideBeats()); return; }
+    }
     // (the gain of an EQ band that is the panel's LOW, MID or HIGH is that knob)
     if (int b = 0, w = 0; t.kind == 0 && Engine::eqId (id, b, w) && w == 2 && Engine::eqKnobOf (b) >= 0) { userSet (cx::lane (t.lane, cx::kEqLow + Engine::eqKnobOf (b)), v); return; }
     const bool loopOn = t.kind == 0 && id == "smp_bars" && v > 0.0f;
@@ -713,6 +720,7 @@ void Session::userSet (int i, float v, bool sounding)
 {
     if (i < 0 || i >= cx::kCount) return;
     v = juce::jlimit (0.0f, 1.0f, v);
+    if (i >= cx::kSnap && i < cx::kSnap + 16) glideSent[(size_t) (i - cx::kSnap)] = true;      // (a snapshot knob's own glide: see knobGliding)
     if (lockTeaches (i))
     {
         // A knob of the lane whose step is at LEARN: the lane's own setting stays, and the step takes the difference.
@@ -865,6 +873,7 @@ bool Session::prepareCueStack (int k, bool told)
     cueStack.clear();
     for (const auto& it : h) cueStack.push_back ({ it.id, it.lanes, it.notes });
     cueStackKnob = k;
+    cueFromId.clear();
     cueStackName = knobs[(size_t) k].name.isNotEmpty() ? knobs[(size_t) k].name : "KNOB " + juce::String (k + 1);
     cueCursor = 0;
     if (told) { touch(); if (onChange) onChange(); }
@@ -1137,6 +1146,7 @@ void Session::bringNotes (const Snapshot& s, const Scope& sc)
     for (int l = 0; l < kLanes; ++l)
     {
         if (! sc.lane[(size_t) l]) continue;
+        if (laneRecHeld (l)) { recRefused (l); continue; }      // (NOTE REC's lane keeps its take's steps: the hundred and forty-eighth build)
         // (its generator's four knobs are its notes' and not its sound's: a recall without notes leaves them, this brings them)
         for (int c = cx::gen (l, 0); c < cx::gen (l, 0) + 4 && c < (int) s.values.size(); ++c)
         {
@@ -1219,18 +1229,27 @@ void Session::takeFromGlide (int k)
 bool Session::knobGliding (int k) const
 {
     if (k < 0 || k >= 16 || isCorner (k)) return false;
-    const auto& kn = knobs[(size_t) k];
-    if (! isStack (k))
+    // (the hundred and forty-eighth build) only a glide this knob was part of sending: a recall, TAKE CUE, its own turn. A
+    // lane's knob turned on an EN16 glides too, and is no glide of a snapshot knob's
+    if (! glideSent[(size_t) k]) return false;
+    auto still = [&]
     {
-        for (const auto& l : kn.links) if (reaches (engine, l.ctl) && engine.isGliding (l.ctl)) return true;
+        const auto& kn = knobs[(size_t) k];
+        if (! isStack (k))
+        {
+            for (const auto& l : kn.links) if (reaches (engine, l.ctl) && engine.isGliding (l.ctl)) return true;
+            return false;
+        }
+        juce::uint32 any = 0;
+        for (const auto& it : held (k)) any |= it.lanes;
+        if (any == 0) return false;
+        const auto sc = scopeOf (any);
+        for (int i = 0; i < kMorphEnd; ++i)
+            if (engine.control (i).morph && scopeTakes (sc, i) && engine.isGliding (i)) return true;
         return false;
-    }
-    juce::uint32 any = 0;
-    for (const auto& it : held (k)) any |= it.lanes;
-    if (any == 0) return false;
-    const auto sc = scopeOf (any);
-    for (int i = 0; i < kMorphEnd; ++i)
-        if (engine.control (i).morph && scopeTakes (sc, i) && engine.isGliding (i)) return true;
+    };
+    if (still()) return true;
+    glideSent[(size_t) k] = false;          // (arrived: what glides from here on is someone else's)
     return false;
 }
 
@@ -2937,6 +2956,7 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
     //    a copy of it takes its place to be changed by what follows
     //    (with the audio not yet started there is nothing playing to leave: the change is simply made)
     settleHolds();                  // (a lane a stack knob was holding between two instruments: the one that arrived is its instrument)
+    if (glide > 0.0) glideSent.fill (true);     // (a recall's glide is every snapshot knob's to show: see knobGliding)
     // (the hundred and twenty-fifth build) MOTION's RISE and FALL set off again, from the next bar line: a snapshot's build
     // starts with it. A lane given a fresh instrument below is told too, once it is in (the end of this)
     engine.restartMotions (false);
@@ -2991,7 +3011,9 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
     }
     for (int l = 0; l < kLanes; ++l)
     {
-        if (notes == nullptr || (*notes)[(size_t) l])
+        const bool wouldNotes = notes == nullptr || (*notes)[(size_t) l];
+        if (wouldNotes && laneRecHeld (l)) recRefused (l);     // (NOTE REC's lane keeps its take's steps: the rest of the recall comes)
+        else if (wouldNotes)
         {
             // What the lane was playing: into its sequencer, on a bar line while the clock runs: the next one, or, when
             // the recall travels for a bar or more, the first one at or after the travel's end (the notes of before play
@@ -3091,6 +3113,7 @@ void Session::remove (juce::int64 id)
     const int i = indexOf (id);
     if (i < 0) return;
     logAction ("delete", id);
+    favs.erase (id); chipsArchived.erase (id);
     library.erase (library.begin() + i);
     waiting.erase (std::remove_if (waiting.begin(), waiting.end(), [id] (const Waiting& w) { return w.id == id; }), waiting.end());
     if (cueId == id) cue (0);
@@ -3125,6 +3148,7 @@ void Session::rename (juce::int64 id, const juce::String& name)
 // --------------------------------------------------------------------------- patterns, inserts
 void Session::setPattern (int l, const Pattern& p)
 {
+    if (laneRecHeld (l)) { recRefused (l); return; }        // (the hundred and forty-eighth build: NOTE REC's lane is the take's)
     // A rhythm changed by hand is the hand's from then on: the generator lets go of it, so that a
     // turn of HITS does not write over what was just made. (A note or an octave is not rhythm, and
     // nor is the pattern's length: the generator stays.)
@@ -3140,6 +3164,7 @@ void Session::setPattern (int l, const Pattern& p)
 
 void Session::regenerate (int l)
 {
+    if (laneRecHeld (l)) { recRefused (l); return; }
     Pattern p = engine.pattern (l);
     GenParams g;
     g.type = genType[(size_t) l];
@@ -3320,6 +3345,7 @@ void Session::pressGenerator (int l, int type)
 
 void Session::nudgeLane (int l, int dir)
 {
+    if (laneRecHeld (l)) { recRefused (l); return; }
     Pattern p = engine.pattern (l);
     nudge (p, dir);
     if (lockLane.load() == l) lockDone();      // (the step at LEARN has moved: it is LOCKED where it now is)
@@ -3974,15 +4000,13 @@ int Session::stackKeep (int k)
     bool all = true;
     for (auto l : st.lanes) all = all && l == kAllLanes;
     if (all) st.lanes.clear();
-    int at = -1;
-    for (int i = 0; i < (int) stacks.size() && at < 0; ++i) if (stacks[(size_t) i].here && stacks[(size_t) i].name == st.name) at = i;
-    if (at >= 0) { st.id = stacks[(size_t) at].id; st.mark = stacks[(size_t) at].mark; st.kept = stacks[(size_t) at].kept; stacks[(size_t) at] = st; }     // (the same stack, as it is now: the web library's copy follows)
-    else
-    {
-        st.id = hereId();
-        stacks.push_back (st);
-        at = (int) stacks.size() - 1;
-    }
+    // (the hundred and forty-eighth build) always a new stack: a name already taken is followed by a number, as NEW does
+    auto taken = [this] (const juce::String& n) { for (auto& o : stacks) if (o.name == n) return true; return false; };
+    const juce::String want = st.name.substring (0, 24);
+    for (int n = 2; taken (st.name); ++n) st.name = want.substring (0, 21) + " " + juce::String (n);
+    st.id = hereId();
+    stacks.push_back (st);
+    const int at = (int) stacks.size() - 1;
     touch();
     if (onLibrary) onLibrary();
     if (onChange) onChange();
@@ -4284,7 +4308,23 @@ juce::var Session::moduleMotionNow() const
 }
 
 // ---- the knobs kept
-int Session::knobKeep (int k)
+static juce::String keptKnobId()
+{
+    juce::String id ("knob");
+    juce::Random r;
+    for (int i = 0; i < 12; ++i) id << juce::String::charToString ((juce::juce_wchar) "abcdefghijklmnopqrstuvwxyz0123456789"[r.nextInt (36)]);
+    return id;
+}
+
+int Session::keptFrom (int k) const
+{
+    if (k < 0 || k >= 16) return -1;
+    const auto from = knobs[(size_t) k].more["from"].toString();
+    if (from.isNotEmpty()) for (int i = 0; i < (int) keptKnobs.size(); ++i) if (keptKnobs[(size_t) i].id == from) return i;
+    return -1;
+}
+
+int Session::knobKeep (int k, bool update)
 {
     if (k < 0 || k >= 16 || isCorner (k) || ! knobHolds (k)) return -1;
     KeptKnob kk;
@@ -4293,19 +4333,29 @@ int Session::knobKeep (int k)
     if (copy.name.isEmpty()) copy.name = (kk.stack ? "STACK " : "MACRO ") + juce::String (k + 1);
     copy.picked = 0; copy.sweptAt = 0.0f;
     // (a copy is its own: not the web library's module that the knob on the module is)
-    copy.more.remove ("lib"); copy.more.remove ("libmark"); copy.more.remove ("reseat");
-    kk.knob = knobVar (copy);
-    int at = -1;
-    for (int i = 0; i < (int) keptKnobs.size() && at < 0; ++i) if (keptKnobs[(size_t) i].stack == kk.stack && keptKnobs[(size_t) i].name() == copy.name) at = i;
-    if (at >= 0) { kk.id = keptKnobs[(size_t) at].id; keptKnobs[(size_t) at] = kk; }      // (kept again under its name: the same one, as it is now)
+    copy.more.remove ("lib"); copy.more.remove ("libmark"); copy.more.remove ("reseat"); copy.more.remove ("from");
+    int at = update ? keptFrom (k) : -1;
+    if (at >= 0 && keptKnobs[(size_t) at].stack != kk.stack) at = -1;
+    if (at >= 0)
+    {
+        // UPDATE: the knob kept it came from, written over, under that one's own name
+        copy.name = keptKnobs[(size_t) at].name().isNotEmpty() ? keptKnobs[(size_t) at].name() : copy.name;
+        kk.knob = knobVar (copy);
+        kk.id = keptKnobs[(size_t) at].id;
+        keptKnobs[(size_t) at] = kk;
+    }
     else
     {
-        kk.id = "knob";
-        juce::Random r;
-        for (int i = 0; i < 12; ++i) kk.id << juce::String::charToString ((juce::juce_wchar) "abcdefghijklmnopqrstuvwxyz0123456789"[r.nextInt (36)]);
+        // (the hundred and forty-eighth build) a new one: a name already kept by a knob of its kind is followed by a number
+        auto taken = [this, &kk] (const juce::String& n) { for (auto& o : keptKnobs) if (o.stack == kk.stack && o.name() == n) return true; return false; };
+        const juce::String want = copy.name.substring (0, 24);
+        for (int n = 2; taken (copy.name); ++n) copy.name = want.substring (0, 21) + " " + juce::String (n);
+        kk.knob = knobVar (copy);
+        kk.id = keptKnobId();
         keptKnobs.push_back (kk);
         at = (int) keptKnobs.size() - 1;
     }
+    knobs[(size_t) k].more.set ("from", kk.id);         // (the place's knob is now that one's: an UPDATE goes to it)
     touch();
     if (onChange) onChange();
     return at;
@@ -4321,6 +4371,7 @@ Session::PutSays Session::knobPut (int index, int k)
     if (kk.stack ? made.snaps.empty() : made.links.empty()) return putNothing;      // (its snapshots are gone from the library, or this rig has none of the knobs it was tied to)
     if (learning == k) learnDrop();
     made.picked = 0; made.sweptAt = 0.0f;
+    made.more.set ("from", kk.id);                      // (the hundred and forty-eighth build: where it came from, for USED BY and UPDATE)
     knobs[(size_t) k] = made;
     engine.set (cx::kSnap + k, 0.0f);           // (it starts at rest)
     base[(size_t) (cx::kSnap + k)] = 0.0f;
@@ -4652,6 +4703,179 @@ int Session::stacksHolding (juce::int64 id, juce::StringArray* names) const
     for (const auto& st : stacks)
         if (std::find (st.snaps.begin(), st.snaps.end(), id) != st.snaps.end()) { ++n; if (names != nullptr) names->add (st.name); }
     return n;
+}
+
+// ------------------------------------------------------------------------------- the workbench (the hundred and forty-eighth build)
+static juce::var deepCopy (const juce::var& v) { return juce::JSON::parse (juce::JSON::toString (v)); }
+
+void Session::setFav (juce::int64 id, bool on)
+{
+    if (findSnap (id) == nullptr || isFav (id) == on) return;
+    if (on) favs.insert (id); else favs.erase (id);
+    touch();
+    if (onChange) onChange();
+}
+
+void Session::setArchived (juce::int64 id, bool on)
+{
+    if (findSnap (id) == nullptr || isArchived (id) == on) return;
+    if (on) chipsArchived.insert (id); else chipsArchived.erase (id);
+    logAction (on ? "archive" : "unarchive", id);
+    touch();
+    if (onChange) onChange();
+}
+
+void Session::setArchived (const juce::String& thing, bool on)
+{
+    if (thing.isEmpty() || isArchived (thing) == on) return;
+    if (on && (thing == moduleAt || thing == arrAtId)) return;      // (what is in play is not put away)
+    if (on) thingsArchived.insert (thing); else thingsArchived.erase (thing);
+    logAction (on ? "archive" : "unarchive", 0, { { "thing", thing } });
+    touch();
+    if (onChange) onChange();
+}
+
+static bool varHolds (const juce::var& knob, juce::int64 id)
+{
+    if (auto* ids = knob.getProperty ("snaps", juce::var()).getArray())
+        for (auto& v : *ids) if ((juce::int64) v == id) return true;
+    return false;
+}
+
+juce::StringArray Session::usedBy (juce::int64 id) const
+{
+    juce::StringArray out;
+    if (id == 0) return out;
+    auto knobName = [] (const juce::var& o, int k) { const auto nm = o.getProperty ("name", "").toString(); return "KNOB " + juce::String (k + 1) + (nm.isNotEmpty() ? " " + nm : juce::String()); };
+    const int here = moduleIndex();
+    for (int k = 0; k < 16; ++k)
+        if (std::find (knobs[(size_t) k].snaps.begin(), knobs[(size_t) k].snaps.end(), id) != knobs[(size_t) k].snaps.end())
+            out.add ("MODULE " + (here >= 0 ? modules[(size_t) here].name : juce::String ("IN THE CHASSIS")) + " (IN THE CHASSIS), " + knobName (knobVar (knobs[(size_t) k]), k));
+    for (int m = 0; m < (int) modules.size(); ++m)
+    {
+        if (m == here || ! modules[(size_t) m].knobs.isArray()) continue;
+        for (int k = 0; k < 16 && k < modules[(size_t) m].knobs.size(); ++k)
+            if (varHolds (modules[(size_t) m].knobs[k], id)) out.add ("MODULE " + modules[(size_t) m].name + ", " + knobName (modules[(size_t) m].knobs[k], k));
+    }
+    for (const auto& kk : keptKnobs) if (varHolds (kk.knob, id)) out.add ("KNOB KEPT " + kk.name());
+    for (const auto& st : stacks) if (std::find (st.snaps.begin(), st.snaps.end(), id) != st.snaps.end()) out.add ("STACK " + st.name);
+    for (int a = 0; a < (int) arrs.size(); ++a)
+    {
+        juce::StringArray at;
+        const auto parts = arrsParts (a);
+        for (size_t i = 0; i < parts.size(); ++i) if (parts[i].snap == id) at.add (juce::String ((int) i + 1));
+        if (! at.isEmpty()) out.add ("ARRANGEMENT " + arrs[(size_t) a].name + (a == arrsIndex() ? " (ON THE PAGE)" : juce::String()) + (at.size() == 1 ? ", PART " : ", PARTS ") + at.joinIntoString (", "));
+    }
+    if (arrs.empty() && std::any_of (arrangement.begin(), arrangement.end(), [id] (const ArrPart& p) { return p.snap == id; })) out.add ("THE ARRANGEMENT ON THE PAGE");
+    for (const auto& c : cueStack) if (c.id == id) { out.add ("THE CUE STACK" + (cueStackName.isNotEmpty() ? " (FROM " + cueStackName + ")" : juce::String())); break; }
+    if (pendingTake.id == id) out.add ("TAKE CUE, WAITING FOR ITS BAR");
+    for (const auto& v : knobsAside) if (varHolds (v.getProperty ("knob", v), id)) { out.add ("A KNOB SET ASIDE (ONLINE)"); break; }
+    for (const auto& v : knobsUnseated) if (varHolds (v.getProperty ("knob", v), id)) { out.add ("A KNOB WITH NO PLACE"); break; }
+    return out;
+}
+
+juce::StringArray Session::usedByThing (const juce::String& thing) const
+{
+    juce::StringArray out;
+    if (thing.isEmpty()) return out;
+    if (thing == moduleAt) out.add ("IN THE CHASSIS");
+    if (thing == arrAtId) out.add ("ON THE PAGE (ARRANGE)");
+    if (thing == cueFromId && ! cueStack.empty()) out.add ("THE CUE STACK WAS PREPARED FROM IT");
+    const int here = moduleIndex();
+    for (int k = 0; k < 16; ++k)
+        if (knobs[(size_t) k].more["from"].toString() == thing)
+            out.add ("KNOB " + juce::String (k + 1) + " OF " + (here >= 0 ? modules[(size_t) here].name : juce::String ("THE MODULE")) + " (IN THE CHASSIS)");
+    for (int m = 0; m < (int) modules.size(); ++m)
+    {
+        if (m == here || ! modules[(size_t) m].knobs.isArray()) continue;
+        for (int k = 0; k < 16 && k < modules[(size_t) m].knobs.size(); ++k)
+            if (modules[(size_t) m].knobs[k].getProperty ("from", "").toString() == thing) out.add ("KNOB " + juce::String (k + 1) + " OF MODULE " + modules[(size_t) m].name);
+    }
+    return out;
+}
+
+bool Session::deleteForGood (juce::int64 id, juce::String& why)
+{
+    const auto* sn = findSnap (id);
+    if (sn == nullptr) { why = "IT IS GONE ALREADY"; return false; }
+    if (! isArchived (id)) { why = "ONLY AN ARCHIVED CHIP IS DELETED: ARCHIVE IT FIRST"; return false; }
+    const auto uses = usedBy (id);
+    if (! uses.isEmpty()) { why = "IT IS USED: " + uses.joinIntoString ("; "); return false; }
+    favs.erase (id); chipsArchived.erase (id);
+    remove (id);
+    return true;
+}
+
+int Session::keptSaveCopy (int index)
+{
+    if (index < 0 || index >= (int) keptKnobs.size()) return -1;
+    KeptKnob kk = keptKnobs[(size_t) index];
+    kk.knob = deepCopy (kk.knob);
+    kk.id = keptKnobId();
+    const juce::String want = kk.name().isNotEmpty() ? kk.name().substring (0, 24) : juce::String (kk.stack ? "STACK" : "MACRO");
+    auto taken = [this, &kk] (const juce::String& n) { for (auto& o : keptKnobs) if (o.stack == kk.stack && o.name() == n) return true; return false; };
+    juce::String name = want;
+    for (int n = 2; taken (name); ++n) name = want.substring (0, 21) + " " + juce::String (n);
+    if (auto* o = kk.knob.getDynamicObject()) o->setProperty ("name", name);
+    keptKnobs.push_back (kk);
+    touch();
+    if (onChange) onChange();
+    return (int) keptKnobs.size() - 1;
+}
+
+int Session::moduleSaveCopy (int index)
+{
+    modulesReady();
+    if (index < 0 || index >= (int) modules.size()) return -1;
+    const bool here = index == moduleIndex();
+    Module m;
+    m.id = moduleId();
+    m.name = moduleNamed (modules[(size_t) index].name, modules);
+    m.knobs = here ? moduleKnobsNow() : deepCopy (modules[(size_t) index].knobs);
+    m.motion = here ? moduleMotionNow() : deepCopy (modules[(size_t) index].motion);
+    // (the copy is its own: not the web library's module that the first one's knobs are)
+    if (auto* arr = m.knobs.getArray())
+        for (auto& k : *arr) if (auto* o = k.getDynamicObject()) { o->removeProperty ("lib"); o->removeProperty ("libmark"); o->removeProperty ("reseat"); }
+    modules.push_back (m);
+    touch();
+    if (onChange) onChange();
+    return (int) modules.size() - 1;
+}
+
+bool Session::prepareCueFrom (const std::vector<CueEntry>& in, const juce::String& from, const juce::String& fromId)
+{
+    std::vector<CueEntry> en;
+    for (const auto& c : in) if (findSnap (c.id) != nullptr) en.push_back (c);
+    if (en.empty()) return false;
+    cueStack = en;
+    cueStackKnob = -1;
+    cueStackName = from.substring (0, 40);
+    cueFromId = fromId;
+    cueCursor = 0;
+    logAction ("cue_stack", 0, { { "from", cueStackName }, { "chips", (int) en.size() } });
+    touch();
+    if (onChange) onChange();
+    return true;
+}
+
+juce::String Session::workspaceReport() const
+{
+    // What a set from before the workbench finds changed (said once, on the library's strip): where each knob of the module
+    // in the chassis is played from now. Nothing is moved or lost: the six stack knobs off the PBF4 keep their places, their
+    // chips and their MOTION, played from the screen.
+    juce::StringArray off;
+    for (int k : { 8, 9, 10, 11, 13, 14 })
+        if (knobHolds (k)) off.add (juce::String (k + 1) + (knobs[(size_t) k].name.isNotEmpty() ? " " + knobs[(size_t) k].name : juce::String()));
+    juce::String t ("THE SET IS ON THE WORKBENCH NOW. A COPY AS IT WAS: SESSION-BEFORE-WORKSPACE-" + juce::String (kWorkspace) + ".JSON. ");
+    t << "THE PBF4 PLAYS MACRO KNOBS 1 TO 4 AND STACK KNOBS 5 TO 8. ";
+    if (off.isEmpty()) t << "NO OTHER KNOB HOLDS ANYTHING.";
+    else t << "OFF IT, ON THE SCREEN AS THEY WERE: " << off.joinIntoString (", ") << ".";
+    return t;
+}
+
+bool Session::laneRecHeld (int lane) const
+{
+    return lane >= 0 && lane < kLanes && engine.recState() != Engine::recIdle && engine.recLane() == lane;
 }
 
 juce::String Session::moduleSays (int index) const
@@ -5619,6 +5843,7 @@ var Session::stateVar (bool withChips)
             en.add (var (o));
         }
         cs->setProperty ("entries", en); cs->setProperty ("at", cueCursor); cs->setProperty ("knob", cueStackKnob); cs->setProperty ("name", cueStackName);
+        if (cueFromId.isNotEmpty()) cs->setProperty ("fromId", cueFromId);
         root->setProperty ("cueStack", var (cs));
     }
     if (knobsAside.size() > 0) root->setProperty ("knobsAside", knobsAside);
@@ -5658,6 +5883,26 @@ var Session::stateVar (bool withChips)
         root->setProperty ("stacks", sv);
     }
     if (stacksGone.size() > 0) root->setProperty ("stacksGone", stacksGone);
+    root->setProperty ("workspace", kWorkspace);
+    if (! favs.empty() || ! chipsArchived.empty() || ! thingsArchived.empty())
+    {
+        // (the hundred and forty-eighth build) FAVOURITES and ARCHIVE: the chips by their uids, the rest by their ids
+        auto* w = new juce::DynamicObject();
+        juce::Array<var> fv, ac, at;
+        for (auto id : favs) if (const auto u = uidOf (id); u.isNotEmpty()) fv.add (u);
+        for (auto id : chipsArchived) if (const auto u = uidOf (id); u.isNotEmpty()) ac.add (u);
+        auto exists = [this] (const juce::String& t)
+        {
+            for (auto& o : stacks) if (o.id == t) return true;
+            for (auto& o : keptKnobs) if (o.id == t) return true;
+            for (auto& o : modules) if (o.id == t) return true;
+            for (auto& o : arrs) if (o.id == t) return true;
+            return false;
+        };
+        for (const auto& t : thingsArchived) if (exists (t)) at.add (t);       // (one deleted since: let go of)
+        w->setProperty ("favorites", fv); w->setProperty ("archivedChips", ac); w->setProperty ("archived", at);
+        root->setProperty ("workbench", var (w));
+    }
     // The definitions: every one the file has held, and this build's own. Never pruned: a snapshot
     // made long ago still finds what it was made with.
     if (withChips)
@@ -5712,7 +5957,13 @@ bool Session::load()
     // The file as it is goes aside first, and is not one of the twenty backups that come and go.
     if (root.hasProperty ("knobs") && (int) root.getProperty ("module", 0) < 2)
         if (const auto keep = f.getSiblingFile ("session-before-two-kinds.json"); ! keep.existsAsFile()) f.copyFileTo (keep);
+    // (the hundred and forty-eighth build) a set from before the workbench: the file as it is goes aside for good (not one of
+    // the twenty backups), once, and what moved is said once on the library's strip
+    workspaceWas = (int) root.getProperty ("workspace", 0);
+    if (workspaceWas < kWorkspace)
+        if (const auto keep = f.getSiblingFile ("session-before-workspace-" + juce::String (kWorkspace) + ".json"); ! keep.existsAsFile()) f.copyFileTo (keep);
     takeState (root);
+    if (workspaceWas < kWorkspace) migrationNote = workspaceReport();
     return true;
 }
 
@@ -5854,7 +6105,7 @@ void Session::takeState (const var& root)
 {
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
-    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack" };
+    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack", "workspace", "workbench" };
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {
@@ -6012,9 +6263,25 @@ void Session::takeState (const var& root)
             }
         cueStackKnob = (int) cs.getProperty ("knob", -1);
         cueStackName = cs.getProperty ("name", "").toString();
+        cueFromId = cs.getProperty ("fromId", "").toString();
         cueCursor = cueStack.empty() ? -1 : juce::jlimit (0, (int) cueStack.size() - 1, (int) cs.getProperty ("at", 0));
     }
     if (cueStack.empty()) prepareCueStackNext (false);
+    {
+        // (the hundred and forty-eighth build) FAVOURITES and ARCHIVE, the chips by uid; a set from before them has none
+        favs.clear(); chipsArchived.clear(); thingsArchived.clear();
+        const var w = root.getProperty ("workbench", var());
+        std::map<juce::String, juce::int64> byUid;
+        for (const auto& sn : library) if (sn.uid.isNotEmpty()) byUid[sn.uid] = sn.id;
+        auto chips = [&] (const char* key, std::set<juce::int64>& into)
+        {
+            if (const auto* a = w.getProperty (key, var()).getArray())
+                for (const auto& u : *a) if (const auto f = byUid.find (u.toString()); f != byUid.end()) into.insert (f->second);
+        };
+        chips ("favorites", favs); chips ("archivedChips", chipsArchived);
+        if (const auto* a = w.getProperty ("archived", var()).getArray()) for (const auto& t : *a) if (t.toString().isNotEmpty()) thingsArchived.insert (t.toString());
+        thingsArchived.erase (moduleAt); thingsArchived.erase (arrAtId);      // (what is in play is never put away)
+    }
     laneOuts = laneOutsFromVar (root.getProperty ("laneOut", var()));
     applyLaneOuts();
     laneIns = laneInsFromVar (root.getProperty ("laneIn", var()));

@@ -196,6 +196,14 @@ public:
         static const int acts[] = { aRowAdd, aRowOut, aRowEarlier, aRowLater, aAddTo, -1, aOpenLoad, aOpenNew, aOpenCopy, aOpenDelete };
         return h.kind == hAct && which >= 0 && which < 10 && h.a == acts[which];
     }
+    // (the hundred and forty-eighth build) the inspector's keys. which: 0 ARCHIVE/RESTORE, 1 FAVOURITE, 2 PREPARE CUE, 3 SAVE COPY (a knob), 4 UPDATE,
+    // 5 SAVE PILE AS A STACK, 6 NOTES, 7 INSTRUMENT, 8 ITS BENCH, 9 RENAME
+    static bool testIsWorkbenchKey (const TestHit& h, int which)
+    {
+        static const int acts[] = { aArchive, aFav, aPrepCue, aKeepNew, aKeepUpdate, aKeepPile, aWordNotes, aWordBlend, aModBench, aInspRename };
+        return h.kind == hAct && which >= 0 && which < 10 && h.a == acts[which];
+    }
+    int testInspKind() const { return inspNow().kind; }
     // (the rack's own: its shelf keys, a pocket, a chip of the open row or one of its keys, a chip seen in what is open, a knob of the open module, the strip's keys for them)
     static bool testIsOfRack (const TestHit& h)
     {
@@ -440,7 +448,9 @@ private:
                aTrimHold,       // the master's TRIM plate: the limiter's trim learnt and held, or let go
                aCfgView1, aCfgView2, aCfgView3, aCfgView4, aCfgView5, aCfgView6,
                aLufsReset,      // the mix page's loudness readout: the integrated figure from now
-               aGrLow, aGrZoom2, aGrBeat0, aGrBeat1, aGrBeat2, aGrBeat3, aGrHist, aGrMap, aGrFreeze };     // GROOVE's keys, in a lane's CONFIG
+               aGrLow, aGrZoom2, aGrBeat0, aGrBeat1, aGrBeat2, aGrBeat3, aGrHist, aGrMap, aGrFreeze,      // GROOVE's keys, in a lane's CONFIG
+               // (the hundred and forty-eighth build) the inspector's keys
+               aArchive, aFav, aPrepCue, aKeepNew, aKeepUpdate, aKeepPile, aWordNotes, aWordBlend, aModBench, aInspRename };
 
     void timerCallback() override;
     void handleAsyncUpdate() override;
@@ -591,6 +601,10 @@ private:
     // third: the shelf keys in a row, three pockets, two cards.
     struct RackPlace { float x = 23.0f, w = 1682.0f, y = 80.0f; int wells = 8, across = 6; bool wide = true; };
     RackPlace rp;
+    // (the hundred and forty-eighth build) the bench: where what is open lies out. On LIBRARY the left two thirds of the page
+    // (the rack and the inspector at the right); on ARRANGE and on the module's own bench, under the rack in the right third.
+    struct BenchPlace { float x = 23.0f, w = 1118.0f, top = 78.0f, floor = 972.0f; int across = 4; };
+    BenchPlace bp;
     float benchY() const { return rp.wide ? 246.0f : rp.y + 200.0f; }
     R rackArea;                                 // (as last drawn: the pockets, for the wheel)
     R openNameRect;                             // where the open thing's name is drawn (its RENAME types over it)
@@ -667,6 +681,22 @@ private:
     void drawSeenCard (G&, R, juce::int64 id, int num, juce::uint32 keys, const juce::String& note);
     void drawKeptOpen (G&, float top);
     float drawModOpen (G&, float top);          // (where its knobs end: a pile out in a row begins there)
+    // (the hundred and forty-eighth build) the workbench's own parts, alike on LIBRARY, the module's bench and ARRANGE
+    struct Insp { int kind = 0; juce::int64 chip = 0; juce::String thing; int index = -1, knob = -1; };      // kind: 0 nothing, 1 a chip, 2 a stack, 3 a knob kept, 4 a module, 5 an arrangement, 6 a knob of the chassis, 7 a part
+    Insp inspNow() const;                       // what the inspector is on: what was last pressed, else what the page is on
+    int inspPick = 0;
+    bool stripNote = false;                     // (the status is showing a passing note: drawn again when it has gone by)
+    juce::uint32 recRefusedSeen = 0;                           // what was last pressed: 1 a chip, 2 a pocket, 3 a knob's place, 4 a part
+    void drawInspector (G&, R);
+    void drawStatus (G&, R, const juce::String& now);
+    float benchTitle (G&, float x, float y, juce::String);
+    void navKeys (G&, float x0, float ky);      // MAIN, LIBRARY, ARRANGE: the three places
+    std::vector<int> rackShown() const;         // the shelf's things in their pockets (ARCHIVED: those put away, else the rest)
+    int slotKeys (juce::int64 id, int& slot) const;     // the keys of the place the chip in hand was pressed in (a pile's row or column), or -1
+    void slotKeysSet (int slot, juce::uint32 keys);
+    void drawFaceFrame (G&);                    // (the hundred and forty-eighth build) a module's face: the PBF4's captions and keys
+    float drawModCompact (G&, float top);       // a module in a third of a page
+    void drawFacePlace (G&, int k, const MacroKnob&, bool live, bool sel, int hitKind);
     void drawArrOpen (G&, float top);
     void drawKnobHolds (G&, float top, const MacroKnob&, bool stack);
     int rowSlotAt (juce::Point<float>) const;   // between which chips of the open stack's row (-1: not over it)
@@ -764,8 +794,8 @@ private:
     int inAt() const                    { return ses.rackIndex (inStack); }
     bool columnShown() const            { return Session::isStack (selKnob); }      // (the chosen stack knob's own pile, out on the designer's bench)
     int colSel = -1;                    // the chip of that pile last pressed (TAKE OUT, EARLIER and LATER are for it)
-    static constexpr float kColX = 23.0f, kColHead = 246.0f, kColY = 312.0f;       // the column: its left edge, its head, its first card
-    static constexpr int kColRows = 8;
+    static constexpr float kColX = 23.0f, kColHead = 444.0f, kColY = 510.0f;       // the column: its left edge, its head, its first card
+    static constexpr int kColRows = 6;           // (the hundred and forty-eighth build: under the PBF4 face, six to the strip)
     void drawKnobDetail (G&, R);        // the chosen knob, large: what it is, what it moves, its turn, KEEP
     // Which of them, and in what order: 0 as they are kept, 1 RECENT (newest first), 2 FITS NOW (nearest what is playing first),
     // 3 MORE and 4 LESS (a step up or down in energy from it). What 2 to 4 found when pressed stays put. And only names holding findText.
@@ -794,8 +824,20 @@ private:
     int columnPlaceAt (juce::Point<float>) const;       // between which cards of the column that is (0: before the first). -1: not over the column
     static int placeAt (juce::Point<float>);            // which place's card (-1: none)
     // (the module in the chassis, along the top of the designer: its fourteen knobs in a row; 13 and 16 hold none)
+    // (the hundred and forty-eighth build) the module's face as the PBF4 is: its four pots on top (stack knobs 5 to 8), its four
+    // faders under them (macro knobs 1 to 4), its four keys under those. Beside it, LOGICAL CONTROLS: the six stack knobs that
+    // are on no hardware (9 to 12, 14 and 15), played on the screen and by MOTION, in two rows of three.
+    static constexpr float kPotY = 126.0f, kFaderY = 274.0f, kPbfKeysY = 406.0f, kLogicX = 375.0f;
     static int placeOrder (int k)       { return k < 0 || k > 15 || Session::isCorner (k) ? -1 : k < 12 ? k : k - 1; }
-    static R placeRect (int k)          { const int q = placeOrder (k); return q < 0 ? R() : R (23.0f + (float) q * 80.0f, 112.0f, 76.0f, 96.0f); }
+    static R placeRect (int k)
+    {
+        if (placeOrder (k) < 0) return {};
+        if (k < 4) return R (23.0f + (float) k * 80.0f, kFaderY, 76.0f, 96.0f);
+        if (k < 8) return R (23.0f + (float) (k - 4) * 80.0f, kPotY, 76.0f, 96.0f);
+        const int q = k < 12 ? k - 8 : k - 9;
+        return R (kLogicX + (float) (q % 3) * 80.0f, q < 3 ? kPotY : kFaderY, 76.0f, 96.0f);
+    }
+    static juce::String placeRole (int k) { return k < 4 ? "FADER " + juce::String (k + 1) : k < 8 ? "POT " + juce::String (k - 3) : juce::String ("SCREEN"); }
     bool placeTakes (int k) const;                      // what is carried can go on that place
     void drop (juce::Point<float>);
     void putKept (int index, int k);

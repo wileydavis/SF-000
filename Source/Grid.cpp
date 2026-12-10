@@ -210,7 +210,7 @@ void Grid::service (juce::uint32 nowMs)
         {
             const char k = kindOf (r, e);
             auto& c = L.ctl[(size_t) e];
-            if (r == rPerformance && e < 4) continue;          // (the pots are never let go: where they stand is the knob)
+            if (absolute (r, e)) continue;                      // (the pots and the mixers' faders are never let go: where they stand is the value)
             if ((k == 'f' || k == 'p') && c.caught && c.wrote >= 0.0f && std::abs (absValue (r, e) - c.wrote) > 1.5f / 127.0f) c.caught = false;
         }
     }
@@ -236,8 +236,15 @@ void Grid::service (juce::uint32 nowMs)
     }
 }
 
-// (profile revision 3) The PBF4's four pots are absolute and are never picked up: wherever a pot stands is its stack knob.
-// Laid on the knobs when the module says where they are (OBSERVE, on connecting), and when another module goes in.
+// (profile revision 3) Controls that are where the hand left them, and never picked up: the PBF4's four pots (its stack
+// knobs) and, from the hundred and forty-eighth build, the mixers' faders. Wherever one stands is its value: laid on it when
+// the module says where they are (OBSERVE, on connecting), and a move is written at once.
+bool Grid::absolute (int r, int e)
+{
+    return (r == rPerformance && e >= 0 && e < 4) || (r >= rMixLeft && r <= rMixRight && e >= 4 && e < 8);
+}
+
+// The pots laid on the knobs again when another module goes in.
 void Grid::layPots()
 {
     const auto& L = leases[(size_t) rPerformance];
@@ -303,6 +310,12 @@ void Grid::take (const Event& ev)
                     c.caught = std::abs (v - (int) std::lround (absValue (r, e) * 127.0f)) <= 1;
                 }
                 if (r == rPerformance && e < 4) { moduleSeen = ses.moduleAt; layPots(); }
+                else if (absolute (r, e))
+                {
+                    // (a mixer's fader: the level is where it stands, from the moment the module is heard)
+                    c.caught = true;
+                    if (std::abs (v - (int) std::lround (absValue (r, e) * 127.0f)) > 0) absWrite (r, e, (float) v / 127.0f);
+                }
                 else if (v >= 64) { c.mustRelease = true; c.down = false; }
             }
             return;
@@ -385,6 +398,7 @@ void Grid::letGoHolds (int r)
     {
         if (const int o = ownerOf (r, e); o >= 0) engine.releaseOwner (o);
         auto& c = L.ctl[(size_t) e];
+        if (c.loopTake != 0) { engine.recFinish (c.loopTake); c.loopTake = 0; }     // (NOTE REC held, and the module gone: let go)
         c.down = false; c.fired = false; c.turned = false;
     }
     if (const int b = bankOfRole (r); b >= 0) hands[(size_t) b].fineBy = 0;
@@ -538,7 +552,7 @@ void Grid::absMove (int r, int e, int v)
     const int t = (int) std::lround (absValue (r, e) * 127.0f);
     const int was = c.phys;
     c.phys = v;
-    if (r == rPerformance && e < 4) c.caught = true;        // (a pot: where it stands is the knob, at once)
+    if (absolute (r, e)) c.caught = true;                   // (a pot, a mixer's fader: where it stands is the value, at once)
     if (! c.caught)
     {
         const bool near = std::abs (v - t) <= 1;
@@ -561,6 +575,9 @@ void Grid::bankTurn (int r, int e, int delta)
     }
     hands[(size_t) b].lastTurn = now;
     const bool fine = hands[(size_t) b].fineBy != 0;
+    // (the hundred and forty-eighth build) encoder 1 held down and turned: GLIDE, on any page (its press, let go after a turn,
+    // does not RUN or STOP). "need the ability to adjust glide via banks knobs 1 press like with the e16"
+    if (c.down && e == 0) { nudge (cx::kGlide, delta, r, e, fine); return; }
     if (ses.banks[(size_t) b].config) { configTurn (r, e, delta, fine); return; }
     const int target = ses.banks[(size_t) b].target;
     if (target >= 0 && target < kLanes)
@@ -606,6 +623,10 @@ void Grid::bankPress (int r, int e, bool down)
             if (! master) engine.fillHoldLane (c.target, down, ownerOf (r, e));
             return;
         case 5: case 10: return;                // (nothing; SET REC is a hold)
+        case 15:
+            // (the hundred and forty-eighth build) NOTE REC held: the take going round ends as it is let go
+            if (! down && c.loopTake != 0) { engine.recFinish (c.loopTake); c.loopTake = 0; return; }
+            break;
         default: break;
     }
     if (down || c.turned || c.fired) return;    // the rest act as they are let go, if not turned or held
@@ -653,6 +674,15 @@ void Grid::bankPress (int r, int e, bool down)
         {
             if (master) { refused (r, e); break; }
             const int lane = c.target, t = c.take;
+            // (the hundred and forty-eighth build) FINE held and NOTE REC pressed: give up the take under way, or undo the last kept
+            // (what holding it did before it went round)
+            if (hands[(size_t) b].fineBy != 0)
+            {
+                if (t != 0 && engine.recTake() == t) engine.recCancel (t);
+                else if (engine.recCanUndo (lane)) engine.recUndo (lane, t);
+                else refused (r, e);
+                break;
+            }
             if (t != 0)
             {
                 if (engine.recTake() == t) { if (engine.recState() == Engine::recArmed) engine.recCancel (t); else engine.recFinish (t); }
@@ -692,10 +722,11 @@ void Grid::bankHeld (int r, int e)
     if (e == 15)
     {
         if (c.target == Session::kMasterTarget) { refused (r, e); return; }
-        // the take it was pressed on: given up if it is still under way, or undone if it was kept
-        if (c.take != 0 && engine.recTake() == c.take) engine.recCancel (c.take);
-        else if (engine.recCanUndo (c.target)) engine.recUndo (c.target, c.take);
-        else refused (r, e);
+        // the take it was pressed on, still under way: given up. Otherwise (the hundred and forty-eighth build) a take that goes
+        // round while it is held, each turn played into the take from then on; let go, it ends (bankPress)
+        if (c.take != 0 && engine.recTake() == c.take) { engine.recCancel (c.take); return; }
+        if (engine.recState() != Engine::recIdle && engine.recLane() != c.target) { c.flash = stBusy; c.flashUntil = now + kFlashMs; return; }
+        c.loopTake = engine.recArmLoop (c.target);
     }
 }
 
@@ -815,6 +846,12 @@ std::pair<int, int> Grid::want (int r, int e) const
         if (r == rPerformance && e < 8 && ses.knobGliding (e < 4 ? Session::kMacroKnobs + e : e - 4)) return { stGlide, t };
         if (r == rPerformance && e < 4) return { ses.stackCue ? stCue : stLive, t };
         if (r == rPerformance) return { stLive, t };
+        // (the hundred and forty-eighth build) a mixer's fader whose level is still travelling (GLIDE): green
+        if (r <= rMixRight && e >= 4)
+        {
+            const int target = faderTarget (r * 4 + e - 4);
+            if (engine.mixGliding (target == Session::kMasterTarget ? Engine::kMixFaders : target)) return { stGlide, t };
+        }
         return { stLevel, t };
     }
     if (r <= rMixRight)
@@ -876,7 +913,8 @@ std::pair<int, int> Grid::want (int r, int e) const
         case 4: return { ses.stackCue ? stCue : stLive, 0 };
         default: break;
     }
-    // the value the encoder turns
+    // the value the encoder turns (encoder 1 held: GLIDE, which it turns then)
+    if (e == 0 && leases[(size_t) r].ctl[0].down) return { stLevel, level (engine.target (cx::kGlide), 4, 40) };
     float v = 0.0f;
     if (ses.banks[(size_t) b].config)
     {
@@ -892,11 +930,13 @@ std::pair<int, int> Grid::want (int r, int e) const
             return ctl < 0 ? std::pair<int, int> { stUnavailable, 0 } : std::pair<int, int> { stLevel, level (engine.target (ctl), 4, 40) };
         }
         static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
-        v = engine.target (cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]));
+        const int ctl = cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]);
+        v = engine.target (ctl);
+        if (engine.isGliding (ctl)) return { stGlide, level (v, 4, 40) };       // (the hundred and forty-eighth build: green while it travels)
     }
     else if (master)
     {
-        if (e < kLanes) v = engine.target (cx::lane (Session::surfaceOrder()[(size_t) e], 10));
+        if (e < kLanes) { const int ctl = cx::lane (Session::surfaceOrder()[(size_t) e], 10); v = engine.target (ctl); if (engine.isGliding (ctl)) return { stGlide, level (v, 4, 40) }; }
         else if (e == 11) v = engine.mixFader (Engine::kMixDub);
         else if (e == 12) v = engine.mixFader (Engine::kMixSpace);
         else if (e == 13) v = engine.mixFader (Engine::kMixBus);

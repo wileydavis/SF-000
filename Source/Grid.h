@@ -82,6 +82,7 @@ private:
         bool down = false, mustRelease = false, turned = false, fired = false;
         juce::uint32 downAt = 0, lastTurnAt = 0;
         int bank = -1, target = -1, take = 0;       // captured at the down-edge
+        int loopTake = 0;                           // (NOTE REC held: the take going round while it is, ended as it is let go)
         juce::uint32 revision = 0;
         int phys = -1;                              // a fader's or pot's cap (0-127; -1 not seen)
         bool caught = false;
@@ -159,6 +160,7 @@ private:
     // feedback
     bool feed (int r, bool all);                    // (true: a frame went)
     void layPots();
+    static bool absolute (int r, int e);      // (never picked up: the PBF4's pots, the mixers' faders)
     std::pair<int, int> want (int r, int e) const;
 };
 } // namespace sf0

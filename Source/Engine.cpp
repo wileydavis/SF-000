@@ -389,6 +389,7 @@ Engine::Engine()
         ln.eqHzNow[b] = d.hz; ln.eqQNow[b] = d.q; ln.eqSet[b] = 99.0f; ln.eqTypeSet[b] = -1;
     }
     for (int k = 0; k < kMixFaders; ++k) { mixPlace[(size_t) k] = kMixUnity; mixNow[k] = mixWas[k] = 1.0f; mixHold[k] = -100.0f; mixDb[(size_t) k] = -100.0f; }
+    for (int k = 0; k < kMixGl; ++k) { mixTo[(size_t) k] = k == kMixFaders ? 1.0f : kMixUnity; mixLenA[(size_t) k] = 0.0f; mixSeqA[(size_t) k] = 0; mgOnA[(size_t) k] = false; }
     for (auto& a : idleDb) a = -100.0f;
     controls.resize ((size_t) cx::kCount);
     for (auto& c : controls) { c.used = false; c.snapshot = false; }
@@ -1319,12 +1320,12 @@ void Engine::recTick (double spb, int n, bool run)
         const auto r = recFifo.read (1);
         if (r.blockSize1 <= 0) break;
         const RecCmd cmd = recQ[(size_t) r.startIndex1];
-        if (cmd.kind == 0 && cmd.lane >= 0 && cmd.lane < kLanes)
+        if ((cmd.kind == 0 || cmd.kind == 4) && cmd.lane >= 0 && cmd.lane < kLanes)
         {
             if (srec.state != recIdle) { recSay (rsBusy, cmd.take, cmd.lane); continue; }
             auto& ln = lane[(size_t) cmd.lane];
             srec = Rec();
-            srec.state = recArmed; srec.lane = cmd.lane; srec.take = cmd.take;
+            srec.state = recArmed; srec.lane = cmd.lane; srec.take = cmd.take; srec.loop = cmd.kind == 4;
             srec.len = juce::jlimit (1, kMaxSteps, ln.player.pat.length);
             srec.backup = ln.player.pat;
             // (the hundred and forty-fifth build) LIVE INPUT open while the take is made: what is played is heard
@@ -1345,6 +1346,9 @@ void Engine::recTick (double spb, int n, bool run)
         else if (cmd.kind == 1 || cmd.kind == 2)
         {
             if (srec.state == recIdle || srec.take != cmd.take) continue;       // (not that take: nothing)
+            // (going round, let go: a turn being played into is finished first; one with nothing in it yet ends now, the last
+            // turn played into kept)
+            if (cmd.kind == 2 && srec.loop && srec.state == recTaking && srec.notes > 0) { srec.loopEnd = true; continue; }
             if (cmd.kind == 2 && srec.state == recTaking) recEnd (true); else recEnd (false);
         }
         else if (cmd.kind == 3)
@@ -1432,6 +1436,13 @@ int Engine::recArm (int lane)
     return take;
 }
 
+int Engine::recArmLoop (int lane)
+{
+    const int take = recNextTake.fetch_add (1);
+    recCmd ({ 4, lane, take });
+    return take;
+}
+
 void Engine::recPress (int l)
 {
     // the screen's NOTE REC key: by the state of the lane it is pressed for (never ends another lane's take)
@@ -1497,10 +1508,34 @@ void Engine::recNote (const juce::uint8* b, double q)
     recWrite (srec.lane);
 }
 
+void Engine::recNextTurn()
+{
+    auto& ln = lane[(size_t) srec.lane];
+    const auto at = srec.start + srec.len;
+    // a note still held over the turn's end: as long as it was held in it
+    for (int nn = 0; nn < 128; ++nn)
+        if (srec.openAt[(size_t) nn] >= 0.0)
+        {
+            const int i = srec.openStep[(size_t) nn];
+            if (srec.hits[(size_t) i] < 2) ln.player.pat.steps[(size_t) i].gate = (float) juce::jlimit (0.1, (double) srec.len, (double) at - 0.5 - srec.openAt[(size_t) nn]);
+            srec.openAt[(size_t) nn] = -1.0;
+        }
+    if (srec.notes > 0) { srec.lastPass = ln.player.pat; srec.passNotes = srec.notes; srec.havePass = true; }
+    // the next turn: empty, to be played into
+    srec.start = at;
+    srec.notes = 0;
+    srec.hits.fill (0); srec.firstAt.fill (0.0);
+    for (auto& st : ln.player.pat.steps) { st.on = false; st.lock = false; }
+    for (auto& k : ln.player.pat.locks) k = StepLock();
+    recWrite (srec.lane);
+}
+
 void Engine::recEnd (bool keep)
 {
     if (srec.state == recIdle) return;
     auto& ln = lane[(size_t) srec.lane];
+    // (going round) a turn with nothing in it: the last one played into is the take
+    if (keep && srec.loop && srec.notes == 0 && srec.havePass) { ln.player.pat = srec.lastPass; srec.notes = srec.passNotes; }
     const double heard = recHeardA.load() / kStepBeats;
     if (keep && srec.notes > 0)
     {
@@ -3553,8 +3588,8 @@ void Engine::applySetup (Target t, const SetupState& st)
     if (t.kind == kMixPage)
     {
         // the mix as a set has it: a fader it does not name is as it comes, and so is the master's EQ if it names no band
-        for (int k = 0; k < kMixFaders; ++k) mixPlace[(size_t) k] = kMixUnity;
-        outPlace = 1.0f;        // (a set from before MASTER: unity)
+        for (int k = 0; k < kMixFaders; ++k) setMixFader (k, kMixUnity);
+        setOutputMaster (1.0f); // (a set from before MASTER: unity)
         eqReset (kLanes);
         for (auto& kv : st) setSetup (t, kv.first, kv.second);
         return;
@@ -3830,9 +3865,52 @@ void Engine::stepLocks (double beats)
     }
 }
 
+// (the hundred and forty-eighth build) a fader sent with a glide: where it is sent is kept at once (mixTo); the sound walks
+// there over the glide, setting off on the next beat while the clock runs, as a knob does. Without one: there at once.
+void Engine::sendMix (int f, float place, double glideBeats)
+{
+    if (f < 0 || f >= kMixGl) return;
+    place = juce::jlimit (0.0f, 1.0f, place);
+    mixTo[(size_t) f] = place;
+    const bool glides = glideBeats > 0.0 && prepared;
+    mixLenA[(size_t) f] = glides ? (float) glideBeats : 0.0f;
+    if (! glides) mixPlaceRef (f) = place;
+    mixSeqA[(size_t) f].fetch_add (1);
+    stateMoved();
+}
+
+void Engine::advanceMix (double beats)
+{
+    for (int f = 0; f < kMixGl; ++f)
+    {
+        const auto s = (size_t) f;
+        if (const auto q = mixSeqA[s].load(); q != mgSeen[f])
+        {
+            mgSeen[f] = q;
+            const float len = mixLenA[s].load(), to = mixTo[s].load();
+            if (len > 0.0f)
+            {
+                // (one already on its way carries on from where the sound is, without waiting for a beat again)
+                const double now = gClock - beats, fresh = wasRunning ? now + (std::ceil (ppq - 1e-9) - ppq) : now;
+                mgStart[f] = mgOn[f] ? now : fresh;
+                mgFrom[f] = mixPlaceRef (f).load(); mgDest[f] = to; mgLen[f] = len; mgOn[f] = true;
+            }
+            else { mgOn[f] = false; mixPlaceRef (f) = to; }
+        }
+        if (mgOn[f])
+        {
+            const double t = (gClock - mgStart[f]) / mgLen[f];
+            if (t >= 1.0) { mixPlaceRef (f) = mgDest[f]; mgOn[f] = false; }
+            else if (t > 0.0) mixPlaceRef (f) = mgFrom[f] + (mgDest[f] - mgFrom[f]) * (float) t;
+        }
+        if (mgOnA[s].load (std::memory_order_relaxed) != mgOn[f]) mgOnA[s] = mgOn[f];
+    }
+}
+
 void Engine::advanceControls (double beats, int n)
 {
     gClock += beats;
+    advanceMix (beats);
     glidingNow = false;
     knobMotion (beats, n);
     stepLocks (beats);
@@ -4227,7 +4305,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     {
         const double heardEnd = ((ppq + (double) n / spb) - recLagMs() * blockBpm / 60000.0) / kStepBeats;
         recHeardA.store (heardEnd * kStepBeats);
-        if (heardEnd >= (double) (srec.start + srec.len) - 0.5) recEnd (true);
+        if (heardEnd >= (double) (srec.start + srec.len) - 0.5) { if (srec.loop && ! srec.loopEnd) recNextTurn(); else recEnd (true); }
     }
 
     const int keyIdx = (int) std::lround (snd[(size_t) cx::kKey] * 12.0f);

@@ -988,8 +988,8 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                  : "TYPE PART OF A NAME, THEN RETURN: ONLY SNAPSHOTS WHOSE NAMES HOLD IT ARE LISTED. PRESSED WHILE IT IS LIT: ALL OF THEM AGAIN.";
             break;
         case hKeptKeep:
-            t.title = "KEEP: THE KNOB";
-            body = "KEEPS THE CHOSEN KNOB WITH THE KNOBS KEPT, UNDER ITS NAME: A COPY, AS IT IS NOW. A MACRO KNOB WITH EVERY KNOB IT IS TIED TO AND HOW FAR IT TAKES EACH; A STACK KNOB WITH ITS SNAPSHOTS AND THEIR PARTS. KEPT AGAIN UNDER THE SAME NAME, IT IS THE SAME ONE AS IT IS NOW.";
+            t.title = "SAVE COPY: THE KNOB";
+            body = "KEEPS THE CHOSEN KNOB WITH THE KNOBS KEPT: A NEW ONE, AS IT IS NOW, UNDER A NAME OF ITS OWN (A NAME ALREADY KEPT IS FOLLOWED BY A NUMBER: NOTHING IS WRITTEN OVER). A MACRO KNOB WITH EVERY KNOB IT IS TIED TO AND HOW FAR IT TAKES EACH; A STACK KNOB WITH ITS SNAPSHOTS AND THEIR PARTS. THE INSPECTOR'S UPDATE WRITES OVER THE KNOB KEPT IT CAME FROM.";
             break;
         case hColKey:
             t.title = h.b == kLanes + 4 ? "M: ITS MODELS AND SAMPLES" : h.b == kLanes + 3 ? "N: ITS NOTES" : "A PART OF THE RIG";
@@ -1019,7 +1019,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 { aRec, "REC", "PRESS TO START A TAKE; HOLD TO END IT. THE SET, EVERY LANE AND THE TWO RETURNS ARE RECORDED." },
                 { aSnapshot, "SNAPSHOT", "KEEPS EVERYTHING ON THE MAIN SCREEN AS A NEW SNAPSHOT, WITH THE BARS IT WAS HEARD OVER." },
                 { aLibrary, "LIBRARY", "THE SNAPSHOT LIBRARY: TAP TO RECALL, RENAME, HEAR ONE IN THE HEADPHONES." },
-                { aMacros, "MACROS", "THE DESIGNER FOR THE SIXTEEN KNOBS. 1 TO 4 ARE MACRO KNOBS: LEARN TIES ONE STRAIGHT TO OTHER KNOBS. 5 TO 12, 14 AND 15 ARE STACK KNOBS (13 AND 16 ARE THE E16'S LANE WHEEL AND OPEN, AND HOLD NONE): EACH HOLDS SNAPSHOTS IN AN ORDER (THE WEB LIBRARY IS WHERE STACKS ARE BUILT; ONE CAN BE MADE HERE TOO). A STACK'S SNAPSHOTS ARE ALSO WHAT RECALL (CC 80 TO 95 ON CHANNEL 16) PICKS FROM." },
+                { aMacros, "MODULE", "THE MODULE IN THE CHASSIS ON ITS OWN BENCH, IN THE LIBRARY (WHERE MACROS WAS): ITS FACE AS THE PBF4 HAS IT. 1 TO 4 ARE MACRO KNOBS: LEARN TIES ONE STRAIGHT TO OTHER KNOBS. 5 TO 12, 14 AND 15 ARE STACK KNOBS (13 AND 16 ARE THE E16'S LANE WHEEL AND OPEN, AND HOLD NONE): EACH HOLDS SNAPSHOTS IN AN ORDER (THE WEB LIBRARY IS WHERE STACKS ARE BUILT; ONE CAN BE MADE HERE TOO). A STACK'S SNAPSHOTS ARE ALSO WHAT RECALL (CC 80 TO 95 ON CHANNEL 16) PICKS FROM." },
                 { aStackCue, "CUE", "HOW THE STACK KNOBS (5 TO 12, 14, 15) ARE PLAYED. OUT: A TURN MORPHS THE SET ITSELF, FROM WHEREVER IT IS TOWARD THE NEXT SNAPSHOT THE WAY THE KNOB IS GOING, THEN ON TO THE ONE AFTER; A PRESS GOES ALL THE WAY TO THE NEAREST. LIT: A TURN GOES THROUGH THE STACK IN THE HEADPHONES AND THE SET IS NOT TOUCHED; A PRESS MORPHS THE SET TO THE ONE THE KNOB IS ON, OVER THE GLIDE TIME. KNOB 4 PRESSED (HERE AND ON THE E16) IS THIS KEY." },
                 { aMain, "MAIN", "BACK TO THE MAIN SCREEN." },
                 { aStepRec, "REC", "RECORDS WHAT IS PLAYED INTO THIS LANE FROM OUTSIDE (THE OXI ONE ON THE LANE'S CHANNEL, ITS ARPEGGIATOR, A KEYBOARD) AS ITS STEPS, ON THE SIXTEENTHS, ONE TURN OF ITS SEQUENCE LONG (LENGTH: 16 STEPS IS A BAR, UP TO 128). PRESS: THE LANE'S STEPS GO QUIET AND THE TAKE BEGINS AT THE NEXT TURN, AS YOU HEAR IT (A DOWNBEAT PLAYED A HAIR EARLY IS STILL THE FIRST STEP). AT ITS END IT LOOPS. NOTES PLAYED TWICE IN A SIXTEENTH BECOME A RATCHET; A CHORD, ITS HIGHEST NOTE; A NOTE HELD, ITS GATE (LEGATO WHERE IT REACHES THE NEXT). PRESS AGAIN BEFORE IT BEGINS: GIVEN UP, THE STEPS AS THEY WERE; WHILE IT TAKES: IT STOPS THERE AND KEEPS WHAT WAS PLAYED. NOTHING PLAYED: THE STEPS AS THEY WERE. M IS LIFTED, SO THE TAKE PLAYS." },
@@ -1043,7 +1043,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 { aOpenCopy, "COPY", "KEPT AGAIN UNDER ANOTHER NAME: A STACK, THE ONE THAT IS OPEN; A MODULE OR AN ARRANGEMENT, THE ONE IN USE (WHICH THEN HOLDS THE COPY)." },
                 { aOpenLoad, "PUT TO WORK", "WHAT IS OPEN IS PUT TO WORK: A STACK OR A KEPT KNOB ONTO THE FIRST KNOB OF ITS KIND THAT HOLDS NOTHING (A COPY), A MODULE INTO THE CHASSIS, AN ARRANGEMENT ONTO ITS PAGE." },
                 { aOpenDelete, "DELETE", "HELD UNTIL IT IS FULL OF LIGHT: WHAT IS OPEN GOES FROM THOSE KEPT. ITS CHIPS STAY IN THE BIN. NEVER THE MODULE IN THE CHASSIS, NEVER THE LAST ARRANGEMENT." },
-                { aDelete, "DELETE", "HELD UNTIL IT IS FULL OF LIGHT: THE CHOSEN CHIP IS DELETED, AND GOES FROM EVERY STACK THAT HELD IT." },
+                { aDelete, "DELETE", "ON AN ARCHIVED CHIP, HELD UNTIL IT IS FULL OF LIGHT: IT IS DELETED WITH ITS SOUND, ONCE NOTHING USES IT. IF SOMETHING DOES, IT SAYS WHAT." },
                 { aRenameKnob, "RENAME", "NAMES THIS SNAPSHOT KNOB." },
                 { aClearKnob, "CLEAR", "HELD UNTIL IT IS FULL OF LIGHT: THE CHOSEN KNOB THEN HOLDS NOTHING. A STACK KNOB'S CHIPS COME OFF IT (THEY STAY IN THE BIN), A MACRO KNOB IS UNTIED FROM EVERY KNOB." },
                 { aLearn, "LEARN", "FOR THE MACRO KNOBS (1 TO 4). TIES THIS KNOB STRAIGHT TO OTHER KNOBS. IT GOES TO ITS FULL TURN AND THE MAIN SCREEN COMES UP: TURN THE KNOBS IT SHOULD MOVE (HERE OR ON A CONTROLLER) TO WHERE THE FULL TURN TAKES THEM, AND KEEP. LEARN AGAIN ADDS TO WHAT IT HAS; A KNOB TURNED BACK TO WHERE IT WAS IS LET GO." },
@@ -1285,7 +1285,7 @@ void Screen::drawBar (G& g)
             g.fillRect (R (23, 17.5f, w, 40));
             text (g, "SF-000", R (23, 17.5f, w, 40), fFlag, col::lit);
         }
-        if (page != pMain) title (g, 23 + w + 12, 24.5f, page == pLibrary ? "LIBRARY" : page == pPockets ? "POCKETS" : page == pArrange ? "ARRANGEMENT" : "MACRO DESIGNER");
+        if (page != pMain) title (g, 23 + w + 12, 24.5f, page == pLibrary ? "LIBRARY" : page == pPockets ? "POCKETS" : page == pArrange ? "ARRANGEMENT" : "LIBRARY: THE MODULE IN THE CHASSIS");
         else if (ses.learning >= 0)
         {
             // LEARN: which knob is being taught, how many knobs it has been shown, and the two ways out
@@ -3796,7 +3796,7 @@ void Screen::drawSnapPanel (G& g, R r)
         actKey (g, aModules, x0 + 44, ky, 42, "LOAD", col::white, 3, true);
     }
     actKey (g, aLibrary, x0 + 88, ky, 56, "LIBRARY", col::white);
-    actKey (g, aMacros, x0 + 146, ky, 56, "MACROS", col::white);
+    actKey (g, aMacros, x0 + 146, ky, 56, "MODULE", col::white);
     actKey (g, aArrange, x0 + 204, ky, 56, "ARRANGE", ses.arrPlaying() ? col::green : col::white);
 }
 
@@ -4086,7 +4086,7 @@ void Screen::drawSnapPbf4 (G& g, R r)
     {
         struct K { int act; const char* label; juce::Colour fill; bool on; };
         const K keys[5] = { { aStackCue, "CUE", ses.stackCue ? col::amber : col::putty, ses.stackCue }, { aModules, "LOAD", col::white, false },
-                            { aLibrary, "LIBRARY", col::white, false }, { aMacros, "MACROS", col::white, false },
+                            { aLibrary, "LIBRARY", col::white, false }, { aMacros, "MODULE", col::white, false },
                             { aArrange, "ARRANGE", ses.arrPlaying() ? col::green : col::white, ses.arrPlaying() } };
         const float kw = (r.getWidth() - 10.0f - 4.0f * 4.0f) / 5.0f;
         for (int i = 0; i < 5; ++i)
@@ -4557,10 +4557,12 @@ std::vector<int> Screen::listed() const
     std::vector<bool> ours ((size_t) n, in < 0), taken ((size_t) n, false);
     if (in >= 0) for (auto id : ses.stacks[(size_t) in].snaps) if (const auto f = at.find (id); f != at.end()) ours[(size_t) f->second] = true;
     std::vector<int> out;
+    const bool away = finder == 9;      // (ARCHIVED: only those put away; every other view: none of them)
     auto take = [&] (int i)
     {
         if (i < 0 || ! ours[(size_t) i] || taken[(size_t) i]) return;
         if (findText.isNotEmpty() && ! ses.library[(size_t) i].name.containsIgnoreCase (findText)) return;
+        if (ses.isArchived (ses.library[(size_t) i].id) != away) return;
         taken[(size_t) i] = true; out.push_back (i);
     };
     auto takeId = [&] (juce::int64 id) { if (const auto f = at.find (id); f != at.end()) take (f->second); };
@@ -4571,6 +4573,10 @@ std::vector<int> Screen::listed() const
         std::stable_sort (all.begin(), all.end(), [this] (int a, int b) { return ses.library[(size_t) a].time > ses.library[(size_t) b].time; });
         for (int i : all) take (i);
     }
+    else if (finder == 6) { for (int i = n; i-- > 0;) if (ses.isFav (ses.library[(size_t) i].id)) take (i); }       // FAVOURITES, newest first
+    else if (finder == 7) { for (const auto& k : ses.knobs) for (auto id : k.snaps) takeId (id); }                      // IN MODULE: the chassis's knobs, in their order
+    else if (finder == 8) { for (const auto& pt : ses.arrangement) if (! pt.isBreak()) takeId (pt.snap); }             // IN ARRANGEMENT: the page's parts, in order
+    else if (finder == 9) { for (int i = n; i-- > 0;) take (i); }                                                     // ARCHIVED, newest first
     else if (finder != 0) for (auto id : found) takeId (id);
     else if (in >= 0) for (auto id : ses.stacks[(size_t) in].snaps) takeId (id);
     else for (int i = 0; i < n; ++i) take (i);
@@ -4604,6 +4610,12 @@ float Screen::drawFind (G& g, float x, float w, float y)
         static const char* const names[] = { "RECENT", "FITS NOW", "MORE", "LESS" };
         for (int f = 1; f <= 4; ++f) pl (names[f - 1], f, finder == f, true, 200.0f);
     };
+    // (the hundred and forty-eighth build) the views every page of the workbench lists by, the same
+    auto views = [&]
+    {
+        static const char* const names[] = { "FAVOURITES", "IN MODULE", "IN ARRANGEMENT", "ARCHIVED" };
+        for (int f = 6; f <= 9; ++f) pl (names[f - 6], f, finder == f, true, 200.0f);
+    };
     // (the number is how many are listed now)
     const String whose = (in >= 0 ? ses.stacks[(size_t) in].name : racked ? String ("THE BIN") : String ("ALL")) + "  " + String (n);
     if (wide)
@@ -4611,6 +4623,8 @@ float Screen::drawFind (G& g, float x, float w, float y)
         pl (whose, 0, in >= 0, ! racked && ! ses.stacks.empty(), 220.0f);
         px += 8; finders(); px += 8;
         findRect = pl (find, 5, findText.isNotEmpty(), true, 200.0f).withWidth (std::max (wFind, 140.0f));
+        px = x; py = y + 32;
+        views();
     }
     else
     {
@@ -4619,6 +4633,8 @@ float Screen::drawFind (G& g, float x, float w, float y)
         findRect = pl (find, 5, findText.isNotEmpty(), true, 200.0f).withX (x + w - std::max (wFind, 140.0f)).withWidth (std::max (wFind, 140.0f));
         px = x; py = y + 32;
         finders();
+        px = x; py = y + 64;            // (a narrow third: the views on a line of their own)
+        views();
     }
     const float top = py + 32;
     if (n == 0 && ! ses.library.empty() && vis (g, R (x, top + 2, 272, 44)))
@@ -4649,6 +4665,11 @@ void Screen::pressFind (int what)
         if (what == 3) found = ses.fitting (ses.heardNow(), Session::Fit::more, 12);
         if (what == 4) found = ses.fitting (ses.heardNow(), Session::Fit::less, 12);
     }
+    else if (what >= 6 && what <= 9)
+    {
+        // (the hundred and forty-eighth build) FAVOURITES, IN MODULE, IN ARRANGEMENT, ARCHIVED: pressed again, off
+        finder = finder == what ? 0 : what; found.clear(); rackFirst = 0;
+    }
     else if (what == 5)
     {
         if (findText.isNotEmpty()) { findText = {}; return; }
@@ -4674,7 +4695,20 @@ constexpr int kWellsAcross = 8;
 int Screen::openKeptAt() const { for (int i = 0; i < (int) ses.keptKnobs.size(); ++i) if (ses.keptKnobs[(size_t) i].id == openKept && openKept.isNotEmpty()) return i; return -1; }
 int Screen::openModAt() const  { for (int i = 0; i < (int) ses.modules.size(); ++i) if (ses.modules[(size_t) i].id == openMod && openMod.isNotEmpty()) return i; return -1; }
 int Screen::openArrAt() const  { for (int i = 0; i < (int) ses.arrs.size(); ++i) if (ses.arrs[(size_t) i].id == openArr && openArr.isNotEmpty()) return i; return -1; }
-int Screen::rackCount() const  { return rackShelf == 0 ? (int) ses.stacks.size() : rackShelf == 1 ? (int) ses.keptKnobs.size() : rackShelf == 2 ? (int) ses.modules.size() : (int) ses.arrs.size(); }
+int Screen::rackCount() const  { return (int) rackShown().size(); }
+
+std::vector<int> Screen::rackShown() const
+{
+    // (the hundred and forty-eighth build) what is ARCHIVED is out of the way: its pocket is shown only under ARCHIVED
+    const bool away = finder == 9;
+    std::vector<int> out;
+    auto take = [&] (int n, auto idOf) { for (int i = 0; i < n; ++i) if (ses.isArchived (idOf (i)) == away) out.push_back (i); };
+    if (rackShelf == 0) take ((int) ses.stacks.size(), [this] (int i) { return ses.stacks[(size_t) i].id; });
+    else if (rackShelf == 1) take ((int) ses.keptKnobs.size(), [this] (int i) { return ses.keptKnobs[(size_t) i].id; });
+    else if (rackShelf == 2) take ((int) ses.modules.size(), [this] (int i) { return ses.modules[(size_t) i].id; });
+    else take ((int) ses.arrs.size(), [this] (int i) { return ses.arrs[(size_t) i].id; });
+    return out;
+}
 
 int Screen::rackOpen() const
 {
@@ -4750,7 +4784,15 @@ void Screen::drawWell (G& g, R r, int kind, int index)
     String name, count;
     bool macro = false;
     std::vector<juce::int64> ids;
-    if (kind == 0) { name = "ALL CHIPS"; count = String ((int) ses.library.size()); for (int i = (int) ses.library.size() - 1; i >= 0 && ids.size() < 10; --i) ids.push_back (ses.library[(size_t) i].id); }
+    if (kind == 0)
+    {
+        // (the bin: every chip that is not archived; under ARCHIVED, those that are)
+        const bool away = finder == 9;
+        int c = 0;
+        for (int i = (int) ses.library.size() - 1; i >= 0; --i)
+            if (ses.isArchived (ses.library[(size_t) i].id) == away) { ++c; if (ids.size() < 10) ids.push_back (ses.library[(size_t) i].id); }
+        name = away ? "ARCHIVED" : "ALL CHIPS"; count = String (c);
+    }
     else if (kind == 1) { const auto& st = ses.stacks[(size_t) index]; name = st.name; count = String ((int) st.snaps.size()); for (auto id : st.snaps) if (ses.findSnap (id) != nullptr) ids.push_back (id); }
     else if (kind == 2)
     {
@@ -4831,7 +4873,8 @@ void Screen::drawChipRack (G& g)
         if (vis (g, kr)) { if (on) window (g, kr, col::black); else window (g, kr, col::white); text (g, kShelfName[k], kr, fNote, on ? col::lit : col::black); }
         hit (kr, hLibTab, k, 0);
     }
-    const int n = rackCount(), slots = rp.wells - 1;
+    const auto shown = rackShown();
+    const int n = (int) shown.size(), slots = rp.wells - 1;
     const int extra = rackShelf == 0 ? 1 : 0;      // (the stacks' shelf ends in an empty pocket: a new stack)
     rackFirst = juce::jlimit (0, std::max (0, n + extra - slots), rackFirst);
     rackArea = R (wx, wy, rp.x + rp.w - wx, kWellH + 30.0f);
@@ -4840,7 +4883,7 @@ void Screen::drawChipRack (G& g)
     {
         const int i = rackFirst + q;
         const R r (wx + (float) (q + 1) * pitch, wy, ww, kWellH + 30.0f);
-        if (i < n) drawWell (g, r, rackShelf + 1, i);
+        if (i < n) drawWell (g, r, rackShelf + 1, shown[(size_t) i]);
         else if (i == n && extra == 1) drawWell (g, r, 5, 0);
     }
     if (n + extra > slots)
@@ -4856,7 +4899,7 @@ void Screen::drawChipRack (G& g)
 void Screen::headKey (G& g, float& x, float& y, int a, const String& t, Colour c, bool can)
 {
     const float w = std::ceil (tw (fNote, t)) + 16.0f;
-    if (x + w > rp.x + rp.w) { x = rp.x; y += 30.0f; }
+    if (x + w > bp.x + bp.w) { x = bp.x; y += 30.0f; }
     const R r (x, y + 1.0f, w, 24.0f);
     if (vis (g, r))
     {
@@ -4876,9 +4919,9 @@ void Screen::headKey (G& g, float& x, float& y, int a, const String& t, Colour c
 float Screen::openHead (G& g, float top, const String& name, const String& says)
 {
     const int open = rackOpen();
-    float x = rp.x, y = top;
+    float x = bp.x, y = top;
     String nm = name;
-    while (nm.length() > 3 && std::ceil (tw (fLegend, nm)) + 16.0f > rp.w * 0.5f) nm = nm.dropLastCharacters (1);
+    while (nm.length() > 3 && std::ceil (tw (fLegend, nm)) + 16.0f > bp.w * 0.5f) nm = nm.dropLastCharacters (1);
     const float wn = plate (g, x, y, nm, fLegend, 8, col::green, col::lit, 26);
     openNameRect = R (x, y, std::max (wn, 180.0f), 26);
     nameAt (open == 1 ? 3 : open == 2 ? 4 : open == 3 ? 5 : 6, 0, -1, open == 1 ? inStack : open == 2 ? openKept : open == 3 ? openMod : openArr, openNameRect);
@@ -4892,22 +4935,25 @@ float Screen::openHead (G& g, float top, const String& name, const String& says)
         const int os = inAt();
         const int n = (int) ses.stacks[(size_t) os].snaps.size();
         headKey (g, x, y, aOpenLoad, "ON A KNOB", col::white, n > 0);
-        headKey (g, x, y, aOpenCopy, "COPY", col::white);
-        headKey (g, x, y, aOpenDelete, "DELETE", col::red);
+        headKey (g, x, y, aOpenCopy, "SAVE COPY", col::white);
+        // (the hundred and forty-eighth build: only what is archived is deleted; ARCHIVE is the inspector's)
+        if (ses.isArchived (inStack)) headKey (g, x, y, aOpenDelete, "DELETE", col::red);
     }
     else if (open >= 2)
     {
         const int at = open == 2 ? openKeptAt() : open == 3 ? openModAt() : openArrAt();
         const bool inUse = (open == 3 && at == ses.moduleIndex()) || (open == 4 && at == ses.arrsIndex());
-        if (open != 2) { headKey (g, x, y, aOpenNew, "NEW", col::white); headKey (g, x, y, aOpenCopy, "COPY", col::white); }
+        if (open != 2) headKey (g, x, y, aOpenNew, "NEW", col::white);
+        headKey (g, x, y, aOpenCopy, "SAVE COPY", col::white);
         headKey (g, x, y, aOpenLoad, open == 2 ? "ON A KNOB" : open == 3 ? "INTO THE CHASSIS" : "ONTO THE PAGE", col::yellow, ! inUse);
-        headKey (g, x, y, aOpenDelete, "DELETE", col::red, open == 2 || (open == 3 && ! inUse) || (open == 4 && ses.arrs.size() > 1));
+        const String thing = open == 2 ? openKept : open == 3 ? openMod : openArr;
+        if (ses.isArchived (thing)) headKey (g, x, y, aOpenDelete, "DELETE", col::red, open == 2 || (open == 3 && ! inUse) || (open == 4 && ses.arrs.size() > 1));
     }
     // (what it is, in a line, where there is room for one)
-    if (says.isNotEmpty() && rp.wide)
+    if (says.isNotEmpty() && (bp.w > 800.0f))
     {
-        if (rp.x + rp.w - x < 420.0f) { x = rp.x; y += 30.0f; }
-        text (g, says, R (x + 6.0f, y, rp.x + rp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
+        if (bp.x + bp.w - x < 420.0f) { x = bp.x; y += 30.0f; }
+        text (g, says, R (x + 6.0f, y, bp.x + bp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
     }
     return y + 34.0f;
 }
@@ -5007,7 +5053,7 @@ float Screen::drawStackRow (G& g, float top)
 {
     const auto p = rowAt();
     const auto snaps = ses.pileSnaps (p);
-    const int n = (int) snaps.size(), rowsAll = std::max (1, (n + 5) / 6), rows = std::min (2, rowsAll);
+    const int n = (int) snaps.size(), rowsAll = std::max (1, (n + bp.across - 1) / bp.across), rows = std::min (2, rowsAll);
     rowSel = juce::jlimit (-1, n - 1, rowSel);
     most.row = rowsAll - rows;
     rowScroll = juce::jlimit (0, most.row, rowScroll);
@@ -5021,11 +5067,11 @@ float Screen::drawStackRow (G& g, float top)
     if (p.what == 3)
     {
         // a knob of the open module: its pile has a line of its own under the module's knobs (which knob, the row's keys, how many)
-        float x = rp.x;
+        float x = bp.x;
         const String which = "KNOB " + String (p.knob + 1) + ": " + ses.pileName (p);
         x += plate (g, x, y, which, fNote, 8, col::green, col::lit, 26) + 10.0f;
         rowKeys (g, x, y, p, n);
-        text (g, count + how + lines, R (x + 6.0f, y, rp.x + rp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
+        text (g, count + how + lines, R (x + 6.0f, y, bp.x + bp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
         y += 32.0f;
     }
     else
@@ -5034,13 +5080,13 @@ float Screen::drawStackRow (G& g, float top)
         const String name = ses.pileName (p);
         y = openHead (g, top, name.isEmpty() ? String ("UNNAMED") : name, (p.what == 2 ? "A STACK KNOB, KEPT BY ITSELF: " : "") + count + how + lines) - 2.0f;
     }
-    rowArea = R (23.0f, y - 4.0f, 1682.0f, (float) rows * 74.0f + 2.0f);
+    rowArea = R (bp.x, y - 4.0f, bp.w, (float) rows * 74.0f + 2.0f);
     if (vis (g, rowArea)) { g.setColour (tone (col::white).withAlpha (0.16f)); g.fillRoundedRectangle (rowArea.expanded (4.0f, 2.0f), 5.0f); }
-    for (int q = 0; q < rows * 6; ++q)
+    for (int q = 0; q < rows * bp.across; ++q)
     {
-        const int i = rowScroll * 6 + q;
+        const int i = rowScroll * bp.across + q;
         if (i >= n) break;
-        drawRowCard (g, R (23.0f + (float) (q % 6) * 282, y + (float) (q / 6) * 74, 272, 66), i, snaps[(size_t) i], ses.pileKeysAt (p, i), can);
+        drawRowCard (g, R (bp.x + (float) (q % bp.across) * 282, y + (float) (q / bp.across) * 74, 272, 66), i, snaps[(size_t) i], ses.pileKeysAt (p, i), can);
     }
     return y + (float) rows * 74.0f + 8.0f;
 }
@@ -5077,26 +5123,26 @@ void Screen::drawSeenCard (G& g, R r, juce::int64 id, int num, juce::uint32 keys
 // wheel, and says which lines are out.
 void Screen::drawKnobHolds (G& g, float top, const MacroKnob& kn, bool stack)
 {
-    const int ac = rp.across;
-    const float lineH = stack ? 74.0f : 32.0f, floor = 972.0f;
+    const int ac = bp.across;
+    const float lineH = stack ? 74.0f : 32.0f, floor = bp.floor;
     const int n = stack ? (int) kn.snaps.size() : (int) kn.links.size(), linesAll = (n + ac - 1) / ac;
     int fit = std::max (1, (int) ((floor - top) / lineH));
     const bool more = linesAll > fit;
     if (more) fit = std::max (1, (int) ((floor - 18.0f - top) / lineH));         // (a line at the foot says which are out)
     most.bench = std::max (0, linesAll - fit);
     benchScroll = juce::jlimit (0, most.bench, benchScroll);
-    benchArea = R (rp.x, top, rp.w, floor - top);
+    benchArea = R (bp.x, top, bp.w, floor - top);
     // (a macro knob's ties are changed here, in the library: each is pressed, and its figure dragged)
     const bool can = ! stack && tiesAt().what != 0;
     tieSel = can ? juce::jlimit (-1, n - 1, tieSel) : -1;
-    if (n == 0) { text (g, stack ? "NO CHIPS ON IT." : "TIED TO NOTHING.", R (rp.x, top, 240.0f, 24), fLbl, col::black, juce::Justification::centredLeft); return; }
+    if (n == 0) { text (g, stack ? "NO CHIPS ON IT." : "TIED TO NOTHING.", R (bp.x, top, 240.0f, 24), fLbl, col::black, juce::Justification::centredLeft); return; }
     for (int q = 0; q < fit * ac; ++q)
     {
         const int i = benchScroll * ac + q;
         if (i >= n) break;
-        if (stack) { drawSeenCard (g, R (rp.x + (float) (q % ac) * 282, top + (float) (q / ac) * 74, 272, 66), kn.snaps[(size_t) i], i + 1, kn.keysAt ((size_t) i), {}); continue; }
+        if (stack) { drawSeenCard (g, R (bp.x + (float) (q % ac) * 282, top + (float) (q / ac) * 74, 272, 66), kn.snaps[(size_t) i], i + 1, kn.keysAt ((size_t) i), {}); continue; }
         const auto& l = kn.links[(size_t) i];
-        const R r (rp.x + (float) (q % ac) * 282, top + (float) (q / ac) * 32, 272, 26);
+        const R r (bp.x + (float) (q % ac) * 282, top + (float) (q / ac) * 32, 272, 26);
         if (can) hit (r, hTie, i, 0);
         if (vis (g, r))
         {
@@ -5109,8 +5155,8 @@ void Screen::drawKnobHolds (G& g, float top, const MacroKnob& kn, bool stack)
             tag (g, R (r.getRight() - 50.0f, r.getY() + 2.0f, 48.0f, r.getHeight() - 4.0f), (l.amount >= 0.0f ? "+" : "") + String (juce::roundToInt (l.amount * 100.0f)));
         }
     }
-    if (more && vis (g, R (rp.x, floor - 16.0f, rp.w, 16.0f)))
-        text (g, String (benchScroll * ac + 1) + " TO " + String (std::min (n, (benchScroll + fit) * ac)) + " OF " + String (n) + " (THE WHEEL)", R (rp.x, floor - 16.0f, rp.w, 14.0f), fNote, col::black, juce::Justification::centredLeft);
+    if (more && vis (g, R (bp.x, floor - 16.0f, bp.w, 16.0f)))
+        text (g, String (benchScroll * ac + 1) + " TO " + String (std::min (n, (benchScroll + fit) * ac)) + " OF " + String (n) + " (THE WHEEL)", R (bp.x, floor - 16.0f, bp.w, 14.0f), fNote, col::black, juce::Justification::centredLeft);
 }
 
 void Screen::drawKeptOpen (G& g, float top)
@@ -5125,16 +5171,445 @@ void Screen::drawKeptOpen (G& g, float top)
     drawKnobHolds (g, y, kn, kk.stack);
 }
 
-// A module open: its four macro knobs and its ten stack knobs in a row, each stack knob a pocket with its pile. A knob
-// pressed has what it holds laid out under the row.
+// ===================================================================================== the workbench (the hundred and forty-eighth build)
+// LIBRARY (with the module in the chassis on its own bench) and ARRANGE are one workbench: the rack at the right, the same
+// on each; under it the INSPECTOR, on whatever was last pressed (a chip, a pocket, a knob's place, a part), with that
+// thing's keys; the bench at the left, where what is open is changed; the strip at the foot, whose title says whose bench
+// it is, and whose status says what is in play.
+Screen::Insp Screen::inspNow() const
+{
+    Insp in;
+    const auto chipNow = ses.findSnap (handId) != nullptr ? handId : ses.findSnap (selSnap) != nullptr ? selSnap : (juce::int64) 0;
+    auto partOk = [this] { return selPart >= 0 && selPart < (int) ses.arrangement.size() && ! ses.arrangement[(size_t) selPart].isBreak(); };
+    auto thing = [&]
+    {
+        const int open = rackOpen();
+        if (open == 1) { in.kind = 2; in.index = inAt(); in.thing = inStack; }
+        else if (open == 2) { in.kind = 3; in.index = openKeptAt(); in.thing = openKept; }
+        else if (open == 3) { in.kind = 4; in.index = openModAt(); in.thing = openMod; }
+        else if (open == 4) { in.kind = 5; in.index = openArrAt(); in.thing = openArr; }
+        return in.kind != 0;
+    };
+    if (page == pArrange && inspPick == 4 && partOk()) { in.kind = 7; in.index = selPart; in.chip = ses.arrangement[(size_t) selPart].snap; return in; }
+    if (inspPick == 1 && chipNow != 0) { in.kind = 1; in.chip = chipNow; return in; }
+    if (inspPick == 3 && page == pMacros) { in.kind = 6; in.knob = selKnob; return in; }
+    if (inspPick == 2 && thing()) return in;
+    // (nothing pressed lately: what the page is on)
+    if (page == pMacros) { in.kind = 6; in.knob = selKnob; return in; }
+    if (page == pArrange)
+    {
+        if (partOk()) { in.kind = 7; in.index = selPart; in.chip = ses.arrangement[(size_t) selPart].snap; return in; }
+        in.kind = 5; in.index = ses.arrsIndex(); in.thing = ses.arrAtId; return in;
+    }
+    if (thing()) return in;
+    if (chipNow != 0) { in.kind = 1; in.chip = chipNow; }
+    return in;
+}
+
+int Screen::slotKeys (juce::int64 id, int& slot) const
+{
+    slot = -1;
+    if (page == pMacros && Session::isStack (selKnob))
+    {
+        const auto& kn = ses.knobs[(size_t) selKnob];
+        if (colSel >= 0 && colSel < (int) kn.snaps.size() && kn.snaps[(size_t) colSel] == id) { slot = colSel; return (int) kn.keysAt ((size_t) colSel); }
+        return -1;
+    }
+    if (const auto pile = rowAt(); pile.what != 0 && rowSel >= 0)
+    {
+        const auto snaps = ses.pileSnaps (pile);
+        if (rowSel < (int) snaps.size() && snaps[(size_t) rowSel] == id && ses.pileCan (pile)) { slot = rowSel; return (int) ses.pileKeysAt (pile, rowSel); }
+    }
+    return -1;
+}
+
+void Screen::slotKeysSet (int slot, juce::uint32 keys)
+{
+    if (page == pMacros) { if (Session::isStack (selKnob)) ses.stackLanes (selKnob, slot, keys); return; }
+    if (const auto pile = rowAt(); pile.what != 0) ses.pileKeys (pile, slot, keys);
+}
+
+float Screen::benchTitle (G& g, float x, float y, String t)
+{
+    while (t.length() > 4 && std::ceil (tw (fLegend, t)) + 16.0f > 900.0f) t = t.dropLastCharacters (1);
+    return title (g, x, y, t);
+}
+
+void Screen::navKeys (G& g, float x0, float ky)
+{
+    actKey (g, aMain, x0, ky, 64, "MAIN", col::white, 5);
+    const bool lib = page == pLibrary || page == pMacros;
+    actKey (g, aLibrary, x0 + 66, ky, 64, "LIBRARY", lib ? col::green : col::white, 5, true, lib);
+    actKey (g, aArrange, x0 + 132, ky, 64, "ARRANGE", page == pArrange || ses.arrPlaying() ? col::green : col::white, 5, true, page == pArrange);
+}
+
+// The status: what is in play, whatever page of the workbench is up. now: the page's own first line (empty: none).
+void Screen::drawStatus (G& g, R r, const String& now)
+{
+    // (a passing note, a moment old, comes first: what a key just did, or why it did not)
+    const bool fresh = recNote.isNotEmpty() && juce::Time::getMillisecondCounter() - recNoteAt < recNoteMs();
+    stripNote = fresh;
+    if (! vis (g, r)) return;
+    juce::StringArray lines;
+    const String first = fresh ? recNote : now;
+    if (first.isNotEmpty()) lines.add (first);
+    lines.add ("MODULE " + ses.moduleName() + "   ARRANGEMENT " + ses.arrsName() + (ses.arrPlaying() ? " (PLAYING)" : ""));
+    auto bankOn = [this] (int b) { const int t = ses.banks[(size_t) b].target; return t == Session::kMasterTarget ? String ("MASTER") : String (lanes()[(size_t) t].name); };
+    const auto* cued = ses.findSnap (ses.cueing());
+    lines.add ("LEFT " + bankOn (0) + "   RIGHT " + bankOn (1) + "   PHONES " + (cued != nullptr ? cued->name : String ("NOTHING")));
+    String rec = "NOTE REC ";
+    if (const int st = eng.recState(); st != Engine::recIdle && eng.recLane() >= 0 && eng.recLane() < kLanes)
+        rec << lanes()[(size_t) eng.recLane()].name << (st == Engine::recArmed ? " ARMED" : " TAKING");
+    else rec << "OFF";
+    if (ses.takePending()) { const auto* t = ses.findSnap (ses.pendingTake.id); rec << "   TAKE " << (t != nullptr ? t->name : String ("?")) << " AT THE BAR"; }
+    if (! ses.cueStack.empty()) rec << "   CUE STACK " << String (ses.cueCursor + 1) << " OF " << String ((int) ses.cueStack.size()) << (ses.cueStackName.isNotEmpty() ? " (" + ses.cueStackName + ")" : String());
+    lines.add (rec);
+    g.setColour (tone (col::black));
+    float y = r.getY();
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        const bool top = i == 0 && first.isNotEmpty();
+        g.setFont (top ? fLegend : fLbl);
+        const float h = top ? 24.0f : 19.0f;
+        g.drawFittedText (lines[i], juce::Rectangle<int> ((int) r.getX(), (int) y, (int) r.getWidth(), (int) h), juce::Justification::centredLeft, 1, 0.7f);
+        y += h + 1.0f;
+        if (y > r.getBottom() - 12.0f) break;
+    }
+}
+
+// The inspector: whatever was pressed last, its name and what it is, its keys, and what uses it. Its keys act on it alone.
+void Screen::drawInspector (G& g, R r)
+{
+    if (vis (g, r)) panel (g, r, col::putty);
+    const auto in = inspNow();
+    const float x0 = r.getX() + 8.0f, right = r.getRight() - 8.0f;
+    float x = x0, y = r.getY() + 6.0f;
+    auto key = [&] (int a, const String& t, Colour c, bool can)
+    {
+        const float w = std::ceil (tw (fNote, t)) + 16.0f;
+        if (x + w > right) { x = x0; y += 28.0f; }
+        const R kr (x, y, w, 24.0f);
+        if (vis (g, kr))
+        {
+            if (can)
+            {
+                const float f = holdFill (a);
+                window (g, kr, f > 0.0f ? c.darker (0.55f) : c);
+                if (f > 0.0f) window (g, kr.withWidth (std::max (4.0f, kr.getWidth() * f)), col::redLit);
+                onGlass (g, t, kr, fNote, c, c == col::red || c == col::black ? col::lit : col::black);
+            }
+            else { g.setColour (tone (col::sea)); g.drawRect (kr.reduced (0.5f), 1.0f); textRaw (g, t, kr, fNote, tone (col::black).withAlpha (0.45f)); }
+        }
+        if (can) hit (kr, hAct, a, 0);
+        x += w + 4.0f;
+    };
+    auto head = [&] (const String& kind, String name, int what, juce::int64 chip, int knob, const String& id, Colour ground)
+    {
+        const float wk = plate (g, x, y, kind, fNote, 6, col::black, col::lit, 24);
+        x += wk + 2.0f;
+        while (name.length() > 3 && std::ceil (tw (fLegend, name)) + 16.0f > right - x - 120.0f) name = name.dropLastCharacters (1);
+        const float wn = plate (g, x, y, name.isEmpty() ? String ("UNNAMED") : name, fLegend, 8, ground, ground == col::green || ground == col::black ? col::lit : col::black, 24);
+        if (what != 0) nameAt (what, chip, knob, id, R (x, y, std::max (wn, 150.0f), 24.0f));
+        x += wn + 6.0f;
+    };
+    auto flag = [&] (const String& t, Colour c) { const float w = plate (g, x, y, t, fNote, 6, c, c == col::black || c == col::green ? col::lit : col::black, 24); x += w + 4.0f; };
+    auto line = [&] (const String& t, int most = 2)
+    {
+        if (t.isEmpty()) return;
+        g.setColour (tone (col::black)); g.setFont (fLbl);
+        const int h = 17 * most;
+        g.drawFittedText (t, juce::Rectangle<int> ((int) x0, (int) y, (int) (right - x0), h), juce::Justification::topLeft, most, 0.85f);
+        y += (float) h + 4.0f;
+    };
+    auto newLine = [&] (float by = 30.0f) { x = x0; y += by; };
+    auto usedLines = [&] (const juce::StringArray& uses)
+    {
+        newLine (4.0f);
+        const int room = std::max (1, (int) ((r.getBottom() - 6.0f - y) / 16.0f));
+        line (uses.isEmpty() ? String ("USED BY: NOTHING.") : "USED BY: " + uses.joinIntoString (".  ") + ".", room);
+    };
+    if (in.kind == 0)
+    {
+        head ("INSPECTOR", "NOTHING CHOSEN", 0, 0, -1, {}, col::white);
+        newLine();
+        line ("PRESS A CHIP, A POCKET OF THE RACK, A KNOB'S PLACE OR A PART: IT IS SHOWN HERE, WITH ITS KEYS AND WHAT USES IT. "
+              "A CHIP PRESSED PLAYS IN THE HEADPHONES (OUTPUTS 3 + 4 IN SETUP, OR PHONES LIT). ARCHIVED THINGS ARE LISTED ONLY UNDER ARCHIVED.", 6);
+        return;
+    }
+    if (in.kind == 1 || in.kind == 7)
+    {
+        const auto* sn = ses.findSnap (in.chip);
+        if (sn == nullptr) { head ("CHIP", "GONE", 0, 0, -1, {}, col::white); return; }
+        const bool away = ses.isArchived (in.chip), fav = ses.isFav (in.chip), heard = ses.cueing() == in.chip;
+        head (in.kind == 7 ? "PART " + String (in.index + 1) : String ("CHIP"), sn->name, 1, in.chip, -1, {}, heard ? col::green : col::white);
+        if (fav) flag ("FAVOURITE", col::yellow);
+        if (away) flag ("ARCHIVED", col::amber);
+        newLine();
+        String facts = sn->time.formatted ("%b %d %H:%M").toUpperCase();
+        if (in.kind == 7) { const auto& pt = ses.arrangement[(size_t) in.index]; facts << ".  " << pt.bars << (pt.bars == 1 ? " BAR" : " BARS") << " IN THE ARRANGEMENT"; }
+        facts << (heard ? ".  IN THE HEADPHONES NOW." : ".  PRESS IT TO HEAR IT IN THE HEADPHONES.");
+        line (facts, 1);
+        newLine (0.0f);
+        key (aRecallCue, "RECALL", col::yellow, true);
+        key (aFav, fav ? "FAVOURITE: OFF" : "FAVOURITE", col::white, true);
+        if (rackShelf == 0 && ! ses.stacks.empty()) key (aAddTo, "ADD TO", addTo ? col::green : col::white, ses.findSnap (handId) != nullptr);
+        key (aInspRename, "RENAME", col::yellow, true);
+        key (aArchive, away ? "RESTORE" : "ARCHIVE", col::white, true);
+        if (away) key (aDelete, "DELETE", col::red, true);                // (held while something uses it: says what does)
+        // (the place it was pressed in: a stop of a pile, a part. Its two policies, in words)
+        int slot = -1;
+        const int keys = in.kind == 7 ? (ses.arrangement[(size_t) in.index].notes ? (int) Session::kNotesKey : 0) : slotKeys (in.chip, slot);
+        if (in.kind == 7 || keys >= 0)
+        {
+            newLine();
+            key (aWordNotes, (keys & (int) Session::kNotesKey) != 0 ? "NOTES: TAKE AT THIS STOP" : "NOTES: KEEP CURRENT", (keys & (int) Session::kNotesKey) != 0 ? col::green : col::white, true);
+            if (in.kind != 7) key (aWordBlend, (keys & (int) Session::kBlendKey) != 0 ? "INSTRUMENT: BLEND MODELS AND SAMPLES" : "INSTRUMENT: KEEP CURRENT", (keys & (int) Session::kBlendKey) != 0 ? col::green : col::white, true);
+        }
+        newLine (30.0f);
+        usedLines (ses.usedBy (in.chip));
+        return;
+    }
+    if (in.kind == 6)
+    {
+        const int k = in.knob;
+        const auto& kn = ses.knobs[(size_t) k];
+        const bool stack = Session::isStack (k);
+        head (placeRole (k) + " / KNOB " + String (k + 1), kn.name, 2, 0, k, {}, col::white);
+        newLine();
+        const int from = ses.keptFrom (k);
+        String facts = stack ? String ((int) kn.snaps.size()) + (kn.snaps.size() == 1 ? " CHIP IN ITS PILE" : " CHIPS IN ITS PILE") : "TIED TO " + String ((int) kn.links.size()) + (kn.links.size() == 1 ? " KNOB" : " KNOBS");
+        facts << ".  " << (from >= 0 ? "PUT HERE FROM THE KNOB KEPT " + ses.keptKnobs[(size_t) from].name() + "." : String ("MADE HERE: NO KNOB KEPT IS ITS SOURCE."));
+        line (facts, 2);
+        newLine (0.0f);
+        if (stack) key (aPrepCue, "PREPARE CUE", col::yellow, ! kn.snaps.empty());
+        key (aKeepNew, "SAVE COPY", col::white, ses.knobHolds (k));
+        if (from >= 0) key (aKeepUpdate, "UPDATE " + ses.keptKnobs[(size_t) from].name(), col::yellow, ses.knobHolds (k));
+        if (stack) key (aKeepPile, "SAVE PILE AS A STACK", col::white, ses.knobHolds (k));
+        key (aInspRename, "RENAME", col::yellow, true);
+        newLine (30.0f);
+        line ("SAVE COPY KEEPS IT AS A NEW KNOB, UNDER A NAME OF ITS OWN" + String (from >= 0 ? "; UPDATE WRITES OVER THE ONE IT CAME FROM." : "."), 2);
+        return;
+    }
+    // a thing of the rack
+    const bool away = ses.isArchived (in.thing);
+    const auto uses = ses.usedByThing (in.thing);
+    if (in.kind == 2)
+    {
+        const auto& st = ses.stacks[(size_t) in.index];
+        head ("STACK", st.name, 3, 0, -1, st.id, col::white);
+        if (away) flag ("ARCHIVED", col::amber);
+        newLine();
+        line (String ((int) st.snaps.size()) + (st.snaps.size() == 1 ? " CHIP" : " CHIPS") + (st.kind == "song" ? ", A SONG OF THE WEB LIBRARY'S" : st.here ? ", MADE HERE" : ", THE WEB LIBRARY'S") + ".", 1);
+        newLine (0.0f);
+        key (aOpenLoad, "ON A KNOB", col::yellow, ! st.snaps.empty());
+        key (aPrepCue, "PREPARE CUE", col::yellow, ! st.snaps.empty());
+        key (aOpenCopy, "SAVE COPY", col::white, true);
+        key (aInspRename, "RENAME", col::yellow, ses.rackCanChange (in.index));
+        key (aArchive, away ? "RESTORE" : "ARCHIVE", col::white, true);
+        if (away) key (aOpenDelete, "DELETE", col::red, true);
+    }
+    else if (in.kind == 3)
+    {
+        const auto& kk = ses.keptKnobs[(size_t) in.index];
+        head (kk.stack ? "STACK KNOB KEPT" : "MACRO KNOB KEPT", kk.name(), 4, 0, -1, kk.id, col::white);
+        if (away) flag ("ARCHIVED", col::amber);
+        newLine();
+        line (ses.keptSays (in.index), 2);
+        newLine (0.0f);
+        key (aOpenLoad, "ON A KNOB", col::yellow, true);
+        if (kk.stack) key (aPrepCue, "PREPARE CUE", col::yellow, true);
+        key (aOpenCopy, "SAVE COPY", col::white, true);
+        key (aInspRename, "RENAME", col::yellow, true);
+        key (aArchive, away ? "RESTORE" : "ARCHIVE", col::white, true);
+        if (away) key (aOpenDelete, "DELETE", col::red, true);
+    }
+    else if (in.kind == 4)
+    {
+        const auto& m = ses.modules[(size_t) in.index];
+        const bool here = in.index == ses.moduleIndex();
+        head ("MODULE", m.name, 5, 0, -1, m.id, here ? col::green : col::white);
+        if (here) flag ("IN THE CHASSIS", col::green);
+        if (away) flag ("ARCHIVED", col::amber);
+        newLine();
+        line (ses.moduleSays (in.index), 3);
+        newLine (0.0f);
+        if (here) key (aModBench, "ITS BENCH", col::yellow, true);
+        else key (aOpenLoad, "INTO THE CHASSIS", col::yellow, ! away);
+        key (aOpenNew, "NEW", col::white, true);
+        key (aOpenCopy, "SAVE COPY", col::white, true);
+        {
+            // (its knob pressed, a stack knob with chips: a CUE STACK from it)
+            const MacroKnob kn = openModKnob >= 0 ? ses.knobFrom (ses.moduleKnob (in.index, openModKnob)) : MacroKnob();
+            if (openModKnob >= 0 && Session::isStack (openModKnob)) key (aPrepCue, "PREPARE CUE FROM KNOB " + String (openModKnob + 1), col::yellow, ! kn.snaps.empty());
+        }
+        key (aInspRename, "RENAME", col::yellow, true);
+        if (! here) key (aArchive, away ? "RESTORE" : "ARCHIVE", col::white, true);
+        if (away) key (aOpenDelete, "DELETE", col::red, true);
+    }
+    else if (in.kind == 5)
+    {
+        const bool here = in.index == ses.arrsIndex() || (in.index < 0 && in.thing == ses.arrAtId);
+        const int index = in.index >= 0 ? in.index : ses.arrsIndex();
+        const String name = index >= 0 ? ses.arrs[(size_t) index].name : ses.arrsName();
+        head ("ARRANGEMENT", name, 6, 0, -1, in.thing, here ? col::green : col::white);
+        if (here) flag ("ON THE PAGE", col::green);
+        if (away) flag ("ARCHIVED", col::amber);
+        newLine();
+        const auto parts = index >= 0 ? ses.arrsParts (index) : std::vector<Session::PartSeen>();
+        int bars = 0; for (auto& pt : parts) bars += pt.bars;
+        line (String ((int) parts.size()) + (parts.size() == 1 ? " PART, " : " PARTS, ") + String (bars) + " BARS.", 1);
+        newLine (0.0f);
+        if (! here) key (aOpenLoad, "ONTO THE PAGE", col::yellow, ! away);
+        key (aOpenNew, "NEW", col::white, true);
+        key (aOpenCopy, "SAVE COPY", col::white, index >= 0);
+        key (aPrepCue, "PREPARE CUE", col::yellow, ! parts.empty());
+        key (aInspRename, "RENAME", col::yellow, index >= 0);
+        if (! here) key (aArchive, away ? "RESTORE" : "ARCHIVE", col::white, index >= 0);
+        if (away) key (aOpenDelete, "DELETE", col::red, true);
+    }
+    newLine (30.0f);
+    usedLines (uses);
+}
+
+// (the hundred and forty-eighth build) A module's face, wherever one is open (the module in the chassis on its own bench, a kept
+// one in the library): the PBF4's pots, faders and keys as the hardware has them, and beside them LOGICAL CONTROLS, the six
+// stack knobs on no hardware. A stack knob is a pocket with its pile in it; a macro knob a cap on its card.
+void Screen::drawFaceFrame (G& g)
+{
+    if (vis (g, R (23.0f, kPotY - 20.0f, 600.0f, 18.0f)))
+    {
+        text (g, "PBF4: POTS 1 TO 4 (STACK KNOBS 5 TO 8)", R (23.0f, kPotY - 20.0f, 316.0f, 18.0f), fNote, col::black, juce::Justification::centredLeft);
+        text (g, "LOGICAL CONTROLS (SCREEN, MOTION)", R (kLogicX, kPotY - 20.0f, 250.0f, 18.0f), fNote, col::black, juce::Justification::centredLeft);
+    }
+    if (vis (g, R (23.0f, kFaderY - 20.0f, 316.0f, 18.0f)))
+        text (g, "PBF4: FADERS 1 TO 4 (MACRO KNOBS 1 TO 4)", R (23.0f, kFaderY - 20.0f, 316.0f, 18.0f), fNote, col::black, juce::Justification::centredLeft);
+    // its four keys: what they do on every module (the hundred and forty-fifth build), shown, not changed here
+    static const char* const keys[] = { "FILL L", "DUB", "SPACE", "FILL R" };
+    for (int b = 0; b < 4; ++b)
+    {
+        const R kr (23.0f + (float) b * 80.0f, kPbfKeysY, 76.0f, 24.0f);
+        if (vis (g, kr)) { window (g, kr, col::putty); text (g, keys[b], kr, fNote, col::black); }
+    }
+}
+
+void Screen::drawFacePlace (G& g, int k, const MacroKnob& kn, bool live, bool sel, int kind)
+{
+    const R r = placeRect (k);
+    const bool stack = Session::isStack (k);
+    hit (r.withHeight (126.0f), kind, k, 0);
+    if (! vis (g, r.withHeight (128.0f).expanded (6.0f))) return;
+    const float v = live ? eng.shown (cx::kSnap + k) : 0.0f;
+    const Colour light = ! live ? col::white : k == ses.learning ? col::yellow : ! stack ? col::white : ses.stackCue ? col::amber : col::teal;
+    knobCtl = -1;
+    if (stack)
+    {
+        well (g, r);
+        std::vector<juce::int64> ids;
+        for (auto id : kn.snaps) if (ses.findSnap (id) != nullptr) ids.push_back (id);
+        if (! ids.empty()) drawPile (g, r, ids, ses.findSnap (ids[0])->name, 6);
+        if (live && ses.knobLive (k)) { lastShown[(size_t) (cx::kSnap + k)] = v; knob (g, r.getRight() - 20.0f, r.getY() + 19.0f, 30, v, Kind::Knob, 0, light); }
+        else if (live) hollow (g, r.getRight() - 20.0f, r.getY() + 19.0f, 22, true);
+        else knob (g, r.getRight() - 20.0f, r.getY() + 19.0f, 30, 0.0f, Kind::Knob, 0, col::white);
+    }
+    else
+    {
+        card (g, r.reduced (4.0f, 6.0f), false);
+        if (live && ses.knobLive (k)) { lastShown[(size_t) (cx::kSnap + k)] = v; knob (g, r.getCentreX(), r.getY() + 44.0f, 40, v, Kind::Knob, 0, light); }
+        else if (live) hollow (g, r.getCentreX(), r.getY() + 44.0f, 40, true);
+        else knob (g, r.getCentreX(), r.getY() + 44.0f, 40, 0.0f, Kind::Knob, 0, col::white);
+    }
+    if (sel) { g.setColour (tone (col::green)); g.drawRoundedRectangle (r.expanded (3.0f), 7.0f, 3.0f); }
+    String nm = String (k + 1) + (kn.name.isNotEmpty() ? " " + kn.name : String());
+    while (nm.length() > 2 && std::ceil (tw (fNote, nm)) + 12 > 76.0f) nm = nm.dropLastCharacters (1);
+    plate (g, r.getX(), r.getBottom() + 6.0f, nm, fNote, 6, sel ? col::green : col::black, col::lit, 22);
+}
+
+// A kept module open in the library: its face (the same places the module in the chassis has on its own bench), and under
+// it what the pressed knob holds: a stack knob's pile out in a row to change, a macro knob's ties.
 float Screen::drawModOpen (G& g, float top)
 {
     const int at = openModAt();
     const auto& m = ses.modules[(size_t) at];
     const bool inUse = at == ses.moduleIndex();
+    juce::ignoreUnused (top);
+    {
+        const float wm = plate (g, 23.0f, 78.0f, "MODULE: " + m.name, fLegend, 8, col::green, col::lit, 26);
+        openNameRect = R (23.0f, 78.0f, std::max (wm, 180.0f), 26.0f);
+        nameAt (5, 0, -1, openMod, openNameRect);
+        // (its keys after its name, as every open thing has them: NEW, SAVE COPY, INTO THE CHASSIS; DELETE once archived)
+        float x = 23.0f + wm + 10.0f, y = 78.0f;
+        headKey (g, x, y, aOpenNew, "NEW", col::white);
+        headKey (g, x, y, aOpenCopy, "SAVE COPY", col::white);
+        if (inUse) headKey (g, x, y, aModBench, "ITS BENCH", col::yellow);
+        else headKey (g, x, y, aOpenLoad, "INTO THE CHASSIS", col::yellow);
+        if (ses.isArchived (openMod) && ! inUse) headKey (g, x, y, aOpenDelete, "DELETE", col::red);
+        if (vis (g, R (x + 6.0f, 78.0f, 1141.0f - x - 6.0f, 26)))
+            text (g, inUse ? String ("IN THE CHASSIS. ITS BENCH IS WHERE ITS KNOBS ARE TURNED AND TAUGHT.") : String ("KEPT: ITS KNOBS AS THEY WERE LEFT. PRESS ONE TO CHANGE WHAT IT HOLDS."),
+                  R (x + 6.0f, 78.0f, 1141.0f - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
+    }
+    drawFaceFrame (g);
+    MacroKnob shown; bool shownStack = false, has = false;
+    for (int k = 0; k < 16; ++k)
+    {
+        if (Session::isCorner (k)) continue;
+        const MacroKnob kn = ses.knobFrom (ses.moduleKnob (at, k));
+        if (k == openModKnob) { shown = kn; shownStack = Session::isStack (k); has = true; }
+        drawFacePlace (g, k, kn, false, k == openModKnob, hModKnob);
+    }
+    // MOTION as it is kept with it, in words, where the module in the chassis has its three units
+    if (vis (g, R (640.0f, 108.0f, 501.0f, 300.0f)))
+    {
+        String says ("MOTION, KEPT WITH IT:");
+        bool any = false;
+        if (m.motion.isObject())
+            for (int u = 0; u < cx::kMotUnits; ++u)
+            {
+                const auto& wave = eng.control (cx::mot (u, 0));
+                const float wv = (float) m.motion.getProperty (juce::Identifier (wave.id), wave.def);
+                if (wv <= 0.0001f) continue;
+                const int target = (int) std::lround ((float) m.motion.getProperty (juce::Identifier (eng.control (cx::mot (u, 2)).id), 0.0) * 15.0f);
+                says << "\n" << String (u + 1) << ": ON KNOB " << String (target + 1);
+                any = true;
+            }
+        if (! any) says << " NONE.";
+        g.setColour (tone (col::black)); g.setFont (fLbl);
+        g.drawFittedText (says, juce::Rectangle<int> (640, 108, 501, 120), juce::Justification::topLeft, 5, 0.9f);
+    }
+    const float hy = kColHead;
+    if (has && rowAt().what != 3)
+    {
+        if (tiesAt().what == 3)
+        {
+            float x = bp.x, ly = hy;
+            x += plate (g, x, ly, "KNOB " + String (openModKnob + 1) + (shown.name.isNotEmpty() ? ": " + shown.name : String()), fNote, 8, col::green, col::lit, 26) + 10.0f;
+            headKey (g, x, ly, aRowOut, "TAKE OUT", col::white, tieSel >= 0);
+            const int n = (int) shown.links.size();
+            text (g, String (n) + (n == 1 ? " TIE" : " TIES") + (n == 0 ? ". LEARN, ON THE MODULE IN THE CHASSIS, TIES IT TO KNOBS." : ". DRAG A FIGURE UP OR DOWN TO CHANGE HOW FAR IT TAKES THAT KNOB; PRESS A TIE, THEN TAKE OUT, TO UNTIE IT."),
+                  R (x + 6.0f, ly, bp.x + bp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
+            drawKnobHolds (g, hy + 34.0f, shown, false);
+        }
+        else
+        {
+            text (g, "KNOB " + String (openModKnob + 1) + (shown.name.isNotEmpty() ? ": " + shown.name : String()) + (shownStack ? ". ITS PILE:" : ". WHAT IT IS TIED TO:"),
+                  R (bp.x, hy, std::min (900.0f, bp.w), 24), fLbl, col::black, juce::Justification::centredLeft);
+            drawKnobHolds (g, hy + 28.0f, shown, shownStack);
+        }
+    }
+    else if (! has && vis (g, R (bp.x, hy, bp.w, 24)))
+        text (g, "PRESS A KNOB OF IT.", R (bp.x, hy, 400.0f, 24), fLbl, col::black, juce::Justification::centredLeft);
+    return hy;
+}
+
+// (the hundred and forty-eighth build) a module in a third of a page (the rack's bench beside the module's own bench and the
+// arrangement): its knobs six to a line, the one pressed showing what it holds. Its face is on the library's bench.
+float Screen::drawModCompact (G& g, float top)
+{
+    const int at = openModAt();
+    const auto& m = ses.modules[(size_t) at];
+    const bool inUse = at == ses.moduleIndex();
     // (in a row across the library; six to a line in a third of a page)
-    const float cw = rp.wide ? 112.0f : 84.0f, pitch = rp.wide ? 120.0f : 92.0f;
-    const int perLine = rp.wide ? 14 : 6;
+    const float cw = 72.0f, pitch = 78.0f;      // (seven to a line: two lines, the pressed knob's pile under them above the inspector)
+    const int perLine = 7;
     const float y = openHead (g, top, m.name, String (inUse ? "THE MODULE IN THE CHASSIS: ITS KNOBS AS THEY STAND. " : "A MODULE KEPT: ITS KNOBS AS THEY WERE LEFT. ") + "PRESS A KNOB TO SEE WHAT IT HOLDS.") + 2.0f;
     int q = 0;
     MacroKnob shown; bool shownStack = false, has = false;
@@ -5142,7 +5617,7 @@ float Screen::drawModOpen (G& g, float top)
     {
         if (Session::isCorner (k)) continue;
         const MacroKnob kn = ses.knobFrom (ses.moduleKnob (at, k));
-        const R r (rp.x + (float) (q % perLine) * pitch, y + (float) (q / perLine) * 134.0f, cw, 96.0f);
+        const R r (bp.x + (float) (q % perLine) * pitch, y + (float) (q / perLine) * 134.0f, cw, 96.0f);
         ++q;
         hit (r.withHeight (124.0f), hModKnob, k, 0);
         if (k == openModKnob) { shown = kn; shownStack = Session::isStack (k); has = true; }
@@ -5174,18 +5649,18 @@ float Screen::drawModOpen (G& g, float top)
         if (tiesAt().what == 3)
         {
             // (in the library a macro knob's ties are changed here: which knob, its key, and how, in a line as a pile has)
-            float x = rp.x, ly = hy;
+            float x = bp.x, ly = hy;
             x += plate (g, x, ly, "KNOB " + String (openModKnob + 1) + (shown.name.isNotEmpty() ? ": " + shown.name : String()), fNote, 8, col::green, col::lit, 26) + 10.0f;
             headKey (g, x, ly, aRowOut, "TAKE OUT", col::white, tieSel >= 0);
             const int n = (int) shown.links.size();
             text (g, String (n) + (n == 1 ? " TIE" : " TIES") + (n == 0 ? ". LEARN, IN MACROS, TIES IT TO KNOBS." : ". DRAG A FIGURE UP OR DOWN TO CHANGE HOW FAR IT TAKES THAT KNOB; PRESS A TIE, THEN TAKE OUT, TO UNTIE IT."),
-                  R (x + 6.0f, ly, rp.x + rp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
+                  R (x + 6.0f, ly, bp.x + bp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
             drawKnobHolds (g, hy + 34.0f, shown, false);
         }
         else
         {
             text (g, "KNOB " + String (openModKnob + 1) + (shown.name.isNotEmpty() ? ": " + shown.name : String()) + (shownStack ? ". ITS PILE:" : ". WHAT IT IS TIED TO:"),
-                  R (rp.x, hy, std::min (900.0f, rp.w), 24), fLbl, col::black, juce::Justification::centredLeft);
+                  R (bp.x, hy, std::min (900.0f, bp.w), 24), fLbl, col::black, juce::Justification::centredLeft);
             drawKnobHolds (g, hy + 28.0f, shown, shownStack);
         }
     }
@@ -5202,24 +5677,24 @@ void Screen::drawArrOpen (G& g, float top)
     const float y = openHead (g, top, a.name, String (inUse ? "THE ARRANGEMENT ON THE PAGE: " : "AN ARRANGEMENT KEPT: ") + String ((int) parts.size()) + (parts.size() == 1 ? " PART, " : " PARTS, ") + String (bars)
                                                + " BARS, IN ORDER. PRESS A CHIP TO HEAR IT.");
     // (no more lines than the bench has room for above the strip: a longer one goes by the wheel)
-    const int ac = rp.across, n = (int) parts.size(), linesAll = (n + ac - 1) / ac;
-    const float floor = 972.0f;
+    const int ac = bp.across, n = (int) parts.size(), linesAll = (n + ac - 1) / ac;
+    const float floor = bp.floor;
     int fit = std::max (1, (int) ((floor - y) / 74.0f));
     const bool more = linesAll > fit;
     if (more) fit = std::max (1, (int) ((floor - 18.0f - y) / 74.0f));
     most.bench = std::max (0, linesAll - fit);
     benchScroll = juce::jlimit (0, most.bench, benchScroll);
-    benchArea = R (rp.x, y, rp.w, floor - y);
+    benchArea = R (bp.x, y, bp.w, floor - y);
     for (int q = 0; q < fit * ac; ++q)
     {
         const int i = benchScroll * ac + q;
         if (i >= n) break;
         const auto& pt = parts[(size_t) i];
-        drawSeenCard (g, R (rp.x + (float) (q % ac) * 282, y + (float) (q / ac) * 74, 272, 66), pt.snap, i + 1, Session::kAllLanes, String (pt.bars) + (pt.bars == 1 ? " BAR" : " BARS"));
+        drawSeenCard (g, R (bp.x + (float) (q % ac) * 282, y + (float) (q / ac) * 74, 272, 66), pt.snap, i + 1, Session::kAllLanes, String (pt.bars) + (pt.bars == 1 ? " BAR" : " BARS"));
     }
-    if (more && vis (g, R (rp.x, floor - 16.0f, rp.w, 16.0f)))
-        text (g, String (benchScroll * ac + 1) + " TO " + String (std::min (n, (benchScroll + fit) * ac)) + " OF " + String (n) + " (THE WHEEL)", R (rp.x, floor - 16.0f, rp.w, 14.0f), fNote, col::black, juce::Justification::centredLeft);
-    if (parts.empty()) text (g, "NO PARTS IN IT.", R (rp.x, y, 240.0f, 24), fLbl, col::black, juce::Justification::centredLeft);
+    if (more && vis (g, R (bp.x, floor - 16.0f, bp.w, 16.0f)))
+        text (g, String (benchScroll * ac + 1) + " TO " + String (std::min (n, (benchScroll + fit) * ac)) + " OF " + String (n) + " (THE WHEEL)", R (bp.x, floor - 16.0f, bp.w, 14.0f), fNote, col::black, juce::Justification::centredLeft);
+    if (parts.empty()) text (g, "NO PARTS IN IT.", R (bp.x, y, 240.0f, 24), fLbl, col::black, juce::Justification::centredLeft);
 }
 
 const Screen::WellAt* Screen::wellAt (juce::Point<float> p) const
@@ -5233,9 +5708,9 @@ int Screen::rowSlotAt (juce::Point<float> p) const
     const auto pile = rowAt();
     if (pile.what == 0 || rowArea.isEmpty() || ! rowArea.expanded (4.0f, 6.0f).contains (p)) return -1;
     const int n = (int) ses.pileSnaps (pile).size();
-    const int col = juce::jlimit (0, 6, (int) std::floor ((p.x - 23.0f + 141.0f) / 282.0f));
+    const int col = juce::jlimit (0, bp.across, (int) std::floor ((p.x - bp.x + 141.0f) / 282.0f));
     const int row = juce::jlimit (0, 1, (int) std::floor ((p.y - rowArea.getY()) / 74.0f));
-    return juce::jlimit (0, n, (rowScroll + row) * 6 + col);
+    return juce::jlimit (0, n, (rowScroll + row) * bp.across + col);
 }
 
 // A pocket pressed. With ADD TO lit and a stack's pocket: the chip in hand goes into that stack. Otherwise it is open
@@ -5359,7 +5834,10 @@ void Screen::rackOpenDo (int what)
 
 void Screen::drawLibrary (G& g)
 {
-    rp = RackPlace();
+    // (the hundred and forty-eighth build) the workbench: the rack and the inspector in the right third, the bench (what the
+    // open pocket holds, to change) in the left two thirds
+    rp = RackPlace { 1151.0f, 554.0f, 78.0f, 4, 2, false };
+    bp = BenchPlace { 23.0f, 1118.0f, 78.0f, 972.0f, 4 };
     rackTidy();
     benchArea = {};
     const int open = rackOpen();
@@ -5371,84 +5849,81 @@ void Screen::drawLibrary (G& g)
     {
         // a pile that is out (the open stack's, an open stack knob's, the pressed knob's of an open module) is a row to be changed;
         // then the bin under it: every chip
-        float head = kBenchY;
-        if (open == 3) head = drawModOpen (g, kBenchY);         // (the module's knobs first: the pressed one's pile is the row under them)
+        float head = bp.top;
+        if (open == 3) head = drawModOpen (g, bp.top);         // (the module's knobs first: the pressed one's pile is the row under them)
         if (pile.what != 0) head = drawStackRow (g, head);
-        const float top = drawFind (g, 23.0f, 1682.0f, head);
+        const float top = drawFind (g, bp.x, bp.w, head);
         const auto list = listed();
-        const int rows = std::max (1, (int) ((974.0f - top + 8.0f) / 74.0f));
+        const int across = bp.across, rows = std::max (1, (int) ((bp.floor + 2.0f - top + 8.0f) / 74.0f));
         total = (int) list.size();
-        most.bin = std::max (0, (total - 1) / 6 - (rows - 1));
+        most.bin = std::max (0, (total - 1) / across - (rows - 1));
         libScroll = juce::jlimit (0, most.bin, libScroll);
         const auto inPile = ses.pileSnaps (pile);
-        for (int n = 0; n < 6 * rows; ++n)
+        for (int n = 0; n < across * rows; ++n)
         {
-            const int at = libScroll * 6 + n;
+            const int at = libScroll * across + n;
             if (at >= total) break;
             const int i = list[(size_t) at];
             const auto& s = ses.library[(size_t) i];
-            const R r (23.0f + (float) (n % 6) * 282, top + (float) (n / 6) * 74, 272, 66);
+            const R r (bp.x + (float) (n % across) * 282, top + (float) (n / across) * 74, 272, 66);
             drawSnapCard (g, s, i, r, s.id == selSnap, hCard);
             // (a chip that is in the pile that is out says so, on its card)
             if (pile.what != 0 && s.id != handId && std::find (inPile.begin(), inPile.end(), s.id) != inPile.end() && vis (g, r))
             { g.setColour (tone (col::green)); g.fillRect (R (r.getX() + 8.0f, r.getBottom() - 6.0f, r.getWidth() - 16.0f, 3.0f)); }       // (a green line along its near edge)
+            if (ses.isFav (s.id) && vis (g, r)) { g.setColour (tone (col::yellow)); g.fillRect (R (r.getRight() - 10.0f, r.getY() + 4.0f, 6.0f, 6.0f)); }
         }
     }
-    else if (open == 2) drawKeptOpen (g, kBenchY);
-    else if (open == 3) drawModOpen (g, kBenchY);
-    else drawArrOpen (g, kBenchY);
+    else if (open == 2) drawKeptOpen (g, bp.top);
+    else if (open == 3) drawModOpen (g, bp.top);
+    else drawArrOpen (g, bp.top);
+    drawInspector (g, R (1151.0f, 278.0f, 554.0f, 694.0f));
 
     const R strip (23, 980, 1682, 110);
     panel (g, strip, col::putty);
     const float x0 = strip.getX() + 5, y0 = strip.getY() + 5, ky = y0 + 40;
     const juce::ScopedValueSetter<bool> onOneLine (oneLine, true);      // (no room under these keys for a second line: a legend that ran on went off the plate)
-    const int os = inAt();
-    const float wTitle = title (g, x0, y0, open == 1 ? ses.stacks[(size_t) os].name + ": " + String ((int) ses.stacks[(size_t) os].snaps.size()) + (ses.stacks[(size_t) os].snaps.size() == 1 ? " CHIP" : " CHIPS")
-                    : open == 2 ? String ("A KNOB KEPT") : open == 3 ? String ("A MODULE") : open == 4 ? String ("AN ARRANGEMENT")
-                    : String (total) + (total == 1 ? " CHIP" : " CHIPS"));
-    actKey (g, aMain, x0, ky, 64, "MAIN", col::white, 5);
-    actKey (g, aLibrary, x0 + 66, ky, 64, "LIBRARY", col::green, 5, true, true);
-    actKey (g, aMacros, x0 + 132, ky, 64, "MACROS", col::white, 5);
-    actKey (g, aArrange, x0 + 198, ky, 64, "ARRANGE", ses.arrPlaying() ? col::green : col::white, 5);
-    const float ax = x0 + 286;
-    const bool handIn = ses.findSnap (handId) != nullptr, has = ses.findSnap (selSnap) != nullptr;
+    // (whose bench it is: the shelf and what is open on it)
+    static const char* const shelfWord[] = { "STACKS", "KNOBS", "MODULES", "ARRANGEMENTS" };
+    String crumb = "LIBRARY / " + String (shelfWord[juce::jlimit (0, 3, rackShelf)]) + " / ";
+    if (open == 1) crumb << ses.stacks[(size_t) inAt()].name;
+    else if (open == 2) crumb << ses.keptKnobs[(size_t) openKeptAt()].name();
+    else if (open == 3) { crumb << ses.modules[(size_t) openModAt()].name; if (openModKnob >= 0) crumb << " / " << placeRole (openModKnob) << " / KNOB " << (openModKnob + 1); }
+    else if (open == 4) crumb << ses.arrs[(size_t) openArrAt()].name;
+    else crumb << (finder == 9 ? "ARCHIVED" : "ALL CHIPS") << " (" << total << ")";
+    const float wTitle = benchTitle (g, x0, y0, crumb);
+    navKeys (g, x0, ky);
+    actKey (g, aRename, x0 + 220, ky, 64, "RENAME", col::yellow, 5, namedNow().what != 0);
+    actKey (g, aPhones, x0 + 302, ky, 64, "PHONES", eng.phones() ? col::green : col::putty, 5, true, eng.phones());
+    actKey (g, aNotes, x0 + 368, ky, 64, "NOTES", ses.recallNotes ? col::green : col::putty, 5, true, ses.recallNotes);
     String help;
     {
-        // the chip in hand, whatever is open (what is open has its own keys, after its name)
-        actKey (g, aRename, ax, ky, 64, "RENAME", col::yellow, 5, namedNow().what != 0);
-        actKey (g, aDelete, ax + 66, ky, 64, "DELETE", col::red, 5, has);
-        actKey (g, aRecallCue, ax + 148, ky, 64, "RECALL", col::yellow, 5, handIn || has);
-        actKey (g, aAddTo, ax + 214, ky, 64, "ADD TO", addTo ? col::green : col::white, 5, handIn && ! ses.stacks.empty(), addTo);
-        actKey (g, aPhones, ax + 296, ky, 64, "PHONES", eng.phones() ? col::green : col::putty, 5, true, eng.phones());
-        actKey (g, aNotes, ax + 362, ky, 64, "NOTES", ses.recallNotes ? col::green : col::putty, 5, true, ses.recallNotes);
+        const bool handIn = ses.findSnap (handId) != nullptr;
         juce::StringArray in;
         const int nIn = handIn ? ses.stacksHolding (handId, &in) : 0;
         help = addTo ? String ("ADD TO IS LIT: PRESS A STACK'S POCKET AND THE CHIP IN HAND GOES INTO IT. PRESS ADD TO AGAIN TO LEAVE OFF.")
              : open == 1 && rowSel >= 0 ? String ("TAKE OUT TAKES IT OUT OF THIS STACK ONLY: IT STAYS IN THE BIN AND IN EVERY OTHER STACK.")
              : handIn && nIn > 0 ? ses.findSnap (handId)->name + " IS IN " + String (nIn) + (nIn == 1 ? " STACK: " : " STACKS: ") + in.joinIntoString (", ") + ". ITS POCKETS ARE RINGED."
              : open == 1 ? String ("A CHIP CARRIED UP FROM THE BIN GOES INTO THE ROW WHERE IT IS LET GO. THE CHIP STAYS IN THE BIN: THE STACK HOLDS A REFERENCE.")
-             : open == 2 ? String ("A KNOB KEPT IS A COPY: WHAT IS CHANGED HERE CHANGES THIS ONE, NOT A KNOB IT WAS PUT ON; WHAT IS CHANGED ON A PLACE CHANGES THE MODULE'S KNOB, NOT THIS ONE.")
-             : open == 3 ? String ("PRESS A KNOB OF THE MODULE. A STACK KNOB: ITS PILE IS OUT IN A ROW, AND IS CHANGED AS A STACK'S IS. A MACRO KNOB: ITS TIES, TO CHANGE OR TAKE OUT (A NEW TIE IS MADE WITH LEARN, IN MACROS). THE MODULE IN THE CHASSIS IS GREEN.")
-             : open == 4 ? String ("THE ARRANGEMENT ON THE PAGE IS GREEN: WHAT IS CHANGED ON ITS PAGE CHANGES IT.")
-             : ! eng.cueIsHeard() ? String ("A CHIP PRESSED PLAYS IN THE HEADPHONES. THEY NEED OUTPUTS 3 + 4 (SETUP), OR PHONES LIT: THE SET LEFT, THE CHIP RIGHT.")
-             : String ("PRESS A CHIP TO HEAR IT. RECALL (OR TWO QUICK PRESSES) TAKES IT TO THE SET. CARRY IT ONTO A STACK'S POCKET, OR ADD TO AND THEN THE POCKET, TO PUT IT IN THAT STACK.");
+             : open == 3 ? String ("PRESS A KNOB OF THE MODULE: A STACK KNOB'S PILE IS OUT IN A ROW TO CHANGE; A MACRO KNOB'S TIES.")
+             : String ("THE BIN: EVERY CHIP NOT ARCHIVED. PRESS ONE TO HEAR IT; ITS KEYS ARE IN THE INSPECTOR.");
     }
-    // (what the page is saying, on the strip's own line beside its title: the whole of it, with or without the web's keys under it)
-    text (g, help, R (x0 + wTitle + 16.0f, y0, strip.getRight() - 10.0f - (x0 + wTitle + 16.0f), 26), fLbl, col::black, juce::Justification::centredLeft);
-    if (online == nullptr) return;
+    text (g, help, R (x0 + wTitle + 16.0f, y0, std::max (40.0f, 1250.0f - (wTitle + 16.0f)), 26), fLbl, col::black, juce::Justification::centredLeft);
+    drawStatus (g, R (x0 + 1262, y0, 408, 100), ses.saveFault.isNotEmpty() ? ses.saveFault : ses.migrationNote);
+    if (online == nullptr) { drawCarry (g); return; }
     // ONLINE: each snapshot goes to the library on the web as it is taken. The lamp: green when the
     // library holds them all, yellow while sending, amber when it waits (no network, or not set up), red when turned away.
     const auto st = online->status().state;
     onlineStamp = online->stamp();
     const Colour lamp = st == Online::State::off ? col::putty : st == Online::State::upToDate ? col::green : st == Online::State::working ? col::yellow
                       : st == Online::State::refused ? col::red : col::amber;
-    actKey (g, aOnline, x0 + 846, ky, 64, "ONLINE", lamp, 5, true, st != Online::State::off);
-    actKey (g, aOnlineSetup, x0 + 912, ky, 64, "SET UP", col::white, 5);
+    actKey (g, aOnline, x0 + 450, ky, 64, "ONLINE", lamp, 5, true, st != Online::State::off);
+    actKey (g, aOnlineSetup, x0 + 516, ky, 64, "SET UP", col::white, 5);
     // LOAD: what the web library's tray holds, brought here (its stacks, its macros, a song, and the snapshots this library lacks)
     const bool loading = online->loading();
-    actKey (g, aFetch, x0 + 978, ky, 64, "WEB LOAD", loading ? col::yellow : col::white, 5, online->setup().complete(), loading);
+    actKey (g, aFetch, x0 + 582, ky, 64, "WEB LOAD", loading ? col::yellow : col::white, 5, online->setup().complete(), loading);
     const String said = online->loadLine();
-    text (g, said.isNotEmpty() ? said : online->line(), R (x0 + 1060, ky, 606, 40), fLbl, col::black, juce::Justification::centredLeft);
+    text (g, said.isNotEmpty() ? said : online->line(), R (x0 + 654, ky, 596, 40), fLbl, col::black, juce::Justification::centredLeft);
+    drawCarry (g);          // (what is in the hand, over everything)
 }
 
 // ------------------------------------------------------------------------------------- POCKETS
@@ -5618,9 +6093,9 @@ void Screen::drawPockets (G& g)
 // what the page is making (the chosen stack knob's pile; the arrangement).
 void Screen::drawPickList (G& g, float top)
 {
-    const float y0 = drawFind (g, rp.x, rp.w, top);
+    const float y0 = drawFind (g, bp.x, bp.w, top);
     const auto list = listed();
-    const int total = (int) list.size(), across = rp.across, rows = std::max (1, (int) ((974.0f - y0) / 74.0f));
+    const int total = (int) list.size(), across = bp.across, rows = std::max (1, (int) ((bp.floor + 2.0f - y0) / 74.0f));
     most.bin = std::max (0, (total - 1) / across - (rows - 1));
     libScroll = juce::jlimit (0, most.bin, libScroll);
     for (int n = 0; n < rows * across; ++n)
@@ -5628,23 +6103,23 @@ void Screen::drawPickList (G& g, float top)
         const int at = libScroll * across + n;
         if (at >= total) break;
         const int i = list[(size_t) at];
-        const R cr (rp.x + (float) (n % across) * 282, y0 + (float) (n / across) * 74, 272, 66);
+        const R cr (bp.x + (float) (n % across) * 282, y0 + (float) (n / across) * 74, 272, 66);
         drawSnapCard (g, ses.library[(size_t) i], i, cr, false, hPick);
         hit (R (cr.getRight() - 6 - 44, cr.getY() + 6, 44, 24), hPickAdd, i, 0);
     }
-    if (total == 0 && vis (g, R (rp.x, y0, rp.w, 40)))
-        text (g, inAt() >= 0 ? "NOTHING IN THIS STACK YET. PRESS ALL CHIPS, THEN CARRY A CHIP ONTO ITS POCKET." : "NO CHIPS YET: SNAPSHOT, ON THE BAR, TAKES ONE.", R (rp.x, y0, rp.w, 24), fLbl, col::black, juce::Justification::centredLeft);
+    if (total == 0 && vis (g, R (bp.x, y0, bp.w, 40)))
+        text (g, inAt() >= 0 ? "NOTHING IN THIS STACK YET. PRESS ALL CHIPS, THEN CARRY A CHIP ONTO ITS POCKET." : "NO CHIPS YET: SNAPSHOT, ON THE BAR, TAKES ONE.", R (bp.x, y0, bp.w, 24), fLbl, col::black, juce::Justification::centredLeft);
 }
 
 // The rack as a third of a page: under its pockets, what the open one holds.
 void Screen::drawRackBench (G& g)
 {
     const int open = rackOpen();
-    const float top = benchY();
+    const float top = bp.top;
     rowArea = {}; rowSel = -1; addTo = false; benchArea = {};
     if (open <= 1) drawPickList (g, open == 1 ? openHead (g, top, ses.stacks[(size_t) inAt()].name, {}) : top);
     else if (open == 2) drawKeptOpen (g, top);
-    else if (open == 3) drawModOpen (g, top);
+    else if (open == 3) drawModCompact (g, top);
     else drawArrOpen (g, top);
 }
 
@@ -5725,8 +6200,8 @@ void Screen::drawKnobDetail (G& g, R r)
         };
         if (ses.knobHolds (k))
         {
-            keep (ky - 2, hKeptKeep, "KEEP KNOB " + String (k + 1));
-            if (stack) keep (ky + 26, hRackKeep, "KEEP ITS PILE AS A STACK");
+            keep (ky - 2, hKeptKeep, "SAVE COPY OF KNOB " + String (k + 1));
+            if (stack) keep (ky + 26, hRackKeep, "SAVE ITS PILE AS A STACK");
         }
     }
     g.setColour (tone (col::black)); g.setFont (fLbl);
@@ -5752,102 +6227,78 @@ void Screen::drawKnobDetail (G& g, R r)
     g.drawFittedText (moves, juce::Rectangle<int> ((int) x0, (int) (ky + 110), wide, room), juce::Justification::topLeft, std::max (2, room / 15), 0.8f);
 }
 
-// The macro designer. Along the top, the module in the chassis: four macro knobs and ten stack knobs, a stack knob a
-// pocket with its pile in it. Under it the chosen knob's own bench: a stack knob's pile as a column of cards, and the
-// knob itself, large. The right-hand third is the rack, the same one the library is.
+// (the hundred and forty-eighth build) The module in the chassis on its own bench: LIBRARY's editor for the module that plays,
+// where MACROS was. Its face as the PBF4 has it (pots, faders, keys) with LOGICAL CONTROLS beside it, every knob turning
+// where it stands; MOTION's three units beside the face; under them the chosen knob's bench (a stack knob's pile as a
+// column of cards, and the knob itself, large). The right-hand third is the rack, with the inspector under it, as on every
+// page of the workbench.
 void Screen::drawMacros (G& g)
 {
     rp = RackPlace { 1151.0f, 554.0f, 78.0f, 4, 2, false };
+    bp = BenchPlace { 1151.0f, 554.0f, 278.0f, 690.0f, 2 };
     rackTidy();
     if (Session::isCorner (selKnob)) selKnob = 0;
-    // ---- the module in the chassis
     {
         const float wm = plate (g, 23.0f, 78.0f, "MODULE: " + ses.moduleName(), fLegend, 8, col::black, col::lit, 26);
         if (vis (g, R (23.0f + wm + 10.0f, 78.0f, 1118.0f - wm - 10.0f, 26)))
-            text (g, "THE ONE IN THE CHASSIS. PRESS A KNOB'S PLACE TO CHOOSE IT. A STACK KNOB IS A POCKET: ITS PILE IS WHAT IT TURNS THROUGH.",
+            text (g, "IN THE CHASSIS. PRESS A KNOB'S PLACE TO CHOOSE IT; TURN IT WHERE IT STANDS. A STACK KNOB IS A POCKET: ITS PILE IS WHAT IT TURNS THROUGH.",
                   R (23.0f + wm + 10.0f, 78.0f, 1118.0f - wm - 10.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
     }
+    drawFaceFrame (g);
     for (int k = 0; k < 16; ++k)
     {
-        if (Session::isCorner (k)) continue;        // (13 and 16 hold no knob: on the E16 those corners are the lane wheel and OPEN, pressed)
+        if (Session::isCorner (k)) continue;
         const R r = placeRect (k);
-        const auto& kn = ses.knobs[(size_t) k];
-        const bool sel = k == selKnob, stack = Session::isStack (k), live = ses.knobLive (k);
-        hit (r.withHeight (126.0f), hKnobCard, k, 0);
-        if (vis (g, r.withHeight (128.0f).expanded (6.0f)))
-        {
-            const float v = eng.shown (cx::kSnap + k);
-            const Colour light = k == ses.learning ? col::yellow : ! stack ? col::white : ses.stackCue ? col::amber : col::teal;
-            knobCtl = -1;
-            if (stack)
-            {
-                well (g, r);
-                std::vector<juce::int64> ids;
-                for (auto id : kn.snaps) if (ses.findSnap (id) != nullptr) ids.push_back (id);
-                if (! ids.empty()) drawPile (g, r, ids, ses.findSnap (ids[0])->name, 6);
-                if (live) { lastShown[(size_t) (cx::kSnap + k)] = v; knob (g, r.getRight() - 20.0f, r.getY() + 19.0f, 30, v, Kind::Knob, 0, light); }
-                else hollow (g, r.getRight() - 20.0f, r.getY() + 19.0f, 22, true);
-            }
-            else
-            {
-                card (g, r.reduced (4.0f, 6.0f), false);
-                if (live) { lastShown[(size_t) (cx::kSnap + k)] = v; knob (g, r.getCentreX(), r.getY() + 44.0f, 40, v, Kind::Knob, 0, light); }
-                else hollow (g, r.getCentreX(), r.getY() + 44.0f, 40, true);
-            }
-            if (sel) { g.setColour (tone (col::green)); g.drawRoundedRectangle (r.expanded (3.0f), 7.0f, 3.0f); }
-            String nm = String (k + 1) + (kn.name.isNotEmpty() ? " " + kn.name : String());
-            while (nm.length() > 2 && std::ceil (tw (fNote, nm)) + 12 > 76.0f) nm = nm.dropLastCharacters (1);
-            plate (g, r.getX(), r.getBottom() + 6.0f, nm, fNote, 6, sel ? col::green : col::black, col::lit, 22);
-        }
+        const bool stack = Session::isStack (k), live = ses.knobLive (k);
+        drawFacePlace (g, k, ses.knobs[(size_t) k], true, k == selKnob, hKnobCard);
         // (the knob itself turns where it stands)
         if (live) hit (stack ? R (r.getRight() - 37.0f, r.getY() + 2.0f, 34.0f, 34.0f) : R (r.getCentreX() - 24.0f, r.getY() + 22.0f, 48.0f, 44.0f), hSnapKnob, k, 0);
     }
-    // ---- the chosen knob's own bench: a stack knob's pile in a column, and the knob itself
-    const bool column = columnShown();
-    if (column) drawColumn (g); else colSel = -1;
-    drawKnobDetail (g, column ? R (305.0f, kColHead, 836.0f, 330.0f) : R (23.0f, kColHead, 1118.0f, 330.0f));
-    // ---- the rack: the same one the library is
-    drawChipRack (g);
-    drawRackBench (g);
-
-    const R strip (23, 980, 1682, 110);
-    panel (g, strip, col::putty);
-    const float x0 = strip.getX() + 5, y0 = strip.getY() + 5, ky = y0 + 40;
-    const juce::ScopedValueSetter<bool> onOneLine (oneLine, true);      // (no room under these keys for a second line: a legend that ran on went off the plate)
-    title (g, x0, y0, "KNOB " + String (selKnob + 1));
-    actKey (g, aMain, x0, ky, 64, "MAIN", col::white, 5);
-    actKey (g, aLibrary, x0 + 66, ky, 64, "LIBRARY", col::white, 5);
-    actKey (g, aMacros, x0 + 132, ky, 64, "MACROS", col::green, 5, true, true);
-    actKey (g, aArrange, x0 + 198, ky, 64, "ARRANGE", ses.arrPlaying() ? col::green : col::white, 5);
-    actKey (g, aRename, x0 + 286, ky, 64, "RENAME", col::yellow, 5, namedNow().what != 0);
-    actKey (g, aClearKnob, x0 + 352, ky, 64, "CLEAR", col::red, 5, ses.knobHolds (selKnob));         // (held: the chosen knob holds nothing)
-    // (LEARN is for the four macro knobs: a stack knob holds chips and is tied to nothing)
-    if (! Session::isStack (selKnob)) actKey (g, aLearn, x0 + 418, ky, 64, ses.learning == selKnob ? "KEEP" : "LEARN", ses.learning == selKnob ? col::green : col::yellow, 5, true, ses.learning == selKnob);
-    // CUE: how the stack knobs are played, as on the module's own panel
-    actKey (g, aStackCue, x0 + 484, ky, 64, "CUE", ses.stackCue ? col::amber : col::putty, 5, true, ses.stackCue);
-    // PHONES, as in the library: a chip pressed here is heard in the headphones, and this is how they are had on one pair of outputs
-    actKey (g, aPhones, x0 + 1612, ky, 64, "PHONES", eng.phones() ? col::green : col::putty, 5, true, eng.phones());
-    // MOTION: three waves, each put on a snapshot knob. The knob swings in time with the clock, and what it moves goes with it.
+    // ---- MOTION: three waves, each put on a snapshot knob, beside the face whose knobs they swing
     motSig = motionSig();
-    const float m0 = x0 + 572;
     for (int u = 0; u < cx::kMotUnits; ++u)
     {
-        const float ux = m0 + (float) u * 254;
-        const float w = title (g, ux, y0, "MOTION " + String (u + 1));
+        const float ux = 640.0f, uy = 108.0f + (float) u * 106.0f;
+        panel (g, R (ux - 6.0f, uy - 6.0f, 506.0f, 102.0f), col::putty);   // (its own plate: its knobs' legends are printed on it)
+        const float w = title (g, ux, uy, "MOTION " + String (u + 1));
         const int target = (int) std::lround (eng.target (cx::mot (u, 2)) * 15.0f);
         const bool waveOn = eng.valueText (cx::mot (u, 0)) != "OFF", on = (ses.motionOn (target) >> u) & 1;
-        // what it is set to, in words: its wave, how long, which knob (by its name), how much
         String says = eng.valueText (cx::mot (u, 0));
         if (waveOn)
         {
             const auto& nm = ses.knobs[(size_t) target].name;
             says << "  " << eng.valueText (cx::mot (u, 1)) << "  " << (nm.isEmpty() ? "KNOB " + String (target + 1) : String (target + 1) + " " + nm) << "  " << eng.valueText (cx::mot (u, 3));
         }
-        const float room = 248.0f - w - 4.0f;
+        const float room = 500.0f - w - 4.0f;
         while (says.length() > 4 && std::ceil (tw (fNote, says)) + 12.0f > room) says = says.dropLastCharacters (1);
-        plate (g, ux + w + 2, y0, says, fNote, 6, on ? col::green : col::white, col::black);
-        for (int k = 0; k < cx::kMotKnobs; ++k) control (g, cx::mot (u, k), ux + (float) k * 62, ky, 60, k == 3 ? col::teal : col::lit, 40, 15.0f);
+        plate (g, ux + w + 2, uy, says, fNote, 6, on ? col::green : col::white, col::black);
+        for (int k = 0; k < cx::kMotKnobs; ++k) control (g, cx::mot (u, k), ux + (float) k * 62, uy + 34.0f, 60, k == 3 ? col::teal : col::lit, 40, 15.0f);
     }
+    // ---- the chosen knob's own bench: a stack knob's pile in a column, and the knob itself
+    const bool column = columnShown();
+    if (column) drawColumn (g); else colSel = -1;
+    drawKnobDetail (g, column ? R (305.0f, kColHead, 836.0f, 520.0f) : R (23.0f, kColHead, 1118.0f, 520.0f));
+    // ---- the rack and the inspector: the same as the library's
+    drawChipRack (g);
+    drawRackBench (g);
+    drawInspector (g, R (1151.0f, 700.0f, 554.0f, 272.0f));
+
+    const R strip (23, 980, 1682, 110);
+    panel (g, strip, col::putty);
+    const float x0 = strip.getX() + 5, y0 = strip.getY() + 5, ky = y0 + 40;
+    const juce::ScopedValueSetter<bool> onOneLine (oneLine, true);      // (no room under these keys for a second line: a legend that ran on went off the plate)
+    benchTitle (g, x0, y0, "MODULE / " + ses.moduleName() + " (IN THE CHASSIS) / " + placeRole (selKnob) + " / KNOB " + String (selKnob + 1)
+                           + (ses.knobs[(size_t) selKnob].name.isNotEmpty() ? " " + ses.knobs[(size_t) selKnob].name : String()));
+    navKeys (g, x0, ky);
+    actKey (g, aRename, x0 + 220, ky, 64, "RENAME", col::yellow, 5, namedNow().what != 0);
+    actKey (g, aClearKnob, x0 + 286, ky, 64, "CLEAR", col::red, 5, ses.knobHolds (selKnob));         // (held: the chosen knob holds nothing)
+    // (LEARN is for the four macro knobs: a stack knob holds chips and is tied to nothing)
+    if (! Session::isStack (selKnob)) actKey (g, aLearn, x0 + 352, ky, 64, ses.learning == selKnob ? "KEEP" : "LEARN", ses.learning == selKnob ? col::green : col::yellow, 5, true, ses.learning == selKnob);
+    // CUE: how the stack knobs are played, as on the module's own panel
+    actKey (g, aStackCue, x0 + 418, ky, 64, "CUE", ses.stackCue ? col::amber : col::putty, 5, true, ses.stackCue);
+    // PHONES, as in the library: a chip pressed here is heard in the headphones
+    actKey (g, aPhones, x0 + 500, ky, 64, "PHONES", eng.phones() ? col::green : col::putty, 5, true, eng.phones());
+    drawStatus (g, R (x0 + 1262, y0, 408, 100), {});
     drawCarry (g);          // (what is in the hand, over everything)
 }
 
@@ -5886,9 +6337,9 @@ void Screen::drawCarry (G& g)
         else if (drag.kind == hRowCard && pile.what != 0) { const auto snaps = ses.pileSnaps (pile); if (drag.a < (int) snaps.size()) if (const auto* sn = ses.findSnap (snaps[(size_t) drag.a])) name = sn->name; }
         if (slot >= 0 && pile.what != 0)
         {
-            const int q = slot - rowScroll * 6;
-            const float bx = 23.0f + (float) (q % 6) * 282 - 6.0f, by = rowArea.getY() + 4.0f + (float) (q / 6) * 74;
-            g.setColour (tone (col::yellow)); g.fillRect (R (juce::jlimit (19.0f, 1702.0f, bx), by, 4.0f, 66.0f));
+            const int q = slot - rowScroll * bp.across;
+            const float bx = bp.x + (float) (q % bp.across) * 282 - 6.0f, by = rowArea.getY() + 4.0f + (float) (q / bp.across) * 74;
+            g.setColour (tone (col::yellow)); g.fillRect (R (juce::jlimit (bp.x - 4.0f, bp.x + bp.w + 2.0f, bx), by, 4.0f, 66.0f));
         }
         else if (const auto* w = wellAt (carryAt); w != nullptr && (w->kind == 1 || w->kind == 5) && ! (drag.kind == hRowCard && w->kind == 1 && w->index == os))
         {
@@ -6418,45 +6869,50 @@ void Screen::drawArrange (G& g)
     // parts from (ADD on a chip, or the chip carried onto the arrangement); a stack's pile carried onto the arrangement is a
     // part for each of its chips, in its order; ARRANGEMENTS is the shelf of those kept, of which the one on the page is one.
     rp = RackPlace { 1151.0f, 554.0f, 78.0f, 4, 2, false };
+    bp = BenchPlace { 1151.0f, 554.0f, 278.0f, 690.0f, 2 };
     rackTidy();
     drawChipRack (g);
     drawRackBench (g);
+    drawInspector (g, R (1151.0f, 700.0f, 554.0f, 272.0f));
     const R strip (23, 980, 1682, 110);
     panel (g, strip, col::putty);
     const float x0 = strip.getX() + 5, y0 = strip.getY() + 5, ky = y0 + 40;
     const bool pr = ses.printing(), play = ses.arrPlaying();
     const juce::ScopedValueSetter<bool> onOneLine (oneLine, true);      // (no room under these keys for a second line)
     {
-        // (which of the arrangements kept this is)
-        const float wt = title (g, x0, y0, "ARRANGEMENT");
-        String nm = ses.arrsName();
-        while (nm.length() > 3 && std::ceil (tw (fNote, nm)) + 12.0f > 820.0f - wt) nm = nm.dropLastCharacters (1);
-        if (nm.isNotEmpty()) plate (g, x0 + wt + 2, y0, nm, fNote, 6, col::white, col::black);
-        nameAt (6, 0, -1, ses.arrAtId, R (x0 + wt + 2, y0, 220.0f, 24.0f));
+        // (whose bench: the arrangement on the page, and the chosen part)
+        String crumb = "ARRANGEMENT / " + ses.arrsName();
+        if (selPart >= 0 && selPart < n)
+        {
+            const auto& pt = ses.arrangement[(size_t) selPart];
+            const auto* sn = ses.findSnap (pt.snap);
+            crumb << " / PART " << (selPart + 1) << " / " << (pt.isBreak() ? String ("BREAK") : sn != nullptr ? sn->name : String ("?"));
+        }
+        benchTitle (g, x0, y0, crumb);
+        nameAt (6, 0, -1, ses.arrAtId, R (x0, y0, 220.0f, 24.0f));
     }
-    actKey (g, aMain, x0, ky, 64, "MAIN", col::white, 5);
-    actKey (g, aLibrary, x0 + 66, ky, 64, "LIBRARY", col::white, 5);
-    actKey (g, aMacros, x0 + 132, ky, 64, "MACROS", col::white, 5);
-    actKey (g, aArrange, x0 + 198, ky, 64, "ARRANGE", col::green, 5, true, true);
-    actKey (g, aRename, x0 + 286, ky, 64, "RENAME", col::yellow, 5, namedNow().what != 0);
+    navKeys (g, x0, ky);
+    actKey (g, aRename, x0 + 220, ky, 64, "RENAME", col::yellow, 5, namedNow().what != 0);
     const bool editing = ses.arrEdit >= 0;
-    actKey (g, aArrPlay, x0 + 368, ky, 64, play ? "STOP" : "PLAY", play ? col::green : col::putty, 5, n > 0, play);
-    actKey (g, aArrHere, x0 + 434, ky, 64, "FROM HERE", col::yellow, 5, selPart >= 0);
+    actKey (g, aArrPlay, x0 + 302, ky, 64, play ? "STOP" : "PLAY", play ? col::green : col::putty, 5, n > 0, play);
+    actKey (g, aArrHere, x0 + 368, ky, 64, "FROM HERE", col::yellow, 5, selPart >= 0);
     const bool selBreak = selPart >= 0 && selPart < n && ses.arrangement[(size_t) selPart].isBreak();      // (a BREAK has no snapshot to edit or copy)
-    actKey (g, aArrEdit, x0 + 500, ky, 64, "EDIT", editing ? col::amber : col::yellow, 5, selPart >= 0 && ! pr && ! selBreak, editing);
+    actKey (g, aArrEdit, x0 + 434, ky, 64, "EDIT", editing ? col::amber : col::yellow, 5, selPart >= 0 && ! pr && ! selBreak, editing);
     // (the hundred and fifth build) the chosen part again, before it or after it, and into EDIT: build the peak, then work out from it
     const bool room = selPart >= 0 && n < Session::kArrMost && ! pr && ! selBreak;
-    actKey (g, aArrCopyBefore, x0 + 574, ky, 80, "COPY BEFORE", col::yellow, 5, room);
-    actKey (g, aArrCopyAfter, x0 + 656, ky, 80, "COPY AFTER", col::yellow, 5, room);
+    actKey (g, aArrCopyBefore, x0 + 508, ky, 80, "COPY BEFORE", col::yellow, 5, room);
+    actKey (g, aArrCopyAfter, x0 + 590, ky, 80, "COPY AFTER", col::yellow, 5, room);
     // (the hundred and seventeenth build) a BREAK after the chosen part (or at the end)
-    actKey (g, aArrBreak, x0 + 738, ky, 64, "BREAK", col::yellow, 5, n < Session::kArrMost && ! pr);
+    actKey (g, aArrBreak, x0 + 672, ky, 64, "BREAK", col::yellow, 5, n < Session::kArrMost && ! pr);
     // (the words a stack's row and a knob's pile have: the chosen part earlier, later, or taken out of the arrangement)
-    actKey (g, aArrEarlier, x0 + 820, ky, 64, "EARLIER", col::yellow, 5, selPart > 0);
-    actKey (g, aArrLater, x0 + 886, ky, 64, "LATER", col::yellow, 5, selPart >= 0 && selPart < n - 1);
-    actKey (g, aArrRemove, x0 + 952, ky, 64, "TAKE OUT", col::yellow, 5, selPart >= 0);
-    actKey (g, aArrClear, x0 + 1034, ky, 64, "CLEAR", col::red, 5, n > 0);
-    actKey (g, aArrStack, x0 + 1116, ky, 64, "TO STACK", col::yellow, 5, n > 0);
-    actKey (g, aArrPrint, x0 + 1182, ky, 64, pr ? "STOP" : "PRINT", pr ? col::green : col::yellow, 5, n > 0, pr);
+    actKey (g, aArrEarlier, x0 + 754, ky, 64, "EARLIER", col::yellow, 5, selPart > 0);
+    actKey (g, aArrLater, x0 + 820, ky, 64, "LATER", col::yellow, 5, selPart >= 0 && selPart < n - 1);
+    actKey (g, aArrRemove, x0 + 886, ky, 64, "TAKE OUT", col::yellow, 5, selPart >= 0);
+    actKey (g, aArrClear, x0 + 968, ky, 64, "CLEAR", col::red, 5, n > 0);
+    // (MAKE MORPH FROM PARTS: the parts' chips in order, as a stack a knob can turn through. Bars, BREAKs, FILL, IN, HIT and
+    // the morphs' lengths are the arrangement's, and do not go with it: said when it is made)
+    actKey (g, aArrStack, x0 + 1050, ky, 64, "TO STACK", col::yellow, 5, n > 0);
+    actKey (g, aArrPrint, x0 + 1116, ky, 64, pr ? "STOP" : "PRINT", pr ? col::green : col::yellow, 5, n > 0, pr);
     if (vis (g, strip))
     {
         String now;
@@ -6469,13 +6925,7 @@ void Screen::drawArrange (G& g)
         else if (play) now = "COMES IN ON THE NEXT BAR LINE.";
         else if (editing) now = "PART " + String (ses.arrEdit + 1) + " IS BEING EDITED IN THE MAIN VIEW: KEEP OR DROP IT THERE (EDIT GOES BACK TO IT).";
         else now = ses.printNote;
-        g.setColour (tone (col::black)); g.setFont (fLegend);
-        g.drawFittedText (now, juce::Rectangle<int> ((int) x0 + 1262, (int) y0, 408, 24), juce::Justification::centredLeft, 2, 0.7f);
-        const String help = "PRESS A CHIP IN THE RACK TO HEAR IT; ITS ADD PUTS IT AFTER THE CHOSEN PART, WITH THE PARTS LIT ON IT. CARRIED ONTO THE ARRANGEMENT IT GOES AT THE END; A STACK'S PILE CARRIED HERE IS A PART FOR EACH OF ITS CHIPS. "
-                            "A PART'S KEYS: WHAT IT TAKES OF ITS CHIP. DRAG ITS BARS, AND ITS MORPH: HOW LONG THE WAY IN. EDIT: THE CHOSEN PART IN THE MAIN VIEW, KEPT AS A NEW CHIP IN ITS PLACE. COPY BEFORE, AFTER (SHIFT [ ]): THE PART AGAIN BESIDE IT, INTO EDIT. "
-                            "BREAK: SILENCE AFTER THE CHOSEN PART, ITS TAILS PASSING THROUGH. TO STACK: THE PARTS AS A STACK, FOR A KNOB. PRINT: THE TRACK AND ITS STEMS AS FILES, WHERE TAKES GO.";
-        g.setFont (fLbl);
-        g.drawFittedText (help, juce::Rectangle<int> ((int) x0 + 1262, (int) y0 + 28, 408, 68), juce::Justification::topLeft, 6, 0.75f);
+        drawStatus (g, R (x0 + 1262, y0, 408, 100), now);
     }
     drawCarry (g);          // (what is in the hand, over everything)
 }
@@ -6739,7 +7189,109 @@ void Screen::act (int a)
             }
             break;
         case aOpenNew:    rackOpenDo (0); break;
-        case aOpenCopy:   rackOpenDo (1); break;
+        case aOpenCopy:
+        {
+            // (the hundred and forty-eighth build) SAVE COPY: a new one, under a name of its own, open now; nothing is put in play
+            const int open = rackOpen();
+            if (open == 1) { rackOpenDo (1); break; }
+            if (open == 2)
+            {
+                const int made = ses.keptSaveCopy (openKeptAt());
+                if (made >= 0) { openKept = ses.keptKnobs[(size_t) made].id; nameIs (4, 0, -1, openKept); rackFirst = 9999; rackSay ("KEPT AGAIN AS " + ses.keptKnobs[(size_t) made].name()); }
+            }
+            else if (open == 3)
+            {
+                const int made = ses.moduleSaveCopy (openModAt());
+                if (made >= 0) { openMod = ses.modules[(size_t) made].id; openModKnob = -1; nameIs (5, 0, -1, openMod); rackFirst = 9999; rackSay ("KEPT AGAIN AS " + ses.modules[(size_t) made].name + ". THE CHASSIS IS AS IT WAS"); }
+            }
+            else if (open == 4 || page == pArrange)
+            {
+                const int made = ses.arrsSaveCopy (open == 4 ? openArrAt() : ses.arrsIndex());
+                if (made >= 0) { openArr = ses.arrs[(size_t) made].id; nameIs (6, 0, -1, openArr); rackFirst = 9999; rackSay ("KEPT AGAIN AS " + ses.arrs[(size_t) made].name + ". THE PAGE IS AS IT WAS"); }
+            }
+            break;
+        }
+        // ---- (the hundred and forty-eighth build) the inspector's own keys: each acts on what the inspector shows
+        case aFav:
+            if (const auto in = inspNow(); in.chip != 0) ses.setFav (in.chip, ! ses.isFav (in.chip));
+            break;
+        case aArchive:
+        {
+            const auto in = inspNow();
+            if (in.kind == 1 || in.kind == 7)
+            {
+                const auto* sn = ses.findSnap (in.chip);
+                if (sn == nullptr) break;
+                const bool away = ! ses.isArchived (in.chip);
+                ses.setArchived (in.chip, away);
+                rackSay (sn->name + (away ? " IS ARCHIVED: LISTED UNDER ARCHIVED. IT STILL PLAYS WHEREVER IT IS USED" : " IS BACK IN THE BIN"));
+            }
+            else if (in.kind >= 2 && in.kind <= 5 && in.thing.isNotEmpty())
+            {
+                const bool away = ! ses.isArchived (in.thing);
+                ses.setArchived (in.thing, away);
+                rackSay (away ? (ses.isArchived (in.thing) ? String ("ARCHIVED: ITS POCKET IS SHOWN UNDER ARCHIVED. IT STILL PLAYS WHEREVER IT IS USED") : String ("WHAT IS IN PLAY IS NOT ARCHIVED")) : String ("BACK ON ITS SHELF"));
+            }
+            break;
+        }
+        case aPrepCue:
+        {
+            const auto in = inspNow();
+            auto from = [] (const MacroKnob& kn) { std::vector<Session::CueEntry> en; for (size_t i = 0; i < kn.snaps.size(); ++i) en.push_back ({ kn.snaps[i], kn.keysAt (i) & Session::kAllLanes, kn.notesAt (i) }); return en; };
+            bool ok = false;
+            if (in.kind == 6) ok = ses.prepareCueStack (in.knob);
+            else if (in.kind == 2)
+            {
+                const auto& st = ses.stacks[(size_t) in.index];
+                std::vector<Session::CueEntry> en;
+                for (size_t i = 0; i < st.snaps.size(); ++i) en.push_back ({ st.snaps[i], st.keysAt (i) & Session::kAllLanes, (st.keysAt (i) & Session::kNotesKey) != 0 });
+                ok = ses.prepareCueFrom (en, st.name, st.id);
+            }
+            else if (in.kind == 3) ok = ses.prepareCueFrom (from (ses.knobFrom (ses.keptKnobs[(size_t) in.index].knob)), ses.keptKnobs[(size_t) in.index].name(), in.thing);
+            else if (in.kind == 4 && openModKnob >= 0)
+                ok = in.index == ses.moduleIndex() ? ses.prepareCueStack (openModKnob)
+                                                   : ses.prepareCueFrom (from (ses.knobFrom (ses.moduleKnob (in.index, openModKnob))), ses.modules[(size_t) in.index].name + " " + String (openModKnob + 1), in.thing);
+            else if (in.kind == 5)
+            {
+                std::vector<Session::CueEntry> en;
+                if (in.index == ses.arrsIndex() || in.index < 0) { for (const auto& pt : ses.arrangement) if (! pt.isBreak()) en.push_back ({ pt.snap, pt.lanes & Session::kAllLanes, pt.notes }); }
+                else for (const auto& pt : ses.arrsParts (in.index)) if (pt.snap != 0) en.push_back ({ pt.snap, Session::kAllLanes, false });
+                ok = ses.prepareCueFrom (en, in.index >= 0 ? ses.arrs[(size_t) in.index].name : ses.arrsName(), in.thing);
+            }
+            rackSay (ok ? "THE CUE STACK: " + String ((int) ses.cueStack.size()) + " CHIPS FROM " + ses.cueStackName + ". PREVIOUS AND NEXT STEP THROUGH IT; TAKE CUE TAKES THE ONE HEARD" : String ("NOTHING IN IT TO CUE"));
+            break;
+        }
+        case aKeepNew: case aKeepUpdate:
+        {
+            const int k = page == pMacros ? selKnob : -1;
+            if (k < 0 || ! ses.knobHolds (k)) break;
+            const int at = ses.knobKeep (k, a == aKeepUpdate);
+            if (at >= 0) rackSay ((a == aKeepUpdate ? "UPDATED: " : "KEPT AS ") + ses.keptKnobs[(size_t) at].name() + " (KNOBS, IN THE RACK)");
+            break;
+        }
+        case aKeepPile:
+            if (page == pMacros) { const int at = ses.stackKeep (selKnob); if (at >= 0) rackSay ("ITS PILE IS KEPT AS THE STACK " + ses.stacks[(size_t) at].name); }
+            break;
+        case aWordNotes: case aWordBlend:
+        {
+            const auto in = inspNow();
+            if (in.kind == 7) { if (a == aWordNotes) ses.arrNotes (in.index, ! ses.arrangement[(size_t) in.index].notes); break; }
+            int slot = -1;
+            const int keys = slotKeys (in.chip, slot);
+            if (keys < 0 || slot < 0) break;
+            slotKeysSet (slot, (juce::uint32) keys ^ (a == aWordNotes ? Session::kNotesKey : Session::kBlendKey));
+            break;
+        }
+        case aModBench: setPage (pMacros); break;
+        case aInspRename:
+        {
+            const auto in = inspNow();
+            if (in.kind == 1 || in.kind == 7) named = { 1, in.chip, -1, {} };
+            else if (in.kind == 6) named = { 2, 0, in.knob, {} };
+            else if (in.kind >= 2 && in.kind <= 5) named = { in.kind + 1, 0, -1, in.thing };
+            renameNamed();
+            return;
+        }
         case aOpenLoad:   rackOpenDo (2); break;
         case aMacros:   setPage (pMacros); break;
         case aModules:
@@ -6880,6 +7432,15 @@ void Screen::downOn (Hit on, juce::Point<float> p)
     if (cfgMenuOf >= 0 && h->kind != hCfgMenu) { cfgMenuClosed = cfgMenuOf; cfgMenuOf = -1; repaint(); }
     drag.lane = ses.activeLane;         // (the hundred and thirty-seventh build) the lane a step, its length or its lock is pressed on: the
                                         // whole gesture goes to it, if a controller chooses another lane before the hand is lifted
+    // (the hundred and forty-eighth build) what the inspector is to show: the kind of thing pressed last
+    switch (h->kind)
+    {
+        case hCard: case hPick: case hRowCard: case hColCard: case hBenchChip: case hSlot: inspPick = 1; break;
+        case hWell:                                                            inspPick = 2; break;
+        case hKnobCard: case hModKnob:                                         inspPick = 3; break;
+        case hArrPart: case hArrKey: case hArrBars: case hArrMorph: case hArrTrans: case hArrFill: inspPick = 4; break;
+        default: break;
+    }
     switch (h->kind)
     {
         case hKnob: case hRead: drag.v0 = ses.handValue (h->a); break;        // (a step at LEARN: from where the step has the knob)
@@ -7104,7 +7665,9 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         case hColOut:   ses.stackDrop (selKnob, h->a); colSel = -1; break;
         case hColCard: break;       // (pressed and let go where it is: heard. Carried: moved. See mouseUp)
         case hLibTab:   rackShelf = juce::jlimit (0, 3, h->a); rackFirst = 0; addTo = false; libScroll = 0; break;
-        case hWell:     openWell (h->a, h->b); break;
+        case hWell:
+            openWell (h->a, h->b);      // (the module in the chassis opens on the library's bench like any; ITS BENCH, in the inspector, is where it is played and taught)
+            break;
         case hRowCard:  break;      // (pressed and let go where it is: in hand, and heard. Carried: moved, or taken out. See mouseUp)
         case hRowKey:
             // a key of a chip in the open stack's row: the part it takes there, put out or lit (N: whether a knob coming to it brings its notes)
@@ -8703,6 +9266,15 @@ void Screen::timerCallback()
         recNoteAt = juce::Time::getMillisecondCounter();
         dirty (seqRect); repaint();
     }
+    // (the hundred and forty-eighth build) something that would have written NOTE REC's lane was refused: said
+    if (const auto at = ses.recRefusedAt.load(); at != recRefusedSeen)
+    {
+        recRefusedSeen = at;
+        const int l = ses.recRefusedLane.load();
+        if (at != 0 && l >= 0 && l < kLanes) { recNote = "RECORDING: " + String (lanes()[(size_t) l].name) + "'S STEPS ARE THE TAKE'S. FINISH OR CANCEL IT FIRST"; recNoteAt = juce::Time::getMillisecondCounter(); repaint(); }
+    }
+    // (the workbench's status: its passing note gone by)
+    if ((page == pLibrary || page == pMacros || page == pArrange) && stripNote && juce::Time::getMillisecondCounter() - recNoteAt >= recNoteMs()) repaint();
     // (the hundred and thirty-seventh build) a save that failed is said, and said again, until a save is made
     if (ses.saveFault.isNotEmpty() && (saveFaultSaid != ses.saveFault || juce::Time::getMillisecondCounter() - recNoteAt >= recNoteMs()))
     {
@@ -9017,14 +9589,13 @@ void Screen::timerCallback()
     if (mouseIsDown && drag.kind == hAct && drag.a == aDelete && ! drag.fired && juce::Time::getMillisecondCounter() - drag.t0 > 700)
     {
         drag.fired = true;
-        // (a chip deleted is out of every stack that held a reference to it: said, as it goes)
-        const auto* sn = ses.findSnap (selSnap);
+        // (the hundred and forty-eighth build) deleted for good: only a chip that is archived and that nothing uses, with its sound
+        const auto id = inspNow().chip;
+        const auto* sn = ses.findSnap (id);
         const String name = sn != nullptr ? sn->name : String();
-        const int in = ses.stacksHolding (selSnap);
-        ses.remove (selSnap);
-        if (name.isNotEmpty()) rackSay (name + " IS DELETED" + (in > 0 ? ", AND IS OUT OF THE " + String (in) + (in == 1 ? " STACK" : " STACKS") + " THAT HELD IT" : String()));
-        if (handId == selSnap) handId = 0;
-        selSnap = 0;
+        String why;
+        if (ses.deleteForGood (id, why)) { rackSay (name + " IS DELETED, WITH ITS SOUND"); if (handId == id) handId = 0; if (selSnap == id) selSnap = 0; }
+        else rackSay ("NOT DELETED: " + why);
         repaint();
     }
     if (mouseIsDown && drag.kind == hAct && drag.a == aOpenDelete && ! drag.fired && juce::Time::getMillisecondCounter() - drag.t0 > 700)

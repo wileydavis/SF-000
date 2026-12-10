@@ -6744,6 +6744,137 @@ static void morphOffTest (int& bad)
     check (gliding && taken && macroGlides && macroAtOnce, "GLIDE long, a recall glides and the stack knob shows it gliding; the knob turned meanwhile is heard at once and the glide on what it moves stops; a macro knob tied to TUNE: the same");
 }
 
+static void workbenchTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("The workbench: ARCHIVE, FAVOURITES, USED BY, SAVE COPY, CUE STACK from anything, NOTE REC's lane, the set brought over (the hundred and forty-eighth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    juce::AudioBuffer<float> b (2, 256);
+    auto blocks = [&] (int k) { for (int i = 0; i < k; ++i) { b.clear(); e.render (b); } };
+    const int tune = cx::lane (1, 2);
+    ses.userSet (tune, 0.3f); blocks (4); const auto a = ses.take();
+    ses.userSet (tune, 0.6f); blocks (4); const auto c = ses.take();
+    ses.userSet (tune, 0.9f); blocks (4); const auto d = ses.take();
+    // 1. ARCHIVE and FAVOURITE: a chip archived still plays and is still used; USED BY says by what; it is deleted only archived and unused
+    const int k = 5;
+    ses.knobClear (k); ses.stackAdd (k, a); ses.stackAdd (k, c);
+    const int st = ses.rackNew ("NIGHT"); ses.rackAdd (st, a);
+    ses.setFav (a, true); ses.setArchived (a, true);
+    const auto uses = ses.usedBy (a);
+    const bool usesSaid = uses.size() == 2 && uses[0].contains ("KNOB 6") && uses[1] == "STACK NIGHT";
+    juce::String why;
+    const bool notWhileUsed = ! ses.deleteForGood (a, why) && why.startsWith ("IT IS USED") && ses.findSnap (a) != nullptr;
+    const bool notUnarchived = ! ses.deleteForGood (d, why) && why.contains ("ARCHIVE IT FIRST") && ses.findSnap (d) != nullptr;
+    ses.recall (a); blocks (4);
+    const bool plays = std::abs (e.target (tune) - 0.3f) < 1.0e-4f;
+    check (ses.isFav (a) && ses.isArchived (a) && usesSaid && notWhileUsed && notUnarchived && plays,
+           "a chip FAVOURITE and ARCHIVED: USED BY names its knob and its stack (" + uses.joinIntoString ("; ") + "); not deleted while used, nor while not archived; archived, it still recalls");
+    ses.setArchived (d, true);
+    const bool gone = ses.deleteForGood (d, why) && ses.findSnap (d) == nullptr && ! ses.isArchived (d);
+    check (gone, "archived and used by nothing: deleted for good");
+    // 2. the things: what is in play is never archived; the rest is, and comes back
+    ses.modulesReady();
+    ses.setArchived (ses.moduleAt, true);
+    const bool chassisStays = ! ses.isArchived (ses.moduleAt);
+    ses.setArchived (ses.stacks[(size_t) st].id, true);
+    const bool stackAway = ses.isArchived (ses.stacks[(size_t) st].id);
+    check (chassisStays && stackAway, "the module in the chassis is never archived; a stack is");
+    // 3. kept with the set: favourites and archive by uid and id, back on reading
+    {
+        Engine e2; e2.prepare (48000.0, 256);
+        Session two (e2, false);
+        two.takeState (ses.stateVar());
+        const auto* a2 = two.findSnap (a);
+        const bool back = a2 != nullptr && two.isFav (a) && two.isArchived (a) && two.isArchived (ses.stacks[(size_t) st].id) && ! two.isArchived (c)
+                       && (int) ses.stateVar().getProperty ("workspace", 0) == Session::kWorkspace;
+        check (back, "favourites and the archive kept with the set and read back (the set says workspace " + juce::String (Session::kWorkspace) + ")");
+    }
+    // 4. SAVE COPY never writes over by name; UPDATE writes over the knob it came from, and USED BY says where it is
+    const int k1 = ses.knobKeep (k), k2 = ses.knobKeep (k);
+    const bool twoKept = k1 >= 0 && k2 >= 0 && k1 != k2 && ses.keptKnobs[(size_t) k1].name() != ses.keptKnobs[(size_t) k2].name() && ses.keptFrom (k) == k2;
+    ses.userSet (tune, 0.1f); blocks (4); const auto f = ses.take();
+    ses.stackAdd (k, f);
+    const auto sizeBefore = ses.keptKnobs.size();
+    const int up = ses.knobKeep (k, true);
+    const bool updated = up == k2 && ses.keptKnobs.size() == sizeBefore && ses.knobFrom (ses.keptKnobs[(size_t) k2].knob).snaps.size() == 3;
+    const auto where = ses.usedByThing (ses.keptKnobs[(size_t) k2].id);
+    const int s1 = ses.stackKeep (k), s2 = ses.stackKeep (k);
+    const bool twoStacks = s1 >= 0 && s2 >= 0 && s1 != s2 && ses.stacks[(size_t) s1].id != ses.stacks[(size_t) s2].id && ses.stacks[(size_t) s1].name != ses.stacks[(size_t) s2].name;
+    check (twoKept && updated && where.size() == 1 && where[0].startsWith ("KNOB 6") && twoStacks,
+           "KEEP twice: two knobs kept, two names; UPDATE: the one it came from, written over in its place; USED BY of that one: the place it is on; a pile saved as a stack twice: two stacks");
+    // 5. a module's and an arrangement's SAVE COPY: new, deep, and not put in play
+    const auto chassis = ses.moduleAt;
+    const int mc = ses.moduleSaveCopy (ses.moduleIndex());
+    if (auto* o = ses.modules[(size_t) mc].knobs[k].getDynamicObject()) o->setProperty ("name", "CHANGED");
+    const bool modCopy = mc >= 0 && ses.moduleAt == chassis && ses.modules[(size_t) mc].id != chassis && ses.knobs[(size_t) k].name != "CHANGED";
+    ses.arrAdd (a, -1); ses.arrsReady();
+    const auto page = ses.arrAtId;
+    const int ac = ses.arrsSaveCopy (ses.arrsIndex());
+    const bool arrCopy = ac >= 0 && ses.arrAtId == page && ses.arrs[(size_t) ac].id != page && ses.arrsParts (ac).size() == ses.arrangement.size();
+    check (modCopy && arrCopy, "SAVE COPY of the module in the chassis and of the arrangement on the page: new ones, their own, the chassis and the page as they were");
+    // 6. a CUE STACK from a stack: copied, with where it came from (USED BY says so); changing the stack later does not move it
+    ses.setArchived (ses.stacks[(size_t) st].id, false);
+    ses.rackAdd (st, c);
+    std::vector<Session::CueEntry> en;
+    for (size_t i = 0; i < ses.stacks[(size_t) st].snaps.size(); ++i) en.push_back ({ ses.stacks[(size_t) st].snaps[i], Session::kAllLanes, false });
+    const bool prepared = ses.prepareCueFrom (en, "NIGHT", ses.stacks[(size_t) st].id) && ses.cueStack.size() == 2 && ses.cueStackKnob == -1 && ses.cueStackName == "NIGHT";
+    const bool said = ses.usedByThing (ses.stacks[(size_t) st].id).contains ("THE CUE STACK WAS PREPARED FROM IT");
+    ses.rackAdd (st, a);
+    check (prepared && said && ses.cueStack.size() == 2 && ses.usedBy (c).joinIntoString (";").contains ("THE CUE STACK"),
+           "PREPARE CUE from a stack: its two chips, named for it, USED BY says so; a chip added to the stack after: the CUE STACK as it was");
+    // 7. NOTE REC's lane is the take's: a hand's steps, the generator, and a recall's notes leave it; the other lanes take theirs
+    {
+        const int lane = 6, other = 7;
+        Pattern p = e.pattern (lane); p.steps[3].on = ! p.steps[3].on; ses.setPattern (lane, p); blocks (2);
+        ses.userSet (tune, 0.5f); const auto withSteps = ses.take();
+        Pattern q = e.pattern (lane); q.steps[3].on = ! q.steps[3].on; ses.setPattern (lane, q);
+        Pattern o = e.pattern (other); o.steps[5].on = ! o.steps[5].on; ses.setPattern (other, o); blocks (2);
+        const bool step3 = e.pattern (lane).steps[3].on, step5 = e.pattern (other).steps[5].on;
+        e.recArm (lane); blocks (4);
+        const bool held = ses.laneRecHeld (lane) && ! ses.laneRecHeld (other);
+        Pattern r = e.pattern (lane); r.steps[9].on = ! r.steps[9].on; ses.setPattern (lane, r);
+        const bool handOff = e.pattern (lane).steps[9].on != r.steps[9].on && ses.recRefusedLane.load() == lane;
+        ses.recRefusedLane = -1;
+        Session::Scope sc; sc.notes = true;
+        ses.recall (withSteps, sc); blocks (8);
+        const bool recallOff = e.pattern (lane).steps[3].on == step3 && ses.recRefusedLane.load() == lane && e.pattern (other).steps[5].on != step5;
+        e.recCancel (e.recTake()); blocks (4);
+        ses.setPattern (lane, r);
+        const bool after = e.pattern (lane).steps[9].on == r.steps[9].on;
+        check (held && handOff && recallOff && after,
+               "NOTE REC armed on a lane: a hand's steps refused there (said), a recall with notes brings the other lane's and leaves that one's; cancelled, the lane is the hand's again");
+    }
+    // 8. a set from before the workbench: copied aside for good once, said once, written with the new version
+    {
+        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_workbench_test");
+        tmp.deleteRecursively(); tmp.createDirectory();
+        Session::stateFileForTests = tmp.getChildFile ("session.json");
+        auto old = ses.stateVar();
+        if (auto* o = old.getDynamicObject()) { o->removeProperty ("workspace"); o->removeProperty ("workbench"); }
+        Session::stateFileForTests.replaceWithText (juce::JSON::toString (old));
+        bool aside = false, said1 = false, newer = false, once = false;
+        {
+            Engine e3; e3.prepare (48000.0, 256);
+            Session three (e3, true);
+            aside = tmp.getChildFile ("session-before-workspace-2.json").existsAsFile();
+            said1 = three.workspaceWas == 0 && three.migrationNote.contains ("PBF4") && three.migrationNote.contains ("SESSION-BEFORE-WORKSPACE-2");
+            three.save();
+            newer = (int) juce::JSON::parse (Session::stateFileForTests).getProperty ("workspace", 0) == Session::kWorkspace;
+        }
+        {
+            tmp.getChildFile ("session-before-workspace-2.json").deleteFile();
+            Engine e4; e4.prepare (48000.0, 256);
+            Session four (e4, true);
+            once = four.migrationNote.isEmpty() && ! tmp.getChildFile ("session-before-workspace-2.json").existsAsFile();
+        }
+        Session::stateFileForTests = juce::File();
+        tmp.deleteRecursively();
+        check (aside && said1 && newer && once, "a set from before: a copy as it was kept aside for good, what moved said once, saved with workspace 2; opened again: nothing more copied or said");
+    }
+}
+
 static void gridTest (int& bad)
 {
     using namespace sf0;
@@ -6860,33 +6991,32 @@ static void gridTest (int& bad)
         check (all && g.isGridEndpoint (0), "all six roles welcomed (each its own session), observed and READY; that input is a Grid's from its first frame");
     }
     const int kick = laneOf ("kick"), rumble = laneOf ("rumble"), perc = laneOf ("perc"), bass = laneOf ("bass"), clap = laneOf ("clap"), voice = laneOf ("voice");
-    // 3. G02 / G03 / G10: faders picked up; fader 2 is RUMBLE; 12 is MASTER and nothing else
+    // 3. G03 / G10, and (the hundred and forty-eighth build) the mixers' faders are where they stand: laid on the mix when the
+    //    module is heard, never picked up. Fader 2 is RUMBLE; 12 is MASTER and nothing else
     {
-        e.setMixFader (kick, Engine::kMixUnity); e.setMixFader (rumble, Engine::kMixUnity);
-        const float dub = e.mixFader (Engine::kMixDub);
-        const bool upFirst = g.pickupOf (rMixLeft, 4) == 1;           // cap at 10, the fader at unity (95): move up
+        // (observed on joining: 10, 127, 64, 96 on each mixer's four faders)
+        const bool laid = std::abs (e.mixFader (kick) - 10.0f / 127.0f) < 1.0e-5f && std::abs (e.mixFader (rumble) - 1.0f) < 1.0e-5f
+                          && std::abs (e.outputMaster() - 96.0f / 127.0f) < 1.0e-5f && g.pickupOf (rMixLeft, 4) == 0 && g.pickupOf (rMixRight, 7) == 0;
+        e.setMixFader (kick, Engine::kMixUnity); e.setMixFader (rumble, Engine::kMixUnity); g.service (t);
+        const float dub = e.mixFader (Engine::kMixDub), voiceWas = e.mixFader (voice);
+        const bool stillCaught = g.pickupOf (rMixLeft, 4) == 0;         // (the screen moved it: the cap is still the fader's, no MOVE UP)
         move (rMixLeft, 60, 50);
-        const bool notYet = std::abs (e.mixFader (kick) - Engine::kMixUnity) < 1.0e-6f && g.pickupOf (rMixLeft, 4) == 1;
-        move (rMixLeft, 60, 100);                                       // crossed 95 between samples: caught
-        const bool caught = std::abs (e.mixFader (kick) - 100.0f / 127.0f) < 1.0e-5f && g.pickupOf (rMixLeft, 4) == 0;
+        const bool atOnce = std::abs (e.mixFader (kick) - 50.0f / 127.0f) < 1.0e-5f;
         move (rMixLeft, 60, 90);
         const bool follows = std::abs (e.mixFader (kick) - 90.0f / 127.0f) < 1.0e-5f;
-        // fader 2, cap observed at 127 against 95: move down; at 96 (within a step) it is caught
         move (rMixLeft, 61, 120);
-        const bool rumbleWaits = std::abs (e.mixFader (rumble) - Engine::kMixUnity) < 1.0e-6f && g.pickupOf (rMixLeft, 5) == 2;
-        move (rMixLeft, 61, 96);
-        const bool rumbleCaught = std::abs (e.mixFader (rumble) - 96.0f / 127.0f) < 1.0e-5f;
-        // MASTER: observed at 96, the output at unity (127): up; crossing is caught
-        move (rMixRight, 63, 120); move (rMixRight, 63, 127);
+        const bool rumbleMoves = std::abs (e.mixFader (rumble) - 120.0f / 127.0f) < 1.0e-5f;
+        move (rMixRight, 63, 127);
         const bool master = std::abs (e.outputMaster() - 1.0f) < 1.0e-6f;
         move (rMixRight, 63, 64);
-        const bool masterMoves = std::abs (e.outputMaster() - 64.0f / 127.0f) < 1.0e-5f && std::abs (e.mixFader (Engine::kMixDub) - dub) < 1.0e-6f && std::abs (e.mixFader (voice) - Engine::kMixUnity) < 1.0e-6f;
-        // the screen moves KICK's fader: the cap no longer stands for it, and it is picked up again
+        const bool masterMoves = std::abs (e.outputMaster() - 64.0f / 127.0f) < 1.0e-5f && std::abs (e.mixFader (Engine::kMixDub) - dub) < 1.0e-6f && std::abs (e.mixFader (voice) - voiceWas) < 1.0e-6f;
+        // the screen moves KICK's fader; the next move of the cap is the level again, at once
         ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::mixId (kick), 0.2f); g.service (t);
         move (rMixLeft, 60, 91);
-        const bool again = std::abs (e.mixFader (kick) - 0.2f) < 1.0e-6f && g.pickupOf (rMixLeft, 4) == 2;
-        check (upFirst && notYet && caught && follows && rumbleWaits && rumbleCaught && master && masterMoves && again,
-               "pickup: a cap away from the fader writes nothing (MOVE UP or MOVE DOWN) until it reaches it or crosses it between two samples, then follows; fader 2 is RUMBLE; fader 12 is the output's MASTER and moves no lane, DUB or anything else; a fader moved by the screen is picked up again");
+        const bool again = std::abs (e.mixFader (kick) - 91.0f / 127.0f) < 1.0e-5f && g.pickupOf (rMixLeft, 4) == 0;
+        check (laid && stillCaught && atOnce && follows && rumbleMoves && master && masterMoves && again,
+               "the mixers' faders are where they stand: on connecting, the mix and MASTER are laid where the caps are; a move is the level at once, never a pickup, the screen's change included; "
+               "fader 2 is RUMBLE; fader 12 is the output's MASTER and moves no lane, DUB or anything else");
     }
     // 4. G03: presses select, each in its own bank; RIGHT's last is MASTER; held and turned is SEND B
     {
@@ -6980,6 +7110,51 @@ static void gridTest (int& bad)
         e.setRunning (false);
         check (nothing && armed && off, "NOTE REC down as the module came: its let-go does nothing; the next tap arms KICK, the one after gives the armed take up");
     }
+    // 9b. (the hundred and forty-eighth build) NOTE REC held: a take that goes round, ended as it is let go; FINE and a tap give it
+    //     up or undo, as holding did
+    {
+        e.setRunning (true);
+        juce::AudioBuffer<float> b (2, 256);
+        auto run = [&] { for (int i = 0; i < 40; ++i) { b.clear(); e.render (b); } };
+        press (rBankLeft, 55, true); run();
+        const bool notYet = e.recState() == Engine::recIdle;
+        t += 800; g.service (t); run();
+        const bool going = e.recState() != Engine::recIdle && e.recLane() == kick;
+        press (rBankLeft, 55, false); run();
+        const bool ended = e.recState() == Engine::recIdle;
+        press (rBankLeft, 55, true); press (rBankLeft, 55, false); run();       // a tap: armed, as before
+        const bool tapArms = e.recState() == Engine::recArmed;
+        press (rBankLeft, 47, true); press (rBankLeft, 55, true); press (rBankLeft, 55, false); press (rBankLeft, 47, false); run();      // FINE + tap: given up
+        const bool givenUp = e.recState() == Engine::recIdle;
+        e.setRunning (false);
+        check (notYet && going && ended && tapArms && givenUp, "NOTE REC held on an EN16: a take that goes round on KICK, ended as it is let go; a tap arms as before; FINE held and a tap gives the take up");
+    }
+    // 9c. (the hundred and forty-eighth build) encoder 1 held and turned: GLIDE (no RUN or STOP as it is let go). A lane's knob
+    //     gliding is green on the EN16; the snapshot module's knobs are not, untouched
+    {
+        const bool ranWas = e.isRunning();
+        const float glideWas = e.target (cx::kGlide);
+        press (rBankLeft, 40, true); turn (rBankLeft, 0, 3); press (rBankLeft, 40, false);
+        const bool glided = e.target (cx::kGlide) > glideWas && e.isRunning() == ranWas;
+        ses.userSet (cx::kGlide, 0.6f);
+        turn (rBankLeft, 1, 20);                                            // KICK's second knob, over the GLIDE time
+        t += 100; g.service (t);
+        juce::AudioBuffer<float> b (2, 256);
+        for (int i = 0; i < 4; ++i) { b.clear(); e.render (b); }
+        const bool green = e.isGliding (cx::lane (kick, 1)) && g.fedOf (rBankLeft, 1).first == stGlide && g.fedOf (rPerformance, 0).first != stGlide && g.fedOf (rPerformance, 4).first != stGlide;
+        // a mixer's fader moved: the level travels (MASTER's light green while it does); what is kept is where it was sent
+        move (rMixLeft, 60, 20);
+        for (int i = 0; i < 4; ++i) { b.clear(); e.render (b); }
+        t += 100; g.service (t);
+        const bool faderGlides = std::abs (e.mixFader (kick) - 20.0f / 127.0f) < 1.0e-5f && e.mixGliding (kick) && g.fedOf (rMixLeft, 4).first == stGlide;
+        ses.userSet (cx::kGlide, 0.0f);
+        move (rMixLeft, 60, 30);
+        for (int i = 0; i < 4; ++i) { b.clear(); e.render (b); }
+        const bool faderAtOnce = ! e.mixGliding (kick) && std::abs (e.mixFader (kick) - 30.0f / 127.0f) < 1.0e-5f;
+        check (glided && green && faderGlides && faderAtOnce, "encoder 1 held and turned is GLIDE (and no RUN or STOP); a lane's knob turned with GLIDE on glides, green on the EN16, and the PBF4's pot and fader are not; "
+                                                              "a mixer's fader glides too (green while its level travels), and with GLIDE off it is there at once");
+        ses.userSet (cx::kGlide, glideWas);
+    }
     // 10. C05: MASTER on RIGHT: MUTE, FILL, NOTE REC refused, no lane falls back
     {
         press (rMixRight, 43, true); press (rMixRight, 43, false); t += 300; g.service (t);
@@ -7017,8 +7192,8 @@ static void gridTest (int& bad)
         for (auto& [to, b] : sent) { gridcodec::Frame f; if (to == 0 && gridcodec::decode (b.data(), (int) b.size(), f) && f.op == opFeedback && f.role == rMixLeft) items += f.payload[0]; }
         e.setMixFader (kick, 0.5f); g.service (t);
         const auto enc = g.fedOf (rMixLeft, 0), fad = g.fedOf (rMixLeft, 4);
-        check (items == 8 && enc.first == stSelLeft && fad.first == stPickupUp && fad.second == (int) std::lround (0.5f * 127.0f),
-               "a module READY is told all eight of its elements; KICK's encoder shows LEFT's selection; its fader, the cap below SF-000's place, MOVE UP with that place as its target");
+        check (items == 8 && enc.first == stSelLeft && fad.first == stLevel && fad.second == (int) std::lround (0.5f * 127.0f),
+               "a module READY is told all eight of its elements; KICK's encoder shows LEFT's selection; its fader shows its LEVEL (never a pickup: the cap is the level)");
     }
     // 14. (the hundred and forty-third build) VIEW and the pages: an EN16 on its bank's CONFIG, a page at a time; a turn moves the
     //     control in that cell of the panel; VIEW again is PERFORM; RIGHT on MASTER has the mix's faders in their numbers' order
@@ -7324,6 +7499,56 @@ static void foundationTest (int& bad)
                "finished, the take is kept and can be undone, and undone the steps are as they were; a take kept and then edited is not put back over (NOT TOP)");
         juce::ignoreUnused (armed, busy, untouched, pressBusy, kept, undone, refused);
         if (! (armed && busy && untouched && pressBusy && kept && undone && refused)) std::printf ("    (armed %d busy %d untouched %d press %d kept %d undone %d refused %d; said %d)\n", armed, busy, untouched, pressBusy, kept, undone, refused, e.recSaid());
+    }
+    // 3b. (the hundred and forty-eighth build) a take going round while NOTE REC is held: each turn played into is the take; a
+    //     turn with nothing played changes nothing; let go in such a turn, it ends at once with the last kept; let go while a
+    //     turn is being played into, it ends at that turn's end
+    {
+        auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare (48000.0, 256);
+        const int bass = laneOf ("bass");
+        juce::AudioBuffer<float> b (2, 256);
+        Pattern old; old.length = 16; for (int i : { 0, 4, 8, 12 }) old.steps[(size_t) i].on = true;
+        e.setPattern (bass, old);
+        const double lag = e.recLagMs() * e.tempo() / 60000.0, blk = 256.0 * e.tempo() / 60.0 / 48000.0;
+        // (render up to beat 'until', playing 'note' once at beat 'at' if it is given)
+        auto play = [&] (double until, double at = -1.0, int note = 0)
+        {
+            bool sent = false;
+            for (int g = 0; g < 200000 && e.ppqForTests() < until; ++g)
+            {
+                if (at >= 0.0 && ! sent && e.ppqForTests() >= at - blk) { e.noteInAt (juce::MidiMessage::noteOn (bass + 1, note, (juce::uint8) 100), 0); sent = true; }
+                b.clear(); e.render (b);
+                if (sent && at >= 0.0 && e.ppqForTests() >= at + 0.1) { e.noteInAt (juce::MidiMessage::noteOff (bass + 1, note), 0); at = -1.0; }
+            }
+        };
+        e.setRunning (true); play (e.ppqForTests() + 1.0);
+        const int t = e.recArmLoop (bass);
+        for (int g = 0; g < 20000 && e.recState() != Engine::recTaking; ++g) { b.clear(); e.render (b); }
+        const double s0 = e.recStartBeats();
+        play (s0 + lag + 4.3, s0 + lag + 0.25, 48);                     // turn 1: C on the second step
+        const bool round1 = e.recState() == Engine::recTaking && e.recTake() == t && std::abs (e.recStartBeats() - (s0 + 4.0)) < 1.0e-6;
+        play (s0 + lag + 8.3, s0 + lag + 4.5, 50);                      // turn 2: D on the third step
+        const Pattern mid = e.pattern (bass);
+        const bool round2 = e.recState() == Engine::recTaking && std::abs (e.recStartBeats() - (s0 + 8.0)) < 1.0e-6 && ! mid.steps[2].on;   // (turn 3 begun: empty)
+        play (s0 + lag + 9.0);                                           // turn 3: nothing played, then let go
+        e.recFinish (t); play (e.ppqForTests() + 0.2);
+        const Pattern kept = e.pattern (bass);
+        const bool lastKept = e.recState() == Engine::recIdle && e.recSaid() == Engine::rsKept && kept.steps[2].on && kept.steps[2].note == 50 % 12 && ! kept.steps[1].on && ! kept.steps[0].on;
+        // let go while a turn is played into: on to its end
+        const int t2 = e.recArmLoop (bass);
+        for (int g = 0; g < 20000 && e.recState() != Engine::recTaking; ++g) { b.clear(); e.render (b); }
+        const double s2 = e.recStartBeats();
+        play (s2 + lag + 1.0, s2 + lag + 0.25, 52);
+        e.recFinish (t2); play (e.ppqForTests() + 0.2);
+        const bool waits = e.recState() == Engine::recTaking;
+        play (s2 + lag + 4.6);
+        const Pattern fin = e.pattern (bass);
+        const bool atEnd = e.recState() == Engine::recIdle && e.recSaid() == Engine::rsKept && fin.steps[1].on && fin.steps[1].note == 52 % 12 && ! fin.steps[2].on;
+        e.setRunning (false);
+        check (round1 && round2 && lastKept && waits && atEnd,
+               "NOTE REC going round (held): it carries on into the next turn and the next, each played into taken as the take; let go in a turn with nothing played, it ends at once with the last turn played (D on the third step); "
+               "let go while a turn is played into, that turn is finished first and kept (E on the second step)");
+        if (! (round1 && round2 && lastKept && waits && atEnd)) std::printf ("    (round %d %d kept %d waits %d at end %d)\n", (int) round1, (int) round2, (int) lastKept, (int) waits, (int) atEnd);
     }
     // 4. the two banks: LEFT holds KICK to BASS, RIGHT RUMBLE to VOICE and MASTER; neither is given the other's; the set keeps them
     {
@@ -9082,7 +9307,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -9972,7 +10197,14 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
                 int phonesKeys = 0;                                     // (two: the small plate in the bar of every page, and the key on this strip)
                 for (auto& h : scr.testHits()) if (Screen::testIsPhones (h)) ++phonesKeys;
                 const bool keyThere = phonesKeys == 2 && ! e.phones() && ! e.cueIsHeard();
-                clickS (atS ([=] (const Screen::TestHit& h) { return Screen::testIsPick (h, ki); }));
+                // (the hundred and forty-eighth build: the list is a third of the page, so a chip may be scrolled to, as a hand would)
+                auto pickOf = [&] (int index)
+                {
+                    auto is = [=] (const Screen::TestHit& h) { return Screen::testIsPick (h, index); };
+                    for (int sc2 = 0; sc2 < 8 && atS (is).x < 0.0f; ++sc2) { scr.testLibScroll (sc2); drawS(); }
+                    return atS (is);
+                };
+                clickS (pickOf (ki));
                 const bool plays = ses.cueing() == kickId && scr.testHandId() == kickId && scr.testBarNote().contains ("NOWHERE TO PLAY");
                 // PHONES pressed there: the snapshot is in the right ear (the kick alone, loud against a silent set)
                 clickS (atS ([] (const Screen::TestHit& h) { return Screen::testIsPhones (h); }));
@@ -9988,7 +10220,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
                 const bool stops = ses.cueing() == 0;
                 // one with no sound kept: nothing plays, and the bar says so
                 bool silentSays = quiet < 0;
-                if (quiet >= 0) { clickS (atS ([=] (const Screen::TestHit& h) { return Screen::testIsPick (h, quiet); })); silentSays = ses.cueing() == 0 && scr.testBarNote().contains ("NO SOUND WAS KEPT"); }
+                if (quiet >= 0) { clickS (pickOf (quiet)); silentSays = ses.cueing() == 0 && scr.testBarNote().contains ("NO SOUND WAS KEPT"); }
                 // on a stack knob's card, one of its snapshots pressed: heard, with the parts it takes there; it is not taken off
                 ses.stackAdd (5, fullId); ses.stackAdd (5, kickId, Session::kAllLanes & ~(1u << 1));
                 drawS();
@@ -11549,6 +11781,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     liveThrowTest (bad);                // (the hundred and forty-fifth)
     cueTakeTest (bad);                  // (the hundred and forty-sixth)
     morphOffTest (bad);                 // (the hundred and forty-seventh)
+    workbenchTest (bad);                // (the hundred and forty-eighth)
     forgeMoreTest (bad);
     forgeFinishTest (bad);
     synthEngineTest (bad);              // (the hundred and second build)
@@ -12805,6 +13038,227 @@ static juce::KeyPress keyNamed (const juce::String& n)
     return juce::KeyPress ((int) c, none, c);
 }
 
+static void keyboardRackUiTest (int& bad)
+{
+    using namespace sf0;
+    auto check = [&bad] (bool ok, const char* what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what); std::fflush (stdout); if (! ok) ++bad; };
+    // 3g3. The keyboard, where the rack is (the seventy-sixth build): a mark that the arrow keys move over what is pressed there;
+    // RETURN presses what it is on, SHIFT with it takes a chip to the set, = adds, BACKSPACE takes out, [ and ] move earlier and
+    // later (a tie: less and more), TAB is the next shelf. On the main page the arrows are the lane's and the sequencer's, as before.
+    // (Its own rig, made after the POCKETS check and never played.)
+    {
+        Engine e16; e16.prepare (48000.0, 128);
+        Session s16 (e16, false);
+        Screen sc16 (s16);
+        sc16.setSize ((int) Screen::kW, (int) Screen::kH);
+        using Pt = juce::Point<float>;
+        using Ids = std::vector<juce::int64>;
+        auto draw16 = [&] { sc16.createComponentSnapshot (sc16.getLocalBounds(), false, 0.25f); };
+        auto key = [&] (const char* names) { for (const auto& n : juce::StringArray::fromTokens (names, ",", "")) { sc16.keyPressed (keyNamed (n)); draw16();
+            if (std::getenv ("SF000_KB_DEBUG") != nullptr) { const auto it = sc16.testKbItem(); std::printf ("      [%s] -> kind %d a %d b %d at %.0f,%.0f\n", n.toRawUTF8(), it.kind, it.a, it.b, it.r.getX(), it.r.getY()); } } };
+        auto ev16 = [&] (Pt p) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &sc16, &sc16, juce::Time::getCurrentTime(), p, juce::Time::getCurrentTime(), 1, false); };
+        auto click16 = [&] (Pt p) { sc16.mouseDown (ev16 (p)); sc16.mouseUp (ev16 (p)); draw16(); };
+        auto at16 = [&] (const std::function<bool (const Screen::TestHit&)>& is) { for (auto& h : sc16.testHits()) if (is (h)) return h.r.getCentre(); return Pt (-1.0f, -1.0f); };
+        auto on = [&] (const std::function<bool (const Screen::TestHit&)>& is) { return sc16.testKbOn() && is (sc16.testKbItem()); };
+        auto onWell = [&] (int kind, int i) { return on ([=] (const Screen::TestHit& h) { return Screen::testIsWell (h, kind, i); }); };
+        auto onRow = [&] (int i) { return on ([=] (const Screen::TestHit& h) { return Screen::testIsRowCard (h, i); }); };
+        auto onBin = [&] (int i) { return on ([=] (const Screen::TestHit& h) { return Screen::testIsBinChip (h, i); }); };
+        auto says = [&] (const char* t) { return sc16.testBarNote().contains (t); };
+        s16.userSet (cx::kGlide, 0.0f);
+        const int nLib = (int) s16.library.size();
+        const bool comes = nLib >= 6;
+        auto chip = [&] (int i) { return s16.library[(size_t) i].id; };
+        const int br = s16.rackNew ("breaks");
+        s16.rackAdd (br, chip (1)); s16.rackAdd (br, chip (2)); s16.rackAdd (br, chip (3));
+        // ---- the main page: the arrows are the active lane's and the sequencer's page, as they were, and no mark comes out
+        sc16.setPage (Screen::pMain); draw16();
+        const int laneWas = s16.activeLane;
+        key ("down");
+        const bool mainKeys = s16.activeLane == std::min (kLanes - 1, laneWas + 1) && ! sc16.testKbOn();
+        key ("up");
+        // ---- the library. The first arrow brings the mark out on the bin's pocket and moves nothing; nothing on the main page moves with it
+        sc16.setPage (Screen::pLibrary); sc16.testRack (0); draw16();
+        key ("down");
+        const bool out = onWell (0, -1) && s16.activeLane == laneWas && sc16.testRackOpen() == 0;
+        // right: the stack's pocket. RETURN: it is open, and the mark is still on it
+        key ("right");
+        const bool toPocket = onWell (1, br);
+        key ("return");
+        const bool opened = sc16.testRackOpen() == 1 && sc16.testLibStack() == br && onWell (1, br);
+        // left: over the bin's pocket and on to the bench (the hundred and forty-eighth build: the rack is at the right), the row's last
+        // chip in line with the pockets. left and right: along it. ] is LATER and [ EARLIER, and the mark goes with the chip
+        key ("left,left");
+        const bool toRow = onRow (2) && sc16.testRowSel() == 2;         // (and it is the chosen one there, as a press makes it: the page's own keys are for it too)
+        key ("left,left");
+        const bool alongBack = onRow (0);
+        key ("right");
+        const bool along = alongBack && onRow (1);
+        key ("]");
+        const bool later = s16.stacks[(size_t) br].snaps == Ids { chip (1), chip (3), chip (2) } && onRow (2) && sc16.testRowSel() == 2;
+        key ("[");
+        const bool earlier = s16.stacks[(size_t) br].snaps == Ids { chip (1), chip (2), chip (3) } && onRow (1);
+        // RETURN on it: pressed (it is the chip in hand in the row, and the one RENAME would name)
+        key ("return");
+        const bool pressed = sc16.testRowSel() == 1 && sc16.testNamedWhat() == 1 && sc16.testNamedChip() == chip (2);
+        s16.cue (0);
+        // down: the bin, under the row. = adds the chip the mark is on to the pile that is out, last
+        key ("down");
+        const auto under = sc16.testKbItem();
+        const bool toBin = on ([] (const Screen::TestHit& h) { return Screen::testIsBinChip (h, -1); });
+        key ("=");
+        const bool added = toBin && s16.stacks[(size_t) br].snaps.size() == 4 && s16.stacks[(size_t) br].snaps[3] == chip (under.a) && says ("LAST") && s16.findSnap (chip (under.a)) != nullptr;
+        // up, to the row, and along to the chip that was added: BACKSPACE takes it out of this stack (it is still in the bin)
+        key ("up,up,right,right");
+        const bool atLast = onRow (3);
+        key ("back");
+        const bool takenOut = atLast && s16.stacks[(size_t) br].snaps == Ids { chip (1), chip (2), chip (3) } && says ("IS OUT OF") && (int) s16.library.size() == nLib;
+        // SHIFT with RETURN on a chip of the bin: to the set
+        key ("down");
+        const auto binAt = sc16.testKbItem();
+        key ("RETURN");
+        const bool recalled = Screen::testIsBinChip (binAt, -1) && s16.baseId == chip (binAt.a);
+        // (at the end of a line of chips, right goes on to the first of the next line; left, back to the last of the one before)
+        sc16.testRack (0); draw16();
+        key ("down,down,up");
+        bool lineEnd = false, lineBack = false;
+        {
+            // (the hundred and forty-eighth build) four to a line on the bench; the bin's first line is in line with the rack's
+            // pockets: right at its end goes on to the bin's pocket, and left comes back to that line's last chip
+            const int i = sc16.testKbItem().a, col = i % 4;
+            for (int q = 0; q < 3 - col; ++q) key ("right");
+            const bool atEnd = onBin (std::min (nLib - 1, i - col + 3));
+            key ("right");
+            lineEnd = atEnd && onWell (0, -1);
+            key ("left");
+            lineBack = onBin (std::min (nLib - 1, i - col + 3));
+        }
+        // TAB: the next shelf, the mark on its first pocket (SHIFT: the one before)
+        key ("tab");
+        const bool shelfOn = sc16.testRackShelf() == 1 && onWell (0, -1);
+        key ("TAB");
+        const bool shelfBack = sc16.testRackShelf() == 0;
+        // ---- more stacks than the rack has pockets: at the shelf's edge they go by under the mark, and come back
+        for (int i = 0; i < 9; ++i) s16.rackNew ("s" + juce::String (i));
+        sc16.testRack (0); draw16();
+        key ("up,up");
+        for (int i = 0; i < 3; ++i) key ("right");                       // (the hundred and forty-eighth build: three pockets beside the bin, in a third of the page)
+        const auto lastWell = sc16.testKbItem();
+        key ("right");
+        const bool goesBy = Screen::testIsWell (lastWell, 1, 2) && sc16.testRackFirst() == 1 && onWell (1, 3);
+        for (int i = 0; i < 2; ++i) key ("left");
+        const bool firstSlot = onWell (1, 1) && sc16.testRackFirst() == 1;
+        key ("left");
+        const bool comesBack = sc16.testRackFirst() == 0 && onWell (1, 0);
+        // ---- a pile longer than its two lines goes by under the mark (the list first, then on to what is under it)
+        for (int i = 0; i < 12; ++i) s16.rackAdd (br, chip (1 + i % 3));       // (fifteen: four lines of four, two shown)
+        sc16.testRack (0, br); draw16();
+        key ("left,left,up,left,left,left");                                // (the bin's pocket, the row's nearest line, up to its first, and along to its first chip)
+        const bool rowTop = onRow (0);
+        key ("down");
+        const bool rowTwo = onRow (4) && sc16.testListScroll (1) == 0;
+        key ("down");
+        const bool rowBy = onRow (8) && sc16.testListScroll (1) == 1;
+        key ("down");
+        const bool rowBy2 = onRow (12) && sc16.testListScroll (1) == 2;
+        key ("down");
+        const bool rowLeft = rowBy2 && on ([] (const Screen::TestHit& h) { return Screen::testIsBinChip (h, -1); });
+        key ("up,up");
+        const bool rowUp = onRow (8) && sc16.testListScroll (1) == 2;
+        key ("up,up");
+        const bool rowBackBy = onRow (0) && sc16.testListScroll (1) == 0;
+        // ---- the mouse puts the mark away; with it away, a key is for what the mouse chose (a chip pressed in the row: ] moves it)
+        click16 (at16 ([] (const Screen::TestHit& h) { return Screen::testIsRowCard (h, 0); }));
+        const bool away = ! sc16.testKbOn() && sc16.testRowSel() == 0;
+        const auto second = s16.stacks[(size_t) br].snaps[1];
+        key ("]");
+        const bool mouseChose = ! sc16.testKbOn() && sc16.testRowSel() == 1 && s16.stacks[(size_t) br].snaps[0] == second;
+        s16.cue (0);
+        // ---- a macro knob's ties: ] a hundredth more, } ten more, [ less; BACKSPACE takes the tie out
+        const int kept = s16.knobKeep (0);
+        const Session::PileAt keptAt { 2, kept, -1 };
+        const int nTies = (int) s16.ties (keptAt).size();
+        auto far = [&] (int i) { return (int) std::lround (s16.ties (keptAt)[(size_t) i].amount * 100.0f); };
+        sc16.testRack (1, kept); draw16();
+        key ("down,left,left,up,up,left,left,left");                         // (out on its pocket; over the bin's, to the bench: the nearest tie in line, up its column and along to the first)
+        const bool onTie = on ([] (const Screen::TestHit& h) { return Screen::testIsTie (h, 0); }) && sc16.testTieSel() == 0 && at16 ([] (const Screen::TestHit& h) { return Screen::testIsRackKey (h, 1); }).x > 0.0f;
+        const int far0 = far (0);
+        key ("]");
+        const bool more1 = far (0) == std::min (100, far0 + 1) && sc16.testTieSel() == 0;
+        key ("}");
+        const bool more10 = far (0) == std::min (100, far0 + 11);
+        key ("[");
+        const bool less1 = far (0) == std::min (100, far0 + 11) - 1;
+        key ("right,back");
+        const bool tieOut = (int) s16.ties (keptAt).size() == nTies - 1 && says ("IS NO LONGER TIED TO IT");
+        const bool tiesOk = onTie && more1 && more10 && less1 && tieOut;
+        // ---- the designer: the mark reaches a place (RETURN: that knob is the chosen one), the chosen stack knob's pile and the rack.
+        // = on a chip of the rack: onto the chosen stack knob's pile. In the pile: ] later, BACKSPACE out. A long pile goes by under the mark
+        sc16.setPage (Screen::pMacros); sc16.testRack (0); sc16.testPickKnob (0); draw16();
+        key ("down,left");
+        const bool toPlace = on ([] (const Screen::TestHit& h) { return Screen::testIsPlaceCard (h, -1); });
+        for (int i = 0; i < 16 && ! on ([] (const Screen::TestHit& h) { return Screen::testIsPlaceCard (h, 5); }); ++i) key ("left");
+        key ("return");
+        const bool chose = toPlace && sc16.testKnobChosen() == 5 && on ([] (const Screen::TestHit& h) { return Screen::testIsPlaceCard (h, 5); });
+        s16.knobClear (5);
+        draw16();
+        for (int i = 0; i < 16 && ! onWell (0, -1); ++i) key ("right");
+        key ("down");
+        const auto pick = sc16.testKbItem();
+        key ("=,=,=");
+        const bool ontoKnob = Screen::testPickOf (pick) >= 0 && s16.knobs[5].snaps == Ids { chip (Screen::testPickOf (pick)), chip (Screen::testPickOf (pick)), chip (Screen::testPickOf (pick)) };
+        s16.knobs[5].snaps = { chip (1), chip (2), chip (3) }; s16.knobs[5].lanes.clear();
+        draw16();
+        key ("left,down");                                                  // (the face beside the rack; under it, the column)
+        const bool toColumn = on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 0); }) && sc16.testColSel() == 0;
+        key ("]");
+        const bool colLater = s16.knobs[5].snaps == Ids { chip (2), chip (1), chip (3) } && on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 1); }) && sc16.testColSel() == 1;
+        key ("back");
+        const bool colOut = s16.knobs[5].snaps == Ids { chip (2), chip (3) };
+        for (int i = 0; i < 9; ++i) s16.stackAdd (5, chip (1 + i % 3));        // (eleven: three more than the column shows)
+        draw16();
+        for (int i = 0; i < 12 && ! on ([] (const Screen::TestHit& h) { return Screen::testIsPlaceCard (h, -1); }); ++i) key ("up");
+        for (int i = 0; i < 6; ++i) key ("down");                            // (the column's first, then five more: its foot, six to the strip)
+        const bool colFoot = on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 5); }) && sc16.testListScroll (3) == 0;
+        key ("down");
+        const bool colBy = on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 6); }) && sc16.testListScroll (3) == 1;
+        const bool designer = chose && ontoKnob && toColumn && colLater && colOut && colFoot && colBy;
+        // ---- beside the arrangement: = on a chip of the rack is a part; the mark reaches the parts: ] later, BACKSPACE out
+        sc16.setPage (Screen::pArrange); sc16.testRack (0); draw16();
+        const auto partsWere = s16.arrangement.size();
+        key ("down,down");
+        const auto pick2 = sc16.testKbItem();
+        key ("=,=");
+        const bool parts = Screen::testPickOf (pick2) >= 0 && s16.arrangement.size() == partsWere + 2 && s16.arrangement.back().snap == chip (Screen::testPickOf (pick2));
+        s16.arrangement[partsWere].snap = chip (1); s16.arrangement[partsWere + 1].snap = chip (2);
+        draw16();
+        key ("up");                                                         // (back to the pocket: the parts are in line with the pockets)
+        for (int i = 0; i < 8 && ! on ([&] (const Screen::TestHit& h) { return Screen::testIsArrPart (h, (int) partsWere); }); ++i) key ("left");
+        const bool toPart = on ([&] (const Screen::TestHit& h) { return Screen::testIsArrPart (h, (int) partsWere); }) && sc16.testSelPart() == (int) partsWere;
+        key ("]");
+        const bool partLater = toPart && s16.arrangement[partsWere].snap == chip (2) && s16.arrangement[partsWere + 1].snap == chip (1) && on ([&] (const Screen::TestHit& h) { return Screen::testIsArrPart (h, (int) partsWere + 1); });
+        key ("back");
+        const bool partOut = s16.arrangement.size() == partsWere + 1 && s16.arrangement[partsWere].snap == chip (2);
+        const bool arranger = parts && partLater && partOut;
+        const bool libOk = comes && mainKeys && out && toPocket && opened && toRow && along && later && earlier && pressed && added && takenOut && recalled && lineEnd && lineBack && shelfOn && shelfBack;
+        const bool byOk = goesBy && firstSlot && comesBack && rowTop && rowTwo && rowBy && rowLeft && rowUp && rowBackBy && away && mouseChose;
+        check (libOk, "the keyboard in the library: the first arrow brings a mark out on the open pocket; the arrows move it over pockets and chips (at the end of a line, on to the next); RETURN opens a pocket and presses a chip, "
+                      "SHIFT with it takes a chip to the set; = adds the chip it is on to the pile that is out; BACKSPACE takes a chip out of the pile; [ and ] move it earlier and later and the mark goes with it; TAB is the next shelf; "
+                      "on the main page the arrows are the lane's, as before");
+        if (! libOk) std::printf ("    (comes %d main %d out %d pocket %d opened %d row %d along %d later %d earlier %d pressed %d added %d out %d recalled %d line end %d back %d shelf %d back %d: %s)\n", (int) comes, (int) mainKeys, (int) out, (int) toPocket,
+                                  (int) opened, (int) toRow, (int) along, (int) later, (int) earlier, (int) pressed, (int) added, (int) takenOut, (int) recalled, (int) lineEnd, (int) lineBack, (int) shelfOn, (int) shelfBack, sc16.testBarNote().toRawUTF8());
+        check (byOk, "what is longer than its place goes by under the mark: the pockets at the shelf's edge, a pile's lines at the edge of its two (then on to the bin under it), and back; a press of the mouse puts the mark away, "
+                     "and with it away a key is for what the mouse chose");
+        if (! byOk) std::printf ("    (pockets: by %d first %d back %d [first %d]; row: top %d two %d by %d left %d up %d back %d [scroll %d]; away %d mouse chose %d)\n", (int) goesBy, (int) firstSlot, (int) comesBack, sc16.testRackFirst(),
+                                 (int) rowTop, (int) rowTwo, (int) rowBy, (int) rowLeft, (int) rowUp, (int) rowBackBy, sc16.testListScroll (1), (int) away, (int) mouseChose);
+        check (tiesOk && designer && arranger, "the keyboard on a macro knob's ties (] a hundredth more, SHIFT ten, [ less, BACKSPACE out), in the designer (a place chosen, = a chip onto the chosen stack knob, its pile moved, taken from, "
+                                               "and going by under the mark) and beside the arrangement (= a chip into it, a part moved later and taken out)");
+        if (! (tiesOk && designer && arranger))
+            std::printf ("    (ties: on %d +1 %d +10 %d -1 %d out %d; designer: place %d chose %d [%d] onto %d column %d later %d out %d foot %d by %d [scroll %d]; arrangement: parts %d to part %d later %d out %d: %s)\n", (int) onTie, (int) more1, (int) more10,
+                         (int) less1, (int) tieOut, (int) toPlace, (int) chose, sc16.testKnobChosen(), (int) ontoKnob, (int) toColumn, (int) colLater, (int) colOut, (int) colFoot, (int) colBy, sc16.testListScroll (3), (int) parts, (int) toPart,
+                         (int) partLater, (int) partOut, sc16.testBarNote().toRawUTF8());
+    }
+}
+
 // (the hundred and thirty-ninth build) A lane's CONFIG is four pages of eight by four (Engine::setupPage): every control in
 // its page's cells, as wide as it is, none over another or a graph, none without a place; one place for each, whatever the
 // lane, the model or any switch or menu; and the filter's row and the amp envelope's in the same columns on every model.
@@ -13125,6 +13579,7 @@ static int uiTest()
 {
     using namespace sf0;
     int bad = 0;
+    if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "kb") { keyboardRackUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "banks") { banksUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     auto check = [&] (bool ok, const char* what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what); if (! ok) ++bad; };
     Engine e;
@@ -15042,7 +15497,9 @@ static int uiTest()
             const bool rackUp = wellAt (1, 0).x > 0.0f && sc.testRackShelf() == 0 && pickAt (0).x > 0.0f && pickAt (3).x > 0.0f;      // (its pocket is in the rack; the bin's chips are still out under it)
             click (addAt (0)); draw();
             click (keepKey()); draw();                                  // kept again under the same name: the same one, as it is now
-            const bool again = ses.stacks.size() == 1 && ses.stacks[0].snaps == std::vector<juce::int64> { c, b, a };
+            // (the hundred and forty-eighth build) kept again: a new stack under a name of its own; nothing is written over by name
+            const bool again = ses.stacks.size() == 2 && ses.stacks[1].snaps == std::vector<juce::int64> { c, b, a } && ses.stacks[1].name == "MY STACK 2" && ses.stacks[0].snaps == std::vector<juce::int64> { c, b };
+            ses.stacks.erase (ses.stacks.begin()); ses.stacks[0].name = "MY STACK"; draw();
             // its pile carried from its pocket onto another stack knob's place: a copy there, its parts and its name with it
             const int k2 = 13;                                          // (stack knob 14)
             const auto knob2Was = ses.knobs[(size_t) k2];
@@ -15069,6 +15526,7 @@ static int uiTest()
             // says to hold it); held, it is out of the rack
             draw(); click (wellAt (1, 0)); draw();
             const bool openHere = sc.testRackOpen() == 1 && sc.testLibStack() == 0 && pickAt (0).x > 0.0f && pickAt (3).x < 0.0f;        // (only its own chips: the bin's fourth is not among them)
+            ses.setArchived (ses.stacks[0].id, true); draw();             // (the hundred and forty-eighth build: only what is archived is deleted)
             click (headKey (9)); draw();
             const bool stayed = openHere && ses.stacks.size() == 1 && sc.testBarNote().contains ("HOLD DELETE");
             { const auto at = headKey (9); sc.mouseDown (ev (at, at, false)); juce::Thread::sleep (760); sc.testTick(); sc.mouseUp (ev (at, at, false)); }
@@ -15725,17 +16183,25 @@ static int uiTest()
             const int freeWas = ses.freeStackKnob();
             click (rkey (6)); draw();                                           // ON A KNOB: a copy on the first stack knob that holds nothing
             const bool onKnob = freeWas >= 0 && ses.knobs[(size_t) freeWas].snaps == ses.stacks[2].snaps && ses.knobs[(size_t) freeWas].notesAt (2) && says ("IS ON KNOB") && ses.stacks.size() == 3;
+            ses.setArchived (ses.stacks[2].id, true); draw();                  // (the hundred and forty-eighth build: only what is archived is deleted)
             click (rkey (9)); draw();                                           // DELETE, pressed: it stays
             const bool stays = ses.stacks.size() == 3 && says ("HOLD DELETE");
             hold (rkey (9)); draw();
             const bool deleted = ses.stacks.size() == 2 && sc.testRackOpen() == 0 && says ("IS DELETED") && ses.library.size() == libWas && freeWas >= 0 && ses.knobHolds (freeWas);
 
             // ---- a chip deleted from the bin is out of every stack that held it, and says so
+            // (the hundred and forty-eighth build) ARCHIVE first; DELETE then only once nothing uses it: USED BY says what does
             const auto doomed = ses.take();
             ses.rackAdd (0, doomed); ses.rackAdd (1, doomed);
             draw(); click (chip (doomed)); draw();
+            const bool noDeleteYet = at (Screen::testIsDeleteKey).x < 0.0f;
+            click (at ([&] (const Screen::TestHit& h) { return Screen::testIsWorkbenchKey (h, 0); })); draw();      // ARCHIVE
+            const bool archived = ses.isArchived (doomed) && chip (doomed).x < 0.0f && says ("IS ARCHIVED");
             hold (at (Screen::testIsDeleteKey)); draw();
-            const bool chipGone = ses.findSnap (doomed) == nullptr && ses.library.size() == libWas && snapsAre (0, { live }) && snapsAre (1, { bb, id3, live }) && says ("OUT OF THE 2 STACKS THAT HELD IT");
+            const bool refused = ses.findSnap (doomed) != nullptr && says ("NOT DELETED: IT IS USED");
+            ses.rackDrop (0, (int) ses.stacks[0].snaps.size() - 1); ses.rackDrop (1, (int) ses.stacks[1].snaps.size() - 1); draw();
+            hold (at (Screen::testIsDeleteKey)); draw();
+            const bool chipGone = noDeleteYet && archived && refused && ses.findSnap (doomed) == nullptr && ses.library.size() == libWas && snapsAre (0, { live }) && snapsAre (1, { bb, id3, live }) && says ("IS DELETED, WITH ITS SOUND");
             if (ses.findSnap (doomed) != nullptr) ses.remove (doomed);
 
             // ---- KNOBS: the knob just made, kept and cleared; its pocket opened, its pile seen and heard, and put back on a place
@@ -15744,7 +16210,7 @@ static int uiTest()
             sc.testLibScroll (0);
             click (shelf (1)); draw();
             click (well (2, kAt)); draw();
-            const bool keptOpen = kAt >= 0 && sc.testRackShelf() == 1 && sc.testRackOpen() == 2 && rkey (7).x < 0.0f && rkey (8).x < 0.0f && rkey (6).x > 0.0f && rkey (5).x < 0.0f;      // (a knob is made in MACROS: no NEW, no COPY. RENAME is the page's own key)
+            const bool keptOpen = kAt >= 0 && sc.testRackShelf() == 1 && sc.testRackOpen() == 2 && rkey (7).x < 0.0f && rkey (8).x > 0.0f && rkey (6).x > 0.0f && rkey (5).x < 0.0f;      // (a knob is made on the module's bench: no NEW; SAVE COPY. RENAME is the page's own key)
             ses.cue (0);
             using Ids = std::vector<juce::int64>;
             auto keptPile = [&] { return ses.knobFrom (ses.keptKnobs[(size_t) kAt].knob); };
@@ -15766,6 +16232,7 @@ static int uiTest()
             click (rkey (6)); draw();                                           // ON A KNOB
             const bool put = freeWas >= 0 && ses.knobHolds (freeWas) && ses.knobs[(size_t) freeWas].notesAt (2) && says ("IS ON KNOB");
             const auto nKept = ses.keptKnobs.size();
+            ses.setArchived (ses.keptKnobs[(size_t) kAt].id, true); draw();
             hold (rkey (9)); draw();
             const bool keptGone = ses.keptKnobs.size() + 1 == nKept && sc.testRackOpen() == 0;
 
@@ -15785,8 +16252,9 @@ static int uiTest()
             click (rowCard (0)); draw();
             click (rkey (1)); draw();                                           // TAKE OUT
             const bool liveEdited = liveIn && ses.knobs[(size_t) freeWas].snaps == Ids { bb, id3, live };
-            click (rkey (8)); draw();                                           // COPY: the chassis holds the copy from then on
-            const bool modCopied = ses.modules.size() == nMods + 1 && ses.moduleIndex() == (int) nMods;
+            click (rkey (8)); draw();                                           // SAVE COPY: a new one; the chassis is as it was (the hundred and forty-eighth build)
+            const bool modCopied = ses.modules.size() == nMods + 1 && ses.moduleIndex() == modWas;
+            ses.moduleLoad ((int) nMods); draw();                               // (the copy into the chassis: the first is now a kept one)
             click (well (3, modWas)); draw();
             // a module that is not in the chassis: its knob's pile is changed where it is kept, and the knob that is playing is not
             click (at ([&] (const Screen::TestHit& h) { return Screen::testIsModKnob (h, freeWas); })); draw();
@@ -15795,6 +16263,7 @@ static int uiTest()
             click (rkey (6)); draw();                                           // INTO THE CHASSIS: what was changed comes with it
             const bool modLoaded = ses.moduleIndex() == modWas && says ("IS IN THE CHASSIS") && ses.knobs[(size_t) freeWas].snaps == Ids { a, bb, id3, live };
             click (well (3, (int) nMods)); draw();
+            ses.setArchived (ses.modules[nMods].id, true); draw();
             hold (rkey (9)); draw();
             const bool modGone = ses.modules.size() == nMods && sc.testRackOpen() == 0;
 
@@ -15805,8 +16274,9 @@ static int uiTest()
             ses.cue (0);
             click (benchChip (live)); draw();
             const bool heardArr = sc.testRackOpen() == 4 && sc.testHandId() == live && heard (live, Session::kAllLanes);
-            click (rkey (8)); draw();                                           // COPY
-            const bool arrCopied = ses.arrs.size() == 2 && ses.arrsIndex() == 1;
+            click (rkey (8)); draw();                                           // SAVE COPY: the page as it was
+            const bool arrCopied = ses.arrs.size() == 2 && ses.arrsIndex() == 0;
+            ses.arrsLoad (1); draw();                                           // (the copy onto the page)
             click (well (4, 0)); draw();
             click (rkey (6)); draw();                                           // ONTO THE PAGE
             const bool arrLoaded = ses.arrsIndex() == 0 && ses.arrangement.size() == partsWere.size() + 1 && says ("ARRANGE SHOWS IT");
@@ -15963,6 +16433,7 @@ static int uiTest()
             sc.testPlain(); sc.setPage (Screen::pLibrary); draw();
             auto chipAt = [&] { for (int rows = 0; rows < 60; ++rows) { sc.testLibScroll (rows); draw(); const auto p = at ([&] (const Screen::TestHit& h) { return Screen::testIsCard (h) && h.a == idoomed; }); if (p.x > 0.0f) return p; } return Pt (-1.0f, -1.0f); };
             click (chipAt()); draw();
+            ses.setArchived (doomed, true); draw();             // (the hundred and forty-eighth build: DELETE is for a chip archived)
             const Pt del = at (Screen::testIsDeleteKey);
             sc.mouseDown (ev (del, del, false));
             const bool empty = sc.testHoldFill (0) < 0.2f;
@@ -15985,7 +16456,7 @@ static int uiTest()
                 int shown = 0; float lowest = 0.0f;
                 for (auto& h : sc.testHits()) if (Screen::testIsBenchChip (h)) { ++shown; lowest = std::max (lowest, h.r.getBottom()); }
                 juce::MouseWheelDetails w; w.deltaX = 0.0f; w.deltaY = -0.2f; w.isReversed = false; w.isSmooth = false; w.isInertial = false;
-                const Pt over (1400.0f, 860.0f);
+                const Pt over (1400.0f, 650.0f);              // (over the rack's bench, above the inspector)
                 sc.mouseWheelMove (ev (over, over, false), w); draw();
                 longPile = shown >= 2 && shown < 30 && lowest < 976.0f && sc.testBenchScroll() == 1;
                 if (! longPile) std::printf ("        (%d of 30 shown, the lowest ends at %.0f, the wheel has it at line %d)\n", shown, lowest, sc.testBenchScroll());
@@ -16073,8 +16544,9 @@ static int uiTest()
             click (rshelf (3)); draw();
             click (well (4, 0)); draw();
             const bool up = sc.testRackOpen() == 4 && rkey (7).x > 0.0f && rkey (8).x > 0.0f && rkey (6).x < 0.0f && rkey (9).x < 0.0f && ses.arrs.size() == 1;      // (one alone, and on the page: no ONTO THE PAGE, no DELETE)
-            click (rkey (8)); draw();
-            const bool copied = ses.arrs.size() == 2 && ses.arrsIndex() == 1 && ses.arrangement.size() == partsWere && sc.testBarNote().contains ("THE PAGE HOLDS THE COPY");
+            click (rkey (8)); draw();                                   // SAVE COPY: the page as it was (the hundred and forty-eighth build); then the copy put on it
+            const bool copied = ses.arrs.size() == 2 && ses.arrsIndex() == 0 && ses.arrangement.size() == partsWere && sc.testBarNote().contains ("THE PAGE IS AS IT WAS");
+            ses.arrsLoad (1); draw();
             click (rkey (7)); draw();
             const bool fresh = ses.arrs.size() == 3 && ses.arrsIndex() == 2 && ses.arrangement.empty() && sc.testBarNote().contains ("A NEW ARRANGEMENT");
             click (well (4, 0)); draw();
@@ -16082,6 +16554,7 @@ static int uiTest()
             click (rkey (6)); draw();
             const bool loaded = ses.arrsIndex() == 0 && ses.arrangement.size() == partsWere && sc.testBarNote().contains ("IS ON THE PAGE");
             click (well (4, 2)); draw();
+            ses.setArchived (ses.arrs[2].id, true); draw();            // (only what is archived is deleted)
             click (rkey (9)); draw();
             const bool stays = ses.arrs.size() == 3 && sc.testBarNote().contains ("HOLD DELETE");
             { const auto p9 = rkey (9); sc.mouseDown (ev (p9, p9, false)); juce::Thread::sleep (760); sc.testTick(); sc.mouseUp (ev (p9, p9, false)); }
@@ -16208,8 +16681,10 @@ static int uiTest()
         click9 (keyAt (0)); draw9();
         const bool listUp = sc9.testPage() == Screen::pMacros && sc9.testRackShelf() == 2 && sc9.testRackOpen() == 3 && pocketAt (0).x > 1146.0f && headKey (7).x > 0.0f && headKey (9).x < 0.0f;
         // COPY: kept again under another name, and the chassis holds the copy. Changed, the first is as it was
+        // (the hundred and forty-eighth build: SAVE COPY keeps it again and leaves the chassis as it was; the copy is then put in)
         click9 (headKey (8)); draw9();
-        const bool copied = s9.modules.size() == 2 && s9.moduleIndex() == 1 && s9.moduleName() == "MODULE 1 2" && s9.knobs[4].snaps == tour && s9.knobs[0].links.size() == energyLinks;
+        const bool copied = s9.modules.size() == 2 && s9.moduleIndex() == 0 && s9.modules[1].name == "MODULE 1 2" && s9.knobs[4].snaps == tour && s9.knobs[0].links.size() == energyLinks;
+        s9.moduleLoad (1);
         s9.moduleRename (1, "warehouse set");
         s9.knobs[0].name = "LIFT"; s9.knobs[0].links = { { cut, 0.3f } };
         s9.knobClear (4);
@@ -16319,9 +16794,13 @@ static int uiTest()
         s11.knobs[1].links = { { cut, 0.3f } };
         const bool own = s11.keptSays (0).startsWith ("MACRO KNOB, TIED TO " + juce::String ((int) energy.links.size()) + " KNOB");
         const auto idWas = s11.keptKnobs[0].id;
-        sc11.testPickKnob (1); draw11();
+        // (the hundred and forty-eighth build) UPDATE, in the inspector, writes over the knob kept it came from; SAVE COPY is a new one
+        click11 (Screen::testPlaceAt (1)); draw11();
+        { juce::Point<float> u (-1.0f, -1.0f); for (auto& h : sc11.testHits()) if (Screen::testIsWorkbenchKey (h, 4)) u = h.r.getCentre(); click11 (u); draw11(); }
+        bool again = s11.keptKnobs.size() == 2 && s11.keptKnobs[0].id == idWas && s11.keptSays (0) == "MACRO KNOB, TIED TO 1 KNOB";
         click11 (keepKey()); draw11();
-        const bool again = s11.keptKnobs.size() == 2 && s11.keptKnobs[0].id == idWas && s11.keptSays (0) == "MACRO KNOB, TIED TO 1 KNOB";
+        again = again && s11.keptKnobs.size() == 3 && s11.keptKnobs[2].name() == "ENERGY 2" && s11.keptKnobs[2].id != idWas && s11.keptFrom (1) == 2;
+        s11.keptKnobs.erase (s11.keptKnobs.begin() + 2);
         // a knob that holds nothing is not kept; one with no name is kept under what it is
         s11.knobClear (2);
         sc11.testPickKnob (2); draw11();
@@ -16345,6 +16824,7 @@ static int uiTest()
         const bool fromBefore = s12.keptKnobs.empty() && s12.knobs[6].snaps == tour.snaps;
         // (its pocket open: HOLD: DELETE pressed leaves it; held, it goes, and the place it was put on keeps its own)
         sc11.testRack (1, 1); draw11();
+        s11.setArchived (s11.keptKnobs[1].id, true); draw11();      // (only what is archived is deleted)
         const auto keptWere = s11.keptKnobs.size();
         click11 (headKey (9)); draw11();
         const bool keptStays = s11.keptKnobs.size() == keptWere && sc11.testBarNote().contains ("HOLD DELETE");
@@ -16453,208 +16933,7 @@ static int uiTest()
         if (! ok) std::printf ("    (comes %d shown %d [%d of %d] chosen %d further %d back %d never %d out %d filed %d put %d; turned %d live shown %d far %d out %d taught %d; away %d brought %d; shown only %d: %s)\n", (int) comes, (int) shown, tiesShown(), nTies,
                                (int) chosen, (int) further, (int) back, (int) never, (int) takenOut, (int) filed, (int) put, (int) turned, (int) liveShown, (int) liveFar, (int) liveOut, (int) taught, (int) away, (int) brought, (int) shownOnly, sc14.testBarNote().toRawUTF8());
     }
-    // 3g3. The keyboard, where the rack is (the seventy-sixth build): a mark that the arrow keys move over what is pressed there;
-    // RETURN presses what it is on, SHIFT with it takes a chip to the set, = adds, BACKSPACE takes out, [ and ] move earlier and
-    // later (a tie: less and more), TAB is the next shelf. On the main page the arrows are the lane's and the sequencer's, as before.
-    // (Its own rig, made after the POCKETS check and never played.)
-    {
-        Engine e16; e16.prepare (48000.0, 128);
-        Session s16 (e16, false);
-        Screen sc16 (s16);
-        sc16.setSize ((int) Screen::kW, (int) Screen::kH);
-        using Pt = juce::Point<float>;
-        using Ids = std::vector<juce::int64>;
-        auto draw16 = [&] { sc16.createComponentSnapshot (sc16.getLocalBounds(), false, 0.25f); };
-        auto key = [&] (const char* names) { for (const auto& n : juce::StringArray::fromTokens (names, ",", "")) { sc16.keyPressed (keyNamed (n)); draw16(); } };
-        auto ev16 = [&] (Pt p) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &sc16, &sc16, juce::Time::getCurrentTime(), p, juce::Time::getCurrentTime(), 1, false); };
-        auto click16 = [&] (Pt p) { sc16.mouseDown (ev16 (p)); sc16.mouseUp (ev16 (p)); draw16(); };
-        auto at16 = [&] (const std::function<bool (const Screen::TestHit&)>& is) { for (auto& h : sc16.testHits()) if (is (h)) return h.r.getCentre(); return Pt (-1.0f, -1.0f); };
-        auto on = [&] (const std::function<bool (const Screen::TestHit&)>& is) { return sc16.testKbOn() && is (sc16.testKbItem()); };
-        auto onWell = [&] (int kind, int i) { return on ([=] (const Screen::TestHit& h) { return Screen::testIsWell (h, kind, i); }); };
-        auto onRow = [&] (int i) { return on ([=] (const Screen::TestHit& h) { return Screen::testIsRowCard (h, i); }); };
-        auto onBin = [&] (int i) { return on ([=] (const Screen::TestHit& h) { return Screen::testIsBinChip (h, i); }); };
-        auto says = [&] (const char* t) { return sc16.testBarNote().contains (t); };
-        s16.userSet (cx::kGlide, 0.0f);
-        const int nLib = (int) s16.library.size();
-        const bool comes = nLib >= 6;
-        auto chip = [&] (int i) { return s16.library[(size_t) i].id; };
-        const int br = s16.rackNew ("breaks");
-        s16.rackAdd (br, chip (1)); s16.rackAdd (br, chip (2)); s16.rackAdd (br, chip (3));
-        // ---- the main page: the arrows are the active lane's and the sequencer's page, as they were, and no mark comes out
-        sc16.setPage (Screen::pMain); draw16();
-        const int laneWas = s16.activeLane;
-        key ("down");
-        const bool mainKeys = s16.activeLane == std::min (kLanes - 1, laneWas + 1) && ! sc16.testKbOn();
-        key ("up");
-        // ---- the library. The first arrow brings the mark out on the bin's pocket and moves nothing; nothing on the main page moves with it
-        sc16.setPage (Screen::pLibrary); sc16.testRack (0); draw16();
-        key ("down");
-        const bool out = onWell (0, -1) && s16.activeLane == laneWas && sc16.testRackOpen() == 0;
-        // right: the stack's pocket. RETURN: it is open, and the mark is still on it
-        key ("right");
-        const bool toPocket = onWell (1, br);
-        key ("return");
-        const bool opened = sc16.testRackOpen() == 1 && sc16.testLibStack() == br && onWell (1, br);
-        // down: its row, the chip under the pocket. left and right: along it. ] is LATER and [ EARLIER, and the mark goes with the chip
-        key ("down");
-        const bool toRow = onRow (1) && sc16.testRowSel() == 1;         // (and it is the chosen one there, as a press makes it: the page's own keys are for it too)
-        key ("left");
-        const bool alongBack = onRow (0);
-        key ("right");
-        const bool along = alongBack && onRow (1);
-        key ("]");
-        const bool later = s16.stacks[(size_t) br].snaps == Ids { chip (1), chip (3), chip (2) } && onRow (2) && sc16.testRowSel() == 2;
-        key ("[");
-        const bool earlier = s16.stacks[(size_t) br].snaps == Ids { chip (1), chip (2), chip (3) } && onRow (1);
-        // RETURN on it: pressed (it is the chip in hand in the row, and the one RENAME would name)
-        key ("return");
-        const bool pressed = sc16.testRowSel() == 1 && sc16.testNamedWhat() == 1 && sc16.testNamedChip() == chip (2);
-        s16.cue (0);
-        // down: the bin, under the row. = adds the chip the mark is on to the pile that is out, last
-        key ("down");
-        const auto under = sc16.testKbItem();
-        const bool toBin = on ([] (const Screen::TestHit& h) { return Screen::testIsBinChip (h, -1); });
-        key ("=");
-        const bool added = toBin && s16.stacks[(size_t) br].snaps.size() == 4 && s16.stacks[(size_t) br].snaps[3] == chip (under.a) && says ("LAST") && s16.findSnap (chip (under.a)) != nullptr;
-        // up, to the row, and along to the chip that was added: BACKSPACE takes it out of this stack (it is still in the bin)
-        key ("up,right,right,right,right");
-        const bool atLast = onRow (3);
-        key ("back");
-        const bool takenOut = atLast && s16.stacks[(size_t) br].snaps == Ids { chip (1), chip (2), chip (3) } && says ("IS OUT OF") && (int) s16.library.size() == nLib;
-        // SHIFT with RETURN on a chip of the bin: to the set
-        key ("down");
-        const auto binAt = sc16.testKbItem();
-        key ("RETURN");
-        const bool recalled = Screen::testIsBinChip (binAt, -1) && s16.baseId == chip (binAt.a);
-        // (at the end of a line of chips, right goes on to the first of the next line; left, back to the last of the one before)
-        sc16.testRack (0); draw16();
-        key ("down,down,right,right,right,right,right,right,right,right");
-        const bool lineEnd = nLib > 6 ? onBin (6) : onBin (nLib - 1);
-        key ("left");
-        const bool lineBack = nLib > 6 ? onBin (5) : onBin (nLib - 2);
-        // TAB: the next shelf, the mark on its first pocket (SHIFT: the one before)
-        key ("tab");
-        const bool shelfOn = sc16.testRackShelf() == 1 && onWell (0, -1);
-        key ("TAB");
-        const bool shelfBack = sc16.testRackShelf() == 0;
-        // ---- more stacks than the rack has pockets: at the shelf's edge they go by under the mark, and come back
-        for (int i = 0; i < 9; ++i) s16.rackNew ("s" + juce::String (i));
-        sc16.testRack (0); draw16();
-        key ("up,up");
-        for (int i = 0; i < 7; ++i) key ("right");
-        const auto lastWell = sc16.testKbItem();
-        key ("right");
-        const bool goesBy = Screen::testIsWell (lastWell, 1, 6) && sc16.testRackFirst() == 1 && onWell (1, 7);
-        for (int i = 0; i < 6; ++i) key ("left");
-        const bool firstSlot = onWell (1, 1) && sc16.testRackFirst() == 1;
-        key ("left");
-        const bool comesBack = sc16.testRackFirst() == 0 && onWell (1, 0);
-        // ---- a pile longer than its two lines goes by under the mark (the list first, then on to what is under it)
-        for (int i = 0; i < 12; ++i) s16.rackAdd (br, chip (1 + i % 3));       // (fifteen: three lines of six)
-        sc16.testRack (0, br); draw16();
-        key ("down,left");
-        const bool rowTop = onRow (0);
-        key ("down");
-        const bool rowTwo = onRow (6) && sc16.testListScroll (1) == 0;
-        key ("down");
-        const bool rowBy = onRow (12) && sc16.testListScroll (1) == 1;
-        key ("down");
-        const bool rowLeft = on ([] (const Screen::TestHit& h) { return Screen::testIsBinChip (h, -1); });
-        key ("up,up");
-        const bool rowUp = onRow (6) && sc16.testListScroll (1) == 1;
-        key ("up");
-        const bool rowBackBy = onRow (0) && sc16.testListScroll (1) == 0;
-        // ---- the mouse puts the mark away; with it away, a key is for what the mouse chose (a chip pressed in the row: ] moves it)
-        click16 (at16 ([] (const Screen::TestHit& h) { return Screen::testIsRowCard (h, 0); }));
-        const bool away = ! sc16.testKbOn() && sc16.testRowSel() == 0;
-        const auto second = s16.stacks[(size_t) br].snaps[1];
-        key ("]");
-        const bool mouseChose = ! sc16.testKbOn() && sc16.testRowSel() == 1 && s16.stacks[(size_t) br].snaps[0] == second;
-        s16.cue (0);
-        // ---- a macro knob's ties: ] a hundredth more, } ten more, [ less; BACKSPACE takes the tie out
-        const int kept = s16.knobKeep (0);
-        const Session::PileAt keptAt { 2, kept, -1 };
-        const int nTies = (int) s16.ties (keptAt).size();
-        auto far = [&] (int i) { return (int) std::lround (s16.ties (keptAt)[(size_t) i].amount * 100.0f); };
-        sc16.testRack (1, kept); draw16();
-        key ("down,down,left");                                             // (out on its pocket; the tie under it; the first)
-        const bool onTie = on ([] (const Screen::TestHit& h) { return Screen::testIsTie (h, 0); }) && sc16.testTieSel() == 0 && at16 ([] (const Screen::TestHit& h) { return Screen::testIsRackKey (h, 1); }).x > 0.0f;
-        const int far0 = far (0);
-        key ("]");
-        const bool more1 = far (0) == std::min (100, far0 + 1) && sc16.testTieSel() == 0;
-        key ("}");
-        const bool more10 = far (0) == std::min (100, far0 + 11);
-        key ("[");
-        const bool less1 = far (0) == std::min (100, far0 + 11) - 1;
-        key ("right,back");
-        const bool tieOut = (int) s16.ties (keptAt).size() == nTies - 1 && says ("IS NO LONGER TIED TO IT");
-        const bool tiesOk = onTie && more1 && more10 && less1 && tieOut;
-        // ---- the designer: the mark reaches a place (RETURN: that knob is the chosen one), the chosen stack knob's pile and the rack.
-        // = on a chip of the rack: onto the chosen stack knob's pile. In the pile: ] later, BACKSPACE out. A long pile goes by under the mark
-        sc16.setPage (Screen::pMacros); sc16.testRack (0); sc16.testPickKnob (0); draw16();
-        key ("down,left");
-        const bool toPlace = on ([] (const Screen::TestHit& h) { return Screen::testIsPlaceCard (h, -1); });
-        for (int i = 0; i < 16 && ! on ([] (const Screen::TestHit& h) { return Screen::testIsPlaceCard (h, 5); }); ++i) key ("left");
-        key ("return");
-        const bool chose = toPlace && sc16.testKnobChosen() == 5 && on ([] (const Screen::TestHit& h) { return Screen::testIsPlaceCard (h, 5); });
-        s16.knobClear (5);
-        draw16();
-        for (int i = 0; i < 16 && ! onWell (0, -1); ++i) key ("right");
-        key ("down");
-        const auto pick = sc16.testKbItem();
-        key ("=,=,=");
-        const bool ontoKnob = Screen::testPickOf (pick) >= 0 && s16.knobs[5].snaps == Ids { chip (Screen::testPickOf (pick)), chip (Screen::testPickOf (pick)), chip (Screen::testPickOf (pick)) };
-        s16.knobs[5].snaps = { chip (1), chip (2), chip (3) }; s16.knobs[5].lanes.clear();
-        draw16();
-        key ("left");
-        const bool toColumn = on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 0); }) && sc16.testColSel() == 0;
-        key ("]");
-        const bool colLater = s16.knobs[5].snaps == Ids { chip (2), chip (1), chip (3) } && on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 1); }) && sc16.testColSel() == 1;
-        key ("back");
-        const bool colOut = s16.knobs[5].snaps == Ids { chip (2), chip (3) };
-        for (int i = 0; i < 9; ++i) s16.stackAdd (5, chip (1 + i % 3));        // (eleven: three more than the column shows)
-        draw16();
-        key ("up");
-        for (int i = 0; i < 7; ++i) key ("down");
-        const bool colFoot = on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 7); }) && sc16.testListScroll (3) == 0;
-        key ("down");
-        const bool colBy = on ([] (const Screen::TestHit& h) { return Screen::testIsColumn (h, 0, 8); }) && sc16.testListScroll (3) == 1;
-        const bool designer = chose && ontoKnob && toColumn && colLater && colOut && colFoot && colBy;
-        // ---- beside the arrangement: = on a chip of the rack is a part; the mark reaches the parts: ] later, BACKSPACE out
-        sc16.setPage (Screen::pArrange); sc16.testRack (0); draw16();
-        const auto partsWere = s16.arrangement.size();
-        key ("down,down");
-        const auto pick2 = sc16.testKbItem();
-        key ("=,=");
-        const bool parts = Screen::testPickOf (pick2) >= 0 && s16.arrangement.size() == partsWere + 2 && s16.arrangement.back().snap == chip (Screen::testPickOf (pick2));
-        s16.arrangement[partsWere].snap = chip (1); s16.arrangement[partsWere + 1].snap = chip (2);
-        draw16();
-        key ("up");                                                         // (back to the pocket: the parts are in line with the pockets)
-        for (int i = 0; i < 8 && ! on ([&] (const Screen::TestHit& h) { return Screen::testIsArrPart (h, (int) partsWere); }); ++i) key ("left");
-        const bool toPart = on ([&] (const Screen::TestHit& h) { return Screen::testIsArrPart (h, (int) partsWere); }) && sc16.testSelPart() == (int) partsWere;
-        key ("]");
-        const bool partLater = toPart && s16.arrangement[partsWere].snap == chip (2) && s16.arrangement[partsWere + 1].snap == chip (1) && on ([&] (const Screen::TestHit& h) { return Screen::testIsArrPart (h, (int) partsWere + 1); });
-        key ("back");
-        const bool partOut = s16.arrangement.size() == partsWere + 1 && s16.arrangement[partsWere].snap == chip (2);
-        const bool arranger = parts && partLater && partOut;
-        const bool libOk = comes && mainKeys && out && toPocket && opened && toRow && along && later && earlier && pressed && added && takenOut && recalled && lineEnd && lineBack && shelfOn && shelfBack;
-        const bool byOk = goesBy && firstSlot && comesBack && rowTop && rowTwo && rowBy && rowLeft && rowUp && rowBackBy && away && mouseChose;
-        check (libOk, "the keyboard in the library: the first arrow brings a mark out on the open pocket; the arrows move it over pockets and chips (at the end of a line, on to the next); RETURN opens a pocket and presses a chip, "
-                      "SHIFT with it takes a chip to the set; = adds the chip it is on to the pile that is out; BACKSPACE takes a chip out of the pile; [ and ] move it earlier and later and the mark goes with it; TAB is the next shelf; "
-                      "on the main page the arrows are the lane's, as before");
-        if (! libOk) std::printf ("    (comes %d main %d out %d pocket %d opened %d row %d along %d later %d earlier %d pressed %d added %d out %d recalled %d line end %d back %d shelf %d back %d: %s)\n", (int) comes, (int) mainKeys, (int) out, (int) toPocket,
-                                  (int) opened, (int) toRow, (int) along, (int) later, (int) earlier, (int) pressed, (int) added, (int) takenOut, (int) recalled, (int) lineEnd, (int) lineBack, (int) shelfOn, (int) shelfBack, sc16.testBarNote().toRawUTF8());
-        check (byOk, "what is longer than its place goes by under the mark: the pockets at the shelf's edge, a pile's lines at the edge of its two (then on to the bin under it), and back; a press of the mouse puts the mark away, "
-                     "and with it away a key is for what the mouse chose");
-        if (! byOk) std::printf ("    (pockets: by %d first %d back %d [first %d]; row: top %d two %d by %d left %d up %d back %d [scroll %d]; away %d mouse chose %d)\n", (int) goesBy, (int) firstSlot, (int) comesBack, sc16.testRackFirst(),
-                                 (int) rowTop, (int) rowTwo, (int) rowBy, (int) rowLeft, (int) rowUp, (int) rowBackBy, sc16.testListScroll (1), (int) away, (int) mouseChose);
-        check (tiesOk && designer && arranger, "the keyboard on a macro knob's ties (] a hundredth more, SHIFT ten, [ less, BACKSPACE out), in the designer (a place chosen, = a chip onto the chosen stack knob, its pile moved, taken from, "
-                                               "and going by under the mark) and beside the arrangement (= a chip into it, a part moved later and taken out)");
-        if (! (tiesOk && designer && arranger))
-            std::printf ("    (ties: on %d +1 %d +10 %d -1 %d out %d; designer: place %d chose %d [%d] onto %d column %d later %d out %d foot %d by %d [scroll %d]; arrangement: parts %d to part %d later %d out %d: %s)\n", (int) onTie, (int) more1, (int) more10,
-                         (int) less1, (int) tieOut, (int) toPlace, (int) chose, sc16.testKnobChosen(), (int) ontoKnob, (int) toColumn, (int) colLater, (int) colOut, (int) colFoot, (int) colBy, sc16.testListScroll (3), (int) parts, (int) toPart,
-                         (int) partLater, (int) partOut, sc16.testBarNote().toRawUTF8());
-    }
+    keyboardRackUiTest (bad);
     // 3h. Stacks of their own (made and changed with no knob), and the head of the snapshots: whose are listed, and in what order.
     // (Its own rig, made after the POCKETS check and never played.)
     {
@@ -16745,6 +17024,7 @@ static int uiTest()
         const bool nOut = (s13.knobs[6].keysAt (0) & Session::kNotesKey) == 0;
         // a stack's pocket open, HOLD: DELETE held: out of those kept. Its chips are still in the bin, and the knob that had a copy keeps it
         click13 (wellAt (1, 0)); draw13();
+        s13.setArchived (s13.stacks[0].id, true); draw13();            // (the hundred and forty-eighth build: only what is archived is deleted)
         { const auto at = headKey (9); sc13.mouseDown (ev13 (at)); juce::Thread::sleep (760); sc13.testTick(); sc13.mouseUp (ev13 (at)); }
         draw13();
         const bool out = nKey && nOut && s13.stacks.size() == 1 && s13.stacks[0].name == "B" && sc13.testRackOpen() == 0 && (int) s13.library.size() == n && s13.knobs[4].snaps == tourAnd;
@@ -20377,6 +20657,7 @@ static int stageTest()
         fresh();
         { Stack held; held.id = "held"; held.name = "HELD"; held.kind = "stack"; held.here = true; held.snaps = { ses.library[1].id }; ses.stacks = { held }; }
         sc.setPage (Screen::pLibrary); sc.testRack (0, 0); fresh();
+        ses.setArchived ("held", true); fresh();                       // (the hundred and forty-eighth build: only what is archived is deleted)
         const auto del = pt (find ([] (const Screen::TestHit& h) { return Screen::testIsRackKey (h, 9); }));
         sc.mouseDown (ev (del, del, false));
         juce::Thread::sleep (250); sc.testTick();
@@ -20427,8 +20708,9 @@ static int stageTest()
         const bool moved = Screen::testIsWell (sc.testKbItem(), 1, 0) && ringOn (pocket) >= 8 && ringOn (bin) <= 3;
         sc.keyPressed (keyNamed ("return")); fresh();
         const bool opened = sc.testRackOpen() == 1;
-        // (two keys before the stage has drawn again: the second reads the page as the first left it)
-        sc.keyPressed (keyNamed ("down")); sc.keyPressed (keyNamed ("left")); fresh();
+        // (keys before the stage has drawn again: each reads the page as the one before left it. The hundred and forty-eighth
+        // build: the rack is at the right, so left goes over the bin's pocket and on to the row's last chip, then along it)
+        sc.keyPressed (keyNamed ("left")); sc.keyPressed (keyNamed ("left")); sc.keyPressed (keyNamed ("left")); fresh();
         const auto card = sc.testKbItem();
         const bool onChip = Screen::testIsRowCard (card, 0) && sc.testRowSel() == 0 && ringOn (card.r) >= 8 && ringOn (pocket) == 0;
         // (a press of the mouse, anywhere: the mark is gone from the sheet)
@@ -20437,7 +20719,7 @@ static int stageTest()
         const bool gone = ! sc.testKbOn() && ringOn (card.r) == 0;
         ses.stacks = stacksWere;
         sc.setPage (Screen::pMain); fresh();
-        check (outOn && moved && opened && onChip && gone, "the keyboard's mark on the stage: an arrow brings it out on the bin's pocket, its four corners printed on the sheet round it; it moves to a stack's pocket, RETURN opens that, and down then left (pressed faster than the stage draws) is the first chip of its row; "
+        check (outOn && moved && opened && onChip && gone, "the keyboard's mark on the stage: an arrow brings it out on the bin's pocket, its four corners printed on the sheet round it; it moves to a stack's pocket, RETURN opens that, and left three times (pressed faster than the stage draws) is the first chip of its row; "
                                                             "a press of the mouse takes it off the sheet");
         if (! (outOn && moved && opened && onChip && gone)) std::printf ("    (out %d [%d before] moved %d opened %d on a chip %d gone %d)\n", (int) outOn, before, (int) moved, (int) opened, (int) onChip, (int) gone);
     }

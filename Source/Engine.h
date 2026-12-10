@@ -177,16 +177,19 @@ public:
     static juce::String mixId (int fader);              // "mix_kick" ... "mix_dub", "mix_space", "mix_bus"
     static juce::String mixName (int fader);
     static int mixOfId (const juce::String& id);        // (-1: not a fader's)
-    float mixFader (int fader) const            { return fader >= 0 && fader < kMixFaders ? mixPlace[(size_t) fader].load() : kMixUnity; }
-    void setMixFader (int fader, float place)   { if (fader >= 0 && fader < kMixFaders) { mixPlace[(size_t) fader] = juce::jlimit (0.0f, 1.0f, place); stateMoved(); } }
+    // (the hundred and forty-eighth build) a fader moved with a glide travels there over that many beats, as a knob does: what is
+    // shown and kept is where it was sent (mixFader); what sounds walks to it on the audio thread. Without one: at once, as before
+    float mixFader (int fader) const            { return fader >= 0 && fader < kMixFaders ? mixTo[(size_t) fader].load() : kMixUnity; }
+    void setMixFader (int fader, float place, double glideBeats = 0.0) { if (fader >= 0 && fader < kMixFaders) sendMix (fader, place, glideBeats); }
+    bool mixGliding (int fader) const           { return fader >= 0 && fader <= kMixFaders && mgOnA[(size_t) fader].load(); }     // (kMixFaders: MASTER)
     // (the hundred and fortieth build) MASTER: the final output's own fader, after the whole master chain (EQ, drive, TAPE,
     // COMP, LIMIT, its last guard), which it does not touch. Its law: place p is gain p cubed, nought silence, the top unity,
     // nothing above. Smoothed over 20 ms. The set's (with the mix), never a snapshot's. Where it reaches: the outputs and the
     // REC key's whole mix (a fade played is recorded); not the stems, the tape a snapshot takes its audio from, a print (at
     // unity), or the headphones' cue (PHONES' left ear is the main as it leaves, after it). Not DUB, which is fader 11.
     static constexpr const char* kOutputMasterId = "output.master";
-    float outputMaster() const                  { return outPlace.load(); }
-    void setOutputMaster (float place)          { outPlace = juce::jlimit (0.0f, 1.0f, place); stateMoved(); }
+    float outputMaster() const                  { return mixTo[(size_t) kMixFaders].load(); }
+    void setOutputMaster (float place, double glideBeats = 0.0) { sendMix (kMixFaders, place, glideBeats); }
     static float outputGainOf (float place)     { const float p = juce::jlimit (0.0f, 1.0f, place); return p * p * p; }
     std::array<std::atomic<float>, kMixFaders> mixDb;   // each as it goes into the mix: its peak, held and let fall (dB; -100: nothing)
     // (SF-000, the hundred and fourteenth build) THE IDLE WATCH. Wiley, Nov 24: "While sitting at idle, the sf-000
@@ -337,6 +340,11 @@ public:
     // armed, cancel; taking, finish; another lane's take, arm (and so BUSY).
     enum RecSaid { rsNone = 0, rsArmed, rsKept, rsEmpty, rsCancelled, rsBusy, rsUndone, rsNotTop };
     int recArm (int lane);
+    // (the hundred and forty-eighth build) a take that goes round while NOTE REC is held: each turn played into is the take
+    // from then on, a turn with nothing played changes nothing; recFinish (let go) ends it at the end of the turn being played
+    // into, or at once if nothing has been played in it yet. "when I hold down encoder 16 to record, it keeps looping and
+    // overwriting as long as I'm holding the knob down"
+    int recArmLoop (int lane);
     void recCancel (int take)                   { recCmd ({ 1, -1, take }); }
     void recFinish (int take)                   { recCmd ({ 2, -1, take }); }
     void recUndo (int lane, int take = 0)       { recCmd ({ 3, lane, take }); }
@@ -992,6 +1000,16 @@ private:
     // ---- the mix (the ninety-fifth build)
     EqStrip masterEq;                                           // the master's EQ: on the whole mix, before GAIN and the master's chain
     std::array<std::atomic<float>, kMixFaders> mixPlace;        // each fader, as its knob stands (kMixUnity: as it comes)
+    // (the hundred and forty-eighth build) the faders and MASTER (the last) sent with a glide: where to, over how long; the
+    // audio thread's walk there (advanceMix)
+    static constexpr int kMixGl = kMixFaders + 1;
+    std::array<std::atomic<float>, kMixGl> mixTo, mixLenA;
+    std::array<std::atomic<std::uint32_t>, kMixGl> mixSeqA;
+    std::array<std::atomic<bool>, kMixGl> mgOnA;
+    float mgFrom[kMixGl] {}, mgDest[kMixGl] {}; double mgStart[kMixGl] {}, mgLen[kMixGl] {}; bool mgOn[kMixGl] {}; std::uint32_t mgSeen[kMixGl] {};
+    std::atomic<float>& mixPlaceRef (int f)         { return f == kMixFaders ? outPlace : mixPlace[(size_t) f]; }
+    void sendMix (int f, float place, double glideBeats);
+    void advanceMix (double beats);
     std::atomic<float> outPlace { 1.0f };                       // MASTER, the final output's (1: unity)
     float outGainNow = 1.0f;                                    // (audio thread: where its gain has got to)
     bool liveOut = false;                                       // (audio thread: render is feeding the device, and MASTER applies)
@@ -1142,7 +1160,7 @@ private:
     bool liveFixed = false;
     // STEP REC (audio thread; the hundred and thirty-fourth build)
     std::atomic<int> recStateA { 0 }, recLaneA { -1 }, recDoneA { 0 }, recDoneNotesA { 0 }, recDoneLaneA { -1 };
-    struct RecCmd { int kind = 0, lane = -1, take = 0; };       // kind 0 arm, 1 cancel, 2 finish, 3 undo
+    struct RecCmd { int kind = 0, lane = -1, take = 0; };       // kind 0 arm, 1 cancel, 2 finish, 3 undo, 4 arm going round
     std::array<RecCmd, 64> recQ;
     juce::AbstractFifo recFifo { 64 };
     juce::SpinLock recQLock;
@@ -1158,6 +1176,9 @@ private:
         bool liveShutWas = false;                         // (LIVE INPUT as it was when it armed: put back if nothing is kept)
         int64_t start = 0;
         Pattern backup;
+        bool loop = false, loopEnd = false, havePass = false;   // (going round: let go, ending at this turn's end; a turn kept)
+        int passNotes = 0;
+        Pattern lastPass;                                        // (the last turn played into, while going round)
         std::array<double, kMaxSteps> firstAt {};          // (heard, in steps) the first note put on each step of the take
         std::array<int, kMaxSteps> hits {};                 // how many at different times (a ratchet), a chord counted once
         std::array<double, 128> openAt {};                  // a note held: where it began (-1: not held), and its step
@@ -1166,6 +1187,7 @@ private:
     void recTick (double spb, int n, bool run);             // a press, the take's beginning and end
     void recNote (const juce::uint8* b, double q);          // a note placed at song position q (engine's time)
     void recEnd (bool keep);
+    void recNextTurn();                                     // (going round: the turn just over kept if played into, the next begun)
     void recWrite (int lane);                               // the lane's steps, as the take has them, to the screen's copy
     juce::MidiBuffer liveMidi;
     void gatherNotes (int n, double spb);

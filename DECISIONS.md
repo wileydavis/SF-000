@@ -7461,7 +7461,78 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        `controllers/grid/commissioned/` (the same names and ids Grid Editor has: each replaces its old self).
      - Not run on the rig: whether 40 ms feels as quick under the hand, and whether the red pulse is gone under a fast sweep.
 
+## The workbench, shared by LIBRARY and ARRANGE (Dec 9): the hundred and forty-eighth build
+
+833. **You**, Dec 9: "build it" (step 6 of 823: the workbench shared by LIBRARY and ARRANGE, with migration and backups).
+     - The spec's layout, *mine* in its measures: the rack in the right third, the same shelves and pockets on every page;
+       the inspector under it; the bench in the left two thirds; the strip's title saying whose bench it is, and the status
+       at its right (the module in the chassis, the arrangement on the page, the banks, the headphones, NOTE REC, a TAKE
+       waiting, the CUE STACK). MAIN, LIBRARY and ARRANGE start every workbench page's strip.
+     - *Mine:* MACROS becomes the library's own bench for the module in the chassis. Its face is drawn as the PBF4 (pots
+       are stack knobs 5 to 8, faders macro knobs 1 to 4, the four keys under them), with LOGICAL CONTROLS (9 to 12, 14,
+       15) beside it. A kept module opened in the library shows the same face in the same places. Pressing the chassis's
+       pocket no longer jumps to its bench: it is inspected like any pocket, and ITS BENCH (or MODULE on the main page)
+       opens it.
+     - The inspector's keys act on what it shows and nothing else: ARCHIVE / RESTORE, FAVOURITE, SAVE COPY, UPDATE,
+       PREPARE CUE, a chip's N and M in words, RENAME. USED BY lists everything that holds the thing.
+     - Lifecycle (spec 10): ARCHIVE hides from browsing and changes nothing else; what is in play is not archived. DELETE
+       only for what is archived, held. *Mine:* a chip is deleted only when nothing uses it, and a hold on one that is used
+       says what uses it (the key is never dimmed without a reason you can get). SAVE COPY always makes a new one under a
+       name of its own: nothing is written over because names match. UPDATE writes over only the kept knob a chassis knob
+       came from (each knob remembers where it came from).
+     - PREPARE CUE: the CUE STACK as a copy of a stack, a kept knob, a module's knob or an arrangement's parts, named for
+       its source; changing the source later does not move it.
+     - Views under FIND: FAVOURITES, IN MODULE, IN ARRANGEMENT, ARCHIVED, the same on every page.
+     - NOTE REC's lane is the take's (the spec's R07): while a take is armed or running on a lane, nothing else writes its
+       steps (a recall's notes, an arrangement, a stack knob's N, TAKE, the generator, a hand on the steps). The rest of a
+       recall comes; the status says RECORDING.
+     - Migration: workspace version 2. A set from before it is copied aside once as `session-before-workspace-2.json`
+       (outside the twenty backups) and the library says once what moved; nothing is moved or lost. Saving is still a
+       whole new file swapped in.
+     - Not run on the Mac: whether the inspector's place under the rack reads well at a glance, and whether the face as
+       the PBF4 matches how your hand finds it.
+
+## The mixers' faders where they stand (Dec 9): the hundred and forty-eighth build
+
+834. **You**, Dec 9: "thie mixer faders need to start with their positioned values. right now, when stared up, I get sound
+     out of sf-000 even with all the faders down"
+     - The twelve EF44 faders are now like the PBF4's pots: never picked up. When a mixer connects, the levels it reports
+       (OBSERVE) are laid on the lanes and MASTER at once; a move is the level at once.
+     - *Mine:* a level changed on the screen (or by a recall) is not taken back by the fader until it moves, and then it
+       jumps to the cap: the cap is always the truth once touched. The PBF4's faders (the macros) still pick up, since a
+       recall moves the macros.
+     - *Mine:* SF-000's side only; the profiles are unchanged (no reinstall). Between SF-000 starting and the mixers
+       saying where they are (under a second), the set's own saved levels play.
+
+## GLIDE on the Grid, and NOTE REC going round (Dec 9): the hundred and forty-eighth build
+
+835. **You**, Dec 9: "the mix faders don'r obey glide. and the bank encoders do but don't get green lights while its happening.
+     But fior soe reason the perfomance knobs di even though they weren't touched. Also, need the ability to adjust glide via
+     banks knobs 1 press like with the e16." Then: "can we make it so that when I hold down encoder 16 to record, it keeps
+     looping and overwriting as long as I'm holding the knob down. if i press once it behaves the same as now."
+     - The mix's faders and MASTER, moved by a hand (a Grid mixer, the screen), travel over the GLIDE time as a knob does:
+       what is kept and shown is where it was sent; the sound walks there, setting off on the next beat while the clock runs.
+       A set opened, or GLIDE OFF: at once. Green on the mixer while it travels.
+     - An EN16 encoder whose knob is gliding is green.
+     - A snapshot knob is green only for a glide it was part of sending: a recall (and TAKE CUE), or its own turn. A lane's
+       knob turned on an EN16 glides, and that is no snapshot knob's glide, even one whose pile holds that lane.
+     - *Mine:* GLIDE on the EN16 is **encoder 1 held down and turned** (any page), not a press that changes what the encoder
+       is as the E16's does: encoder 1's press is RUN/STOP, and held and turned keeps both (as SEND B, LOW and MID are).
+     - NOTE REC held (0.7 s): a take that goes round. *Mine:* each turn played into replaces the one before (a turn with
+       nothing played changes nothing, so a silent turn never loses a good one); let go, the turn being played into is
+       finished first, or, with nothing played in it yet, it ends at once with the last turn played. A tap is as before.
+     - *Mine:* what holding did (give up the take, undo the last kept) is now FINE held and a tap.
+
 ## Not verified
+
+- **GLIDE on the Grid and NOTE REC going round (835)** are checked with made-up modules and notes played into the engine;
+  not on yours. Whether the turn being played into should finish on letting go, or stop at once, is yours to say.
+
+- **The mixers' faders (834)** are checked with made-up modules (laid on connecting, a move at once, MASTER alone); not
+  on yours. If a level still sounds with its fader down after the mixers connect, tell me which.
+
+- **The workbench (833)** is checked on the drawn screens and the session: every inspector key, the views, DELETE's
+  refusals, SAVE COPY's names, PREPARE CUE, the R07 guard, and a set from before it opened and saved. Not on the Mac.
 
 - **The Grid profiles, revision 3 (832)**: the pacing is checked in both stand-in runtimes and in SF-000's own Grid checks; not
   under your hands. If a fast sweep still turns the modules red, send the Debug Monitor's log again.

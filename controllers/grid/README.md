@@ -51,9 +51,11 @@ silence: that module's holds end, its pickups start again, and it has to say HEL
 profile does the same from its side: two seconds with nothing from SF-000 and its lights pulse
 dim red (NO HOST) and it says HELLO every second until it is welcomed.
 
-Faders and pots are picked up: until the cap reaches SF-000's value or crosses it, it writes
-nothing, and its light ramps up or down to say which way to move. In the twin the target is the
-ghost; the cap never moves.
+The PBF4's faders (the macros) are picked up: until the cap reaches SF-000's value or crosses
+it, it writes nothing, and its light ramps up or down to say which way to move. In the twin the
+target is the ghost; the cap never moves. The mixers' faders and the PBF4's pots are never picked
+up: where they stand is the value, laid on when the module connects (SF-000's side; the
+profiles are unchanged).
 
 ## Profile revision 3 (Dec 9): the PBF4 that went red, the pots, the lights
 

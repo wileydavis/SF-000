@@ -61,8 +61,8 @@ First run:
 | **CUE** (on the snapshot module; knob 4 pressed) | how the stack knobs are played: lit, they choose in the headphones; out, they morph the set |
 | **NEW** (top bar, beside the flag) | held until it is full of light: a new track. The rig as it starts: no steps, no effects in the racks, every knob where the rig starts it, every MUTE and SOLO out, the macro knobs at rest. TEMPO, the master, the snapshot module's knobs and the library stay. A tap does nothing |
 | **LOAD** (on the snapshot module) | the modules kept on the instrument: choose one, and LOAD puts it in the chassis, whole (see Modules, below). The web library's module is **WEB LOAD**, in the library |
-| LIBRARY | the snapshot library: press a snapshot to hear it in the headphones (its card then shows a key for every part of the rig), **RECALL** to take it to the set with the parts lit, rename, hold DELETE. The head of the list says whose are listed and in what order (see Finding a snapshot, below) |
-| MACROS | the designer for the sixteen knobs: pick one of 1 to 4 and press **LEARN** to tie it to knobs; pick a stack knob (5 to 12, 14, 15) and ADD snapshots to its stack (see The snapshot module, and A macro knob, below) |
+| LIBRARY | the workbench (see The workbench, below): the rack and the inspector at the right, what is open on the bench at the left. Press a snapshot to hear it in the headphones; its keys (RECALL, FAVOURITE, ADD TO, ARCHIVE ...) are in the inspector. The head of the list says whose are listed and in what order (see Finding a snapshot, below) |
+| MODULE (where MACROS was; or the chassis's pocket in LIBRARY, then ITS BENCH) | the module in the chassis on its own bench, in the library: its face as the PBF4 has it, LOGICAL CONTROLS beside it, MOTION beside those. Pick one of 1 to 4 and press **LEARN** to tie it to knobs; pick a stack knob (5 to 12, 14, 15) and ADD snapshots to its stack (see The snapshot module, and A macro knob, below) |
 | ARRANGE (**A**) | the arrangement: snapshots in a line that morph one into the next, played from the clock and printed to files (see The arrangement, below) |
 | Drag TEMPO or KEY | 60 to 200 bpm; the key every lane follows (parts are written in C: the pitched lanes move with it, and the kick, the percussion and the drum bus's boom tune to its nearest note). A lane's KEY FOLLOW, in its CONFIG, lets it be. The steps of the sequencer say the notes as the key has moved them, so a part reads as it sounds; on a lane that does not follow, a new step is written at the key's note |
 | Drop an audio file on a lane | load it, where the lane's model takes a sample (VOICE takes a phrase). Its CONFIG panel opens to show the waveform. SF-000 keeps its own copy (see Where everything is kept) |
@@ -1394,6 +1394,50 @@ louder: LIMIT does that.** It adds no delay. At OFF the samples pass untouched.
 Kept with the set, not in a snapshot; a print has it (in the set's file: the lanes' files are
 from before the master). Not on the E16.
 
+### The workbench (hundred and forty-eighth build)
+
+LIBRARY and ARRANGE are one workbench, laid out the same way. Where MACROS was is now the
+library's own bench for the module in the chassis: press its pocket on MODULES and then **ITS
+BENCH** in the inspector, or MODULE on the main page. There are three places, **MAIN**, **LIBRARY** and **ARRANGE**, and the strip of every
+workbench page starts with those three keys.
+
+| WHERE | WHAT |
+|---|---|
+| the right third, at the top | **the rack**: the same shelves and pockets on every page (STACKS, KNOBS, MODULES, ARRANGEMENTS) |
+| the right third, under it | **the inspector**: whatever you pressed last (a chip, a pocket, a knob's place, a part). It shows what the thing is, its keys, and **USED BY**, everything that holds it. Its keys act on that thing and nothing else |
+| the left two thirds | **the bench**: what is open, to change. In the library: the bin, a stack's row over the bin, a kept knob, a kept module's face, an arrangement's parts. On the module's bench: its face, MOTION, and the chosen knob. On ARRANGE: the line and its parts |
+| the strip at the foot | its title says whose bench it is (LIBRARY / STACKS / NIGHT, MODULE / SET ONE (IN THE CHASSIS) / FADER 2 / KNOB 2 ENERGY, ARRANGEMENT / PEAKS / PART 3 / ...). At its right is **the status**: the module in the chassis, the arrangement on the page, what each bank is on, what is in the headphones, NOTE REC, a TAKE waiting, and the CUE STACK |
+
+**A module's face is the PBF4.** Its four pots on top are stack knobs 5 to 8, its four faders
+under them macro knobs 1 to 4, and its four keys under those (FILL L, DUB, SPACE, FILL R) are the
+same on every module. Beside it, **LOGICAL CONTROLS** are the six stack knobs on no hardware (9 to
+12, 14 and 15), played on the screen and by MOTION, kept in their places with their chips. A kept
+module opened in the library shows the same face in the same places.
+
+**The views** under FIND list the chips the same way on every page: **FAVOURITES**, **IN MODULE**
+(on the chassis's knobs), **IN ARRANGEMENT** (the page's parts) and **ARCHIVED**.
+
+| IN THE INSPECTOR | WHAT |
+|---|---|
+| **ARCHIVE** / **RESTORE** | out of the way of browsing (listed only under ARCHIVED), and nothing else changes: it still plays, and stays wherever it is used. What is in play (the module in the chassis, the arrangement on the page) is not archived |
+| **DELETE** (held) | only something archived. A chip is deleted, with its sound, only when nothing uses it; held while something does, it says what |
+| **FAVOURITE** | a chip, listed under FAVOURITES (a yellow corner on its card) |
+| **SAVE COPY** | a new one, under a name of its own, not put in play. Nothing is ever written over because a name is the same |
+| **UPDATE** *name* | a knob of the chassis put there from a kept knob (or kept as one): written over that kept knob |
+| **PREPARE CUE** | the CUE STACK from this: a stack, a kept stack knob, a module's knob, an arrangement's parts. A copy, named for where it came from: changing the source later does not move it |
+| **NOTES: TAKE AT THIS STOP / KEEP CURRENT**, **INSTRUMENT: BLEND MODELS AND SAMPLES / KEEP CURRENT** | a chip pressed in a pile (a stack's row, a knob's column) or a part: its N and M, in words |
+
+**NOTE REC's lane is the take's.** While a take is armed or under way on a lane, nothing else
+writes its steps: a recall's notes, an arrangement's, a stack knob's N, TAKE, the generator, a
+hand on the steps. The rest of a recall comes; that lane keeps its steps, and the status says
+RECORDING. Finish or cancel the take first.
+
+**A set from before this build** is copied aside once, for good, as
+`session-before-workspace-2.json` beside `session.json` (not one of the twenty backups), and the
+library's status says once what moved. Nothing is moved or lost: the six stack knobs off the
+PBF4 keep their places, chips and MOTION. Saving is as before, a whole new file swapped in for the
+old one, so a failed save leaves the last good one.
+
 ### The library: what a snapshot sounded like
 
 A snapshot taken while the clock runs keeps its sound: the last four whole bars of the output, cut
@@ -2356,15 +2400,19 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
 - **The mixer** is the twelve EF44 faders: KICK, RUMBLE, CLOSED HAT, OPEN HAT, CLAP, PERC | BASS,
   LEAD, CHORD, PAD, VOICE, MASTER. Those are the lanes' numbers too (the hundred and forty-second
   build): on the screen, in a stem's name, and as the MIDI channel that plays each lane. The first six are the LEFT bank, the rest RIGHT. MASTER is the
-  output's own fader. A fader whose cap is away from where SF-000 has it writes nothing until it
-  gets there (or passes it): its light ramps the way to move it. Moved on the screen or by a
-  recall, it is picked up again.
+  output's own fader. **The faders are where they stand** (the hundred and forty-eighth build):
+  when a mixer connects, each lane's level and MASTER are set to where its caps are, so faders
+  down at start is silence. A move is never a pickup; after a change on the screen, the next move
+  of the cap takes the level to the cap. **A fader moved (here or on the screen) travels over
+  the GLIDE time**, as a knob does; with GLIDE OFF it is there at once.
 - **The PBF4's four pots are where they stand** (profile revision 3). They are never picked up:
   a turn is its stack knob at once, and when the PBF4 connects (and when another module goes in
   the chassis) the knobs are set to where the pots are.
 - **The lights** (profile revision 3): every light is a brightness of red; **amber** is a lane
-  chosen (either bank, MASTER too, and IDENTIFY's control); **green** is a pot or fader whose
-  sound is gliding. A level's brightness is the level. Dim red pulsing, on every control, is a
+  chosen (either bank, MASTER too, and IDENTIFY's control); **green** is a control whose sound is
+  gliding: an EN16 encoder's knob, a mixer's fader (the hundred and forty-eighth build), or a
+  PBF4 pot or fader whose own glide it is (a recall, TAKE CUE, its own turn: not a lane's knob
+  turned on an EN16 that it happens to hold). A level's brightness is the level. Dim red pulsing, on every control, is a
   module that has not heard from SF-000 for four seconds.
 - **Paced both ways** (profile revision 3): a fader, pot or encoder sends at most one message
   each 40 ms (its newest place; an encoder's detents summed, a press never overtaking them), and
@@ -2376,8 +2424,13 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   LOW, MID, HIGH. SEND B, LOW and MID held down and turned are the lane's three inserts' MIX. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the
   drum bus, GLIDE and TEMPO (not while an outside clock has the tempo). The presses are the same on
   every page: RUN/STOP, SNAPSHOT, MORPHS CUE/LIVE, FINE (held: a tenth), MUTE, FILL (held), SET REC
-  (held 0.7 s), NOTE REC (tap: arm, give up, finish; held: give up, or undo the take). FINE held
-  with RUN held a second is STOP AND PANIC. On MASTER, MUTE, FILL and NOTE REC do nothing and say
+  (held 0.7 s), NOTE REC (tap: arm, give up, finish; **held: a take that goes round** for as long
+  as it is held, each turn you play into replacing the last, a turn left empty changing nothing;
+  let go, it ends at the end of the turn you are playing into, or at once if you have played
+  nothing in it yet; FINE held and a tap: give up the take, or undo the last one kept). FINE held
+  with RUN held a second is STOP AND PANIC. **Encoder 1 held down and turned is GLIDE** (on any
+  page; let go after a turn, it does not RUN or STOP). A knob whose sound is still gliding is
+  green on the EN16. On MASTER, MUTE, FILL and NOTE REC do nothing and say
   so. **VIEW** puts the EN16 on its bank's CONFIG panel, four by four, a group at a time (the panel
   turns to it, and its label says which: CONFIG 2A); **PAGE PREV** and **PAGE NEXT** go through the
   groups; VIEW again is PERFORM. Neither panel ever shuts for it. **LIVE INPUT** (the hundred and
@@ -2387,8 +2440,8 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   the cue that is ready (see THE CUE STACK below); pressed again before its bar line, it gives
   that TAKE up. These three belong to the snapshot module, so either EN16 has them (the
   hundred and forty-sixth build).
-- **The PBF4**: its pots are the first four stack knobs, its faders the four macros, both picked
-  up. Its outer buttons are FILL for LEFT's lane and RIGHT's, each held by its own button: the
+- **The PBF4**: its pots are the first four stack knobs (where they stand, as above), its faders
+  the four macros (picked up). Its outer buttons are FILL for LEFT's lane and RIGHT's, each held by its own button: the
   lane is the one it was pressed on, whatever is selected by the time it is let go. The inner two
   are **DUB THROW** (LEFT's lane into DUB) and **SPACE THROW** (RIGHT's lane into SPACE), held the
   same way. A throw puts that one lane into the return at full send, whatever its SEND knob says
