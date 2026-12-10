@@ -38,8 +38,10 @@ local PAL = {
   {255, 0, 0, 3}, {255, 0, 0, 4}, {120, 0, 0, 0}, {255, 0, 0, 0},
   {255, 0, 0, 1}, {255, 0, 0, 0}, {255, 0, 0, 2}, {255, 0, 0, 0},
   {30, 0, 0, 0}, {255, 0, 0, 2}, {255, 140, 0, 2}, {70, 0, 0, 1},
-  {255, 140, 0, 0}, {255, 0, 0, 0}, {0, 255, 0, 1},
+  {255, 140, 0, 0}, {255, 0, 0, 0}, {0, 255, 0, 0},
 }
+-- (revision 4) GLIDE is a steady green: a slow pulse began dark, a glide of a beat was over before it lit, and each frame
+-- during a turn began it again
 local FAULT, NOHOST = 13, 15
 local S
 
@@ -85,6 +87,7 @@ local function paint(e, st, lv)
   local c = PAL[st] or PAL[FAULT]
   local k = kind(e)
   if k == "f" or k == "p" then potValue(element[e], lv) end
+  if c[4] ~= 0 and S.led[e] == st then return end   -- (revision 4) a pattern already running is not begun again
   local a = ledIndex(element[e])
   led_color(a, LAYER, c[1], c[2], c[3])
   local pat = c[4]

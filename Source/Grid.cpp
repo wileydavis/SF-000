@@ -551,6 +551,16 @@ void Grid::absMove (int r, int e, int v)
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     const int t = (int) std::lround (absValue (r, e) * 127.0f);
     const int was = c.phys;
+    if (absolute (r, e) && was >= 0)
+    {
+        // (the hundred and forty-ninth build) a step back the other way at once is the pot's own flicker, not a hand: nothing.
+        // And a place that is already the value writes nothing (a write is a turn: it takes what it moves from a glide)
+        const int d = v - was;
+        if (std::abs (d) == 1 && c.lastDir != 0 && (d > 0) != (c.lastDir > 0)) return;
+        if (d != 0) c.lastDir = d > 0 ? 1 : -1;
+        c.phys = v; c.caught = true;
+        if (v == t) return;
+    }
     c.phys = v;
     if (absolute (r, e)) c.caught = true;                   // (a pot, a mixer's fader: where it stands is the value, at once)
     if (! c.caught)
@@ -900,20 +910,17 @@ std::pair<int, int> Grid::want (int r, int e) const
             if (engine.target (cx::lane (target, cx::kMute)) > 0.5f) return { stHold, 0 };
             break;
         case 10: if (recorder != nullptr && recorder->recording()) return { stTaking, 0 }; break;
-        case 2: case 3:                         // PREVIOUS, NEXT: lit while there is one that way
-        {
-            const int n = (int) ses.cueStack.size(), at = ses.cueCursor;
-            if (n == 0) return { stUnavailable, 0 };
-            return { (e == 2 ? at > 0 : at < n - 1) ? stCue : stOff, 0 };
-        }
-        case 6:                                 // TAKE CUE: waiting for its line, ready, or nothing to take
-            if (ses.takePending()) return { stArmed, 0 };
-            return { ses.cueReady() ? stCue : stUnavailable, 0 };
+        // (the hundred and forty-ninth build) a press with nothing going on shows its knob, as every other encoder does: PREVIOUS
+        // and NEXT CUE always; TAKE CUE only while a take waits for its line; LIVE INPUT while it is open; MORPHS CUE lit amber
+        // (a mode chosen). "encoder 3 on both en16s has no light at all"
+        case 2: case 3: break;
+        case 6: if (ses.takePending()) return { stArmed, 0 }; break;
         case 11:                                // LIVE INPUT: lit while the lane's notes in come through (FOLLOW: and they follow it)
-            if (master) return { stUnavailable, 0 };
-            return { engine.liveInput (target) && (! engine.followMode() || engine.followLane() == target) ? stLive : stOff, 0 };
+            if (master) break;
+            if (engine.liveInput (target) && (! engine.followMode() || engine.followLane() == target)) return { stLive, 0 };
+            break;
         case 7: if (hands[(size_t) b].fineBy != 0) return { stFine, 0 }; break;
-        case 4: return { ses.stackCue ? stCue : stLive, 0 };
+        case 4: if (ses.stackCue) return { stSelLeft, 0 }; break;
         default: break;
     }
     // the value the encoder turns (encoder 1 held: GLIDE, which it turns then)

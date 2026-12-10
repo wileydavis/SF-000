@@ -7535,6 +7535,19 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        in Build 148, not 147c. *Mine:* the window's title now says the build (SF-000 (BUILD 149)), so which one is running
        can be seen.
 
+## GLIDE steady green; every encoder shows its knob (Dec 9): the hundred and fiftieth build, profile revision 4
+
+837. **You**, Dec 9: "encoder 3 on both en16s has no light at all. and other knobs just stay red in glide"
+     - SF-000 was sending GLIDE all the while (checked with the Grid paced as on the rig, the clock running, a long turn):
+       the profile drew it as a slow pulse that began dark, so a short glide was over before it lit, and each frame of a
+       turn began it again. Revision 4: GLIDE a steady green; a pulse already running is not begun again.
+     - Encoder 3 was PREVIOUS CUE's light, dark with no cue before it. *Mine:* a press with nothing going on shows its knob,
+       as every encoder does: PREVIOUS and NEXT always; TAKE CUE only while a take waits; LIVE INPUT only while open;
+       MORPHS CUE amber while lit.
+     - *Mine:* a PBF4 pot's flicker of a step back at once is no turn, and a move to where the value already is writes
+       nothing: either took what the stack knob moves out of a glide, and lit the pot GLIDE untouched.
+     - Your six made again with their instances (`controllers/grid/commissioned/`): load them, as with revision 3.
+
 ## Not verified
 
 - **GLIDE on the Grid and NOTE REC going round (835)** are checked with made-up modules and notes played into the engine;

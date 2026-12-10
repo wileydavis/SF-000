@@ -231,13 +231,13 @@ for role=0,5 do
   local mod=role<3 and 0 or (role==4 and 2 or 1)
   local d=device(mod,false)
   local sf=moduleAt(d,helperDir,"sf000")
-  d:invoke(sf.init,d.system,role,mod,instance,3,profileHash)
+  d:invoke(sf.init,d.system,role,mod,instance,4,profileHash)
   check(d.timer[d.n]==500,"System timer armed at physical-control count")
   check(d.rx[1]==3,"SysEx RX armed")
   check(#d.sent==1 and d.sent[1][6]==1,"initial HELLO")
   local h=d.sent[1]
   check(decodeSeven(h,14,5)==instance,"HELLO instance exact")
-  check(h[19]==3,"HELLO profile revision 3")
+  check(h[19]==4,"HELLO profile revision 4")
   check(decodeSeven(h,20,4)==profileHash,"HELLO hash exact")
   check(h[24]==mod and h[25]==0 and h[26]==2 and h[27]==62 and h[28]==65,"HELLO topology fields")
   d:receive(frame(65,role,session,1,seven(instance,5)))
@@ -269,6 +269,15 @@ for role=0,5 do
   end
   d:receive(frame(67,role,session,2,{1,d.n-1,7,99}))
   check(sf.state().led[d.n-1]==7,"FEEDBACK reaches last physical control")
+  -- (revision 4) GLIDE: steady green; a pulse (ARMED) sent again while it runs is not begun again
+  d:receive(frame(67,role,session,3,{1,0,18,40}))
+  local la=d.leds[0][1]
+  check(sf.state().led[0]==18 and la.rate==0 and la.color[1]==0 and la.color[2]==255,"GLIDE is a steady green (revision 4)")
+  d:receive(frame(67,role,session,4,{1,0,8,0}))
+  local armedPhase=d.leds[0][1].phase
+  d.leds[0][1].phase=77
+  d:receive(frame(67,role,session,5,{1,0,8,0}))
+  check(d.leds[0][1].phase==77 and armedPhase==0,"a pulse sent again while it runs is not begun again (revision 4)")
   for i=1,7 do d:invoke(sf.tick,d.system) check(d.sent[#d.sent][6]==5,"heartbeat") end
   d:invoke(sf.tick,d.system)
   check(not sf.state().ready and d.sent[#d.sent][6]==1,"eight silent ticks (revision 3) lose session and HELLO again")

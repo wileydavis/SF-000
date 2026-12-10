@@ -7171,6 +7171,20 @@ static void gridTest (int& bad)
                                                               "a mixer's fader glides too (green while its level travels), and with GLIDE off it is there at once");
         ses.userSet (cx::kGlide, glideWas);
     }
+    // 9d. (the hundred and forty-ninth build) a press with nothing to say shows its knob (PREVIOUS CUE with no cue stack: lit);
+    //     a pot's flicker of a step back is no turn
+    {
+        ses.cueStack.clear(); t += 100; g.service (t);
+        const bool lit3 = g.fedOf (rBankLeft, 2).first == stLevel && g.fedOf (rBankLeft, 3).first == stLevel && g.fedOf (rBankLeft, 2).second > 0;
+        move (rPerformance, 20, 70); t += 20; g.service (t);
+        move (rPerformance, 20, 71); t += 20; g.service (t);
+        const float at71 = e.target (cx::kSnap + Session::kMacroKnobs);
+        move (rPerformance, 20, 70); t += 20; g.service (t);           // (back a step at once: the pot's flicker)
+        const bool steady = std::abs (e.target (cx::kSnap + Session::kMacroKnobs) - at71) < 1.0e-6f && std::abs (at71 - 71.0f / 127.0f) < 1.0e-5f;
+        move (rPerformance, 20, 68); t += 20; g.service (t);           // (on down: a turn)
+        const bool turns = std::abs (e.target (cx::kSnap + Session::kMacroKnobs) - 68.0f / 127.0f) < 1.0e-5f;
+        check (lit3 && steady && turns, "encoders 3 and 4 with no cue stack show their knobs' levels (they were dark); a PBF4 pot's flicker of one step back is no turn, a move on is");
+    }
     // 10. C05: MASTER on RIGHT: MUTE, FILL, NOTE REC refused, no lane falls back
     {
         press (rMixRight, 43, true); press (rMixRight, 43, false); t += 300; g.service (t);
@@ -7291,7 +7305,7 @@ static void gridTest (int& bad)
         // LIVE INPUT on LEFT (CLAP): shut, then open; on MASTER refused
         press (rBankLeft, 51, true); press (rBankLeft, 51, false);
         g.service (t);
-        const bool shut = ! e.liveInput (clap) && g.fedOf (rBankLeft, 11).first == stOff;
+        const bool shut = ! e.liveInput (clap) && g.fedOf (rBankLeft, 11).first == stLevel;      // (shut: its knob, as any encoder)
         press (rBankLeft, 51, true); press (rBankLeft, 51, false);
         g.service (t);
         const bool open = e.liveInput (clap) && g.fedOf (rBankLeft, 11).first == stLive;
@@ -7313,10 +7327,10 @@ static void gridTest (int& bad)
         t += 100; g.service (t);
         press (rBankLeft, 42, true); press (rBankLeft, 42, false);
         g.service (t);
-        const bool first = ses.cueCursor == 0 && g.fedOf (rBankLeft, 2).first == stUnavailable && g.fedOf (rBankLeft, 3).first == stCue;     // (refused: it flashes so)
+        const bool first = ses.cueCursor == 0 && g.fedOf (rBankLeft, 2).first == stUnavailable && g.fedOf (rBankLeft, 3).first == stLevel;     // (refused: it flashes so)
         press (rBankRight, 43, true); press (rBankRight, 43, false);
         g.service (t);
-        const bool nextOk = ses.cueCursor == 1 && ses.readyCue.id == sb && g.fedOf (rBankLeft, 6).first == stCue && g.fedOf (rBankLeft, 3).first == stOff;
+        const bool nextOk = ses.cueCursor == 1 && ses.readyCue.id == sb && g.fedOf (rBankLeft, 6).first == stLevel && g.fedOf (rBankLeft, 3).first == stLevel;     // (the hundred and forty-ninth build: their knobs)
         e.setRunning (false);
         press (rBankLeft, 46, true); press (rBankLeft, 46, false);
         const bool atOnce = ! ses.takePending() && ses.takeSaid == Session::tkTaken;
@@ -21173,7 +21187,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 149)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 150)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

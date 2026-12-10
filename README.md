@@ -2408,7 +2408,7 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
 - **The PBF4's four pots are where they stand** (profile revision 3). They are never picked up:
   a turn is its stack knob at once, and when the PBF4 connects (and when another module goes in
   the chassis) the knobs are set to where the pots are.
-- **The lights** (profile revision 3): every light is a brightness of red; **amber** is a lane
+- **The lights** (profile revision 3; GLIDE steady green from revision 4): every light is a brightness of red; **amber** is a lane
   chosen (either bank, MASTER too, and IDENTIFY's control); **green** is a control whose sound is
   gliding: an EN16 encoder's knob, a mixer's fader (the hundred and forty-eighth build), or a
   PBF4 pot or fader whose own glide it is (a recall, TAKE CUE, its own turn: not a lane's knob
@@ -2432,7 +2432,9 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   let go, it ends at the end of the turn you are playing into, or at once if you have played
   nothing in it yet; FINE held and a tap: give up the take, or undo the last one kept). FINE held
   with RUN (encoder 6) held a second is STOP AND PANIC. A knob whose sound is still gliding is
-  green on the EN16. On MASTER, MUTE, FILL and NOTE REC do nothing and say
+  green on the EN16. An encoder whose press has nothing going on shows its knob's level, as the
+  rest do: PREVIOUS and NEXT CUE always, TAKE CUE but while a take waits (pulsing), LIVE INPUT but
+  while it is open, MORPHS CUE/LIVE but while CUE is lit (amber). On MASTER, MUTE, FILL and NOTE REC do nothing and say
   so. **VIEW** puts the EN16 on its bank's CONFIG panel, four by four, a group at a time (the panel
   turns to it, and its label says which: CONFIG 2A); **PAGE PREV** and **PAGE NEXT** go through the
   groups; VIEW again is PERFORM. Neither panel ever shuts for it. **LIVE INPUT** (the hundred and

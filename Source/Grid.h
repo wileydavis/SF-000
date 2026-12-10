@@ -83,6 +83,7 @@ private:
         bool down = false, mustRelease = false, turned = false, fired = false;
         juce::uint32 downAt = 0, lastTurnAt = 0;
         int bank = -1, target = -1, take = 0;       // captured at the down-edge
+        int lastDir = 0;                            // (a pot or absolute fader: the way it last moved, to tell jitter from a turn)
         int loopTake = 0;                           // (NOTE REC held: the take going round while it is, ended as it is let go)
         juce::uint32 revision = 0;
         int phys = -1;                              // a fader's or pot's cap (0-127; -1 not seen)

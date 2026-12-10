@@ -76,6 +76,15 @@ were lost too, and the modules took SF-000 for gone. Revision 3:
 5. **The lights**: red at a brightness for everything; amber a lane chosen (and IDENTIFY's);
    green a glide.
 
+## Profile revision 4 (Dec 9): GLIDE you can see
+
+On the rig the EN16s never showed GLIDE. SF-000 was sending it, but GLIDE was a slow green pulse
+that began dark: a glide of a beat was over before it lit, and during a turn every new frame
+began it again. Revision 4:
+
+1. **GLIDE is a steady green.**
+2. **A pulse already running is not begun again** when the same state comes again.
+
 `commissioned/` holds your six with their instances (`commissioned/instances.json`), made again
 by `make.py` with every revision: load those, not `profiles/` (instance 0). Their names and ids
 are the ones already in Grid Editor, so each replaces its old self.

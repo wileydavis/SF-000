@@ -3,7 +3,7 @@
   "manifestVersion": 1,
   "package": "SF-000 Grid",
   "protocolRevision": 1,
-  "profileRevision": 3,
+  "profileRevision": 4,
   "status": {
     "software": "profiles run in a Lua harness of the twin's runtime contract (controllers/grid/tests); not yet run in the twin itself",
     "hardware": "not yet run on Grid hardware: element order, LED addresses, sysex reception, potmeter_state at power-up and USB power are unverified",
@@ -97,7 +97,7 @@
       {"id": 15, "name": "NO HOST",     "rgb": [70, 0, 0],      "pattern": 1, "note": "drawn by the profile itself when SF-000 is not answering"},
       {"id": 16, "name": "MASTER",      "rgb": [255, 140, 0],   "pattern": 0, "note": "amber: RIGHT is on MASTER"},
       {"id": 17, "name": "FINE",        "rgb": [255, 0, 0],     "pattern": 0},
-      {"id": 18, "name": "GLIDE",       "rgb": [0, 255, 0],     "pattern": 1, "note": "green: a pot or fader whose sound is still gliding to where it was sent"}
+      {"id": 18, "name": "GLIDE",       "rgb": [0, 255, 0],     "pattern": 0, "note": "green, steady (revision 4): a control whose sound is still gliding to where it was sent"}
     ],
     "priority": ["FAULT", "TAKING", "ARMED", "BUSY", "HOLD", "PICKUP", "SEL", "LEVEL"],
     "absolute": "for faders and pots the level is also the host's target, set with potmeter_value: the twin's ghost. It never moves a cap."
