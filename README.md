@@ -53,7 +53,7 @@ First run:
 | EUCLID | a pattern with its hits spread evenly, at once; while the key is lit, HITS, ROTATE and ACCENTS rewrite it. Press it again, or change the rhythm by hand, and it lets go |
 | **REC** (top bar) | press: start a take. Its key turns red and its name becomes the time it has run. **Hold** the key to end it. See Recording, below |
 | **SNAPSHOT** (top bar, beside REC and RUN) | keep everything on the main screen as a new snapshot. If the clock is running, the last four bars are kept with it as a clip and it is given a profile: nothing to name or tag (see The library, below) |
-| Turn knob 1 to 4 of the snapshot module (a **macro knob**) | push the knobs it is tied to, from wherever they stand, over the GLIDE time |
+| Turn knob 1 to 4 of the snapshot module (a **macro knob**) | push the knobs it is tied to, from wherever they stand, at once (since the hundred and forty-seventh build; GLIDE is for recalls) |
 | Turn knob 5 to 12, 14 or 15 (a **stack knob**) | All the way down is **OFF** (the hundred and forty-seventh build): the snapshots stand above it, the first a step up, the last at the top. Turned down to OFF, the set goes back to the sound it was making when the knob last left OFF (after a recall: the recalled sound, untouched). **CUE** out: morph the set from wherever it is toward the next of the knob's snapshots, the way the knob is going, heard at once (a knob turned by hand never glides; it takes what it moves from a glide that is under way). **CUE** lit: go through its snapshots in the headphones. A press takes the set to where the knob is: a snapshot on its place, between two that far between them (see The snapshot module, below) |
 | Recall a snapshot | sound knobs travel over the GLIDE time; step patterns change on a bar line while the clock runs: the next one, or, with a glide of a bar or more, the first at or after the glide's end; the rest changes at once |
 | **NOTES** (on the snapshot module, in the library; **N**) | whether a recall brings a snapshot's notes. Lit: each lane's sequencer is given what the lane was playing, and plays it. Out: a recall is the sound alone and every sequencer stays as it is (see What a snapshot holds of the playing, below) |
@@ -1409,8 +1409,12 @@ workbench page starts with those three keys.
 | the strip at the foot | its title says whose bench it is (LIBRARY / STACKS / NIGHT, MODULE / SET ONE (IN THE CHASSIS) / FADER 2 / KNOB 2 ENERGY, ARRANGEMENT / PEAKS / PART 3 / ...). At its right is **the status**: the module in the chassis, the arrangement on the page, what each bank is on, what is in the headphones, NOTE REC, a TAKE waiting, and the CUE STACK |
 
 **A module's face is the PBF4.** Its four pots on top are stack knobs 5 to 8, its four faders
-under them macro knobs 1 to 4, and its four keys under those (FILL L, DUB, SPACE, FILL R) are the
-same on every module. Beside it, **LOGICAL CONTROLS** are the six stack knobs on no hardware (9 to
+under them macro knobs 1 to 4, and its four keys under those (RISER, IMPACT, TAPE STOP, STUTTER,
+held) are the same on every module. **Each macro knob has a bank of four macros** (the hundred
+and fifty-first build): four keys along the bottom of its place, each in its colour (red,
+yellow, cyan, magenta, as the PBF4's fader is lit). The one up is filled; one that holds a macro
+is outlined. Press one to put it up (an empty one, to tie knobs to: it is then the macro knob,
+and is changed as any is). Beside it, **LOGICAL CONTROLS** are the six stack knobs on no hardware (9 to
 12, 14 and 15), played on the screen and by MOTION, kept in their places with their chips. A kept
 module opened in the library shows the same face in the same places.
 
@@ -2361,8 +2365,8 @@ the stack on knob 5 (TOUR).
   by hand stops that glide on what it moves (the hundred and forty-seventh build).
 - **SNAPSHOTS** is under MASTER, centred between the two banks as the PBF4 sits between the two
   EN16s, laid out like it: pots at the top (stack knobs 1 to 4), faders in the middle (the four
-  macros), buttons at the bottom (FILL LEFT, DUB THROW, SPACE THROW, FILL RIGHT, each held on the
-  screen as on the PBF4). The six stack knobs the PBF4 has
+  macros), buttons at the bottom, as the PBF4's (RISER, IMPACT, TAPE STOP, STUTTER: a tap, that
+  fader's next macro; held, the effect; each key shows its fader's macro in its colour). The six stack knobs the PBF4 has
   not (the E16's) stand three each side. Under them CUE, LOAD, LIBRARY, MACROS and ARRANGE.
 - **THE CUE STACK** (the hundred and forty-sixth build): the row under SNAPSHOTS' title.
   - **STACK** is a copy of one stack knob's snapshots, taken when it is prepared, so rearranging
@@ -2445,13 +2449,30 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   that TAKE up. These three belong to the snapshot module, so either EN16 has them (the
   hundred and forty-sixth build).
 - **The PBF4**: its pots are the first four stack knobs (where they stand, as above), its faders
-  the four macros (picked up). Its outer buttons are FILL for LEFT's lane and RIGHT's, each held by its own button: the
-  lane is the one it was pressed on, whatever is selected by the time it is let go. The inner two
-  are **DUB THROW** (LEFT's lane into DUB) and **SPACE THROW** (RIGHT's lane into SPACE), held the
-  same way. A throw puts that one lane into the return at full send, whatever its SEND knob says
-  (the knob is not touched, so a snapshot never keeps a throw); the other lanes' sends stay as they
-  are. With the return on THROW ONLY, the thrown lane alone gets in. FREEZE keeps it out. With
-  RIGHT on MASTER, SPACE THROW does nothing and is unlit.
+  the four macros (picked up). **Each fader has a bank of four macros** (the hundred and
+  fifty-first build), sixteen in all, and its light is the colour of the one up: red, yellow,
+  cyan, magenta, as bright as the fader is high. Macros respond at once to the fader; GLIDE is
+  for recalls, not for them.
+- **The button under a fader, tapped: that fader's next macro** (the next of its bank that holds
+  one), up at once where the fader stands: what it adds is heard at once. The one that was up is
+  parked where it was left, still adding what it was, until it is up again. A fader with no
+  other macro refuses (a flash).
+- **Held (a fifth of a second): its effect**, in on the next sixteenth (at once with the clock
+  stopped) and **cut the moment it is let go**, so a part of a riser is yours to use. The button
+  is lit while it plays.
+
+  | BUTTON | HELD |
+  |---|---|
+  | 1 | **RISER**: the TRANSITION's lead-in (the built-in riser, or its file) from its start, rising over the TRANSITION's BARS |
+  | 2 | **IMPACT**: the TRANSITION's hit (built-in, or its file) from its start |
+  | 3 | **TAPE STOP**: the whole mix slows to a stop over two beats and stays stopped; let go, it is back |
+  | 4 | **STUTTER**: the eighth note of the mix before it began, again and again |
+
+  RISER and IMPACT go out as the TRANSITION's sounds do (its LEVEL, and its DUB and SPACE
+  amounts into the returns). TAPE STOP and STUTTER take the whole mix, returns and all, before
+  the master's chain, so the limiter still has the last word. (Before this build the four were
+  FILL LEFT, DUB THROW, SPACE THROW and FILL RIGHT: a throw is a macro now, a lane's SEND tied to
+  a fader. FILL is still on the sequencer strip and the EN16s.)
 - **Each module holds its role while it answers.** Two seconds of silence and SF-000 lets go of
   whatever it held and waits for it to say hello again; another module claiming a role that is
   taken is refused. Nothing else from the Grid's input is played, so its traffic never reaches a

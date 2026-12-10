@@ -38,6 +38,7 @@ namespace gridcodec
 class Grid
 {
 public:
+    static constexpr int kFxHoldMs = 200;           // (the hundred and fifty-first build) a PBF4 button held this long is its effect, not a tap
     static constexpr int kRunPress = 5;             // (the hundred and forty-ninth build) RUN/STOP: encoder 6's press (encoder 1's is GLIDE)
     static constexpr int kInsMixEnc = 12;           // SEND B, LOW, MID: held and turned, inserts 1, 2, 3's MIX
     Grid (Engine&, Session&);
@@ -143,6 +144,7 @@ private:
     void bankHeld (int r, int e);                   // a press held past its threshold (service)
     int insMixCtl (int lane, int slot) const;       // the control of the MIX of a lane's insert, or -1 (an empty slot)
     void perfPress (int r, int e, bool down);
+    void perfHeld (int r, int e);
     void select (int bank, int target);
     void nudge (int ctl, int delta, int r, int e, bool fine);
     void nudgeMix (int fader, int delta, int r, int e);

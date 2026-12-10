@@ -4022,26 +4022,24 @@ void Screen::drawSnapPbf4 (G& g, R r)
         const R face (fx0 - 4, body - 4, sw * 4.0f + 8, keyY - 2 - (body - 4));
         if (vis (g, face)) { g.setColour (tone (col::black).withAlpha (0.10f)); g.fillRoundedRectangle (face, 6.0f); }
     }
-    static const char* const btn[4] = { "FILL LEFT", "DUB THROW", "SPACE THROW", "FILL RIGHT" };
+    // (the hundred and fifty-first build) as the PBF4's: tapped, the fader's next macro; held, these, cut as they are let go
+    static const char* const btn[4] = { "RISER", "IMPACT", "TAPE STOP", "STUTTER" };
     for (int i = 0; i < 4; ++i)
     {
         const float cxm = fx0 + sw * (float) i + sw * 0.5f;
         snapKnob (Session::kMacroKnobs + i, cxm, body, 40);
-        // the button: FILL held for its bank's lane; the throws still to come
+        // the button: a tap, the fader's next macro; held, its effect
         {
             const R kr (cxm - 42, by, 84, 26);
-            const bool fill = i == 0 || i == 3;
-            const int lane = ses.banks[(size_t) (i < 2 ? 0 : 1)].target;      // (FILL LEFT, DUB THROW LEFT; SPACE THROW RIGHT, FILL RIGHT)
-            const bool can = lane >= 0 && lane < kLanes;
-            const int ret = i == 1 ? 0 : 1;
-            const bool on = can && (fill ? fillLanePressed == lane : eng.throwOwnersLane (ret, lane) != 0);
+            const bool on = eng.punchOn (i);
             if (vis (g, kr))
             {
-                key (g, kr, ! can ? col::putty : on ? col::yellow : col::white, on ? 6.0f : 2.0f, on);
-                if (can) text (g, btn[i], kr, fNote, col::black);
-                else textRaw (g, btn[i], kr, fNote, inkOn (glass (col::putty), col::black).withAlpha (0.45f));
+                key (g, kr, on ? col::yellow : col::white, on ? 6.0f : 2.0f, on);
+                text (g, btn[i], kr, fNote, col::black);
+                // its fader's bank: the slot up, in its colour, at the key's left
+                g.setColour (slotColour (ses.bankUp[(size_t) i])); g.fillRoundedRectangle (R (kr.getX() + 5.0f, kr.getCentreY() - 4.0f, 8.0f, 8.0f), 2.0f);
             }
-            if (can) hit (kr.expanded (1), hAct, i == 0 ? aPbfFill : i == 1 ? aPbfDub : i == 2 ? aPbfSpace : aPbfFillR, 0);
+            hit (kr.expanded (1), hAct, i == 0 ? aPbfFill : i == 1 ? aPbfDub : i == 2 ? aPbfSpace : aPbfFillR, 0);
         }
         // the fader: a macro
         {
@@ -5482,9 +5480,10 @@ void Screen::drawFaceFrame (G& g)
         text (g, "LOGICAL CONTROLS (SCREEN, MOTION)", R (kLogicX, kPotY - 20.0f, 250.0f, 18.0f), fNote, col::black, juce::Justification::centredLeft);
     }
     if (vis (g, R (23.0f, kFaderY - 20.0f, 316.0f, 18.0f)))
-        text (g, "PBF4: FADERS 1 TO 4 (MACRO KNOBS 1 TO 4)", R (23.0f, kFaderY - 20.0f, 316.0f, 18.0f), fNote, col::black, juce::Justification::centredLeft);
-    // its four keys: what they do on every module (the hundred and forty-fifth build), shown, not changed here
-    static const char* const keys[] = { "FILL L", "DUB", "SPACE", "FILL R" };
+        text (g, "PBF4: FADERS 1 TO 4 (MACRO KNOBS 1 TO 4, FOUR EACH)", R (23.0f, kFaderY - 20.0f, 360.0f, 18.0f), fNote, col::black, juce::Justification::centredLeft);
+    // its four keys: what they do on every module, shown, not changed here. (The hundred and fifty-first build) tapped, the
+    // fader's next macro; held, these, cut as they are let go
+    static const char* const keys[] = { "RISER", "IMPACT", "TAPE STOP", "STUTTER" };
     for (int b = 0; b < 4; ++b)
     {
         const R kr (23.0f + (float) b * 80.0f, kPbfKeysY, 76.0f, 24.0f);
@@ -5519,9 +5518,33 @@ void Screen::drawFacePlace (G& g, int k, const MacroKnob& kn, bool live, bool se
         else knob (g, r.getCentreX(), r.getY() + 44.0f, 40, 0.0f, Kind::Knob, 0, col::white);
     }
     if (sel) { g.setColour (tone (col::green)); g.drawRoundedRectangle (r.expanded (3.0f), 7.0f, 3.0f); }
+    if (! stack && live) drawSlotKeys (g, k, r);
     String nm = String (k + 1) + (kn.name.isNotEmpty() ? " " + kn.name : String());
     while (nm.length() > 2 && std::ceil (tw (fNote, nm)) + 12 > 76.0f) nm = nm.dropLastCharacters (1);
     plate (g, r.getX(), r.getBottom() + 6.0f, nm, fNote, 6, sel ? col::green : col::black, col::lit, 22);
+}
+
+// (the hundred and fifty-first build) a macro knob's bank: four keys along the bottom of its place, each its slot's colour
+// as the PBF4's fader shows it. The slot up is filled; one that holds a macro is outlined; an empty one faint. A press puts
+// that slot up, at once where the knob stands (an empty one: to tie knobs to).
+juce::Colour Screen::slotColour (int s)
+{
+    static const juce::uint32 c[] = { 0xffff3b30, 0xffffc800, 0xff00c8ff, 0xffff00c8 };
+    return juce::Colour (c[juce::jlimit (0, 3, s)]);
+}
+
+void Screen::drawSlotKeys (G& g, int k, R r)
+{
+    const float w = 13.0f, gap = 5.0f, x0 = r.getCentreX() - (4.0f * w + 3.0f * gap) * 0.5f, y = r.getY() + 72.0f;
+    for (int s = 0; s < Session::kBankSlots; ++s)
+    {
+        const R key (x0 + (float) s * (w + gap), y, w, 9.0f);
+        hit (key.expanded (2.0f), hMacroSlot, k, s);
+        const bool up = ses.bankUp[(size_t) k] == s, holds = ses.slotHolds (k, s);
+        const auto c = slotColour (s);
+        if (up) { g.setColour (c); g.fillRoundedRectangle (key, 3.0f); }
+        else { g.setColour (holds ? c : c.withAlpha (0.25f)); g.drawRoundedRectangle (key.reduced (0.75f), 3.0f, holds ? 1.5f : 1.0f); }
+    }
 }
 
 // A kept module open in the library: its face (the same places the module in the chassis has on its own bench), and under
@@ -7302,17 +7325,12 @@ void Screen::act (int a)
             break;
         case aMain:     setPage (pMain); break;
         case aFillLane:  eng.fillHoldLane (l, true, Engine::fillByScreen); fillLanePressed = l; dirty (seqRect); break;     // (let go: in release, this lane's only)
-        case aPbfFill: case aPbfFillR:         // (THE BANKS: the PBF4's FILL LEFT or FILL RIGHT, held: the bank's lane)
-            if (const int lane = ses.banks[a == aPbfFill ? 0u : 1u].target; lane >= 0 && lane < kLanes)
-            { eng.fillHoldLane (lane, true, Engine::fillByScreen); fillLanePressed = lane; repaint(); }
+        case aPbfFill: case aPbfDub: case aPbfSpace: case aPbfFillR:
+            // (the hundred and fifty-first build) the PBF4's buttons on the screen: told apart as they are held (timerCallback)
+            // or let go (release): a tap, the fader's next macro; held, its effect
+            pbfDown = a == aPbfFill ? 0 : a == aPbfDub ? 1 : a == aPbfSpace ? 2 : 3;
+            pbfDownAt = juce::Time::getMillisecondCounter(); pbfFired = false;
             break;
-        case aPbfDub: case aPbfSpace:          // (THE BANKS: the PBF4's DUB THROW LEFT or SPACE THROW RIGHT, held: the bank's lane)
-        {
-            const int k = a == aPbfDub ? 0 : 1;
-            if (const int lane = ses.banks[(size_t) k].target; lane >= 0 && lane < kLanes)
-            { eng.throwHoldLane (k, lane, true, Engine::fillByScreen); throwPressed[(size_t) k] = lane; repaint(); }
-            break;
-        }
         case aCuePrev: case aCueNext: ses.cueStep (a == aCuePrev ? -1 : 1); repaint(); break;
         case aTakeCue: ses.takeCue(); repaint(); break;
         case aCueFrom: ses.prepareCueStackNext(); repaint(); break;
@@ -7520,6 +7538,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             openConfig ({ h->a, h->b / 8, h->b % 8 });
             break;
         case hBankStep: stepBank (h->a, h->b); break;
+        case hMacroSlot: if (! ses.macroToSlot (h->a, h->b)) say ("THAT KNOB IS BEING TAUGHT: ITS BANK WAITS"); break;
         case hFile:     pickLoad (h->a); break;
         case hSetup:
             if (h->a < (int) cfgParams.size())
@@ -8026,14 +8045,15 @@ void Screen::release (const juce::MouseEvent* e)
     mouseIsDown = false;
     if (drag.kind == hHold) ses.userSet (drag.a, 0.0f);
     // (FILL let go: the screen's hold on the lane it was pressed on, and only that; a controller's holds are its own)
-    if (drag.kind == hAct && (drag.a == aPbfDub || drag.a == aPbfSpace))
+    if (pbfDown >= 0)
     {
-        const int k = drag.a == aPbfDub ? 0 : 1;
-        if (throwPressed[(size_t) k] >= 0) eng.throwHoldLane (k, throwPressed[(size_t) k], false, Engine::fillByScreen);
-        throwPressed[(size_t) k] = -1;
+        // (a PBF4 button on the screen let go: its effect cut, or, a tap, the fader's next macro)
+        if (pbfFired) eng.punchHold (pbfDown, false);
+        else if (ses.macroNext (pbfDown) < 0) say ("NO OTHER MACRO ON FADER " + String (pbfDown + 1) + ": CHOOSE ONE IN ITS BANK, ON THE MODULE'S BENCH");
+        pbfDown = -1; pbfFired = false;
         repaint();
     }
-    if (drag.kind == hAct && (drag.a == aFillLane || drag.a == aPbfFill || drag.a == aPbfFillR) && fillLanePressed >= 0) { eng.fillHoldLane (fillLanePressed, false, Engine::fillByScreen); fillLanePressed = -1; dirty (seqRect); }
+    if (drag.kind == hAct && drag.a == aFillLane && fillLanePressed >= 0) { eng.fillHoldLane (fillLanePressed, false, Engine::fillByScreen); fillLanePressed = -1; dirty (seqRect); }
     if (drag.kind == hAct && drag.a == aFillRig) { eng.fillHoldRig (false, Engine::fillByScreen); repaint(); }
     if (drag.holdId.isNotEmpty()) { eng.setSetup (drag.cfgAt, drag.holdId, 0.0f); drag.holdId = {}; }     // (let go where it was held, if CONFIG has moved on since)
     if (drag.kind == hDisplay) if (auto* pr = eng.processorFor (cfg)) pr->mod().displayMouseUp();
@@ -9250,6 +9270,13 @@ void Screen::takeFinish()
 
 void Screen::timerCallback()
 {
+    // (the hundred and fifty-first build) a PBF4 button on the screen held a fifth of a second: its effect
+    if (pbfDown >= 0 && ! pbfFired && (juce::int32) (juce::Time::getMillisecondCounter() - pbfDownAt) >= 200)      // (Grid::kFxHoldMs)
+    {
+        pbfFired = true;
+        eng.punchHold (pbfDown, true, ses.transBars);
+        repaint();
+    }
     // THE BANKS: a bank moved by a controller (its lane, what it inspects, its EN16's page) is drawn at once
     if (banksOn && page == pMain)
         for (int b = 0; b < 2; ++b)

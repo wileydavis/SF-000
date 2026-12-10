@@ -7548,7 +7548,33 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        nothing: either took what the stack knob moves out of a glide, and lit the pot GLIDE untouched.
      - Your six made again with their instances (`controllers/grid/commissioned/`): load them, as with revision 3.
 
+## Macro banks on the PBF4's faders; its buttons held for effects (Dec 10): the hundred and fifty-first build, profile revision 5
+
+838. **You**, Dec 10: "the fills don't work for notes coming in from the external sequencer. However, I can create something
+     similar using the macro knob and densities." "the macro faders are really useful. we could also use the buttons to rotate
+     between available macros on each fader, using color change to indicate selected" "per fader macro bank so i can mix and
+     match. and i'd make it so that if a fader is up and the button is pressed, it switches immediately to the new macro at the
+     fader position. I'd rther have the effects be press and hold the button. Could even make the punch in effects stop when a
+     button is released." "The led on the macro faders should change colors for each bank." "I think 4 per fader is enough."
+     "as recommended, with more macros, i'll build the throws as macros on thr faders instead."
+     - Each fader: a bank of four macros, sixteen in all. A tap on its button: the next that holds one, up at once at the fader's
+       place; the one before parked, still adding where it was left. Kept in the set and in each module (FORMAT.md: "bank").
+     - The fader's light is the slot's colour (revision 5): red, yellow, cyan, magenta (*mine*: green stays GLIDE's, amber the
+       selection's), as bright as the fader is high, never quite out.
+     - Held (*mine*: a fifth of a second, so a tap is never mistaken): 1 RISER, 2 IMPACT, 3 TAPE STOP, 4 STUTTER, in on the
+       next sixteenth and cut (15 ms) as it is let go. *Mine:* RISER and IMPACT are the TRANSITION's own sounds (built in or its
+       files) out as its are; the riser rises over the TRANSITION's BARS. TAPE STOP: the whole mix to a stop over two beats.
+       STUTTER: the eighth before it, looped. Both before the master's chain.
+     - FILL LEFT, DUB THROW, SPACE THROW and FILL RIGHT leave the PBF4 (FILL stays on the strip and the EN16s; throws become
+       macros). The screen's SNAPSHOTS buttons are the same as the PBF4's.
+     - *Mine, a correction:* I said macros glide over GLIDE. They have not since the hundred and forty-seventh build: a hand on
+       a macro is heard at once. So no AT ONCE setting.
+     - Your six profiles made again (`controllers/grid/commissioned/`): load them, as before.
+
 ## Not verified
+
+- **Macro banks and the held effects (838)** are checked with made-up modules and a tone through the effects; not on
+  yours. TAPE STOP's two beats and STUTTER's eighth are mine to change if they feel wrong in the hand.
 
 - **GLIDE on the Grid and NOTE REC going round (835)** are checked with made-up modules and notes played into the engine;
   not on yours. Whether the turn being played into should finish on letting go, or stop at once, is yours to say.

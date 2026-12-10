@@ -3694,7 +3694,7 @@ void Engine::prepare (double rate, int block)
     for (auto& m : master) prep (*m);
     prep (*busProc);
     for (int l = 0; l < kLanes; ++l) busWas[(size_t) l] = laneOnBus (l) ? 1.0f : 0.0f;
-    transBuf.setSize (2, maxBlock, false, true, true); trans.prepare (sr);
+    transBuf.setSize (2, maxBlock, false, true, true); trans.prepare (sr); punch.prepare (sr);
     for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry, &postBuf }) b->setSize (2, maxBlock, false, true, false);
     for (auto& b : heldBuf) b.setSize (2, maxBlock, false, true, false);
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
@@ -4858,7 +4858,8 @@ void Engine::render (juce::AudioBuffer<float>& out)
     {
         float* const tl = transBuf.getWritePointer (0); float* const tr = transBuf.getWritePointer (1);
         juce::FloatVectorOperations::clear (tl, n); juce::FloatVectorOperations::clear (tr, n);
-        const bool transSounds = trans.render (tl, tr, n, run, ppq, beats);
+        bool transSounds = trans.render (tl, tr, n, run, ppq, beats);
+        transSounds = punch.renderSounds (trans, tl, tr, n, run, ppq, beats, punchBars.load()) || transSounds;     // (RISER and IMPACT held on the PBF4)
         stemOut (rec, 1 + kLanes + 3, tl, tr, n);          // (its own stem, silent or not: the stems together are what the master is given)
         if (transSounds)
         {
@@ -4989,6 +4990,8 @@ void Engine::render (juce::AudioBuffer<float>& out)
 
     float inPk = 0.0f;
     tr = clock();
+    // (the hundred and fifty-first build) TAPE STOP and STUTTER held on the PBF4: the whole mix, before the master
+    punch.processMix (m2.getWritePointer (0), m2.getWritePointer (1), n, run, ppq, beats);
     // (the hundred and eleventh build) the mix with none of the master on it, its EQ and GAIN not either: PRINT's MIX BEFORE
     // THE MASTER, which its stems add up to (it was taken after them)
     if (recMore) rec->also (RecSink::kMasterIn, m2.getReadPointer (0), m2.getReadPointer (1), n);

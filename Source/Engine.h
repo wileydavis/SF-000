@@ -14,6 +14,7 @@
 #include "Sequencer.h"
 #include "Pockets.h"
 #include "Transition.h"
+#include "Punch.h"
 #include "CueShared.h"
 
 class SFProcessor;
@@ -746,6 +747,12 @@ public:
     SetupState sampleOwnOff (Target) const;
     // ---- TRANSITION (Transition.h): a lead-in that ends on a bar line, a hit that starts on it
     Transition trans;
+    // (the hundred and fifty-first build) the PBF4's held effects: RISER, IMPACT, TAPE STOP, STUTTER (Punch.h). Held: in on the
+    // next sixteenth; let go: cut. RISER rises over 'bars' (the TRANSITION's BARS, as it was when it was pressed)
+    Punch punch;
+    std::atomic<int> punchBars { 8 };
+    void punchHold (int kind, bool held, int bars = 8) { if (kind < 0 || kind >= Punch::kKinds) return; if (held) punchBars = bars; punch.want[(size_t) kind].store (held); }
+    bool punchOn (int kind) const               { return kind >= 0 && kind < Punch::kKinds && punch.on[(size_t) kind].load(); }
     bool transLoad (int slot, const juce::File&);       // a file for the lead-in (0) or the hit (1), which then plays it (a file that cannot be read: false, nothing changed)
     juce::String transFile (int slot) const             { return transFiles[(size_t) juce::jlimit (0, 1, slot)]; }
     // FIRE: the lead-in from now to the next line that many bars apart (the one after, if this one is under a beat away), the

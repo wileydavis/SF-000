@@ -430,7 +430,8 @@ private:
                    // choice of the menu that is open (a: which); a graph (a: which of the page's: dragged at its point nearest the hand)
                    hCfgSeg, hCfgMenu, hCfgGraph,
                    hCfgDisp,
-                   hBankStep }; // THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hBankStep,
+                   hMacroSlot }; // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn, aCuePrev, aCueNext, aTakeCue, aCueFrom,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -697,6 +698,8 @@ private:
     void drawFaceFrame (G&);                    // (the hundred and forty-eighth build) a module's face: the PBF4's captions and keys
     float drawModCompact (G&, float top);       // a module in a third of a page
     void drawFacePlace (G&, int k, const MacroKnob&, bool live, bool sel, int hitKind);
+    void drawSlotKeys (G& g, int k, R r);                 // (a macro knob's bank: its four slot keys)
+    static juce::Colour slotColour (int s);
     void drawArrOpen (G&, float top);
     void drawKnobHolds (G&, float top, const MacroKnob&, bool stack);
     int rowSlotAt (juce::Point<float>) const;   // between which chips of the open stack's row (-1: not over it)
@@ -1010,7 +1013,8 @@ private:
     // (the hundred and forty-fifth build) NOTE REC's and LIVE INPUT's word under each half, and when it changes
     juce::String recStatus (int lane) const;
     int recSaidSeen = -1; juce::uint32 recSaidAt = 0; juce::int64 recSig = -1, cueSig = -1; int glideMask = 0;
-    std::array<int, 2> throwPressed { { -1, -1 } };     // (the screen's DUB THROW and SPACE THROW: the lane each was pressed on)
+    std::array<int, 2> throwPressed { { -1, -1 } };
+    int pbfDown = -1; juce::uint32 pbfDownAt = 0; bool pbfFired = false;     // (the hundred and fifty-first build: a PBF4 button held on the screen)     // (the screen's DUB THROW and SPACE THROW: the lane each was pressed on)
     void seqSideTo (int side);
     std::unique_ptr<juce::TextEditor> editor;
     std::function<void (juce::String)> editDone;

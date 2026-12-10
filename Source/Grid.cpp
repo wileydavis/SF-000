@@ -205,6 +205,12 @@ void Grid::service (juce::uint32 nowMs)
                 auto& c = L.ctl[(size_t) e];
                 if (c.down && ! c.fired && ! c.turned) bankHeld (r, e);
             }
+        if (r == rPerformance)
+            for (int e = 8; e < 12; ++e)
+            {
+                auto& c = L.ctl[(size_t) e];
+                if (c.down && ! c.fired) perfHeld (r, e);
+            }
         // a fader or pot that was caught, its value since changed by another hand (the screen, a recall): picked up again
         for (int e = 0; e < elements (r); ++e)
         {
@@ -399,6 +405,7 @@ void Grid::letGoHolds (int r)
         if (const int o = ownerOf (r, e); o >= 0) engine.releaseOwner (o);
         auto& c = L.ctl[(size_t) e];
         if (c.loopTake != 0) { engine.recFinish (c.loopTake); c.loopTake = 0; }     // (NOTE REC held, and the module gone: let go)
+        if (r == rPerformance && e >= 8 && e < 12 && c.fired) engine.punchHold (e - 8, false);      // (an effect held: cut)
         c.down = false; c.fired = false; c.turned = false;
     }
     if (const int b = bankOfRole (r); b >= 0) hands[(size_t) b].fineBy = 0;
@@ -812,35 +819,25 @@ void Grid::configTurn (int r, int e, int delta, bool fine)
 }
 
 // PBF4 buttons: FILL LEFT, DUB THROW LEFT, SPACE THROW RIGHT, FILL RIGHT. Each its own owner; the lane pinned as it went down.
+// (the hundred and fifty-first build) the PBF4's four buttons, one under each fader. A tap: that fader's next macro (its
+// bank), up at once where the fader stands. Held (kFxHoldMs): its effect, punched in on the next sixteenth and cut as it is
+// let go: 1 RISER, 2 IMPACT, 3 TAPE STOP, 4 STUTTER. (Before it: FILL LEFT, DUB THROW, SPACE THROW, FILL RIGHT. "i'll build
+// the throws as macros on the faders instead.")
 void Grid::perfPress (int r, int e, bool down)
 {
     auto& c = leases[(size_t) r].ctl[(size_t) e];
-    if (e == 9 || e == 10)
-    {
-        // (the hundred and forty-fifth build) DUB THROW LEFT, SPACE THROW RIGHT: the bank's lane into its return, held; the
-        // lane pinned as it went down, each button its own owner. RIGHT on MASTER: refused (never the last lane)
-        const int b = e == 9 ? 0 : 1, ret = e == 9 ? 0 : 1;
-        if (down)
-        {
-            c.target = ses.banks[(size_t) b].target;
-            if (c.target < 0 || c.target >= kLanes) { c.target = -1; refused (r, e); return; }
-            engine.throwHoldLane (ret, c.target, true, ownerOf (r, e));
-            return;
-        }
-        if (c.target >= 0) engine.throwHoldLane (ret, c.target, false, ownerOf (r, e));
-        c.target = -1;
-        return;
-    }
-    const int b = e == 8 ? 0 : 1;
-    if (down)
-    {
-        c.target = ses.banks[(size_t) b].target;
-        if (c.target == Session::kMasterTarget || c.target < 0 || c.target >= kLanes) { c.target = -1; refused (r, e); return; }
-        engine.fillHoldLane (c.target, true, ownerOf (r, e));
-        return;
-    }
-    if (c.target >= 0) engine.fillHoldLane (c.target, false, ownerOf (r, e));
-    c.target = -1;
+    const int f = e - 8;
+    if (f < 0 || f >= 4 || down) return;                    // (down: a tap or a hold, told apart as it is held or let go)
+    if (c.fired) { engine.punchHold (f, false); return; }
+    if (ses.macroNext (f) < 0) refused (r, e);              // (no other macro on that fader)
+}
+
+void Grid::perfHeld (int r, int e)
+{
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    if ((juce::int32) (now - c.downAt) < kFxHoldMs) return;
+    c.fired = true;
+    engine.punchHold (e - 8, true, ses.transBars);
 }
 
 // --------------------------------------------------------------------------------------- feedback
@@ -858,7 +855,8 @@ std::pair<int, int> Grid::want (int r, int e) const
         // (the hundred and forty-seventh build) a morph pot or macro fader whose sound is still gliding (a recall, TAKE CUE)
         if (r == rPerformance && e < 8 && ses.knobGliding (e < 4 ? Session::kMacroKnobs + e : e - 4)) return { stGlide, t };
         if (r == rPerformance && e < 4) return { ses.stackCue ? stCue : stLive, t };
-        if (r == rPerformance) return { stLive, t };
+        // (the hundred and fifty-first build) a macro fader: the colour of the slot up in its bank, as bright as the fader is high
+        if (r == rPerformance) return { stSlot1 + ses.bankUp[(size_t) (e - 4)], t };
         // (the hundred and forty-eighth build) a mixer's fader whose level is still travelling (GLIDE): green
         if (r <= rMixRight && e >= 4)
         {
@@ -877,18 +875,8 @@ std::pair<int, int> Grid::want (int r, int e) const
     }
     if (r == rPerformance)
     {
-        const int o = ownerOf (r, e);
-        if (e == 9 || e == 10)
-        {
-            const int b = e == 9 ? 0 : 1, t = ses.banks[(size_t) b].target;
-            if (t < 0 || t >= kLanes) return { stUnavailable, 0 };
-            bool mine = false;
-            for (int l = 0; l < kLanes; ++l) mine = mine || (engine.throwOwnersLane (e == 9 ? 0 : 1, l) & (1u << o)) != 0;
-            return { mine ? stHold : stLevel, 8 };
-        }
-        bool mine = false;
-        for (int l = 0; l < kLanes; ++l) mine = mine || (engine.fillOwnersLane (l) & (1u << o)) != 0;
-        return { mine ? stHold : stLevel, 8 };
+        // (the hundred and fifty-first build) a button: full while its effect is held (or waits for its sixteenth), dim at rest
+        return { engine.punchOn (e - 8) || c.fired ? stHold : stLevel, 8 };
     }
     // an EN16
     const int b = bankOfRole (r);

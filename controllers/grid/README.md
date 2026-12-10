@@ -76,6 +76,12 @@ were lost too, and the modules took SF-000 for gone. Revision 3:
 5. **The lights**: red at a brightness for everything; amber a lane chosen (and IDENTIFY's);
    green a glide.
 
+## Profile revision 5 (Dec 10): the macro faders' colours
+
+A PBF4 fader is lit the colour of the macro up in its bank (SF-000's hundred and fifty-first
+build): SLOT 1 to 4, red, yellow, cyan, magenta, as bright as the fader is high and never quite
+out. The buttons are SF-000's to read (a tap, a hold): nothing about them changed here.
+
 ## Profile revision 4 (Dec 9): GLIDE you can see
 
 On the rig the EN16s never showed GLIDE. SF-000 was sending it, but GLIDE was a slow green pulse

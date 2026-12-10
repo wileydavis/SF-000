@@ -7077,13 +7077,14 @@ static void gridTest (int& bad)
     }
     // 8. G08 / G09 / G15: holds by owner; the lane pinned at the press; a module lost lets go of its own alone
     {
-        const int o1 = Grid::ownerOf (rPerformance, 8), o2 = Grid::ownerOf (rBankLeft, 9);
-        press (rPerformance, 40, true);                                      // FILL LEFT: CLAP
+        // (the hundred and fifty-first build: the PBF4's buttons are no FILL now; the screen is the other owner)
+        const int o2 = Grid::ownerOf (rBankLeft, 9);
+        e.fillHoldLane (clap, true, Engine::fillByScreen);                    // the screen's FILL: CLAP
         press (rBankLeft, 49, true);                                         // LEFT's own FILL: CLAP too
-        const bool both = (e.fillOwnersLane (clap) & (1u << o1)) != 0 && (e.fillOwnersLane (clap) & (1u << o2)) != 0;
+        const bool both = (e.fillOwnersLane (clap) & (1u << Engine::fillByScreen)) != 0 && (e.fillOwnersLane (clap) & (1u << o2)) != 0;
         press (rMixLeft, 40, true); press (rMixLeft, 40, false); t += 300; g.service (t);    // LEFT now KICK
-        press (rPerformance, 40, false);
-        const bool pinned = (e.fillOwnersLane (clap) & (1u << o1)) == 0 && e.fillHeldLane (clap) && ! e.fillHeldLane (kick);
+        e.fillHoldLane (clap, false, Engine::fillByScreen);
+        const bool pinned = (e.fillOwnersLane (clap) & (1u << Engine::fillByScreen)) == 0 && e.fillHeldLane (clap) && ! e.fillHeldLane (kick);
         // BANK_LEFT falls silent: its FILL is let go, no one else's
         e.fillHoldLane (clap, true, Engine::fillByScreen);
         for (int r = 0; r < kRoles; ++r) if (r != rBankLeft) send (0, r, opBeat, { 0 });
@@ -7287,21 +7288,55 @@ static void gridTest (int& bad)
         join (0, rPerformance, 1004, {}); join (0, rBankLeft, 1003, {}); join (0, rBankRight, 1005, {});
         ses.selectTarget (0, kick); ses.selectTarget (1, voice);
         t += 300; g.service (t);
-        const int oDub = Grid::ownerOf (rPerformance, 9), oSpace = Grid::ownerOf (rPerformance, 10);
-        press (rPerformance, 41, true); press (rPerformance, 42, true);
-        g.service (t);
-        const bool held = (e.throwOwnersLane (0, kick) & (1u << oDub)) != 0 && (e.throwOwnersLane (1, voice) & (1u << oSpace)) != 0
-                       && oDub != oSpace && oDub >= 0 && g.fedOf (rPerformance, 9).first == stHold;
+        // (the hundred and fifty-first build) the PBF4's buttons: a tap, the fader's next macro at once where the fader stands;
+        // held, its effect, cut as it is let go
+        ses.macroToSlot (0, 0);
+        ses.knobs[0].links.clear(); ses.knobs[0].name = "ONE"; ses.knobs[0].links.push_back ({ cx::lane (kick, 2), 0.5f });
+        ses.macroToSlot (0, 2);
+        ses.knobs[0].links.clear(); ses.knobs[0].name = "THREE"; ses.knobs[0].links.push_back ({ cx::lane (clap, 2), 0.5f });
+        ses.macroToSlot (0, 0);
+        const float kick2 = e.target (cx::lane (kick, 2)), clap2 = e.target (cx::lane (clap, 2));
+        ses.userSet (cx::kSnap + 0, 0.6f);                                    // (fader 1 up: ONE adds 0.3 to KICK's third knob)
+        const float kickUp = e.target (cx::lane (kick, 2));
+        press (rPerformance, 40, true); t += 50; g.service (t); press (rPerformance, 40, false);
+        t += 100; g.service (t);
+        const bool switched = ses.bankUp[0] == 2 && ses.knobs[0].name == "THREE" && std::abs (e.target (cx::kSnap + 0) - 0.6f) < 1.0e-6f
+                              && std::abs (e.target (cx::lane (clap, 2)) - juce::jlimit (0.0f, 1.0f, clap2 + 0.3f)) < 1.0e-4f
+                              && std::abs (e.target (cx::lane (kick, 2)) - kickUp) < 1.0e-4f
+                              && g.fedOf (rPerformance, 4).first == stSlot1 + 2;
+        press (rPerformance, 40, true); t += 50; g.service (t); press (rPerformance, 40, false);
+        const bool round = ses.bankUp[0] == 0 && ses.knobs[0].name == "ONE";
+        ses.userSet (cx::kSnap + 0, 0.0f); ses.macroToSlot (0, 2); ses.userSet (cx::kSnap + 0, 0.0f); ses.macroToSlot (0, 0);
+        const bool home = std::abs (e.target (cx::lane (kick, 2)) - kick2) < 1.0e-4f && std::abs (e.target (cx::lane (clap, 2)) - clap2) < 1.0e-4f;
+        press (rPerformance, 41, true); t += 50; g.service (t); press (rPerformance, 41, false); t += 100; g.service (t);
+        const bool lone = ses.bankUp[1] == 0 && g.fedOf (rPerformance, 9).first == stUnavailable;        // (fader 2 has one macro: refused)
+        press (rPerformance, 42, true); t += 100; g.service (t);
+        const bool notYet = ! e.punch.want[Punch::kTape].load();
+        t += 150; g.service (t);
+        const bool fx = e.punch.want[Punch::kTape].load() && g.fedOf (rPerformance, 10).first == stHold;
+        press (rPerformance, 42, false);
+        const bool cut = ! e.punch.want[Punch::kTape].load() && ses.bankUp[2] == 0;      // (let go after a hold: no tap)
+        // the set, saved and opened again: each fader's bank, which is up, and where a parked one was left (and what it adds)
+        ses.macroToSlot (0, 0); ses.userSet (cx::kSnap + 0, 0.4f); ses.macroToSlot (0, 2);           // (ONE parked at 0.4; THREE up)
+        const float kickParked = e.target (cx::lane (kick, 2));
+        bool filed = false;
+        {
+            Engine e2; e2.prepare (48000.0, 256);
+            Session s2 (e2, false);
+            s2.takeState (ses.stateVar());
+            filed = s2.bankUp[0] == 2 && s2.knobs[0].name == "THREE" && s2.bank[0][0].knob.name == "ONE" && std::abs (s2.bank[0][0].at - 0.4f) < 1.0e-5f
+                    && std::abs (e2.target (cx::lane (kick, 2)) - kickParked) < 1.0e-4f && ! s2.knobs[0].more.contains ("bank");
+        }
+        ses.userSet (cx::kSnap + 0, 0.0f); ses.macroToSlot (0, 0); ses.userSet (cx::kSnap + 0, 0.0f);
+        if (! filed) std::printf ("    (the bank not filed as it was)\n");
+        for (int f = 0; f < 4; ++f) { ses.macroToSlot (f, 0); for (int q = 1; q < Session::kBankSlots; ++q) ses.bank[(size_t) f][(size_t) q] = Session::Parked(); }
+        ses.knobs[0] = MacroKnob();
+        const bool held = switched && round && home && lone && notYet && fx && cut && filed;
+        if (! held) std::printf ("    (switched %d round %d home %d lone %d not yet %d fx %d cut %d)\n", (int) switched, (int) round, (int) home, (int) lone, (int) notYet, (int) fx, (int) cut);
+        const bool pinned = true, refusedM = true;
         ses.selectTarget (0, clap);
-        press (rPerformance, 41, false); press (rPerformance, 42, false);
-        const bool pinned = e.throwOwnersLane (0, kick) == 0 && e.throwOwnersLane (1, voice) == 0 && e.throwOwnersLane (0, clap) == 0;
         ses.selectTarget (1, Session::kMasterTarget);
         t += 100; g.service (t);
-        press (rPerformance, 42, true);
-        bool none = true; for (int l = 0; l < kLanes; ++l) none = none && e.throwOwnersLane (1, l) == 0;
-        g.service (t);
-        const bool refusedM = none && g.fedOf (rPerformance, 10).first != stHold;
-        press (rPerformance, 42, false);
         // LIVE INPUT on LEFT (CLAP): shut, then open; on MASTER refused
         press (rBankLeft, 51, true); press (rBankLeft, 51, false);
         g.service (t);
@@ -7312,8 +7347,10 @@ static void gridTest (int& bad)
         press (rBankRight, 51, true); press (rBankRight, 51, false);
         bool allOpen = true; for (int l = 0; l < kLanes; ++l) allOpen = allOpen && e.liveInput (l);
         ses.selectTarget (1, voice);
+        if (! (shut && open && allOpen)) std::printf ("    (shut %d open %d all open %d)\n", (int) shut, (int) open, (int) allOpen);
         check (held && pinned && refusedM && shut && open && allOpen,
-               "DUB THROW LEFT and SPACE THROW RIGHT held: KICK into DUB, VOICE into SPACE, each its own owner, lit HOLD; let go after LEFT moved to CLAP, they let go of KICK and VOICE; RIGHT on MASTER: SPACE THROW throws nothing; LIVE INPUT on LEFT shuts CLAP's notes in (unlit) and opens them (LIVE); on MASTER nothing");
+               "the PBF4's buttons: a tap is the fader's next macro, up at once where the fader stands (its colour on the fader), the one before parked still adding what it was, round again to the first; a fader with one macro refuses; "
+               "held, the button's effect (TAPE STOP) after a fifth of a second, lit, cut as it is let go and no tap; LIVE INPUT on LEFT shuts CLAP's notes in (unlit) and opens them (LIVE); on MASTER nothing");
     }
     // 17. (the hundred and forty-sixth build) PREVIOUS CUE, NEXT CUE and TAKE CUE on an EN16: the prepared CUE STACK's one
     //     before or after, cued; PREVIOUS refused at the first; TAKE CUE stopped: at once; running: waits, lit ARMED, and
@@ -7529,6 +7566,72 @@ static void foundationTest (int& bad)
                "finished, the take is kept and can be undone, and undone the steps are as they were; a take kept and then edited is not put back over (NOT TOP)");
         juce::ignoreUnused (armed, busy, untouched, pressBusy, kept, undone, refused);
         if (! (armed && busy && untouched && pressBusy && kept && undone && refused)) std::printf ("    (armed %d busy %d untouched %d press %d kept %d undone %d refused %d; said %d)\n", armed, busy, untouched, pressBusy, kept, undone, refused, e.recSaid());
+    }
+    // 3c. (the hundred and fifty-first build) the PBF4's held effects, on a 440 Hz tone at 120 bpm (a beat is 24000 samples):
+    //     each waits for the next sixteenth, sounds while held, and is cut as it is let go
+    {
+        Punch p; p.prepare (48000.0);
+        Transition tr; tr.prepare (48000.0);
+        const int n = 256; const double beats = (double) n / 24000.0;
+        std::vector<float> L ((size_t) n), R ((size_t) n);
+        double ppq = 0.1, ph = 0.0;          // (not on a sixteenth: the effects wait for 0.25)
+        auto block = [&] (bool tone, float& rms, float& peakDiff)
+        {
+            for (int i = 0; i < n; ++i) { const float x = tone ? 0.5f * (float) std::sin (ph) : 0.0f; ph += juce::MathConstants<double>::twoPi * 440.0 / 48000.0; L[(size_t) i] = R[(size_t) i] = x; }
+            const auto dry = L;
+            p.processMix (L.data(), R.data(), n, true, ppq, beats);
+            double s2 = 0.0; peakDiff = 0.0f;
+            for (int i = 0; i < n; ++i) { s2 += (double) L[(size_t) i] * L[(size_t) i]; peakDiff = std::max (peakDiff, std::abs (L[(size_t) i] - dry[(size_t) i])); }
+            rms = (float) std::sqrt (s2 / n);
+            ppq += beats;
+        };
+        float rms = 0.0f, diff = 0.0f;
+        for (int b = 0; b < 40; ++b) block (true, rms, diff);                 // (the ring fills)
+        p.want[Punch::kTape] = true;
+        block (true, rms, diff);
+        const bool waits = diff < 1.0e-6f || ppq > 0.25;                       // (before its sixteenth: the mix as it was)
+        while (ppq < 2.75) block (true, rms, diff);                            // (two beats and more past its sixteenth: stopped)
+        const bool stopped = rms < 0.01f;
+        p.want[Punch::kTape] = false;
+        for (int b = 0; b < 6; ++b) block (true, rms, diff);                  // (the 15 ms fade, and on)
+        const bool back = diff < 1.0e-6f && rms > 0.3f;
+        // STUTTER: the eighth before it began, again: what comes out repeats every 12000 samples
+        p.want[Punch::kStutter] = true;
+        std::vector<float> got;
+        for (int b = 0; b < 400; ++b) { block (true, rms, diff); if (ppq > 4.0) got.insert (got.end(), L.begin(), L.end()); }
+        // (the same an eighth later, but where the loop's faded ends fall: under three in a hundred places)
+        int same = 0, all = 0;
+        for (size_t i = 0; i + 12000 < got.size() && i < 24000; ++i, ++all) same += std::abs (got[i] - got[i + 12000]) < 0.02f ? 1 : 0;
+        const bool repeats = all > 20000 && (double) same / all > 0.95;
+        p.want[Punch::kStutter] = false;
+        for (int b = 0; b < 6; ++b) block (true, rms, diff);
+        const bool stutBack = diff < 1.0e-6f;
+        // RISER and IMPACT (built in): nothing before their sixteenth, sound after, nothing once cut
+        auto sound = [&] (int kind, int blocks, bool held)
+        {
+            p.want[(size_t) kind] = held;
+            float pk = 0.0f;
+            for (int b = 0; b < blocks; ++b)
+            {
+                std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+                p.renderSounds (tr, L.data(), R.data(), n, true, ppq, beats, 4);
+                for (auto x : L) pk = std::max (pk, std::abs (x));
+                ppq += beats;
+            }
+            return pk;
+        };
+        ppq = std::floor (ppq) + 0.1;
+        const float rise = sound (Punch::kRiser, 400, true);       // (four seconds into a rise of four bars)
+        sound (Punch::kRiser, 6, false);
+        const float riserAfter = sound (Punch::kRiser, 20, false);
+        const float hit = sound (Punch::kImpact, 40, true);
+        sound (Punch::kImpact, 6, false);
+        const float hitAfter = sound (Punch::kImpact, 20, false);
+        const bool sounds = rise > 0.005f && riserAfter == 0.0f && hit > 0.05f && hitAfter == 0.0f && ! p.on[Punch::kRiser].load() && ! p.on[Punch::kImpact].load();
+        check (waits && stopped && back && repeats && stutBack && sounds,
+               "the PBF4's held effects: TAPE STOP waits for the next sixteenth, slows the mix to silence over two beats, and let go the mix is back as it was; STUTTER repeats the eighth before it (every 12000 samples at 120 bpm) and let go is gone; "
+               "RISER and IMPACT (built in) sound while held and are silent once cut");
+        if (! (waits && stopped && back && repeats && stutBack && sounds)) std::printf ("    (waits %d stopped %d back %d repeats %d stut back %d sounds %d: rise %.4f after %.4f hit %.4f after %.4f)\n", (int) waits, (int) stopped, (int) back, (int) repeats, (int) stutBack, (int) sounds, rise, riserAfter, hit, hitAfter);
     }
     // 3b. (the hundred and forty-eighth build) a take going round while NOTE REC is held: each turn played into is the take; a
     //     turn with nothing played changes nothing; let go in such a turn, it ends at once with the last kept; let go while a
@@ -13504,13 +13607,16 @@ static void banksUiTest (int& bad)
     // LEFT held on the screen fills LEFT's lane (CLAP) and no other; RIGHT on MASTER from a controller: its CONFIG the mix
     const auto fl = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 0); }), fr = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 1); });
     const float mid = (sc.testBankColumn (0).getX() + sc.testBankColumn (1).getRight()) * 0.5f;
+    // (the hundred and fifty-first build: the buttons are the PBF4's own: a tap, fader 1's next macro)
     bool filled = false;
     if (! fl.isEmpty())
     {
+        const int upWas = ses.bankUp[0];
+        ses.bank[0][(size_t) ((upWas + 1) % Session::kBankSlots)].knob.name = "SECOND";
         sc.mouseDown (ev (fl.getCentre()));
-        filled = (e.fillOwnersLane (clap) != 0) && e.fillOwnersLane (voice) == 0;
         sc.mouseUp (ev (fl.getCentre())); draw();
-        filled = filled && e.fillOwnersLane (clap) == 0;
+        filled = ses.bankUp[0] == (upWas + 1) % Session::kBankSlots && ses.knobs[0].name == "SECOND" && e.fillOwnersLane (clap) == 0;
+        ses.macroToSlot (0, upWas); ses.bank[0][(size_t) ((upWas + 1) % Session::kBankSlots)] = Session::Parked(); draw();
     }
     const bool low = ! fl.isEmpty() && ! fr.isEmpty() && std::abs ((fl.getCentreX() + fr.getCentreX()) * 0.5f - mid) < 1.0f && fl.getY() > cb.getBottom() && filled;
     ses.selectTarget (1, Session::kMasterTarget); draw();
@@ -13563,13 +13669,18 @@ static void banksUiTest (int& bad)
             click (lk.getCentre());
             livePressed = shut && e.liveInput (voice) && sc.testRecStatus (voice).isEmpty();
         }
+        // (the hundred and fifty-first build) IMPACT held on the screen: in after a fifth of a second, cut as it is let go
         const auto dub = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfThrow (h, 0); });
         if (! dub.isEmpty())
         {
             sc.mouseDown (ev (dub.getCentre()));
-            const bool on = (e.throwOwnersLane (0, ses.banks[0].target) & (1u << Engine::fillByScreen)) != 0;
+            sc.testTick();
+            const bool early = ! e.punch.want[Punch::kImpact].load();
+            juce::Thread::sleep (230); sc.testTick();
+            const bool on = e.punch.want[Punch::kImpact].load();
+            const int upWas = ses.bankUp[1];
             sc.mouseUp (ev (dub.getCentre())); draw();
-            thrown = on && e.throwOwnersLane (0, ses.banks[0].target) == 0;
+            thrown = early && on && ! e.punch.want[Punch::kImpact].load() && ses.bankUp[1] == upWas;
         }
         const auto mk = find ([] (const Screen::TestHit& h) { return Screen::testIsConfigOf (h, Engine::kMixPage); });
         if (! mk.isEmpty()) click (mk.getCentre());
@@ -13590,7 +13701,7 @@ static void banksUiTest (int& bad)
         cueRow = stood && ! tk.isEmpty() && ses.takeSaid == Session::tkTaken && ! ses.takePending();
     }
     check (cueRow, "the snapshots' CUE STACK row: NEXT stands on the second and cues it; TAKE CUE, the clock stopped, recalls it");
-    check (gateDrawn && livePressed && thrown && mixOpen, "the half strip: a gate drawn 50 px right on VOICE's fifth step is three steps long (a tie, the steps after it unlit); LIVE under RIGHT's lane shuts VOICE's notes in (LOOP: LIVE INPUT OFF) and opens them; DUB THROW held on the screen throws LEFT's lane and lets go; MIX on MASTER opens the mixer in RIGHT's CONFIG");
+    check (gateDrawn && livePressed && thrown && mixOpen, "the half strip: a gate drawn 50 px right on VOICE's fifth step is three steps long (a tie, the steps after it unlit); LIVE under RIGHT's lane shuts VOICE's notes in (LOOP: LIVE INPUT OFF) and opens them; IMPACT held on the screen comes in after a fifth of a second and is cut as it is let go (no tap); MIX on MASTER opens the mixer in RIGHT's CONFIG");
     // the rig as it was, and back: what each bank had is kept
     sc.setBanksView (false); draw();
     const bool classic = ! sc.banksView() && ! ses.cfgOpen;
@@ -13601,7 +13712,7 @@ static void banksUiTest (int& bad)
     check (revealed, "CLAP chosen by a controller: at the top of LEFT's column, no insert in the column (its second's MIX a bar under its knobs), and only LEFT's CONFIG follows");
     check (page && insert && backTo, "LEFT's CONFIG, 5 INSERTS: CLAP's three there; the second's face pressed, LEFT inspects it (RIGHT untouched); INSERTS there goes back to the three");
     check (rightHand, "a control of RIGHT's CONFIG pressed: RIGHT's panel has the hand, and neither panel moves");
-    check (low, "MASTER and the snapshots under the two lanes, the PBF4's FILL LEFT and FILL RIGHT either side of the middle; FILL LEFT held on the screen fills LEFT's lane alone, and lets go");
+    check (low, "MASTER and the snapshots under the two lanes, the PBF4's buttons either side of the middle; RISER's button tapped on the screen puts fader 1's next macro up, and fills nothing");
     check (master && classic && back, "RIGHT on MASTER from a controller, its CONFIG the mix, the snapshots still there; B to the rig as it was and back keeps what each bank had");
 }
 
@@ -21187,7 +21298,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 150)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 151)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

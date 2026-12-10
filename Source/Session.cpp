@@ -1264,6 +1264,15 @@ void Session::applyMorph (double glide)
         // a macro knob: the knobs it is tied to, each its own share of the turn
         for (const auto& l : kn.links) if (reaches (engine, l.ctl)) offset[(size_t) l.ctl] += kn.depth * l.amount * v;
     }
+    // (the hundred and fifty-first build) the macros parked in the banks, each still adding where it was left
+    for (int f = 0; f < kMacroKnobs; ++f)
+        for (int s = 0; s < kBankSlots; ++s)
+        {
+            if (s == bankUp[(size_t) f]) continue;
+            const auto& p = bank[(size_t) f][(size_t) s];
+            if (p.at <= 0.0f) continue;
+            for (const auto& l : p.knob.links) if (reaches (engine, l.ctl)) offset[(size_t) l.ctl] += p.knob.depth * l.amount * p.at;
+        }
     for (int i = 0; i < kMorphEnd; ++i)
     {
         if (! engine.control (i).morph) continue;
@@ -4296,8 +4305,110 @@ MacroKnob Session::knobFrom (const var& o) const
 juce::var Session::moduleKnobsNow() const
 {
     juce::Array<var> kn;
-    for (auto& k : knobs) kn.add (knobVar (k));
+    for (int k = 0; k < 16; ++k) kn.add (knobVarAt (k));
     return var (kn);
+}
+
+// ---- (the hundred and fifty-first build) the macro banks
+bool Session::slotHolds (int f, int s) const
+{
+    if (f < 0 || f >= kMacroKnobs || s < 0 || s >= kBankSlots) return false;
+    const auto& kn = slotKnob (f, s);
+    return kn.name.isNotEmpty() || ! kn.links.empty() || kn.linksKept.size() > 0;
+}
+
+float Session::slotAt (int f, int s) const
+{
+    if (f < 0 || f >= kMacroKnobs || s < 0 || s >= kBankSlots) return 0.0f;
+    return s == bankUp[(size_t) f] ? engine.target (cx::kSnap + f) : bank[(size_t) f][(size_t) s].at;
+}
+
+int Session::slotsHeld (int f) const
+{
+    int n = 0;
+    for (int s = 0; s < kBankSlots; ++s) n += slotHolds (f, s) ? 1 : 0;
+    return n;
+}
+
+bool Session::macroToSlot (int f, int s)
+{
+    if (f < 0 || f >= kMacroKnobs || s < 0 || s >= kBankSlots || learning == f) return false;
+    const int up = bankUp[(size_t) f];
+    if (s == up) return true;
+    const float v = engine.target (cx::kSnap + f);
+    auto& was = bank[(size_t) f][(size_t) up];
+    was.knob = knobs[(size_t) f]; was.at = v;                       // (parked where it was left, still adding that)
+    knobs[(size_t) f] = bank[(size_t) f][(size_t) s].knob;
+    bank[(size_t) f][(size_t) s] = Parked();                       // (it lives on the knob now)
+    bankUp[(size_t) f] = s;
+    // the fader stays where it is: the macro now up is there at once (what it adds is heard at once, as a hand's turn is)
+    applyMorph (0.0);
+    takeFromGlide (f);
+    touch();
+    if (onChange) onChange();
+    return true;
+}
+
+int Session::macroNext (int f)
+{
+    if (f < 0 || f >= kMacroKnobs || learning == f) return -1;
+    const int up = bankUp[(size_t) f];
+    for (int i = 1; i < kBankSlots; ++i)
+    {
+        const int s = (up + i) % kBankSlots;
+        if (slotHolds (f, s)) return macroToSlot (f, s) ? s : -1;
+    }
+    return -1;
+}
+
+juce::var Session::knobVarAt (int k) const
+{
+    auto v = knobVar (knobs[(size_t) k]);
+    if (! isMacro (k)) return v;
+    bool any = bankUp[(size_t) k] != 0;
+    for (int s = 0; s < kBankSlots && ! any; ++s) any = s != bankUp[(size_t) k] && slotHolds (k, s);
+    if (! any) return v;
+    // its bank: the slot up (whose macro is the knob itself), and each slot's macro and where it was left
+    auto* b = new juce::DynamicObject();
+    b->setProperty ("up", bankUp[(size_t) k]);
+    juce::Array<var> slots;
+    for (int s = 0; s < kBankSlots; ++s)
+    {
+        if (s == bankUp[(size_t) k] || ! slotHolds (k, s)) { slots.add (var()); continue; }
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("knob", knobVar (bank[(size_t) k][(size_t) s].knob));
+        o->setProperty ("at", bank[(size_t) k][(size_t) s].at);
+        slots.add (var (o));
+    }
+    b->setProperty ("slots", slots);
+    if (auto* o = v.getDynamicObject()) o->setProperty ("bank", var (b));
+    return v;
+}
+
+bool Session::banksFromMore (bool atRest)
+{
+    bool adding = false;
+    for (int f = 0; f < kMacroKnobs; ++f)
+    {
+        for (auto& p : bank[(size_t) f]) p = Parked();
+        bankUp[(size_t) f] = 0;
+        auto& kn = knobs[(size_t) f];
+        if (! kn.more.contains ("bank")) continue;
+        const var b = kn.more["bank"];
+        kn.more.remove ("bank");
+        bankUp[(size_t) f] = juce::jlimit (0, kBankSlots - 1, (int) b.getProperty ("up", 0));
+        if (auto* sl = b.getProperty ("slots", var()).getArray())
+            for (int s = 0; s < kBankSlots && s < sl->size(); ++s)
+            {
+                const var o = (*sl)[s];
+                if (s == bankUp[(size_t) f] || ! o.isObject()) continue;
+                bank[(size_t) f][(size_t) s].knob = knobFrom (o.getProperty ("knob", var()));
+                bank[(size_t) f][(size_t) s].knob.more.remove ("bank");
+                bank[(size_t) f][(size_t) s].at = atRest ? 0.0f : juce::jlimit (0.0f, 1.0f, (float) (double) o.getProperty ("at", 0.0));
+                adding = adding || bank[(size_t) f][(size_t) s].at > 0.0f;
+            }
+    }
+    return adding;
 }
 
 juce::var Session::moduleMotionNow() const
@@ -4499,6 +4610,7 @@ bool Session::moduleLoad (int index)
         engine.set (cx::kSnap + k, 0.0f);       // (its knobs start at rest)
         base[(size_t) (cx::kSnap + k)] = 0.0f;
     }
+    banksFromMore (true);                       // (its macros' banks, all at rest)
     // MOTION as that module has it (one that says nothing of it: off)
     for (int i = cx::kMot; i < cx::kSnap; ++i)
     {
@@ -5801,7 +5913,7 @@ var Session::stateVar (bool withChips)
 
     juce::Array<var> lib, kn;
     if (withChips) for (auto& s : library) lib.add (snapToVar (s, engine));
-    for (auto& k : knobs) kn.add (knobVar (k));
+    for (int k = 0; k < 16; ++k) kn.add (knobVarAt (k));
     if (withChips) root->setProperty ("library", lib);
     root->setProperty ("knobs", kn);
     {
@@ -6351,6 +6463,8 @@ void Session::takeState (const var& root)
         applyMorph (0.0);
         dirty = true;
     }
+    // (the hundred and fifty-first build) the macro knobs' banks, parked where they were left (and what they add, heard)
+    if (banksFromMore (false)) applyMorph (0.0);
     lawsSig = 0;
     motionLaws();
     warmInserts();

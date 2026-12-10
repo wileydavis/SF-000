@@ -4,7 +4,7 @@
 
 namespace sf0::gridwire
 {
-constexpr int kProtocol = 1, kProfileRevision = 4, kVersion = 1;
+constexpr int kProtocol = 1, kProfileRevision = 5, kVersion = 1;
 constexpr std::uint8_t kId[3] = { 0x7D, 0x53, 0x47 };
 constexpr int kMaxPayload = 100, kMaxFrame = 115, kSeqWindow = 8192;
 constexpr int kTickMs = 500, kHostExpiryMs = 4000;
@@ -12,17 +12,17 @@ constexpr int kAllRoles = 127;
 enum Op : std::uint8_t { opHello = 1, opObserve = 2, opReady = 3, opInput = 4, opBeat = 5, opIdent = 6, opWelcome = 65, opReject = 66, opFeedback = 67, opAck = 68, opResync = 69 };
 enum Reject : std::uint8_t { rjRoleTaken = 1, rjProfileMismatch = 2, rjProtocolVersion = 3, rjUnknownRole = 4 };
 enum Module : std::uint8_t { modEF44 = 0, modEN16 = 1, modPBF4 = 2 };
-enum State : std::uint8_t { stOff = 0, stLevel = 1, stSelLeft = 2, stSelRight = 3, stPickupUp = 4, stPickupDown = 5, stCue = 6, stLive = 7, stArmed = 8, stTaking = 9, stBusy = 10, stHold = 11, stUnavailable = 12, stFault = 13, stIdentify = 14, stNoHost = 15, stMaster = 16, stFine = 17, stGlide = 18 };
+enum State : std::uint8_t { stOff = 0, stLevel = 1, stSelLeft = 2, stSelRight = 3, stPickupUp = 4, stPickupDown = 5, stCue = 6, stLive = 7, stArmed = 8, stTaking = 9, stBusy = 10, stHold = 11, stUnavailable = 12, stFault = 13, stIdentify = 14, stNoHost = 15, stMaster = 16, stFine = 17, stGlide = 18, stSlot1 = 19, stSlot2 = 20, stSlot3 = 21, stSlot4 = 22 };
 
 struct Role { const char* name; Module module; int channel; int row, col; std::uint32_t hash; };
 constexpr int kRoles = 6;
 constexpr Role kRoleTable[kRoles] = {
-    { "MIX_LEFT", modEF44, 1, 0, 0, 0x0A05C53u },
-    { "MIX_CENTER", modEF44, 2, 0, 1, 0x37FC139u },
-    { "MIX_RIGHT", modEF44, 3, 0, 2, 0x97B0E9Cu },
-    { "BANK_LEFT", modEN16, 4, 1, 0, 0x77371A6u },
-    { "PERFORMANCE", modPBF4, 5, 1, 1, 0x6B648DFu },
-    { "BANK_RIGHT", modEN16, 6, 1, 2, 0x0E9B84Eu },
+    { "MIX_LEFT", modEF44, 1, 0, 0, 0xD3EEFCFu },
+    { "MIX_CENTER", modEF44, 2, 0, 1, 0xD2BCFE2u },
+    { "MIX_RIGHT", modEF44, 3, 0, 2, 0xD936BE0u },
+    { "BANK_LEFT", modEN16, 4, 1, 0, 0x2D811DBu },
+    { "PERFORMANCE", modPBF4, 5, 1, 1, 0x3167C17u },
+    { "BANK_RIGHT", modEN16, 6, 1, 2, 0x9E7EC3Eu },
 };
 enum RoleIndex { rMixLeft = 0, rMixCenter = 1, rMixRight = 2, rBankLeft = 3, rPerformance = 4, rBankRight = 5 };
 
@@ -39,7 +39,7 @@ constexpr int kHoldMs = 700, kPanicMs = 1000;
 // Test vectors: frames made by the reference codec (sfwire.py).
 struct Vector { const char* what; int op, role, session, seq; std::uint8_t payload[24]; int length; std::uint8_t frame[40]; int frameLength; };
 constexpr Vector kVectors[] = {
-    { "hello", 1, 3, 0, 1, { 21, 26, 111, 58, 0, 4, 38, 99, 77, 59, 1, 0, 0, 64, 63 }, 15, { 240, 125, 83, 71, 1, 1, 3, 0, 0, 0, 1, 0, 15, 21, 26, 111, 58, 0, 4, 38, 99, 77, 59, 1, 0, 0, 64, 63, 2, 247 }, 30 },
+    { "hello", 1, 3, 0, 1, { 21, 26, 111, 58, 0, 5, 91, 35, 96, 22, 1, 0, 0, 64, 63 }, 15, { 240, 125, 83, 71, 1, 1, 3, 0, 0, 0, 1, 0, 15, 21, 26, 111, 58, 0, 5, 91, 35, 96, 22, 1, 0, 0, 64, 63, 102, 247 }, 30 },
     { "welcome", 65, 3, 2097151, 1, { 21, 26, 111, 58, 0 }, 5, { 240, 125, 83, 71, 1, 65, 3, 127, 127, 127, 1, 0, 5, 21, 26, 111, 58, 0, 32, 247 }, 20 },
     { "input turn back", 4, 0, 1000, 16383, { 0, 20, 127 }, 3, { 240, 125, 83, 71, 1, 4, 0, 104, 7, 0, 127, 127, 3, 0, 20, 127, 8, 247 }, 18 },
     { "observe", 2, 4, 5, 2, { 2, 4, 0, 7, 127 }, 5, { 240, 125, 83, 71, 1, 2, 4, 5, 0, 0, 2, 0, 5, 2, 4, 0, 7, 127, 31, 247 }, 20 },

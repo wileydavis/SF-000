@@ -39,7 +39,9 @@ local PAL = {
   {255, 0, 0, 1}, {255, 0, 0, 0}, {255, 0, 0, 2}, {255, 0, 0, 0},
   {30, 0, 0, 0}, {255, 0, 0, 2}, {255, 140, 0, 2}, {70, 0, 0, 1},
   {255, 140, 0, 0}, {255, 0, 0, 0}, {0, 255, 0, 0},
+  {255, 0, 0, 0}, {255, 200, 0, 0}, {0, 200, 255, 0}, {255, 0, 200, 0},
 }
+-- (revision 5) 19 to 22: a macro fader's slot, each its colour, as bright as the fader is high (never quite out)
 -- (revision 4) GLIDE is a steady green: a slow pulse began dark, a glide of a beat was over before it lit, and each frame
 -- during a turn began it again
 local FAULT, NOHOST = 13, 15
@@ -93,7 +95,7 @@ local function paint(e, st, lv)
   local pat = c[4]
   if pat == 0 then
     local v = 255
-    if st == 1 then v = lv * 2 end
+    if st == 1 then v = lv * 2 elseif st >= 19 then v = math.max(lv * 2, 40) end
     led_animation_phase_rate_type(a, LAYER, v, 0, 0)
     led_timeout(a, LAYER, 0)
     S.anim[e] = nil

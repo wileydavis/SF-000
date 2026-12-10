@@ -418,6 +418,26 @@ public:
     static bool isCorner (int k)        { return k == 12 || k == 15; }
     static bool isMacro (int k)         { return k >= 0 && k < kMacroKnobs; }
     static bool isStack (int k)         { return k >= kMacroKnobs && k < 16 && ! isCorner (k); }
+    // ---- (the hundred and fifty-first build) each macro knob's BANK: up to four macros on each of the PBF4's faders. "per
+    // fader macro bank so i can mix and match. and i'd make it so that if a fader is up and the button is pressed, it switches
+    // immediately to the new macro at the fader position." knobs[f] is the macro up; the others are parked, each still adding
+    // what it was adding where it was left (its 'at'), until it is up again. Kept in the set and in each module, as the
+    // macro knob's "bank" (FORMAT.md).
+    static constexpr int kBankSlots = 4;          // ("4 per fader is enough": sixteen in all)
+    struct Parked { MacroKnob knob; float at = 0.0f; };
+    std::array<std::array<Parked, kBankSlots>, kMacroKnobs> bank;
+    std::array<int, kMacroKnobs> bankUp {};
+    bool slotHolds (int f, int s) const;                    // something in it: a name or a tie
+    const MacroKnob& slotKnob (int f, int s) const          { return s == bankUp[(size_t) f] ? knobs[(size_t) f] : bank[(size_t) f][(size_t) s].knob; }
+    float slotAt (int f, int s) const;                      // where it stands (the one up: where its fader is)
+    int  slotsHeld (int f) const;                           // how many hold something
+    // The next macro that holds something, up on that fader at once at the fader's place (the one that was up stays
+    // where it was left). Its slot, or -1: no other holds anything (or the fader is being taught).
+    int  macroNext (int f);
+    // That slot up, whether it holds anything or not (the screen: an empty one to tie knobs to). False: no such, or taught now.
+    bool macroToSlot (int f, int s);
+    juce::var knobVarAt (int k) const;                      // a knob as the file keeps it, with its bank if it is a macro knob that has one
+    bool banksFromMore (bool atRest);                       // the banks out of the macro knobs as the file had them (atRest: all at 0). True: a parked one adds something
     bool stackCue = false;
     void setStackCue (bool on);
     // ---- (the hundred and forty-sixth build) THE CUE STACK and TAKE CUE (the spec's 9.3).
