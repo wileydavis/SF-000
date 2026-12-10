@@ -3,6 +3,7 @@
 // the sixteen snapshot knobs and their morph, the armed generators, and the file it is all kept in.
 #include "Engine.h"
 #include <set>
+#include <unordered_map>
 #include "Profile.h"
 #include <functional>
 
@@ -1006,18 +1007,29 @@ public:
     // Why nothing is written to the disk this time: the session file is from a newer SF-000, in a
     // format this build cannot read, and is left exactly as it is. Empty: all is kept as usual.
     juce::String notSavingWhy;
+    std::atomic<bool> saving { false };
+    bool libraryApart = false;                  // (stateVar for saveSoon: the library's place left for its text)
+    static constexpr const char* kLibraryApart = "@@SF000-THE-LIBRARY-IS-WRITTEN-HERE@@";
+    std::unordered_map<juce::int64, std::pair<juce::var, juce::String>> savedText;     // (the save's thread's: each snapshot read from the file, as text)
+    std::atomic<int> saveResult { 0 };          // (the save's thread: 1 written, -1 not; 0 nothing new)
+    void saveTaken();
+    juce::ThreadPool savePool { 1 };
+    bool writeApart (const juce::var& root, const std::vector<Snapshot>& lib, const juce::File& f);
     juce::String saveFault;                     // (the hundred and thirty-seventh build) the last save failed: why, and where (said on the screen)
     juce::uint32 recGenSeen = 0;                // (REC's writes to the steps, taken as edits: saved)
     juce::String libraryId;             // this library's own id: every snapshot's uid begins with it
     void touch()                        { dirty = true; ++changes; }
     void save();
+    // (the hundred and fifty-second build) the same, on a thread of its own (the screen's waits a few milliseconds, not the
+    // library's whole text): what the timer uses. One at a time; save waits for one under way.
+    void saveSoon();
     bool load();
     juce::var stateVar (bool withChips = true);     // all the file holds, as it stands (without its chips and the definitions: what ONLINE sends of the session itself)
     void takeState (const juce::var&);  // made what that says
     bool printRig = false;              // this is a print's own rig: its parts bring their notes, and the print says when it ends
     static juce::File stateFile();
     static inline juce::File stateFileForTests;     // tests: the session is kept here instead
-    void tickForTests()                             { savedAt = 0; timerCallback(); }      // (the hundred and thirty-seventh build) the session's look, as its timer makes it, a save due
+    void tickForTests()                             { savedAt = 0; timerCallback(); for (int i = 0; i < 5000 && saving.load(); ++i) juce::Thread::sleep (2); saveTaken(); }     // (and its save, made on its own thread, waited for)      // (the hundred and thirty-seventh build) the session's look, as its timer makes it, a save due
     bool dirtyForTests() const                      { return dirty; }
     // ---- where things are kept
     // home: this machine's own settings (audio, MIDI, the look, the online address), always in

@@ -6754,6 +6754,48 @@ static void workbenchTest (int& bad)
     juce::AudioBuffer<float> b (2, 256);
     auto blocks = [&] (int k) { for (int i = 0; i < k; ++i) { b.clear(); e.render (b); } };
     const int tune = cx::lane (1, 2);
+    // (the hundred and fifty-second build) the set saved on a thread of its own: the file reads back as the set is, the
+    // library's snapshots read from the file kept as text from one save to the next, and the screen's thread barely waits
+    {
+        bool same = false, again = false; double waited = 0.0, whole = 0.0; int snaps = 0;
+        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_save_apart_test");
+        tmp.deleteRecursively(); tmp.createDirectory();
+        Session::stateFileForTests = tmp.getChildFile ("session.json");
+        {
+            Engine e1; e1.prepare (48000.0, 256);
+            Session s1 (e1, true);
+            for (int i = 0; i < 120; ++i) { s1.userSet (tune, (float) (i % 37) / 37.0f); { juce::AudioBuffer<float> bb (2, 256); bb.clear(); e1.render (bb); } s1.take(); }
+            s1.finishTakes (true);
+            s1.touch(); s1.save();
+        }
+        {
+            Engine e2; e2.prepare (48000.0, 256);
+            Session s2 (e2, true);                                          // (read from the file: every snapshot as it was read)
+            snaps = (int) s2.library.size();
+            auto fileIs = [&]
+            {
+                for (int w = 0; w < 600 && s2.saving.load(); ++w) juce::Thread::sleep (10);
+                const auto got = juce::JSON::parse (Session::stateFile().loadFileAsString());
+                const auto want = s2.stateVar();
+                return juce::JSON::toString (got.getProperty ("library", juce::var()), true) == juce::JSON::toString (want.getProperty ("library", juce::var()), true)
+                       && juce::JSON::toString (got.getProperty ("knobs", juce::var()), true) == juce::JSON::toString (want.getProperty ("knobs", juce::var()), true)
+                       && got.getProperty ("library", juce::var()).size() == snaps;
+            };
+            s2.touch();
+            double t0 = juce::Time::getMillisecondCounterHiRes();
+            s2.saveSoon();
+            waited = juce::Time::getMillisecondCounterHiRes() - t0;
+            same = fileIs();
+            whole = juce::Time::getMillisecondCounterHiRes() - t0;
+            s2.rename (s2.library[5].id, "SAVED APART");                    // (one changed: a copy of it, the rest as they were)
+            s2.saveSoon();
+            again = fileIs() && Session::stateFile().loadFileAsString().contains ("SAVED APART");
+        }
+        Session::stateFileForTests = juce::File();
+        tmp.deleteRecursively();
+        std::printf ("    (%d snapshots: the screen's thread %.1f ms, the whole save %.1f ms)\n", snaps, waited, whole);
+        check (same && again && snaps >= 120 && waited < whole, "the set saved on a thread of its own: the file reads back as the set is (the library, the knobs), and again after a snapshot is renamed; the screen's thread waits only for its copy");
+    }
     ses.userSet (tune, 0.3f); blocks (4); const auto a = ses.take();
     ses.userSet (tune, 0.6f); blocks (4); const auto c = ses.take();
     ses.userSet (tune, 0.9f); blocks (4); const auto d = ses.take();
@@ -21298,7 +21340,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 151)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 152)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

@@ -7571,6 +7571,21 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        a macro is heard at once. So no AT ONCE setting.
      - Your six profiles made again (`controllers/grid/commissioned/`): load them, as before.
 
+## The set saved on a thread of its own (Dec 10): the hundred and fifty-second build
+
+839. **You**, Dec 10: "it works, but it's super laggy and it didn't go away this time." (Dec 9: "the sf-000 main interface
+     became noticeably laggy", "it got snappier again after it had been running.")
+     - Measured: the screen draws as fast as it did before the workbench, and the engine's load is the same. What made the
+       screen's thread wait was saving the set: every three seconds anything had changed, the whole library was turned into
+       text there (about 120 KB a snapshot: a second for a hundred on the machine the checks run on). Playing, something
+       always changes, so it never stopped; at rest it did, which is why it came and went.
+     - *Mine:* the save is made on a thread of its own. The screen's thread only takes the set without the library (a few
+       milliseconds) and a copy of the library; the text and the file are the other thread's. A snapshot read from the file
+       is turned into text once and kept from one save to the next while it is the same; the few places that change one
+       (a rename, its web id, a song) now change a copy, so a save under way never reads one being changed. The file is the
+       same as before, written the same way (session.tmp, then moved over session.json). Closing the app waits for a save
+       under way, then saves as before.
+
 ## Not verified
 
 - **Macro banks and the held effects (838)** are checked with made-up modules and a tone through the effects; not on

@@ -48,12 +48,13 @@ Session::~Session()
     engine.dropCue();                   // before the clips go
     waitForClips();
     waitForLog();
-    if (useDisk) { save(); engine.keepFile = nullptr; }
+    if (useDisk) { save(); engine.keepFile = nullptr; }         // (save waits for one under way on the save's thread first)
 }
 
 void Session::timerCallback()
 {
-    if (printRig) return;                           // (a print's own rig: the print does its looking)
+    if (printRig) return;
+    saveTaken();                                    // (a save on its own thread: what it came to)                           // (a print's own rig: the print does its looking)
     if (const int ll = lockLane.load(); ll >= 0 && ll != activeLane) lockDone();      // (another lane chosen: its step's LEARN is over)
     // The arrangement, while it plays: looked at often, for the part that is next. The rest of
     // what this does is slower work, done about once a second meanwhile.
@@ -74,7 +75,9 @@ void Session::timerCallback()
     // (the hundred and thirty-seventh build) a take REC made is an edit, saved as one: it went to the steps by the audio thread, and
     // nothing here was told, so it waited for some other change, or for the app to be closed
     if (const auto rg = engine.recGen(); rg != recGenSeen) { recGenSeen = rg; dirty = true; }
-    if (const auto now = juce::Time::getMillisecondCounter(); useDisk && dirty && now - savedAt >= 2900) { savedAt = now; save(); }
+    // (the hundred and fifty-second build) written on a thread of its own: the library made the screen's thread wait (a
+    // hundred snapshots, a second, every three seconds anything changed)
+    if (const auto now = juce::Time::getMillisecondCounter(); useDisk && dirty && now - savedAt >= 2900 && ! saving.load()) { savedAt = now; saveSoon(); }
     pruneCues();
     if (arrOn || ! transPend.empty() || takePending()) { if (useDisk) startTimer (15); }
     else if (waiting.empty()) { if (useDisk) startTimer (3000); else stopTimer(); }
@@ -1880,7 +1883,7 @@ void Session::sign()
         if (s.uid.isEmpty())
         {
             s.uid = libraryId + "-" + juce::String::toHexString (s.id);
-            if (auto* o = s.kept.getDynamicObject()) o->setProperty ("uid", s.uid);
+            if (s.kept.isObject()) { s.kept = s.kept.clone(); s.kept.getDynamicObject()->setProperty ("uid", s.uid); }     // (a copy changed: a save under way may be reading the one it had)
             dirty = true;
         }
 }
@@ -3149,7 +3152,7 @@ void Session::rename (juce::int64 id, const juce::String& name)
     if (i < 0 || name.trim().isEmpty()) return;
     auto& s = library[(size_t) i];
     s.name = name.trim().toUpperCase().substring (0, 24);
-    if (auto* o = s.kept.getDynamicObject()) o->setProperty ("name", s.name);
+    if (s.kept.isObject()) { s.kept = s.kept.clone(); s.kept.getDynamicObject()->setProperty ("name", s.name); }    // (a copy changed: see saveSoon)
     touch();
     if (onLibrary) onLibrary();
 }
@@ -3938,7 +3941,7 @@ juce::String Session::importSong (const juce::File& file)
             // (where it came from, kept with it: the song, its part, what made it. FORMAT.md: "song")
             auto* o = new juce::DynamicObject();
             o->setProperty ("name", song); o->setProperty ("key", c.getProperty ("key", "")); o->setProperty ("made", doc.getProperty ("made", var()));
-            s.kept = snapToVar (s, engine);
+            s.kept = snapToVar (s, engine).clone();         // (its own copy, changed: see saveSoon)
             if (auto* k = s.kept.getDynamicObject()) k->setProperty ("song", var (o));
         }
         library.push_back (s);
@@ -5810,6 +5813,8 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
 
 void Session::save()
 {
+    savePool.removeAllJobs (false, 120000);                         // (one under way on the save's own thread: let it finish first)
+    saveTaken();
     if (notSavingWhy.isNotEmpty()) { dirty = false; return; }       // a newer build's file is on the disk: it stays as it is
     const var root = stateVar();
     const auto f = stateFile();
@@ -5828,6 +5833,71 @@ void Session::save()
         const juce::String why = "NOT SAVED: " + f.getParentDirectory().getFullPathName() + " CANNOT BE WRITTEN (THE DISK FULL, OR NOT WRITABLE). TRIED AGAIN EVERY FEW SECONDS";
         if (why != saveFault) { saveFault = why; logAction ("save_failed", 0, {}); }
     }
+}
+
+// (the hundred and fifty-second build) the set saved on a thread of its own. Here, on the screen's thread: the set without
+// the library's snapshots (a few milliseconds), copied deep so nothing changed here later is read there, and the library
+// copied. There: each snapshot as text (one read from the file, as it was read: its text kept from the last save while
+// it is the same object), the whole written to session.tmp and moved over session.json, as save does.
+void Session::saveSoon()
+{
+    if (notSavingWhy.isNotEmpty()) { dirty = false; return; }
+    if (saving.exchange (true)) return;
+    libraryApart = true;
+    var root = stateVar();
+    libraryApart = false;
+    root = root.clone();
+    auto lib = std::make_shared<std::vector<Snapshot>> (library);
+    const auto f = stateFile();
+    dirty = false;
+    savePool.addJob ([this, root, lib, f]
+    {
+        saveResult = writeApart (root, *lib, f) ? 1 : -1;      // (taken by the next look: saveTaken)
+        saving = false;
+    });
+}
+
+// What the save's own thread came to, on the screen's: not saved is still to be saved, and said; saved, the fault let go.
+void Session::saveTaken()
+{
+    const int r = saveResult.exchange (0);
+    if (r > 0) { if (saveFault.isNotEmpty()) { saveFault = {}; logAction ("save_ok", 0, {}); } return; }
+    if (r == 0) return;
+    dirty = true;                                                   // (not saved: tried again on the next look)
+    const juce::String why = "NOT SAVED: " + stateFile().getParentDirectory().getFullPathName() + " CANNOT BE WRITTEN (THE DISK FULL, OR NOT WRITABLE). TRIED AGAIN EVERY FEW SECONDS";
+    if (why != saveFault) { saveFault = why; logAction ("save_failed", 0, {}); }
+}
+
+bool Session::writeApart (const var& root, const std::vector<Snapshot>& lib, const juce::File& f)
+{
+    juce::MemoryOutputStream libText;
+    libText << "[";
+    std::unordered_map<juce::int64, std::pair<var, juce::String>> keep;
+    keep.reserve (lib.size());
+    bool first = true;
+    for (const auto& s : lib)
+    {
+        juce::String t;
+        if (s.kept.isObject())
+        {
+            if (const auto it = savedText.find (s.id); it != savedText.end() && it->second.first.getDynamicObject() == s.kept.getDynamicObject()) t = it->second.second;
+            else t = juce::JSON::toString (s.kept, true);
+            keep[s.id] = { s.kept, t };                 // (held: the object it was made from stays, so nothing else is ever at its address)
+        }
+        else t = juce::JSON::toString (snapToVar (s, engine), true);
+        if (! first) libText << ",\n";
+        first = false;
+        libText << t;
+    }
+    libText << "]";
+    savedText = std::move (keep);
+    juce::String all = juce::JSON::toString (root);
+    all = all.replace ("\"" + juce::String (kLibraryApart) + "\"", libText.toString());
+    f.getParentDirectory().createDirectory();
+    const auto tmp = f.getSiblingFile ("session.tmp");
+    if (tmp.replaceWithText (all) && tmp.moveFileTo (f)) return true;
+    tmp.deleteFile();
+    return false;
 }
 
 // Everything the session file holds, as it stands now (the file is this, written out; a print's
@@ -5912,9 +5982,9 @@ var Session::stateVar (bool withChips)
     root->setProperty ("insertFiles", insf);
 
     juce::Array<var> lib, kn;
-    if (withChips) for (auto& s : library) lib.add (snapToVar (s, engine));
+    if (withChips && ! libraryApart) for (auto& s : library) lib.add (snapToVar (s, engine));
     for (int k = 0; k < 16; ++k) kn.add (knobVarAt (k));
-    if (withChips) root->setProperty ("library", lib);
+    if (withChips) root->setProperty ("library", libraryApart ? var (kLibraryApart) : var (lib));      // (saveSoon: its text put in there)
     root->setProperty ("knobs", kn);
     {
         // the modules kept: the one in the chassis as its knobs stand now, the others as they were left
