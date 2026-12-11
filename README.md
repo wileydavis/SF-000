@@ -2454,9 +2454,9 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   cyan, magenta, as bright as the fader is high. Macros respond at once to the fader; GLIDE is
   for recalls, not for them.
 - **The button under a fader, tapped: that fader's next macro** (the next of its bank that holds
-  one), up at once where the fader stands: what it adds is heard at once. The one that was up is
-  parked where it was left, still adding what it was, until it is up again. A fader with no
-  other macro refuses (a flash).
+  one), up at once where the fader stands: what it adds is heard at once. **The one that was up
+  goes to zero** (the hundred and fifty-third build): what it added is gone at once. A fader with
+  no other macro refuses (a flash).
 - **Held (a fifth of a second): its effect**, in on the next sixteenth (at once with the clock
   stopped) and **cut the moment it is let go**, so a part of a riser is yours to use. The button
   is lit while it plays.

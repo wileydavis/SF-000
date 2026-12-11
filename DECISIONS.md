@@ -7586,6 +7586,14 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        same as before, written the same way (session.tmp, then moved over session.json). Closing the app waits for a save
        under way, then saves as before.
 
+## A macro switched away from goes to zero (Dec 10): the hundred and fifty-third build
+
+840. **You**, Dec 10: "when the keys are used to switch a macro with the fader up, the macor being switched away from should go
+     to zero, and the macro beign switched to hsould immedialetly come in at the fader position." "right now, the [macro] being
+     switched away from stay on"
+     - A tap (the PBF4's key, the screen's, or a slot key on the module's bench): the macro up goes to zero at once, what it
+       added gone; the next comes in at once where the fader stands. (838 had it parked where it was left.)
+
 ## Not verified
 
 - **Macro banks and the held effects (838)** are checked with made-up modules and a tone through the effects; not on

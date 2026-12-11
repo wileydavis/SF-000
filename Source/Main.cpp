@@ -7344,7 +7344,7 @@ static void gridTest (int& bad)
         t += 100; g.service (t);
         const bool switched = ses.bankUp[0] == 2 && ses.knobs[0].name == "THREE" && std::abs (e.target (cx::kSnap + 0) - 0.6f) < 1.0e-6f
                               && std::abs (e.target (cx::lane (clap, 2)) - juce::jlimit (0.0f, 1.0f, clap2 + 0.3f)) < 1.0e-4f
-                              && std::abs (e.target (cx::lane (kick, 2)) - kickUp) < 1.0e-4f
+                              && std::abs (e.target (cx::lane (kick, 2)) - kick2) < 1.0e-4f && kickUp > kick2 + 0.2f     // (the one switched away from: to zero)
                               && g.fedOf (rPerformance, 4).first == stSlot1 + 2;
         press (rPerformance, 40, true); t += 50; g.service (t); press (rPerformance, 40, false);
         const bool round = ses.bankUp[0] == 0 && ses.knobs[0].name == "ONE";
@@ -7358,15 +7358,15 @@ static void gridTest (int& bad)
         const bool fx = e.punch.want[Punch::kTape].load() && g.fedOf (rPerformance, 10).first == stHold;
         press (rPerformance, 42, false);
         const bool cut = ! e.punch.want[Punch::kTape].load() && ses.bankUp[2] == 0;      // (let go after a hold: no tap)
-        // the set, saved and opened again: each fader's bank, which is up, and where a parked one was left (and what it adds)
-        ses.macroToSlot (0, 0); ses.userSet (cx::kSnap + 0, 0.4f); ses.macroToSlot (0, 2);           // (ONE parked at 0.4; THREE up)
+        // the set, saved and opened again: each fader's bank and which is up (one switched away from is at zero)
+        ses.macroToSlot (0, 0); ses.userSet (cx::kSnap + 0, 0.4f); ses.macroToSlot (0, 2);           // (ONE switched away from at 0.4: to zero; THREE up)
         const float kickParked = e.target (cx::lane (kick, 2));
         bool filed = false;
         {
             Engine e2; e2.prepare (48000.0, 256);
             Session s2 (e2, false);
             s2.takeState (ses.stateVar());
-            filed = s2.bankUp[0] == 2 && s2.knobs[0].name == "THREE" && s2.bank[0][0].knob.name == "ONE" && std::abs (s2.bank[0][0].at - 0.4f) < 1.0e-5f
+            filed = s2.bankUp[0] == 2 && s2.knobs[0].name == "THREE" && s2.bank[0][0].knob.name == "ONE" && s2.bank[0][0].at == 0.0f && std::abs (kickParked - kick2) < 1.0e-4f
                     && std::abs (e2.target (cx::lane (kick, 2)) - kickParked) < 1.0e-4f && ! s2.knobs[0].more.contains ("bank");
         }
         ses.userSet (cx::kSnap + 0, 0.0f); ses.macroToSlot (0, 0); ses.userSet (cx::kSnap + 0, 0.0f);
@@ -7391,7 +7391,7 @@ static void gridTest (int& bad)
         ses.selectTarget (1, voice);
         if (! (shut && open && allOpen)) std::printf ("    (shut %d open %d all open %d)\n", (int) shut, (int) open, (int) allOpen);
         check (held && pinned && refusedM && shut && open && allOpen,
-               "the PBF4's buttons: a tap is the fader's next macro, up at once where the fader stands (its colour on the fader), the one before parked still adding what it was, round again to the first; a fader with one macro refuses; "
+               "the PBF4's buttons: a tap is the fader's next macro, up at once where the fader stands (its colour on the fader), the one switched away from to zero, round again to the first; a fader with one macro refuses; "
                "held, the button's effect (TAPE STOP) after a fifth of a second, lit, cut as it is let go and no tap; LIVE INPUT on LEFT shuts CLAP's notes in (unlit) and opens them (LIVE); on MASTER nothing");
     }
     // 17. (the hundred and forty-sixth build) PREVIOUS CUE, NEXT CUE and TAKE CUE on an EN16: the prepared CUE STACK's one
@@ -21340,7 +21340,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 152)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 153)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

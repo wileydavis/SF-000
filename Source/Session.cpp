@@ -4338,9 +4338,11 @@ bool Session::macroToSlot (int f, int s)
     if (f < 0 || f >= kMacroKnobs || s < 0 || s >= kBankSlots || learning == f) return false;
     const int up = bankUp[(size_t) f];
     if (s == up) return true;
-    const float v = engine.target (cx::kSnap + f);
+    // (the hundred and fifty-third build) the macro switched away from goes to zero: what it added is gone at once. "when the
+    // keys are used to switch a macro with the fader up, the macor being switched away from should go to zero, and the
+    // macro beign switched to hsould immedialetly come in at the fader position." (Before it: parked where it was left.)
     auto& was = bank[(size_t) f][(size_t) up];
-    was.knob = knobs[(size_t) f]; was.at = v;                       // (parked where it was left, still adding that)
+    was.knob = knobs[(size_t) f]; was.at = 0.0f;
     knobs[(size_t) f] = bank[(size_t) f][(size_t) s].knob;
     bank[(size_t) f][(size_t) s] = Parked();                       // (it lives on the knob now)
     bankUp[(size_t) f] = s;

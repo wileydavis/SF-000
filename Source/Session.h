@@ -421,8 +421,8 @@ public:
     static bool isStack (int k)         { return k >= kMacroKnobs && k < 16 && ! isCorner (k); }
     // ---- (the hundred and fifty-first build) each macro knob's BANK: up to four macros on each of the PBF4's faders. "per
     // fader macro bank so i can mix and match. and i'd make it so that if a fader is up and the button is pressed, it switches
-    // immediately to the new macro at the fader position." knobs[f] is the macro up; the others are parked, each still adding
-    // what it was adding where it was left (its 'at'), until it is up again. Kept in the set and in each module, as the
+    // immediately to the new macro at the fader position." knobs[f] is the macro up; the others are parked at zero (the
+    // hundred and fifty-third build: switched away from, a macro goes to zero; 'at' is kept in the file, and is 0). Kept in the set and in each module, as the
     // macro knob's "bank" (FORMAT.md).
     static constexpr int kBankSlots = 4;          // ("4 per fader is enough": sixteen in all)
     struct Parked { MacroKnob knob; float at = 0.0f; };
