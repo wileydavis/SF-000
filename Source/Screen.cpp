@@ -9652,6 +9652,39 @@ void Screen::timerCallback()
             if (now != lastStep || run != wasRunning) dirty (seqRect);
         }
         wasRunning = run;
+        // (the hundred and fifty-seventh build) the steps as they are, whatever changed them: the Grid's SEQ (a step, its velocity,
+        // note, octave, a tie, the length), the E16, a take. Drawn at once, not when the playhead next comes by. "The steps on screen
+        // only update when the playhead sweeps passed, so no updated whne not playing and a lag when changing steps or notes. All
+        // sequencer visualrs should be real time with the controls ... On both sequencers."
+        {
+            auto sigOf = [this] (int lane)
+            {
+                const Pattern p = ses.pattern (lane);
+                juce::uint64 h = 1469598103934665603ull;
+                auto mix = [&h] (juce::uint64 v) { h = (h ^ v) * 1099511628211ull; };
+                mix ((juce::uint64) lane); mix ((juce::uint64) p.length); mix ((juce::uint64) (ses.selStep + 1)); mix ((juce::uint64) ses.activeLane);
+                const int len = juce::jlimit (1, kMaxSteps, p.length);
+                for (int i = 0; i < len; ++i)
+                {
+                    const auto& st = p.steps[(size_t) i];
+                    mix ((juce::uint64) (st.on ? 1 : 0) | (juce::uint64) (st.lock ? 2 : 0) | ((juce::uint64) st.ratchet << 2) | ((juce::uint64) st.note << 5) | ((juce::uint64) st.octave << 9));
+                    mix ((juce::uint64) std::lround (st.vel * 1000.0f) | ((juce::uint64) std::lround (st.gate * 1000.0f) << 16));
+                }
+                for (const auto& lk : p.locks) if (lk.step != 255) mix ((juce::uint64) lk.step | ((juce::uint64) lk.ctl << 8));
+                return h;
+            };
+            if (banksOn)
+            {
+                for (int sd = 0; sd < 2; ++sd)
+                {
+                    const int lane = ses.banks[(size_t) sd].target;
+                    if (lane < 0 || lane >= kLanes || seqRects[(size_t) sd].isEmpty()) continue;
+                    if (const auto h = sigOf (lane); h != patSig[(size_t) sd]) { patSig[(size_t) sd] = h; dirty (seqRects[(size_t) sd]); }
+                }
+            }
+            else if (! seqRect.isEmpty())
+                if (const auto h = sigOf (ses.activeLane); h != patSig[2]) { patSig[2] = h; dirty (seqRect); }
+        }
     }
     if (mouseIsDown && drag.kind == hAct && drag.a == aRec && ! drag.fired && recorder != nullptr && recorder->recording()
         && juce::Time::getMillisecondCounter() - drag.t0 > 700)

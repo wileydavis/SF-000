@@ -2434,14 +2434,19 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   are turning waits until they have been still for a fifth of a second. **The lane already chosen,
   tapped: SEQ** (below); tapped again, the knobs.
 - **SEQ** (the hundred and fifty-fifth build; profile revision 6): the bank's EN16 is sixteen
-  steps of its lane, the other EN16 as it was. **A tap lights a step or puts it out**, as it is
-  let go. **A turn is its velocity**, the step's brightness (a dark step turned is only chosen:
+  steps of its lane, the other EN16 as it was. **A tap lights a dark step**, as it is let go; **a
+  tap on a lit step chooses it** (it is never put out by one tap); **two quick taps put it out**
+  (within a third of a second; the hundred and fifty-seventh build), and it goes dark, not chosen,
+  so nothing pulses where it was. **A turn is its velocity**, the step's brightness (a dark step turned is only chosen:
   a nudge in passing lights nothing). **Hold a step and press a later one: a tie**, the held
   step's note over every step to that one (lit steps between are put out, covered); the steps a
-  tie covers are white, and a white step tapped undoes the tie. **A step's colour is its note's
+  tie covers are white; a white step tapped chooses the step the tie begins on, and tapped twice
+  quickly undoes the tie. **A step's colour is its note's
   place in the key**, ROYGBIV: with KEY set, natural minor up from it, the first note red, the
   second orange, ... the seventh violet, and the five notes between them the colours between;
   KEY off, the same from C. A lane that plays no notes is yellow. The step last touched pulses.
+  The screen's steps follow at once, whatever changes them (the Grid, the E16, a take), with the
+  clock running or stopped.
   Running, **the playhead** is a dim red over an empty step and a lit step's full light as it
   passes. **The lane's EF44 encoder turned is the next sixteen steps** (or the ones before), its
   light the page in ROYGBIV (the eighth white). **Held and turned it is the pattern's LENGTH** (the

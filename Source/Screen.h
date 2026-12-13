@@ -222,6 +222,14 @@ public:
     static bool testIsFetchKey (const TestHit& h) { return h.kind == hAct && h.a == aFetch; }
     int testLibStack() const { return inAt(); }
     void testTick() { timerCallback(); }                        // what the 30-a-second timer does
+    // (the hundred and fifty-seventh build) where a lane's steps are drawn (a bank's half, or the one strip); is that much of the
+    // 3D sheet waiting to be printed again
+    juce::Rectangle<float> testSeqArea (int lane) const
+    {
+        if (banksOn) { for (int sd = 0; sd < 2; ++sd) if (ses.banks[(size_t) sd].target == lane) return seqRects[(size_t) sd]; return {}; }
+        return ses.activeLane == lane ? seqRect : juce::Rectangle<float>();
+    }
+    bool testDirtyOver (juce::Rectangle<float> r) const { return stage != nullptr && sheetDirty.intersectsRectangle ((r * stage->sheetScale()).getSmallestIntegerContainer()); }
     void testLowView (bool on) { lowView = on; }                // LOW END up in the EQ's place
     void testCfgScroll (int view) { cfgView = juce::jlimit (0, kCfgViews - 1, view); }       // (which of CONFIG's three views is up)
     int testCfgView() const { return cfgViewShown; }
@@ -1012,6 +1020,7 @@ private:
     // goes to becomes the active lane's.
     void drawSeqHalf (G&, R, int side);
     std::array<int, 2> seqSel { { -1, -1 } }, seqPage { { 0, 0 } }, seqLast { { -2, -2 } };
+    std::array<juce::uint64, 3> patSig {};      // (the hundred and fifty-seventh build) each half's pattern, and the one strip's, as last drawn
     std::array<R, 2> seqRects;
     // (the hundred and forty-fifth build) NOTE REC's and LIVE INPUT's word under each half, and when it changes
     juce::String recStatus (int lane) const;

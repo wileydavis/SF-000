@@ -7509,17 +7509,26 @@ static void gridTest (int& bad)
         const bool tie = steps()[2].on && std::abs (steps()[2].gate - 4.0f) < 1.0e-6f && ! steps()[3].on && ! steps()[5].on
                          && g.fedOf (rBankRight, 3).first == stHue && g.fedOf (rBankRight, 3).second / 8 == 12 && g.fedOf (rBankRight, 5).second / 8 == 12
                          && g.fedOf (rBankRight, 6).first == stOff && g.fedOf (rBankRight, 2).second / 8 == 0;
-        tap (rBankRight, 44);                                                  // a white step: the tie undone
-        const bool untied = steps()[2].on && std::abs (steps()[2].gate - 1.0f) < 1.0e-6f && ! steps()[4].on && g.fedOf (rBankRight, 4).first == stArmed;     // (dark, and chosen: ARMED's pulse)
-        tap (rBankRight, 42);                                                  // (step 3 chosen again for what follows)
-        tap (rBankRight, 42);
-        const bool chosen = steps()[2].on && g.seqChosen (1) == 2;
+        // (the hundred and fifty-seventh build) a tap on a white step chooses the tie's first; two quick taps, the tie undone
+        t += 500; tap (rBankRight, 44);
+        const bool tieChosen = std::abs (steps()[2].gate - 4.0f) < 1.0e-6f && g.seqChosen (1) == 2;
+        tap (rBankRight, 44);                                                  // (the second, at once: the tie undone)
+        const bool untied = tieChosen && steps()[2].on && std::abs (steps()[2].gate - 1.0f) < 1.0e-6f && ! steps()[4].on && g.fedOf (rBankRight, 4).first == stOff;
+        // a lit step tapped: chosen, kept; tapped again later: still kept; two quick taps: out, dark and not pulsing
+        tap (rBankRight, 46);                                                  // (step 7 lit)
+        t += 500; tap (rBankRight, 46); t += 500; tap (rBankRight, 46);
+        const bool kept = steps()[6].on && g.seqChosen (1) == 6;
+        tap (rBankRight, 46);
+        const bool deleted = kept && ! steps()[6].on && g.seqChosen (1) < 0 && g.fedOf (rBankRight, 6).first == stOff;
+        t += 500; tap (rBankRight, 42);                                        // (step 3 chosen again for what follows)
+        const bool chosen = steps()[2].on && g.seqChosen (1) == 2 && deleted;
+        if (! (tieChosen && kept && deleted)) std::printf ("    (tie chosen %d kept %d deleted %d)\n", (int) tieChosen, (int) kept, (int) deleted);
         // the next sixteen
         turn (rMixCenter, 2, 1); g.service (t);
         const bool page2 = g.seqPage (1) == 1 && g.fedOf (rMixCenter, 2) == std::make_pair ((int) stHue, 15);
         tap (rBankRight, 40);
         const bool sixteenth = steps()[16].on && ! steps()[0].on;
-        tap (rBankRight, 40);
+        tap (rBankRight, 40);                                                  // (the second tap at once: out)
         turn (rMixCenter, 2, 1); g.service (t);
         const bool last = g.seqPage (1) == 1;                                  // (two pages: no third)
         turn (rMixCenter, 2, -1); g.service (t);
@@ -7592,7 +7601,7 @@ static void gridTest (int& bad)
                                 (int) on, (int) notYet, (int) lit, (int) louder, (int) darkStays, (int) tie, (int) untied, (int) chosen, (int) page2, (int) sixteenth, (int) last, (int) back,
                                 (int) noteUp, (int) noteUp2, (int) octUp, (int) chromatic, (int) fxHeld, (int) fxCut, (int) r07, (int) moved, (int) out, (int) drum, (int) head, (int) stopped, (int) leftOut);
         check (all, "SEQ: the chosen lane's EF44 knob tapped, its bank's EN16 is its sixteen steps (the EF44 lit the page's colour): a tap lights a step as it is let go, in its note's colour (C red); "
-                    "a turn its velocity, a dark step turned only chosen; a step held and a later one pressed, a tie (the steps it covers white), a white step tapped undoes it; "
+                    "a turn its velocity, a dark step turned only chosen; a step held and a later one pressed, a tie (the steps it covers white), a white step tapped chooses the tie's first, tapped twice undoes it; a lit step tapped is chosen, never deleted; two quick taps delete it, dark and not pulsing; "
                     "the EF44 turned, the next sixteen (orange) and no further; TAPE STOP tapped, the chosen step's next note in the key (KEY A, natural minor: its second, then its third, yellow), no macro switched; "
                     "STUTTER, its octave up; KEY off, a semitone; held, TAPE STOP still the effect; NOTE REC armed on the lane: refused; another lane chosen, SEQ is its, tapped again the knobs; "
                     "KICK's steps yellow; running, the playhead a dim red over an empty step; both EN16s in SEQ, TAPE STOP for the side whose note was touched last (a drum's touched "
@@ -21146,6 +21155,26 @@ static int stageTest()
             restFor (1500);
             check (lenUp && ! has (-11), "a pattern's LENGTH changed from the Grid: its tag up a moment (on its LENGTH key), then gone");
         }
+        {
+            // (the hundred and fifty-seventh build) a pattern changed from outside the screen (the Grid's SEQ, the E16), stopped: its
+            // steps are printed again at once, not when the playhead next comes by
+            e.setRunning (false); restFor (200);
+            const int lane = ses.activeLane;
+            const auto area = sc.testSeqArea (lane);
+            const bool cleanBefore = ! area.isEmpty() && ! sc.testDirtyOver (area);
+            const Pattern was = ses.pattern (lane);
+            Pattern p = was; p.steps[3].on = ! p.steps[3].on; p.steps[3].vel = 0.5f;
+            ses.setPattern (lane, p);
+            sc.testTick();
+            const bool printed = sc.testDirtyOver (area);
+            restFor (200);
+            Pattern q = ses.pattern (lane); q.steps[2].note = (q.steps[2].note + 1) % 12;       // (a note moved: the same)
+            ses.setPattern (lane, q);
+            sc.testTick();
+            const bool noteToo = sc.testDirtyOver (area);
+            ses.setPattern (lane, was); restFor (200);
+            check (cleanBefore && printed && noteToo, "a pattern changed from outside the screen with the clock stopped (a step lit, a note moved): its steps drawn again at once, not when the playhead comes by");
+        }
         check (sc.testFollowing().isEmpty(), "left alone, it goes home");
         // a sequencer's own move: nothing
         const int seq = cx::lane (2, 3);
@@ -21532,7 +21561,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 156)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 157)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

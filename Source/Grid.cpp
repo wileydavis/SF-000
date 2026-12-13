@@ -1007,14 +1007,26 @@ void Grid::seqPress (int r, int e, bool down, int lane)
     }
     if (h.holding == i) h.holding = h.holdingE = -1;
     if (c.turned || c.fired || i >= len) return;
-    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }     // (NOTE REC is taking the lane: R07)
+    // (the hundred and fifty-seventh build) a tap on a lit step chooses it; two taps of it within kDoubleTapMs, the second puts it
+    // out (dark, and not chosen: nothing pulses where it was). A tap on a tie's white step chooses the step it begins on; two, the
+    // tie undone. A dark step tapped lights. "can we require a douple press to delete a step? right now, when you need to select a
+    // step to edit it, it deletes it. but because its flashing selected, you can't tell its deleted"
+    const bool twice = h.lastTap == i && now - h.lastTapAt <= kDoubleTapMs;
+    h.lastTap = i; h.lastTapAt = now;
+    auto choose = [&] (int k) { h.chosen = k; if (lane == ses.activeLane) ses.selStep = k; };
     auto& s = p.steps[(size_t) i];
-    if (s.on) { putOut (p, i, oct); if (ses.lockLane.load() == lane && ses.lockStep == i) ses.lockLane = -1; }
-    else if (const int j = tieOver (p, i); j >= 0) p.steps[(size_t) j].gate = 1.0f;          // (a covered step: the tie undone)
-    else ses.lightStep (lane, s);
+    const int tie = s.on ? -1 : tieOver (p, i);
+    if (! twice && (s.on || tie >= 0)) { choose (s.on ? i : tie); return; }
+    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }     // (NOTE REC is taking the lane: R07)
+    if (s.on)
+    {
+        putOut (p, i, oct);
+        if (ses.lockLane.load() == lane && ses.lockStep == i) ses.lockLane = -1;
+        h.chosen = -1; h.lastTap = -1;
+    }
+    else if (tie >= 0) { p.steps[(size_t) tie].gate = 1.0f; h.chosen = tie; h.lastTap = -1; }     // (the tie undone; its first step stays chosen)
+    else { ses.lightStep (lane, s); choose (i); }
     ses.setPattern (lane, p);
-    h.chosen = i;
-    if (lane == ses.activeLane) ses.selStep = i;
 }
 
 std::pair<int, int> Grid::seqWant (int r, int e, int lane) const

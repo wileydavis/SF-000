@@ -7664,6 +7664,25 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - On an EF44 an encoder's state is lit on its fader's LED and a fader's on its encoder's (profile revision 7). Done in the
        module's script, so a fader's own level still goes to the fader. IDENTIFY lights the control touched, as before.
 
+## SEQ: a double tap deletes; the screen's steps at once (Dec 13): the hundred and fifty-seventh build
+
+846. **You**, Dec 13: "Also, can we require a douple press to delete a step? right now, when you need to select a step to edit
+     it, it deletes it. but because its flashing selected, you can't tell its deleted. so single press to add or select a step.
+     double press rto delete. thougbts?" Then: "build it"
+     - A tap on a dark step lights it and chooses it; on a lit step, chooses it, never deletes it. Two taps of a step within
+       0.35 s put it out, and it is then dark and not chosen, so nothing pulses there.
+     - A tap on a tie's white step chooses the step the tie begins on (the note keys and a turn are for it); two quick taps
+       undo the tie.
+     - *Mine:* 0.35 s for the double tap. The mouse on the screen keeps its own way (a tap chooses, a second tap puts out).
+
+847. **You**, Dec 13: "Bug on sequencer. The steps on screen only update when the playhead sweeps passed, so no updated whne not
+     playing and a lag when changing steps or notes. All sequencer visualrs should be real time with the controls (note,
+     octave, velocity, tie, etc.) IOn both sequencers."
+     - The screen drew a lane's steps again only when the mouse changed them or the playhead moved. Now every tick it compares
+       each shown lane's steps (lit, velocity, note, octave, gate and ties, hits, locks, the length, the step chosen) with
+       what it last drew, and draws them again when anything differs: both halves of THE BANKS, and the one strip.
+     - The rename to 7forty7 waits: there is no mirrored 7 to type, and you said to skip it for now.
+
 ## Not verified
 
 - **SEQ and revision 6 (842)** are checked with made-up modules and both stand-in runtimes; not on yours. The colours between
