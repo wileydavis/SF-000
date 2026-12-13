@@ -2414,6 +2414,10 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
 - **The PBF4's four pots are where they stand** (profile revision 3). They are never picked up:
   a turn is its stack knob at once, and when the PBF4 connects (and when another module goes in
   the chassis) the knobs are set to where the pots are.
+- **On an EF44 the lights are swapped** (profile revision 7): an encoder's light is on its fader's
+  LED, and a fader's on its encoder's. The encoders' lights say the most, and from where the rig is
+  played the knob hides its own LED; a fader's place is seen on its cap. Below, an encoder's light
+  means the one now shown on its fader.
 - **The lights** (profile revision 3; GLIDE steady green from revision 4): every light is a brightness of red; **amber** is a lane
   chosen (either bank, MASTER too, and IDENTIFY's control); **green** is a control whose sound is
   gliding: an EN16 encoder's knob, a mixer's fader (the hundred and forty-eighth build), or a
@@ -2439,12 +2443,16 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   second orange, ... the seventh violet, and the five notes between them the colours between;
   KEY off, the same from C. A lane that plays no notes is yellow. The step last touched pulses.
   Running, **the playhead** is a dim red over an empty step and a lit step's full light as it
-  passes. **The lane's EF44 encoder turned is the next sixteen steps** (or the ones before; held
-  and turned, still SEND B), its light the page in ROYGBIV (the eighth white). Choose another lane
+  passes. **The lane's EF44 encoder turned is the next sixteen steps** (or the ones before), its
+  light the page in ROYGBIV (the eighth white). **Held and turned it is the pattern's LENGTH** (the
+  hundred and fifty-sixth build), a step a detent (faster, more), and its tag comes up on the stage
+  as a knob's does (on the lane's LENGTH key, or at the foot of the window); the mouse on LENGTH
+  brings up the same tag. Choose another lane
   of the bank and SEQ is its. While NOTE REC has the lane armed or taking, a step changed is
-  refused (a flash, and RECORDING on the screen). On the PBF4, **TAPE STOP tapped is the chosen
-  step's note up** through the key's notes (KEY off: a semitone), round from the top; **STUTTER
-  tapped its octave up**, round from 5. Their faders' macros are not switched while a bank is in
+  refused (a flash, and RECORDING on the screen). Both EN16s can be in SEQ at once, a lane of each
+  side. On the PBF4, **TAPE STOP tapped is the chosen step's note up** through the key's notes (KEY off: a semitone), round from the top; **STUTTER
+  tapped its octave up**, round from 5: on the side where a step of a lane that plays notes was
+  touched last (a drum's step touched since changes nothing), either if only one has notes. Their faders' macros are not switched while a bank is in
   SEQ; held, both are still their effects.
 - **An EN16** plays its bank's lane: the lane's twelve panel knobs in their places, then SEND B,
   LOW, MID, HIGH. SEND B, LOW and MID held down and turned are the lane's three inserts' MIX. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the

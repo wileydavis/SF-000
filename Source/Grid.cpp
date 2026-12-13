@@ -517,11 +517,23 @@ void Grid::mixTurn (int r, int e, int delta)
     const int target = faderTarget (r * 4 + e);
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     if (c.down) c.turned = true;
-    // (the hundred and fifty-fifth build) the lane its bank's EN16 is the steps of: a turn is the next sixteen, or the ones before
-    // (held and turned, SEND B as ever)
-    if (! c.down && target >= 0 && target < kLanes)
+    // (the hundred and fifty-fifth build) the lane its bank's EN16 is the steps of: a turn is the next sixteen, or the ones before.
+    // (The hundred and fifty-sixth) held and turned, its LENGTH, a step a detent (faster, more), its tag on the stage. "Can we make
+    // the EF44 knob have a press while turning to set the sequence length. Also pop up a HUD for this"
+    if (target >= 0 && target < kLanes)
         if (const int b = Session::bankOf (target); b >= 0 && seqLane (b) == target)
         {
+            if (c.down)
+            {
+                if (ses.laneRecHeld (target)) { ses.recRefused (target); refused (r, e); return; }
+                Pattern p = ses.pattern (target);
+                const int n = juce::jlimit (1, kMaxSteps, p.length + stepAcc (c, delta));
+                ses.lengthBy (target);
+                if (n == p.length) { refused (r, e); return; }
+                p.length = n;
+                ses.setPattern (target, p);
+                return;
+            }
             const int pages = (juce::jlimit (1, kMaxSteps, ses.pattern (target).length) + 15) / 16;
             auto& h = hands[(size_t) b];
             const int was = juce::jmin (h.page, pages - 1);
@@ -555,7 +567,7 @@ void Grid::mixPress (int r, int e, bool down)
     letGoHolds (b == 0 ? rBankLeft : rBankRight);       // (what its EN16 held, FILL, NOTE REC going round, FINE: let go)
     h.seq = ! h.seq;
     h.holding = h.holdingE = -1;
-    if (h.seq) seqBank = b;
+    if (h.seq && engine.lanePlaysNotes (target)) seqBank = b;
 }
 
 float Grid::absValue (int r, int e) const
@@ -946,7 +958,8 @@ void Grid::seqTurn (int r, int e, int delta, int lane)
     const int len = juce::jlimit (1, kMaxSteps, p.length);
     const int i = juce::jmin (h.page, (len + 15) / 16 - 1) * 16 + e;
     if (i >= len) { refused (r, e); return; }
-    h.chosen = i; seqBank = b;
+    h.chosen = i;
+    if (engine.lanePlaysNotes (lane)) seqBank = b;          // (the PBF4's note and octave: the side a note was last touched on)
     auto& s = p.steps[(size_t) i];
     if (! s.on) return;                             // (a dark step: chosen; a turn in passing does not light it)
     if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }
@@ -968,7 +981,7 @@ void Grid::seqPress (int r, int e, bool down, int lane)
     const int oct = lanes()[(size_t) lane].octave;
     if (down)
     {
-        seqBank = b;
+        if (engine.lanePlaysNotes (lane)) seqBank = b;      // (the PBF4's note and octave: the side a note was last touched on)
         if (i >= len) { refused (r, e); c.fired = true; return; }
         if (h.holding >= 0 && h.holding != i)
         {
@@ -1026,9 +1039,13 @@ std::pair<int, int> Grid::seqWant (int r, int e, int lane) const
 
 int Grid::seqCycle (int f)
 {
-    int b = seqBank >= 0 && seqLane (seqBank) >= 0 ? seqBank : -1;
-    for (int k = 0; b < 0 && k < Session::kBanks; ++k) if (seqLane (k) >= 0) b = k;
-    if (b < 0) return 0;
+    // (the hundred and fifty-sixth build) the side whose step on a lane of notes was touched last; failing that, either side in SEQ
+    // on a lane of notes. "Sometimes the note and octave keys don't work ... Ideally with two sequencers open, the note/octqve keys
+    // apply to whchiver side and note was last made active"
+    auto ofNotes = [this] (int k) { const int l = seqLane (k); return l >= 0 && engine.lanePlaysNotes (l); };
+    int b = seqBank >= 0 && ofNotes (seqBank) ? seqBank : -1;
+    for (int k = 0; b < 0 && k < Session::kBanks; ++k) if (ofNotes (k)) b = k;
+    if (b < 0) { for (int k = 0; k < Session::kBanks; ++k) if (seqLane (k) >= 0) return -1; return 0; }     // (SEQ on drums only: refused)
     const int lane = seqLane (b);
     const int i = hands[(size_t) b].chosen;
     Pattern p = ses.pattern (lane);

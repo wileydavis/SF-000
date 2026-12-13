@@ -7566,8 +7566,25 @@ static void gridTest (int& bad)
         const bool head = at == 1 ? g.fedOf (rBankLeft, 1).second % 8 == 7 : g.fedOf (rBankLeft, at) == std::make_pair ((int) stLevel, 12);
         e.setRunning (false); g.service (t);
         const bool stopped = g.fedOf (rBankLeft, at == 1 ? 0 : at).first == stOff && g.fedOf (rBankLeft, 1).second % 8 < 7;
+        // (the hundred and fifty-sixth build) both in SEQ: the PBF4's note key is for the side whose note was touched last, a drum's
+        // step touched since or not; the EF44 held and turned is the lane's LENGTH (its tag up), let go no tap
+        t += 300; tap (rMixCenter, 42); t += 300; g.service (t); tap (rMixCenter, 42);       // (BASS chosen, then SEQ)
+        const bool bothOn = g.seqLane (0) == kick && g.seqLane (1) == bassL;
+        turn (rBankRight, 2, 1); g.service (t);                                // (BASS's step 3, touched)
+        tap (rBankLeft, 43);                                                   // (then a drum's)
+        const int n0 = steps()[2].note;
+        tapPerf (42);
+        const bool followsNote = steps()[2].note == (n0 + 1) % 12 && ses.pattern (kick).steps[3].on;
+        ses.lenLane = -1;
+        const int len0 = ses.pattern (bassL).length;
+        press (rMixCenter, 42, true); t += 200; turn (rMixCenter, 2, 1); g.service (t);
+        const bool longer = ses.pattern (bassL).length == len0 + 1 && ses.lenLane.load() == bassL;
+        t += 200; turn (rMixCenter, 2, -1); press (rMixCenter, 42, false); g.service (t);
+        const bool length = longer && ses.pattern (bassL).length == len0 && g.seqLane (1) == bassL && g.seqPage (1) == 0;
+        if (! (bothOn && followsNote && length)) std::printf ("    (both %d follows %d longer %d length %d)\n", (int) bothOn, (int) followsNote, (int) longer, (int) length);
+        tap (rMixCenter, 42);
         tap (rMixLeft, 40);
-        const bool leftOut = g.seqLane (0) < 0;
+        const bool leftOut = g.seqLane (0) < 0 && g.seqLane (1) < 0 && bothOn && followsNote && length;
         ses.setPattern (bassL, bass0); ses.setPattern (kick, kick0); ses.setPattern (leadL, lead0);
         const bool all = on && notYet && lit && louder && darkStays && tie && untied && chosen && page2 && sixteenth && last && back && noteUp && noteUp2 && octUp
                          && chromatic && fxHeld && fxCut && r07 && moved && out && drum && head && stopped && leftOut;
@@ -7578,7 +7595,8 @@ static void gridTest (int& bad)
                     "a turn its velocity, a dark step turned only chosen; a step held and a later one pressed, a tie (the steps it covers white), a white step tapped undoes it; "
                     "the EF44 turned, the next sixteen (orange) and no further; TAPE STOP tapped, the chosen step's next note in the key (KEY A, natural minor: its second, then its third, yellow), no macro switched; "
                     "STUTTER, its octave up; KEY off, a semitone; held, TAPE STOP still the effect; NOTE REC armed on the lane: refused; another lane chosen, SEQ is its, tapped again the knobs; "
-                    "KICK's steps yellow; running, the playhead a dim red over an empty step");
+                    "KICK's steps yellow; running, the playhead a dim red over an empty step; both EN16s in SEQ, TAPE STOP for the side whose note was touched last (a drum's touched "
+                    "since); the EF44 held and turned, the lane's LENGTH a step a detent, its tag up, let go no tap");
     }
     // 20. (profile revision 3) feedback paced: no more than two modules sent a frame a service, none more often than every 60 ms;
     //     all of them reached within a few services
@@ -21120,6 +21138,14 @@ static int stageTest()
         restFor (std::max (100, 1700 - (int) (juce::Time::getMillisecondCounter() - movedAt)));
         check (! sc.testFollowing().isEmpty() && knobTags().empty(), "the tag goes; the eye stays a moment longer");
         restFor (1500);
+        {
+            // (the hundred and fifty-sixth build) a pattern's LENGTH from the Grid (the EF44 held and turned in SEQ): its tag, for a moment
+            auto has = [&] (int id) { for (int tg : sc.testTags()) if (tg == id) return true; return false; };
+            ses.lengthBy (ses.activeLane); sc.testTick(); sc.testTick();
+            const bool lenUp = has (-11);
+            restFor (1500);
+            check (lenUp && ! has (-11), "a pattern's LENGTH changed from the Grid: its tag up a moment (on its LENGTH key), then gone");
+        }
         check (sc.testFollowing().isEmpty(), "left alone, it goes home");
         // a sequencer's own move: nothing
         const int seq = cx::lane (2, 3);
@@ -21506,7 +21532,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 155)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 156)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

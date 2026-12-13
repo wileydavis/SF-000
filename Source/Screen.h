@@ -908,6 +908,7 @@ private:
     // the value tag of a CONFIG control in the hand, as the panel's knobs have theirs
     juce::String tagParam; R tagAt;
     juce::Image setupTagPicture (const juce::String& id);
+    juce::Image lengthTagPicture (int lane);           // (the hundred and fifty-sixth build) a pattern's LENGTH, as a knob's tag
     struct MenuLook : juce::LookAndFeel_V4 { juce::Font font { juce::FontOptions (15.0f) }; juce::Font getPopupMenuFont() override { return font; } };
     MenuLook menuLook;
     int cfgMenuClosed = -1;             // (the one a press just put away, so its own plate's press does not open it again)

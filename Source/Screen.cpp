@@ -1791,7 +1791,7 @@ void Screen::drawSeqHalf (G& g, R r, int side)
     const float ky = y0 + 36;
     knob (g, x0 + 18, ky + 15, 30, (float) len / 128.0f, Kind::Knob, 0, col::lit);
     if (vis (g, R (x0, ky + 32, 40, 14))) textRaw (g, String (len), R (x0, ky + 32, 36, 14), fNote, tone (col::black));
-    hit (R (x0, ky - 2, 36, 34), hLen, 0, 0);
+    hit (R (x0, ky - 2, 36, 34), hLen, l, 0);          // (a: its lane, for its tag: showTags)
     {
         static const char* const labels[5] = { "<", ">", "RAT", "NOTE", "OCT" };
         static const int acts[5] = { aNudgeL, aNudgeR, aRatchet, aNote, aOctave };
@@ -2685,6 +2685,41 @@ juce::Image Screen::setupTagPicture (const String& id)
         g.setColour (Colour (0x30D8D3C8)); g.fillRoundedRectangle (track, 1.5f);
         const float lo = kind == Kind::Bipolar ? std::min (v, 0.5f) : 0.0f, hi = kind == Kind::Bipolar ? std::max (v, 0.5f) : v;
         g.setColour (accent); g.fillRoundedRectangle (R (track.getX() + track.getWidth() * lo, track.getY(), std::max (2.0f, track.getWidth() * (hi - lo)), 3.0f), 1.5f);
+    }
+    pic.key = key; pic.image = img; pic.stamp = ++tagStamp;
+    return img;
+}
+
+// (the hundred and fifty-sixth build) a pattern's LENGTH, as a knob's tag: the steps, its lane, how many pages of sixteen
+juce::Image Screen::lengthTagPicture (int lane)
+{
+    const int len = juce::jlimit (1, kMaxSteps, ses.pattern (lane).length);
+    const String label = "LENGTH", value = String (len);
+    const int pages = (len + 15) / 16;
+    const String where = String (lanes()[(size_t) lane].name).toUpperCase() + "  " + String (pages) + (pages == 1 ? " PAGE" : " PAGES") + " OF 16";
+    const String key = "len|" + where + "|" + value;
+    auto& pic = tagPics[-11];
+    if (pic.key == key && pic.image.isValid()) return pic.image;
+    const float s = stage != nullptr ? stage->tagScale() : 2.0f;
+    const float wide = std::max (150.0f, std::max (tw (fLbl, label) + tw (fRead, value) + 44.0f, tw (fNote, where) + 24.0f)), tall = 58.0f;
+    juce::Image img (juce::Image::ARGB, juce::roundToInt (wide * s), juce::roundToInt (tall * s), true, juce::SoftwareImageType());
+    {
+        G g (img);
+        g.addTransform (juce::AffineTransform::scale (s));
+        const R b (0.5f, 0.5f, wide - 1.0f, tall - 1.0f);
+        const Colour accent = col::lit;
+        g.setColour (Colour (0xee0D0E0E)); g.fillRoundedRectangle (b, 4.0f);
+        g.setColour (Colour (0x38D8D3C8)); g.drawRoundedRectangle (b, 4.0f, 1.0f);
+        g.setColour (accent); g.fillRoundedRectangle (R (0.5f, 0.5f, wide - 1.0f, 2.5f), 1.2f);
+        g.setColour (night::ink); g.setFont (fLbl); g.drawText (label, R (11, 9, wide - 22, 16), juce::Justification::centredLeft, false);
+        g.setColour (night::dim); g.setFont (fNote.withHeight (11.5f)); g.drawText (where, R (11, 26, wide - 22, 13), juce::Justification::centredLeft, false);
+        g.setColour (accent); g.setFont (fRead.withHeight (24.0f)); g.drawText (value, R (11, 7, wide - 22, 30), juce::Justification::centredRight, false);
+        // the track: the length of 128, with a post at each sixteen
+        const R track (11, tall - 12.0f, wide - 22, 3.0f);
+        g.setColour (Colour (0x30D8D3C8)); g.fillRoundedRectangle (track, 1.5f);
+        g.setColour (accent); g.fillRoundedRectangle (R (track.getX(), track.getY(), std::max (2.0f, track.getWidth() * (float) len / (float) kMaxSteps), 3.0f), 1.5f);
+        g.setColour (night::dim);
+        for (int k = 1; k < kMaxSteps / 16; ++k) g.fillRect (R (track.getX() + track.getWidth() * (float) (k * 16) / (float) kMaxSteps - 0.5f, track.getY() - 2.0f, 1.0f, 7.0f));
     }
     pic.key = key; pic.image = img; pic.stamp = ++tagStamp;
     return img;
@@ -4326,7 +4361,7 @@ void Screen::drawSequencer (G& g, R r)
     // pattern keys, then step keys
     knob (g, x0 + 28, ky + 20, 40, (float) len / 128.0f, Kind::Knob, 0, col::lit);
     legend (g, x0 + 28, ky + 45, "LENGTH");
-    hit (R (x0 + 4, ky - 2, 48, 44), hLen, 0, 0);
+    hit (R (x0 + 4, ky - 2, 48, 44), hLen, l, 0);      // (a: its lane, for its tag: showTags)
     actKey (g, aNudgeL, x0 + 58, ky, 56, "< NUDGE", col::yellow, 5);
     actKey (g, aNudgeR, x0 + 116, ky, 56, "NUDGE >", col::yellow, 5);
     actKey (g, aRatchet, x0 + 184, ky, 56, "RATCHET", col::yellow, 5);
@@ -9119,6 +9154,32 @@ void Screen::showTags()
         sig << "cfg:" << (int) t.stamp << ":" << juce::roundToInt (t.x) << "," << juce::roundToInt (t.y) << " ";
         out.push_back (std::move (t));
         if (moved.size() > 2) moved.resize (2);
+    }
+    // (the hundred and fifty-sixth build) a pattern's LENGTH in the hand, or changed from the Grid (the EF44 held and turned in SEQ):
+    // its tag, on its lane's LENGTH key if one is drawn, else at the foot of the window
+    {
+        int lane = mouseIsDown && drag.kind == hLen ? drag.lane : -1;
+        if (const int gl = ses.lenLane.load(); lane < 0 && gl >= 0 && now - ses.lenAt.load() < 1300u) lane = gl;
+        if (lane >= 0 && lane < kLanes)
+        {
+            Stage::Tag t;
+            t.id = 91;
+            t.image = lengthTagPicture (lane);
+            t.stamp = tagPics[-11].stamp;
+            const Hit* at = nullptr;
+            for (const auto& h : hits) if (h.kind == hLen && h.a == lane) at = &h;
+            if (at != nullptr)
+            {
+                t.x = at->r.getCentreX(); t.y = at->r.getCentreY();
+                t.height = stage->heightAt (t.x, t.y);
+                t.reach = 13.65f;
+            }
+            else { t.place = Stage::Tag::fixed; t.px = { (float) getWidth() * 0.5f, (float) getHeight() - 76.0f }; }
+            sig << "len:" << (int) t.stamp << ":" << juce::roundToInt (t.x) << "," << juce::roundToInt (t.y) << " ";
+            tagsUp.push_back (-11);
+            out.push_back (std::move (t));
+            if (moved.size() > 2) moved.resize (2);
+        }
     }
     for (const auto& m : moved)
     {

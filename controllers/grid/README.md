@@ -76,6 +76,17 @@ were lost too, and the modules took SF-000 for gone. Revision 3:
 5. **The lights**: red at a brightness for everything; amber a lane chosen (and IDENTIFY's);
    green a glide.
 
+## Profile revision 7 (Dec 13): an EF44's lights swapped
+
+On an EF44 an encoder's state lights its fader's LED, and a fader's lights its encoder's (SF-000's
+hundred and fifty-sixth build): the encoders' lights say the most (the lane chosen, SEQ's page, a
+send's level) and the knob hides its own LED from where it is played, while a fader's place is seen
+on its cap. Only the LED moves: a fader's level still goes to the fader (its ghost for the twin).
+IDENTIFY is its own profile and lights the control touched, as before. The EN16s and the PBF4 are
+as they were.
+
+Load the six from `commissioned/` again: SF-000 refuses revision 6.
+
 ## Profile revision 6 (Dec 13): ROYGBIV, and SEQ's colours
 
 Where a colour is a place, it is ROYGBIV (red, orange, yellow, green, blue, indigo, violet), so a

@@ -335,8 +335,10 @@ def sc_feedback():
     s = Sc("SF-000 feedback", "A known FEEDBACK frame paints LEDs; stale, wrong-session, wrong-role and broken frames change nothing.")
     handshake(s)
     s.host(20, "MIX_LEFT", "FEEDBACK", W.feedback_payload([(0, "SEL LEFT", 0), (1, "LEVEL", 64), (4, "LEVEL", 127)]))
-    s.step(20, "expect_led", role="MIX_LEFT", element=0, layer=1, r=255, g=140, b=0, value=255)
-    s.step(20, "expect_led", role="MIX_LEFT", element=1, layer=1, r=255, g=0, b=0, value=128)
+    # (revision 7) an EF44's encoder lights its fader's LED (element 0's state on LED 4), and a fader its encoder's
+    s.step(20, "expect_led", role="MIX_LEFT", element=4, layer=1, r=255, g=140, b=0, value=255)
+    s.step(20, "expect_led", role="MIX_LEFT", element=5, layer=1, r=255, g=0, b=0, value=128)
+    s.step(20, "expect_led", role="MIX_LEFT", element=0, layer=1, r=255, g=0, b=0, value=254)
     s.step(20, "expect_control", role="MIX_LEFT", element=4, feedback=1, physical=round(pos(10), 9))
     s.host(21, "MIX_LEFT", "FEEDBACK", W.feedback_payload([(0, "FAULT", 0)]), seq=1)                 # stale
     s.host(22, "MIX_LEFT", "FEEDBACK", W.feedback_payload([(0, "FAULT", 0)]), seq=50, session=999)   # wrong session
@@ -344,8 +346,8 @@ def sc_feedback():
     bad[-2] = (bad[-2] + 1) & 127
     s.step(23, "receive", role="MIX_LEFT", bytes=bad)                                                    # bad check
     s.host(24, "MIX_CENTER", "FEEDBACK", W.feedback_payload([(0, "FAULT", 0)]), session=SESSION["MIX_LEFT"], seq=70)  # MIX_CENTER's role, MIX_LEFT's session
-    s.step(25, "expect_led", role="MIX_LEFT", element=0, layer=1, r=255, g=140, b=0, value=255)
-    s.step(25, "expect_led", role="MIX_CENTER", element=0, layer=1, r=0, g=0, b=0)
+    s.step(25, "expect_led", role="MIX_LEFT", element=4, layer=1, r=255, g=140, b=0, value=255)
+    s.step(25, "expect_led", role="MIX_CENTER", element=4, layer=1, r=0, g=0, b=0)
     s.host(30, "BANK_RIGHT", "FEEDBACK", W.feedback_payload([(15, "ARMED", 0), (8, "UNAVAILABLE", 0)]))
     s.step(30, "expect_led", role="BANK_RIGHT", element=15, layer=1, r=255, g=0, b=0)
     s.step(30, "expect_led", role="BANK_RIGHT", element=8, layer=1, r=30, g=0, b=0, value=255)
@@ -502,6 +504,8 @@ def labels():
         o.append("## %s (%s, channel %d)" % (r["role"], r["module"], r["channel"]))
         o.append("")
         if r["module"] == "EF44":
+            o.append("Revision 7: an encoder's light is on its fader's LED, and a fader's on its encoder's.")
+            o.append("")
             o.append("| Element | Turn | Press | Held and turned |")
             o.append("|---|---|---|---|")
             for i, k in enumerate(r["faders"]):
@@ -509,7 +513,7 @@ def labels():
                 if f[k] == "MASTER":
                     o.append("| %d encoder | DUB return LEVEL | select MASTER (RIGHT) | SPACE return LEVEL |" % i)
                 else:
-                    o.append("| %d encoder | %s SEND A / DUB (SEQ: its page of sixteen steps) | select %s (%s); chosen already, a tap: SEQ | SEND B / SPACE |" % (i, t, t, "LEFT" if k < 6 else "RIGHT"))
+                    o.append("| %d encoder | %s SEND A / DUB (SEQ: its page of sixteen steps) | select %s (%s); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |" % (i, t, t, "LEFT" if k < 6 else "RIGHT"))
             for i, k in enumerate(r["faders"]):
                 t = f[k].upper().replace("_", " ")
                 o.append("| %d fader | %s | | |" % (i + 4, "MASTER output" if f[k] == "MASTER" else t + " level"))

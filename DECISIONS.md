@@ -7643,6 +7643,27 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        encoders said so; the PBF4's pots and faders wrote their value without saying it was a controller's hand. Now they
        do, and the tag comes up as for the mouse.
 
+## SEQ's note keys by side, its LENGTH on the EF44; the EF44's lights swapped (Dec 13): the hundred and fifty-sixth build (revision 7)
+
+844. **You**, Dec 13: "Works really well. couple of bugs and features: 1. The left bank has the correct colortion but the right
+     bank lights are always red, no yellow. 2. Sometimes the note and octave keys don't work. I think because its not always
+     applying to the right bank. Ideally with two sequencers open, the note/octqve keys apply to whchiver side and note was last
+     made active. 3. Can we make the EF44 knob have a press while turning to set the sequence length. Also pop up a HUD for this
+     similar to the other parameter HUDs."
+     - 1: a step's colour is its note's place in the key, and a new step is the key's own note, red. So a lane of notes whose
+       notes had not been moved was all red; yellow is the key's third. With 2 the keys move them. No change to the colours.
+     - 2: the keys went to the side touched last, a drum's step too, and on drums they refused. Now they go to the side where a
+       step of a lane that plays notes was touched last; a drum's step touched since changes nothing.
+     - 3: in SEQ, the lane's EF44 encoder held and turned is its LENGTH, a step a detent (faster, more), and its tag comes up on
+       the stage, on the lane's LENGTH key or at the foot of the window. *Mine:* only in SEQ; out of it, held and turned is still
+       SEND B. The mouse on LENGTH brings up the same tag.
+
+845. **You**, Dec 13: "Also, I'd like to swap functionality with the EF44 knob lights and the fader lights. The knob lights give me
+     the most information, but I can't see them from the position I perform in because the knob blocks them. I can see the
+     fader lights just fine though, so I'd like the knob lights to move to the fader lights and vive versa."
+     - On an EF44 an encoder's state is lit on its fader's LED and a fader's on its encoder's (profile revision 7). Done in the
+       module's script, so a fader's own level still goes to the fader. IDENTIFY lights the control touched, as before.
+
 ## Not verified
 
 - **SEQ and revision 6 (842)** are checked with made-up modules and both stand-in runtimes; not on yours. The colours between

@@ -4,12 +4,14 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 ## MIX_LEFT (EF44, channel 1)
 
+Revision 7: an encoder's light is on its fader's LED, and a fader's on its encoder's.
+
 | Element | Turn | Press | Held and turned |
 |---|---|---|---|
-| 0 encoder | KICK SEND A / DUB (SEQ: its page of sixteen steps) | select KICK (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 1 encoder | RUMBLE SEND A / DUB (SEQ: its page of sixteen steps) | select RUMBLE (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 2 encoder | CLOSED HAT SEND A / DUB (SEQ: its page of sixteen steps) | select CLOSED HAT (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 3 encoder | OPEN HAT SEND A / DUB (SEQ: its page of sixteen steps) | select OPEN HAT (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 0 encoder | KICK SEND A / DUB (SEQ: its page of sixteen steps) | select KICK (LEFT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 1 encoder | RUMBLE SEND A / DUB (SEQ: its page of sixteen steps) | select RUMBLE (LEFT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 2 encoder | CLOSED HAT SEND A / DUB (SEQ: its page of sixteen steps) | select CLOSED HAT (LEFT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 3 encoder | OPEN HAT SEND A / DUB (SEQ: its page of sixteen steps) | select OPEN HAT (LEFT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
 | 4 fader | KICK level | | |
 | 5 fader | RUMBLE level | | |
 | 6 fader | CLOSED HAT level | | |
@@ -17,12 +19,14 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 ## MIX_CENTER (EF44, channel 2)
 
+Revision 7: an encoder's light is on its fader's LED, and a fader's on its encoder's.
+
 | Element | Turn | Press | Held and turned |
 |---|---|---|---|
-| 0 encoder | CLAP SEND A / DUB (SEQ: its page of sixteen steps) | select CLAP (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 1 encoder | PERC SEND A / DUB (SEQ: its page of sixteen steps) | select PERC (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 2 encoder | BASS SEND A / DUB (SEQ: its page of sixteen steps) | select BASS (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 3 encoder | LEAD SEND A / DUB (SEQ: its page of sixteen steps) | select LEAD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 0 encoder | CLAP SEND A / DUB (SEQ: its page of sixteen steps) | select CLAP (LEFT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 1 encoder | PERC SEND A / DUB (SEQ: its page of sixteen steps) | select PERC (LEFT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 2 encoder | BASS SEND A / DUB (SEQ: its page of sixteen steps) | select BASS (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 3 encoder | LEAD SEND A / DUB (SEQ: its page of sixteen steps) | select LEAD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
 | 4 fader | CLAP level | | |
 | 5 fader | PERC level | | |
 | 6 fader | BASS level | | |
@@ -30,11 +34,13 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 ## MIX_RIGHT (EF44, channel 3)
 
+Revision 7: an encoder's light is on its fader's LED, and a fader's on its encoder's.
+
 | Element | Turn | Press | Held and turned |
 |---|---|---|---|
-| 0 encoder | CHORD SEND A / DUB (SEQ: its page of sixteen steps) | select CHORD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 1 encoder | PAD SEND A / DUB (SEQ: its page of sixteen steps) | select PAD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
-| 2 encoder | VOICE SEND A / DUB (SEQ: its page of sixteen steps) | select VOICE (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 0 encoder | CHORD SEND A / DUB (SEQ: its page of sixteen steps) | select CHORD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 1 encoder | PAD SEND A / DUB (SEQ: its page of sixteen steps) | select PAD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
+| 2 encoder | VOICE SEND A / DUB (SEQ: its page of sixteen steps) | select VOICE (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE (SEQ: the pattern's LENGTH) |
 | 3 encoder | DUB return LEVEL | select MASTER (RIGHT) | SPACE return LEVEL |
 | 4 fader | CHORD level | | |
 | 5 fader | PAD level | | |

@@ -230,14 +230,15 @@ end
 for role=0,5 do
   local mod=role<3 and 0 or (role==4 and 2 or 1)
   local d=device(mod,false)
+  local L0=mod==0 and 4 or 0      -- (revision 7) an EF44's encoder 1 is lit on its fader's LED
   local sf=moduleAt(d,helperDir,"sf000")
-  d:invoke(sf.init,d.system,role,mod,instance,6,profileHash)
+  d:invoke(sf.init,d.system,role,mod,instance,7,profileHash)
   check(d.timer[d.n]==500,"System timer armed at physical-control count")
   check(d.rx[1]==3,"SysEx RX armed")
   check(#d.sent==1 and d.sent[1][6]==1,"initial HELLO")
   local h=d.sent[1]
   check(decodeSeven(h,14,5)==instance,"HELLO instance exact")
-  check(h[19]==6,"HELLO profile revision 6")
+  check(h[19]==7,"HELLO profile revision 7")
   check(decodeSeven(h,20,4)==profileHash,"HELLO hash exact")
   check(h[24]==mod and h[25]==0 and h[26]==2 and h[27]==62 and h[28]==65,"HELLO topology fields")
   d:receive(frame(65,role,session,1,seven(instance,5)))
@@ -271,21 +272,26 @@ for role=0,5 do
   check(sf.state().led[d.n-1]==7,"FEEDBACK reaches last physical control")
   -- (revision 4) GLIDE: steady green; a pulse (ARMED) sent again while it runs is not begun again
   d:receive(frame(67,role,session,3,{1,0,18,40}))
-  local la=d.leds[0][1]
+  local la=d.leds[L0][1]
   check(sf.state().led[0]==18 and la.rate==0 and la.color[1]==0 and la.color[2]==255,"GLIDE is a steady green (revision 4)")
   d:receive(frame(67,role,session,4,{1,0,8,0}))
-  local armedPhase=d.leds[0][1].phase
-  d.leds[0][1].phase=77
+  local armedPhase=d.leds[L0][1].phase
+  d.leds[L0][1].phase=77
   d:receive(frame(67,role,session,5,{1,0,8,0}))
-  check(d.leds[0][1].phase==77 and armedPhase==0,"a pulse sent again while it runs is not begun again (revision 4)")
+  check(d.leds[L0][1].phase==77 and armedPhase==0,"a pulse sent again while it runs is not begun again (revision 4)")
   -- (revision 6) HUE: the level is a colour and a brightness; HUE PULSING begins again when its level changes
   d:receive(frame(67,role,session,6,{1,0,23,3*8+7}))
-  check(equal(d.leds[0][1].color,{0,255,0}) and d.leds[0][1].rate==0 and d.leds[0][1].phase==30+7*32,"HUE: level/8 the colour, level%8 the brightness (revision 6)")
+  check(equal(d.leds[L0][1].color,{0,255,0}) and d.leds[L0][1].rate==0 and d.leds[L0][1].phase==30+7*32,"HUE: level/8 the colour, level%8 the brightness (revision 6)")
   d:receive(frame(67,role,session,7,{1,0,24,5*8+3}))
-  check(equal(d.leds[0][1].color,{75,0,255}) and d.leds[0][1].rate>0,"HUE PULSING: violet, pulsing (revision 6)")
-  d.leds[0][1].phase=77
+  check(equal(d.leds[L0][1].color,{75,0,255}) and d.leds[L0][1].rate>0,"HUE PULSING: violet, pulsing (revision 6)")
+  d.leds[L0][1].phase=77
   d:receive(frame(67,role,session,8,{1,0,24,0}))
-  check(equal(d.leds[0][1].color,{255,0,0}) and d.leds[0][1].phase==128,"HUE PULSING at a new level begins again, lit (revision 6)")
+  check(equal(d.leds[L0][1].color,{255,0,0}) and d.leds[L0][1].phase==128,"HUE PULSING at a new level begins again, lit (revision 6)")
+  -- (revision 7) an EF44: the encoder's state on its fader's LED, the fader's on the encoder's
+  if mod==0 then
+    d:receive(frame(67,role,session,9,{2,1,2,0,5,1,30}))
+    check(equal(d.leds[5][1].color,{255,140,0}) and equal(d.leds[1][1].color,{255,0,0}),"EF44: encoder 2's state on fader 2's LED, the fader's on the encoder's (revision 7)")
+  end
   for i=1,7 do d:invoke(sf.tick,d.system) check(d.sent[#d.sent][6]==5,"heartbeat") end
   d:invoke(sf.tick,d.system)
   check(not sf.state().ready and d.sent[#d.sent][6]==1,"eight silent ticks (revision 3) lose session and HELLO again")

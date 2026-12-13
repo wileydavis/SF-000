@@ -94,6 +94,13 @@ local function hello()
 end
 
 -- Paint one element. For a fader or pot the level is also SF-000's target: its ghost, not its cap.
+-- (revision 7) on an EF44 an encoder's state lights its fader's LED, and a fader's its encoder's: the encoders' lights say the
+-- most and the knob hides them from where it is played; a fader's place is seen on its cap
+local function ledOf(e)
+  if S.mod == 0 then return ledIndex(element[(e + 4) % 8]) end
+  return ledIndex(element[e])
+end
+
 local function paint(e, st, lv)
   local c = PAL[st] or PAL[FAULT]
   local k = kind(e)
@@ -102,7 +109,7 @@ local function paint(e, st, lv)
   -- (revision 4) a pattern already running is not begun again (revision 6: a HUE's, while its level is the same)
   if c[4] ~= 0 and S.led[e] == st and (not hue or S.lv[e] == lv) then return end
   S.lv[e] = lv
-  local a = ledIndex(element[e])
+  local a = ledOf(e)
   if hue then local h = HUE[math.floor(lv / 8)] or HUE[12]; led_color(a, LAYER, h[1], h[2], h[3]) else led_color(a, LAYER, c[1], c[2], c[3]) end
   local pat = c[4]
   if pat == 0 then
@@ -178,7 +185,7 @@ function M.tick(self)
   elseif S.tick % 2 == 0 then
     hello()
   end
-  for e, _ in pairs(S.anim) do led_timeout(ledIndex(element[e]), LAYER, PULSE) end
+  for e, _ in pairs(S.anim) do led_timeout(ledOf(e), LAYER, PULSE) end
 end
 
 local function newer(seq)

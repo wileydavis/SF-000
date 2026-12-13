@@ -147,6 +147,11 @@ public:
     // stage's eye goes to the first and not to the second. Written from the MIDI thread.
     std::array<std::atomic<juce::uint32>, cx::kCount> movedAt;
     std::array<std::atomic<juce::uint8>, cx::kCount> movedBy;
+    // (the hundred and fifty-sixth build) a pattern's LENGTH changed from a controller (the EF44 held and turned in SEQ): its tag on
+    // the stage for a moment, as a knob's
+    std::atomic<int> lenLane { -1 };
+    std::atomic<juce::uint32> lenAt { 0 };
+    void lengthBy (int lane) { lenLane = lane; lenAt = juce::Time::getMillisecondCounter(); }
     void moved (int ctl, int by) { if (ctl >= 0 && ctl < cx::kCount) { movedBy[(size_t) ctl] = (juce::uint8) by; movedAt[(size_t) ctl] = juce::Time::getMillisecondCounter(); } }
 
     // ---- what the screens show
