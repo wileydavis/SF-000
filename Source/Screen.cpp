@@ -4873,22 +4873,41 @@ void Screen::drawChipRack (G& g)
     }
     const auto shown = rackShown();
     const int n = (int) shown.size(), slots = rp.wells - 1;
-    const int extra = rackShelf == 0 ? 1 : 0;      // (the stacks' shelf ends in an empty pocket: a new stack)
-    rackFirst = juce::jlimit (0, std::max (0, n + extra - slots), rackFirst);
+    // (the hundred and fifty-fourth build) the stacks' shelf begins with the empty pocket, NEW STACK, beside the bin: it stays
+    // there while the rest go by. "and put new stack at the front."
+    const int fixed = rackShelf == 0 ? 1 : 0;
+    const int room = std::max (1, slots - fixed);
+    rackFirst = juce::jlimit (0, std::max (0, n - room), rackFirst);
     rackArea = R (wx, wy, rp.x + rp.w - wx, kWellH + 30.0f);
     drawWell (g, R (wx, wy, ww, kWellH + 30.0f), 0, 0);
     for (int q = 0; q < slots; ++q)
     {
-        const int i = rackFirst + q;
         const R r (wx + (float) (q + 1) * pitch, wy, ww, kWellH + 30.0f);
+        if (q < fixed) { drawWell (g, r, 5, 0); continue; }
+        const int i = rackFirst + q - fixed;
         if (i < n) drawWell (g, r, rackShelf + 1, shown[(size_t) i]);
-        else if (i == n && extra == 1) drawWell (g, r, 5, 0);
     }
-    if (n + extra > slots)
+    if (n > room)
     {
-        const String says = String (rackFirst + 1) + " TO " + String (std::min (n, rackFirst + slots)) + " OF " + String (n);
-        if (rp.wide) { if (vis (g, R (rp.x, rp.y + 124.0f, 130.0f, 30.0f))) text (g, says + "\n(THE WHEEL)", R (rp.x, rp.y + 122.0f, 128.0f, 30.0f), fNote, col::black, juce::Justification::centredLeft); }
-        else if (vis (g, R (rp.x, wy + kWellH + 32.0f, rp.w, 14.0f))) text (g, says + (extra == 1 ? ", AND THE EMPTY ONE" : "") + " (THE WHEEL, OVER THE POCKETS)", R (rp.x, wy + kWellH + 32.0f, rp.w, 12.0f), fNote, col::black, juce::Justification::centredLeft);
+        // how far along, and (the hundred and fifty-fourth build) two keys to go along by: not every mouse has a sideways wheel.
+        // "I can't scroll sideways with the mouse I use"
+        const String says = String (rackFirst + 1) + " TO " + String (std::min (n, rackFirst + room)) + " OF " + String (n);
+        const R line = rp.wide ? R (rp.x, rp.y + 122.0f, 128.0f, 30.0f) : R (rp.x, wy + kWellH + 31.0f, rp.w, 15.0f);
+        const R prev = rp.wide ? R (rp.x, line.getBottom() + 4.0f, 60.0f, 24.0f) : R (line.getRight() - 128.0f, line.getY(), 60.0f, 15.0f);
+        const R next = prev.translated (68.0f, 0.0f);
+        if (vis (g, line)) text (g, says, rp.wide ? line : line.withWidth (line.getWidth() - 136.0f), fNote, col::black, juce::Justification::centredLeft);
+        const bool canPrev = rackFirst > 0, canNext = rackFirst + room < n;
+        for (int k = 0; k < 2; ++k)
+        {
+            const R kr = k == 0 ? prev : next;
+            const bool can = k == 0 ? canPrev : canNext;
+            if (vis (g, kr))
+            {
+                key (g, kr, can ? col::white : col::putty, 2.0f, false);
+                text (g, k == 0 ? String (juce::CharPointer_UTF8 ("\xe2\x97\x80")) : String (juce::CharPointer_UTF8 ("\xe2\x96\xb6")), kr, fNote, can ? col::black : col::black.withAlpha (0.35f));
+            }
+            if (can) hit (kr, hAct, k == 0 ? aRackPrev : aRackNext, 0);
+        }
     }
 }
 
@@ -6978,6 +6997,8 @@ void Screen::act (int a)
     {
         case aRun:      eng.setRunning (! eng.isRunning()); break;
         case aPanic:    eng.panic(); break;
+        case aRackPrev: rackFirst = std::max (0, rackFirst - std::max (1, rp.wells - 2)); repaint(); break;     // (a shelf's worth at a time)
+        case aRackNext: rackFirst += std::max (1, rp.wells - 2); repaint(); break;
         case aRec:      // (a take under way is ended by holding the key: see the timer)
             if (recorder != nullptr && ! recorder->recording())
             {
@@ -8411,7 +8432,7 @@ void Screen::kbMove (int dx, int dy)
     {
         // (at the shelf's edges the pockets go by under the mark, as under the wheel: the bin stays where it is)
         if (c.kind == hWell && c.a != 0 && dx < 0 && rackFirst > 0)
-            if (const Hit* l = kbToward (c, -1, 0, true, true); l == nullptr || l->a == 0) { --rackFirst; repaint(); return; }
+            if (const Hit* l = kbToward (c, -1, 0, true, true); l == nullptr || l->a == 0 || l->a == 5) { --rackFirst; repaint(); return; }      // (the bin, and NEW STACK beside it, stay)
         to = kbToward (c, dx, 0, false, true);
         if (to == nullptr && c.kind == hWell && dx > 0) { ++rackFirst; repaint(); return; }      // (no further than there are pockets: the drawing sees to it)
         if (to == nullptr && c.kind != hWell)

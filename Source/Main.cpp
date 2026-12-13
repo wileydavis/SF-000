@@ -13217,6 +13217,49 @@ static void keyboardRackUiTest (int& bad)
 {
     using namespace sf0;
     auto check = [&bad] (bool ok, const char* what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what); std::fflush (stdout); if (! ok) ++bad; };
+    // (the hundred and fifty-fourth build) the stacks' shelf: NEW STACK first, beside the bin, staying there as the rest go by;
+    // two keys to go along by (not every mouse has a sideways wheel); a chip deleted takes out only the stacks it alone was in
+    {
+        Engine e1; e1.prepare (48000.0, 128);
+        Session s1 (e1, false);
+        Screen sc (s1);
+        sc.setSize ((int) Screen::kW, (int) Screen::kH);
+        using Pt = juce::Point<float>;
+        auto draw = [&] { sc.createComponentSnapshot (sc.getLocalBounds(), false, 0.25f); };
+        auto ev = [&] (Pt p) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &sc, &sc, juce::Time::getCurrentTime(), p, juce::Time::getCurrentTime(), 1, false); };
+        auto click = [&] (Pt p) { sc.mouseDown (ev (p)); sc.mouseUp (ev (p)); draw(); };
+        auto find = [&] (const std::function<bool (const Screen::TestHit&)>& is) { for (auto& h : sc.testHits()) if (is (h)) return h.r; return juce::Rectangle<float>(); };
+        for (int i = 0; i < 9; ++i) { const int at = s1.rackNew ("S" + juce::String (i)); if (! s1.library.empty()) s1.rackAdd (at, s1.library[0].id); }
+        sc.setPage (Screen::pLibrary); draw();
+        const auto bin = find ([] (const Screen::TestHit& h) { return Screen::testIsWell (h, 0, -1); });
+        const auto fresh = find ([] (const Screen::TestHit& h) { return Screen::testIsWell (h, 5, -1); });
+        const bool front = ! bin.isEmpty() && ! fresh.isEmpty() && fresh.getX() > bin.getX() && [&] { for (auto& h : sc.testHits()) if (Screen::testIsWell (h, 1, -1) && h.r.getX() < fresh.getX()) return false; return true; }();
+        auto firstStack = [&] { int lo = 1 << 30; float x = 1.0e9f; for (auto& h : sc.testHits()) if (Screen::testIsWell (h, 1, -1) && h.r.getX() < x) { x = h.r.getX(); lo = h.b; } return lo; };
+        const int was = firstStack();
+        const auto next = find ([] (const Screen::TestHit& h) { return Screen::testIsRackAlong (h, true); });
+        bool along = false, back = false, stays = false;
+        if (! next.isEmpty())
+        {
+            click (next.getCentre());
+            along = firstStack() != was;
+            stays = find ([] (const Screen::TestHit& h) { return Screen::testIsWell (h, 5, -1); }).getX() == fresh.getX();
+            const auto prev = find ([] (const Screen::TestHit& h) { return Screen::testIsRackAlong (h, false); });
+            if (! prev.isEmpty()) { click (prev.getCentre()); back = firstStack() == was; }
+        }
+        // a new stack, empty, then a chip deleted that it does not hold: the new one stays
+        const int made = s1.rackNew ("STILL EMPTY");
+        const auto madeId = s1.stacks[(size_t) made].id;
+        bool kept = false;
+        if (s1.library.size() > 2)
+        {
+            const auto gone = s1.library.back().id;
+            s1.remove (gone);
+            kept = false; for (auto& st : s1.stacks) kept = kept || st.id == madeId;
+        }
+        if (! (front && along && back && stays && kept)) std::printf ("    (front %d along %d back %d stays %d kept %d)\n", (int) front, (int) along, (int) back, (int) stays, (int) kept);
+        check (front && along && back && stays && kept, "the stacks' shelf: NEW STACK the first pocket after the bin, staying there while ▶ and ◀ take the stacks along and back (not every mouse has a sideways wheel); "
+                                                        "a chip deleted leaves an empty stack that never held it");
+    }
     // 3g3. The keyboard, where the rack is (the seventy-sixth build): a mark that the arrow keys move over what is pressed there;
     // RETURN presses what it is on, SHIFT with it takes a chip to the set, = adds, BACKSPACE takes out, [ and ] move earlier and
     // later (a tie: less and more), TAB is the next shelf. On the main page the arrows are the lane's and the sequencer's, as before.
@@ -13255,14 +13298,15 @@ static void keyboardRackUiTest (int& bad)
         sc16.setPage (Screen::pLibrary); sc16.testRack (0); draw16();
         key ("down");
         const bool out = onWell (0, -1) && s16.activeLane == laneWas && sc16.testRackOpen() == 0;
-        // right: the stack's pocket. RETURN: it is open, and the mark is still on it
-        key ("right");
+        // right: NEW STACK (the hundred and fifty-fourth build: first, beside the bin), then the stack's pocket. RETURN: it is
+        // open, and the mark is still on it
+        key ("right,right");
         const bool toPocket = onWell (1, br);
         key ("return");
         const bool opened = sc16.testRackOpen() == 1 && sc16.testLibStack() == br && onWell (1, br);
         // left: over the bin's pocket and on to the bench (the hundred and forty-eighth build: the rack is at the right), the row's last
         // chip in line with the pockets. left and right: along it. ] is LATER and [ EARLIER, and the mark goes with the chip
-        key ("left,left");
+        key ("left,left,left");                                             // (NEW STACK, the bin, the row)
         const bool toRow = onRow (2) && sc16.testRowSel() == 2;         // (and it is the chosen one there, as a press makes it: the page's own keys are for it too)
         key ("left,left");
         const bool alongBack = onRow (0);
@@ -13316,18 +13360,18 @@ static void keyboardRackUiTest (int& bad)
         for (int i = 0; i < 9; ++i) s16.rackNew ("s" + juce::String (i));
         sc16.testRack (0); draw16();
         key ("up,up");
-        for (int i = 0; i < 3; ++i) key ("right");                       // (the hundred and forty-eighth build: three pockets beside the bin, in a third of the page)
+        for (int i = 0; i < 3; ++i) key ("right");                       // (three pockets beside the bin, in a third of the page: NEW STACK and two stacks)
         const auto lastWell = sc16.testKbItem();
         key ("right");
-        const bool goesBy = Screen::testIsWell (lastWell, 1, 2) && sc16.testRackFirst() == 1 && onWell (1, 3);
-        for (int i = 0; i < 2; ++i) key ("left");
-        const bool firstSlot = onWell (1, 1) && sc16.testRackFirst() == 1;
+        const bool goesBy = Screen::testIsWell (lastWell, 1, 1) && sc16.testRackFirst() == 1 && onWell (1, 2);
         key ("left");
+        const bool firstSlot = onWell (1, 1) && sc16.testRackFirst() == 1;
+        key ("left");                                                       // (NEW STACK stays: the stacks come back under the mark)
         const bool comesBack = sc16.testRackFirst() == 0 && onWell (1, 0);
         // ---- a pile longer than its two lines goes by under the mark (the list first, then on to what is under it)
         for (int i = 0; i < 12; ++i) s16.rackAdd (br, chip (1 + i % 3));       // (fifteen: four lines of four, two shown)
         sc16.testRack (0, br); draw16();
-        key ("left,left,up,left,left,left");                                // (the bin's pocket, the row's nearest line, up to its first, and along to its first chip)
+        key ("left,left,left,up,left,left,left");                           // (NEW STACK, the bin's pocket, the row's nearest line, up to its first, and along to its first chip)
         const bool rowTop = onRow (0);
         key ("down");
         const bool rowTwo = onRow (4) && sc16.testListScroll (1) == 0;
@@ -20887,13 +20931,13 @@ static int stageTest()
         sc.keyPressed (keyNamed ("down")); fresh();
         const bool outOn = sc.testKbOn() && Screen::testIsWell (sc.testKbItem(), 0, -1) && before == 0 && ringOn (bin) >= 8;
         sc.keyPressed (keyNamed ("right")); fresh();
-        // (the next pocket is so near that two of the eight points looked at round the bin are on the mark that is now round its neighbour)
+        sc.keyPressed (keyNamed ("right")); fresh();                     // (the hundred and fifty-fourth build: NEW STACK first, beside the bin)
         const bool moved = Screen::testIsWell (sc.testKbItem(), 1, 0) && ringOn (pocket) >= 8 && ringOn (bin) <= 3;
         sc.keyPressed (keyNamed ("return")); fresh();
         const bool opened = sc.testRackOpen() == 1;
         // (keys before the stage has drawn again: each reads the page as the one before left it. The hundred and forty-eighth
         // build: the rack is at the right, so left goes over the bin's pocket and on to the row's last chip, then along it)
-        sc.keyPressed (keyNamed ("left")); sc.keyPressed (keyNamed ("left")); sc.keyPressed (keyNamed ("left")); fresh();
+        sc.keyPressed (keyNamed ("left")); sc.keyPressed (keyNamed ("left")); sc.keyPressed (keyNamed ("left")); sc.keyPressed (keyNamed ("left")); fresh();     // (NEW STACK, the bin, the row's last, its first)
         const auto card = sc.testKbItem();
         const bool onChip = Screen::testIsRowCard (card, 0) && sc.testRowSel() == 0 && ringOn (card.r) >= 8 && ringOn (pocket) == 0;
         // (a press of the mouse, anywhere: the mark is gone from the sheet)
@@ -20902,7 +20946,7 @@ static int stageTest()
         const bool gone = ! sc.testKbOn() && ringOn (card.r) == 0;
         ses.stacks = stacksWere;
         sc.setPage (Screen::pMain); fresh();
-        check (outOn && moved && opened && onChip && gone, "the keyboard's mark on the stage: an arrow brings it out on the bin's pocket, its four corners printed on the sheet round it; it moves to a stack's pocket, RETURN opens that, and left three times (pressed faster than the stage draws) is the first chip of its row; "
+        check (outOn && moved && opened && onChip && gone, "the keyboard's mark on the stage: an arrow brings it out on the bin's pocket, its four corners printed on the sheet round it; it moves past NEW STACK to a stack's pocket, RETURN opens that, and left four times (pressed faster than the stage draws) is the first chip of its row; "
                                                             "a press of the mouse takes it off the sheet");
         if (! (outOn && moved && opened && onChip && gone)) std::printf ("    (out %d [%d before] moved %d opened %d on a chip %d gone %d)\n", (int) outOn, before, (int) moved, (int) opened, (int) onChip, (int) gone);
     }
@@ -21340,7 +21384,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 153)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 154)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

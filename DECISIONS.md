@@ -7594,6 +7594,18 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - A tap (the PBF4's key, the screen's, or a slot key on the module's bench): the macro up goes to zero at once, what it
        added gone; the next comes in at once where the fader stands. (838 had it parked where it was left.)
 
+## NEW STACK first; the shelf along by keys; a deleted chip leaves empty stacks alone (Dec 13): the hundred and fifty-fourth build
+
+841. **You**, Dec 13: "the library system ui still seems klunky. how do i create a new stack?" "I can't scroll sideways with the
+     mouse I use" "and put new stack at the front." "and to check, deleting a stack doesn't delete the chips it contains,
+     correct?"
+     - NEW STACK is the first pocket on the STACKS shelf, beside the bin, and stays there while the stacks go by.
+     - *Mine:* ◀ ▶ under the pockets when there are more than fit, a shelf's worth at a time (the wheel, up or down, still
+       goes along one by one). The keyboard's arrows pass over NEW STACK as over the bin.
+     - Deleting a stack never deleted its chips (they stay in the bin). Checking it: deleting a *chip* took out every empty
+       stack kept here, a new one not yet filled among them. *Mine:* now only a stack that chip alone was in goes with it.
+     - The rest of what I named as clunky (NEW STACK FROM THESE, naming at once, one way to add) waits for your word.
+
 ## Not verified
 
 - **Macro banks and the held effects (838)** are checked with made-up modules and a tone through the effects; not on

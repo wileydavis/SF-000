@@ -3136,10 +3136,15 @@ void Session::remove (juce::int64 id)
         arrangement.erase (std::remove_if (arrangement.begin(), arrangement.end(), [id] (const ArrPart& p) { return p.snap == id; }), arrangement.end());      // (the parts it was, in the arrangement)
         if (arrangement.size() != partsWere) arrEdit = -1;      // (and an EDIT of one of its parts: the parts are not where they were)
     }
+    std::set<juce::String> emptied;                                     // (the hundred and fifty-fourth build: only those it alone was in go, not an empty one just made)
     for (auto& st : stacks)                                             // (and out of the stacks: those LOAD brought, those kept here; its parts go with it)
+    {
+        bool held = false;
         for (size_t i = st.snaps.size(); i-- > 0;)
-            if (st.snaps[i] == id) { st.snaps.erase (st.snaps.begin() + (long) i); if (i < st.lanes.size()) st.lanes.erase (st.lanes.begin() + (long) i); }
-    stacks.erase (std::remove_if (stacks.begin(), stacks.end(), [] (const Stack& st) { return st.here && st.snaps.empty(); }), stacks.end());
+            if (st.snaps[i] == id) { held = true; st.snaps.erase (st.snaps.begin() + (long) i); if (i < st.lanes.size()) st.lanes.erase (st.lanes.begin() + (long) i); }
+        if (held && st.snaps.empty()) emptied.insert (st.id);
+    }
+    stacks.erase (std::remove_if (stacks.begin(), stacks.end(), [&emptied] (const Stack& st) { return st.here && emptied.count (st.id) > 0; }), stacks.end());
     if (baseId == id) baseId = 0;
     applyMorph (0.0);
     sweepSamples();                     // the samples only it held go with it

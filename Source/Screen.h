@@ -131,6 +131,7 @@ public:
     static bool testIsRecallKey (const TestHit& h) { return h.kind == hAct && h.a == aRecallCue; }
     static bool testIsCard (const TestHit& h)   { return h.kind == hCard; }
     static bool testIsLoadKey (const TestHit& h){ return h.kind == hAct && h.a == aLoad; }
+    static bool testIsRackAlong (const TestHit& h, bool on) { return h.kind == hAct && h.a == (on ? aRackNext : aRackPrev); }      // (the shelf's ◀ ▶, the hundred and fifty-fourth build)
     static bool testIsRecordKey (const TestHit& h) { return h.kind == hAct && h.a == aRecordIn; }      // (CONFIG's RECORD, the hundred and thirty-second build)
     static bool testIsResampleKey (const TestHit& h) { return h.kind == hAct && h.a == aResample; }
     static bool testIsStepRecKey (const TestHit& h) { return h.kind == hAct && h.a == aStepRec; }
@@ -451,7 +452,8 @@ private:
                aLufsReset,      // the mix page's loudness readout: the integrated figure from now
                aGrLow, aGrZoom2, aGrBeat0, aGrBeat1, aGrBeat2, aGrBeat3, aGrHist, aGrMap, aGrFreeze,      // GROOVE's keys, in a lane's CONFIG
                // (the hundred and forty-eighth build) the inspector's keys
-               aArchive, aFav, aPrepCue, aKeepNew, aKeepUpdate, aKeepPile, aWordNotes, aWordBlend, aModBench, aInspRename };
+               aArchive, aFav, aPrepCue, aKeepNew, aKeepUpdate, aKeepPile, aWordNotes, aWordBlend, aModBench, aInspRename,
+               aRackPrev, aRackNext };      // (the hundred and fifty-fourth build: the shelf's pockets along, by a key)
 
     void timerCallback() override;
     void handleAsyncUpdate() override;

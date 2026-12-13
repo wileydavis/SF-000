@@ -1493,14 +1493,15 @@ for: it shows the lines that fit above the strip, says which (1 TO 4 OF 30), and
 over them goes through the rest.
 
 **The same rack is the right-hand third of MACROS and of the arrangement's page**: the same
-shelves (in a row there), the same pockets (four across; the wheel over them goes along),
+shelves (in a row there), the same pockets (four across; the wheel over them, up or down, goes
+along, and so do **◀ ▶** under them when there are more than fit),
 the same keys after an open thing's name. What is chosen on one page is chosen on all three.
 On those two pages the bench under the pockets holds the chips to take from: the bin's, or
 the open stack's in its order. A stack's row is put in order here, in the library.
 
 | WHAT YOU WANT | HOW |
 |---|---|
-| a new stack | press the empty pocket, **NEW STACK**. It is open at once, with nothing in it |
+| a new stack | press the empty pocket, **NEW STACK**: the first on the STACKS shelf, beside the bin, and it stays there while the rest go by (the hundred and fifty-fourth build). It is open at once, with nothing in it |
 | a chip into the open stack | carry it up from the bin to the place in the row where it should go; or press it and then **ADD** (it goes last) |
 | a chip into a stack that is not open | carry it from the bin onto that stack's pocket; or press it, press **ADD TO** (it stays lit), then each pocket it should go into. The empty pocket makes a new stack with it in |
 | another order | carry a chip of the row to another place; or press it and then **EARLIER** / **LATER** |
