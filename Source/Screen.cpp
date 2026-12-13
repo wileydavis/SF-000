@@ -2110,6 +2110,7 @@ void Screen::drawConfig (G& g, R r)
             cfgDisplay = R (x0, y, 544, (float) dh);
             if (vis (g, cfgDisplay))
             {
+                keepColour (cfgDisplay);
                 if (recording) skin.window (g, cfgDisplay, juce::Colours::black);       // (in 3D it is a display like the others: what it shows is light)
                 g.setColour (juce::Colours::black); g.fillRect (cfgDisplay);
                 if (! recording)
@@ -2491,6 +2492,7 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         cfgGraphRects[gi] = gr2;
         hit (gr2, hCfgGraph, (int) gi, 0);
         if (! vis (g, gr2)) continue;
+        keepColour (gr2);
         g.setColour (Colour (0xff0b0c0b)); g.fillRoundedRectangle (gr2, 3.0f);
         const auto pts = graphPoints (gr.kind);
         const R in = gr2.reduced (6.0f, 6.0f);
@@ -2998,6 +3000,7 @@ void Screen::drawPageDisplay (G& g, R d, int page)
 void Screen::drawEq (G& g, R r)
 {
     eqRect = r;
+    keepColour (r);         // (the outline look: in its own colours, EQ or GROOVE)
     if (lowView && cfg.kind == 0) { drawLow (g, r); return; }      // (a lane's: the master's EQ has no low end of its own to show)
     lowGraph = {};
     const int l = eqLane();         // (a lane, or kLanes: the master's, on the whole mix)
@@ -6031,6 +6034,7 @@ void Screen::drawPocketMap (G& g, int q, R mr)
 {
     pkMaps[(size_t) q] = mr;
     if (! vis (g, mr)) return;
+    keepColour (mr);        // (the outline look: in its own colours)
     if (seen (g, mr)) pkSig[(size_t) q] = pocketSig (q);
     window (g, mr, col::black);
     if (recording) return;                      // (in 3D the pane is a display: what it shows is light, printed on the sheet)
@@ -9287,6 +9291,7 @@ void Screen::refreshStage()
         recorded.clear();
         legendRects.clear();
         recorded.dark = dark;
+        keepBoxes.clear();
         recording = true; collect = true;
         skin.setMode (Skin::Mode::record, &recorded);
         drawAll (g);
@@ -9294,19 +9299,12 @@ void Screen::refreshStage()
         recording = false;
         recorded.settle();
         stage->setParts (recorded);
-        // (the outline look keeps the EQ's colours: where its graph is, if it is up)
-        { std::vector<juce::Rectangle<float>> boxes;
-          auto keep = [&]
-          {
-              if (page == pMain && cfgOpen && eqPage() && ! eqRect.isEmpty()) boxes.push_back (eqRect);
-              // (SF-000, the hundredth build) and SAMPLE's display's (Wiley, Nov 21: "in the 3d outline look (all the 3d views) the display should have color, similar to how we keep color with the eq")
-              if (page == pMain && cfgOpen && ! cfgDisplay.isEmpty() && (int) cfgDisplay.getHeight() >= sf::SampleEngine::kDisplayHeight) boxes.push_back (cfgDisplay);
-          };
-          keep();
-          // (the hundred and forty-sixth build) THE BANKS: the other side's too (Wiley, Dec 9: "only one eq shows up in color at a
-          // time. incorrect since both sides are technically selected")
-          if (banksOn) { const int was = cfgSide; sideTo (1 - was); keep(); sideTo (was); }
-          stage->keepColours (boxes); }
+        // (the outline look keeps the colours of every display that shows colour, as the record pass drew them: the hundred and
+        // fifty-eighth build. Before, two places at most, the side shown first's EQ and display filling both, so the other side's
+        // EQ came out in the ink's one colour. Wiley, Dec 13: "the outline views still don't show full color on both EQs at the
+        // same time. Any of the displays (EQ, groove, the config displays, etc.) that show color should be full color in all the
+        // outline view modes. And both sides should always be full color active.")
+        stage->keepColours (keepBoxes);
     }
     auto& img = stage->sheet();
     const juce::Rectangle<int> whole (0, 0, img.getWidth(), img.getHeight());

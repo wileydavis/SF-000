@@ -229,6 +229,7 @@ public:
         if (banksOn) { for (int sd = 0; sd < 2; ++sd) if (ses.banks[(size_t) sd].target == lane) return seqRects[(size_t) sd]; return {}; }
         return ses.activeLane == lane ? seqRect : juce::Rectangle<float>();
     }
+    const std::vector<juce::Rectangle<float>>& testKeepBoxes() const { return keepBoxes; }      // (the outline look's kept places, as last recorded)
     bool testDirtyOver (juce::Rectangle<float> r) const { return stage != nullptr && sheetDirty.intersectsRectangle ((r * stage->sheetScale()).getSmallestIntegerContainer()); }
     void testLowView (bool on) { lowView = on; }                // LOW END up in the EQ's place
     void testCfgScroll (int view) { cfgView = juce::jlimit (0, kCfgViews - 1, view); }       // (which of CONFIG's three views is up)
@@ -1020,7 +1021,11 @@ private:
     // goes to becomes the active lane's.
     void drawSeqHalf (G&, R, int side);
     std::array<int, 2> seqSel { { -1, -1 } }, seqPage { { 0, 0 } }, seqLast { { -2, -2 } };
-    std::array<juce::uint64, 3> patSig {};      // (the hundred and fifty-seventh build) each half's pattern, and the one strip's, as last drawn
+    std::array<juce::uint64, 3> patSig {};
+    // (the hundred and fifty-eighth build) the outline look: every display that shows colour, as the record pass draws it (both
+    // sides' EQ or GROOVE, CONFIG displays and graphs, the pocket maps), kept in its own colours (Stage::keepColours)
+    std::vector<juce::Rectangle<float>> keepBoxes;
+    void keepColour (juce::Rectangle<float> r) { if (recording && ! r.isEmpty()) keepBoxes.push_back (r); }      // (the hundred and fifty-seventh build) each half's pattern, and the one strip's, as last drawn
     std::array<R, 2> seqRects;
     // (the hundred and forty-fifth build) NOTE REC's and LIVE INPUT's word under each half, and when it changes
     juce::String recStatus (int lane) const;

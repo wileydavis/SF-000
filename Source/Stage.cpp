@@ -355,7 +355,7 @@ void main()
 // 2 a display (what the sheet shows there is light); 3 a lit key; 4 the case.
 const char* const kSurfaceFrag = R"(#version 150
 in vec3 vPos; in vec3 vNormal; in float vTop; in vec4 vColour; in vec4 vMat; in vec4 vClip; flat in vec4 vRect; flat in vec2 vId;
-uniform float uInk; uniform vec4 uKeep[2];
+uniform float uInk; uniform vec4 uKeep[16];
 uniform vec3 uEye; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSky; uniform vec3 uGround; uniform float uFinish;
 uniform sampler2D uSheet; uniform vec4 uSheetMap;
 uniform sampler2DShadow uShadow; uniform mat4 uShadowVP; uniform float uShadowTexel;
@@ -430,7 +430,7 @@ void main()
             vec4 p = texture (uSheet, (vPos.xz + uSheetMap.xy) * uSheetMap.zw);
             float cover = clamp (p.a, 0.0, 1.0);
             vec3 ink = cover > 0.002 ? toLinear (clamp (p.rgb / cover, 0.0, 1.0)) : vec3 (0.0);
-            for (int i = 0; i < 2; ++i) if (vPos.x > uKeep[i].x && vPos.z > uKeep[i].y && vPos.x < uKeep[i].z && vPos.z < uKeep[i].w) keep = 1.0;
+            for (int i = 0; i < 16; ++i) if (vPos.x > uKeep[i].x && vPos.z > uKeep[i].y && vPos.x < uKeep[i].z && vPos.z < uKeep[i].w) keep = 1.0;
             bool display = vMat.x > 1.5 && vMat.x < 2.5;
             // (print on a plate is print: full strength unless it was meant to be faint. A display keeps its greys.)
             if (! display && keep < 0.5) ink = vec3 (smoothstep (0.02, 0.36, max (ink.r, max (ink.g, ink.b))));
@@ -799,7 +799,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         std::vector<SheetUpdate> sheet; size_t sheetBytes = 0;
         bool hasTags = false; std::vector<Tag> tags;
         bool dark = false;
-        int ink = 0; float inkWeight = 1.0f; float keep[8] {};
+        int ink = 0; float inkWeight = 1.0f; float keep[Stage::kMaxKeep * 4] {};
         // the eye: where home is, where it is to go, and how
         V3 homeEye, homeAt, goalEye, goalAt; bool jump = true, eyeSet = false;
         bool capture = false, snap = false;
@@ -860,7 +860,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     GLuint mipFbo[kMips] {}, mipTex[kMips] {}; int mipW[kMips] {}, mipH[kMips] {};
     // the outline look's own pictures (made the first time it is asked for): which way each point faces and whose it is, and the inked picture
     GLuint msData = 0, dataFbo = 0, dataTex = 0, inkFbo = 0, inkTex = 0;
-    int ink = 0; float inkWeight = 1.0f; float keep[8] {}; bool inkBroken = false;
+    int ink = 0; float inkWeight = 1.0f; float keep[Stage::kMaxKeep * 4] {}; bool inkBroken = false;
     int fbW = 0, fbH = 0, samples = 4;
     static constexpr int kShadow = 4096;
     Parts parts;
@@ -1525,7 +1525,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         }
         glUniform1f (loc ("uCaseDepth"), Parts::kCase);
         glUniform1f (loc ("uInk"), inking ? 1.0f : 0.0f);
-        glUniform4fv (loc ("uKeep"), 2, keep);
+        glUniform4fv (loc ("uKeep"), Stage::kMaxKeep, keep);
     }
 
     void fullPass (juce::OpenGLShaderProgram& p, GLuint fbo, int w, int h)
@@ -1782,7 +1782,8 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     // that a step at LEARN holds a difference on it. Those keep colours of their own: yellow for
     // LEARN in every look; for a glide, green on white and on red, red on green.
     struct InkLook { Rgb ink, ground, glide, taught; };
-    static constexpr float kKeepGain = 1.25f;       // (kept colours are shown a little brighter than they are printed: an EQ's are)
+    static constexpr float kKeepGain = 1.25f;
+    static constexpr float kInkWidth = 0.50f, kInkMinWidth = 0.45f, kInkGlow = 0.018f;      // (the lines' half-width, in pixels to the screen's unit, and the glow round them: 0.95, 0.7 and 0.055 before the hundred and fifty-eighth build)       // (kept colours are shown a little brighter than they are printed: an EQ's are)
     static InkLook inkLook (int which)
     {
         const Rgb green { 0.030f, 1.00f, 0.085f }, red { 1.00f, 0.040f, 0.022f }, yellow { 1.00f, 0.78f, 0.020f };
@@ -1832,7 +1833,9 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             glUniform1i (glGetUniformLocation (id, "uTex"), 0);
             glUniform1i (glGetUniformLocation (id, "uData"), 1);
             glUniform2f (glGetUniformLocation (id, "uTexel"), 1.0f / (float) w, 1.0f / (float) h);
-            glUniform1f (glGetUniformLocation (id, "uWeight"), std::max (0.7f, 0.95f * inkWeight * (float) h / kH));       // (as wide on a big window as on a small one)
+            // (as wide on a big window as on a small one. The hundred and fifty-eighth build: about half as wide as before. Wiley, Dec 13:
+            // "make the line weights on all the outlines thinner and less glowy")
+            glUniform1f (glGetUniformLocation (id, "uWeight"), std::max (kInkMinWidth, kInkWidth * inkWeight * (float) h / kH));
             glUniform3f (glGetUniformLocation (id, "uInkCol"), il.ink.r, il.ink.g, il.ink.b);
             glUniform3f (glGetUniformLocation (id, "uPaper"), il.ground.r, il.ground.g, il.ground.b);
             glUniform1f (glGetUniformLocation (id, "uKeepGain"), kKeepGain);
@@ -1846,7 +1849,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glActiveTexture (GL_TEXTURE0); glBindTexture (GL_TEXTURE_2D, inkTex);
         glUniform1i (glGetUniformLocation (pInkOut->getProgramID(), "uTex"), 0);
         glUniform1i (glGetUniformLocation (pInkOut->getProgramID(), "uBloom"), 1);
-        glUniform1f (glGetUniformLocation (pInkOut->getProgramID(), "uBloomGain"), paper ? 0.0f : 0.055f);
+        glUniform1f (glGetUniformLocation (pInkOut->getProgramID(), "uBloomGain"), paper ? 0.0f : kInkGlow);       // (a tube's glow: a third of what it was)
         glUniform1f (glGetUniformLocation (pInkOut->getProgramID(), "uExposure"), blankForTest ? 0.0f : 1.0f);
         glDrawArrays (GL_TRIANGLES, 0, 6);
         glDepthMask (GL_TRUE);
@@ -2097,8 +2100,8 @@ void Stage::setInk (int which, float weight)
 }
 void Stage::keepColours (const std::vector<juce::Rectangle<float>>& boxes)
 {
-    float k[8] {};
-    for (size_t i = 0; i < boxes.size() && i < 2; ++i)
+    float k[kMaxKeep * 4] {};
+    for (size_t i = 0; i < boxes.size() && i < (size_t) kMaxKeep; ++i)
     {
         k[i * 4] = boxes[i].getX() - kW * 0.5f; k[i * 4 + 1] = boxes[i].getY() - kH * 0.5f;
         k[i * 4 + 2] = boxes[i].getRight() - kW * 0.5f; k[i * 4 + 3] = boxes[i].getBottom() - kH * 0.5f;

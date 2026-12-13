@@ -44,7 +44,9 @@ public:
     // and on red, red on green; a step at LEARN holding a difference on it is yellow in all three.
     enum { inkNone = 0, inkGreen, inkRed, inkPaper };
     void setInk (int which, float weight = 1.0f);
-    // ...in which these places (the screen's units; two at most) keep their own colours: the EQ.
+    // ...in which these places (the screen's units; sixteen at most) keep their own colours: the displays that show colour (both
+    // sides' EQ or GROOVE, their CONFIG displays and graphs, the pocket maps; the hundred and fifty-eighth build: two before).
+    static constexpr int kMaxKeep = 16;
     void keepColours (const std::vector<juce::Rectangle<float>>& boxes);
     // The glow under the case and the warm light up its sides: its colour (round the wheel, 0 to 1)
     // and how bright (0 none, 0.5 as it comes, 1 four times that).

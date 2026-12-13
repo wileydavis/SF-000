@@ -193,14 +193,17 @@ OUTLINE, one colour on one ground: GREEN or RED on black for the dark, DAYLIGHT 
 white). It is for a screen laid flat with a camera over it, and for the back of a room: movement
 and state read from far off, which shading does not.
 
-- Every part is one line round its edge. Nothing is lit and nothing casts a shadow, so it is
+- Every part is one thin line round its edge, with only a little glow (thinner and less glowing
+  from the hundred and fifty-eighth build). Nothing is lit and nothing casts a shadow, so it is
   less work to draw than the lit picture.
 - What is on is filled in: a lit key is a solid block, a step that is set carries its bar, and a
   knob's value is a bold arc round its cap. A light that is off is not drawn.
 - The print on the plates is at full strength. Displays keep their greys (the meters, a chosen
   lane's name).
-- **The EQ keeps its own colours** while it is up. Everything else is the one colour, with two
-  exceptions a knob's lights make, since colour is the only way they say it: a knob **on its
+- **Every display that shows colour keeps its own colours** (the hundred and fifty-eighth
+  build): the EQ or GROOVE, the CONFIG displays and graphs (SAMPLE's, SYNTH's, SHAPE's curves),
+  the pocket maps; in THE BANKS both sides' at once, whichever side is active. Everything else is
+  the one colour, with two exceptions a knob's lights make, since colour is the only way they say it: a knob **on its
   way somewhere (GLIDE)** is green on white and on red, and red on green; a knob **a step at
   LEARN holds a difference on** is yellow in all three.
 - The disc under each knob and the dimples where a control could be are left out, and a knob's

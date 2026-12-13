@@ -21509,6 +21509,44 @@ static int stageTest()
             }
             check (! sc.testEqBox().isEmpty() && inBox > 1000 && coloured > 200, "the EQ keeps its own colours (" + juce::String (coloured) + " of the " + juce::String (inBox) + " points in it are lit and not the look's green)");
             sc.hideConfig();
+            {
+                // (the hundred and fifty-eighth build) THE BANKS: both sides' EQs and displays keep their colours at once, whichever
+                // side is the active one ("both sides should always be full color active")
+                auto colouredIn = [&] (const juce::Image& pic, juce::Rectangle<float> b)
+                {
+                    const auto top = st->pointsOf (b.getX(), b.getY(), 0.0f), foot = st->pointsOf (b.getRight(), b.getBottom(), 0.0f);
+                    const float sx = (float) pic.getWidth() / (float) sc.getWidth(), sy = (float) pic.getHeight() / (float) sc.getHeight();
+                    int n = 0;
+                    for (int y = (int) (top.y * sy); y < (int) (foot.y * sy); ++y)
+                        for (int x = (int) (top.x * sx); x < (int) (foot.x * sx); ++x)
+                            if (x >= 0 && y >= 0 && x < pic.getWidth() && y < pic.getHeight())
+                                if (const auto c = pic.getPixelAt (x, y); c.getBrightness() > 0.35f && ! (c.getGreen() > c.getRed() + 60 && c.getGreen() > c.getBlue() + 40)) ++n;
+                    return n;
+                };
+                const int t0 = ses.banks[0].target, t1 = ses.banks[1].target, al = ses.activeLane;
+                sc.setBanksView (true);
+                int bassL = -1;
+                for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") bassL = l;
+                ses.selectTarget (0, 0); ses.selectTarget (1, bassL);
+                const auto pic = fresh();
+                const auto& boxes = sc.testKeepBoxes();
+                juce::Rectangle<float> eqOf[2];
+                int per[2] {};
+                for (const auto& b : boxes)
+                {
+                    const int sd = b.getCentreX() < Screen::kW * 0.5f ? 0 : 1;
+                    ++per[sd];
+                    if (b.getY() > eqOf[sd].getY()) eqOf[sd] = b;        // (the lowest of a side's: its EQ)
+                }
+                const int left = eqOf[0].isEmpty() ? 0 : colouredIn (pic, eqOf[0]), right = eqOf[1].isEmpty() ? 0 : colouredIn (pic, eqOf[1]);
+                check (per[0] >= 2 && per[1] >= 2 && left > 200 && right > 200,
+                       "THE BANKS in outline: both sides keep their displays' colours at once (" + juce::String (per[0]) + " and " + juce::String (per[1]) + " places kept; the EQs "
+                           + juce::String (left) + " and " + juce::String (right) + " points lit and not the look's green)");
+                sc.setBanksView (false);
+                ses.selectTarget (0, t0); ses.selectTarget (1, t1); ses.activeLane = al;
+                sc.hideConfig();            // (as the check before left it: no CONFIG up, whose live display would move between pictures)
+                fresh();
+            }
             // (put away, brought out and put away again with nothing else touched between: the lit picture is the lit picture.
             // The knobs moved above first left long enough for the eye to have gone home from them: 2.2 s after the last.)
             juce::Thread::sleep (2400); fresh();
@@ -21561,7 +21599,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 157)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 158)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -21882,7 +21920,7 @@ public:
         inkBox.addItem ("3D: OUTLINE, RED", 3);
         inkBox.addItem ("3D: OUTLINE, DAYLIGHT", 4);
         inkBox.setSelectedId (1, juce::dontSendNotification);
-        inkBox.setTooltip ("The 3D view (3 on the keyboard): lit, as a solid thing; or in outline, one colour on one ground, for a camera and the back of a room. Green or red on black for the dark, black on white for daylight. The EQ keeps its colours.");
+        inkBox.setTooltip ("The 3D view (3 on the keyboard): lit, as a solid thing; or in outline, one colour on one ground, for a camera and the back of a room. Green or red on black for the dark, black on white for daylight. The displays that show colour (the EQ, GROOVE, CONFIG's displays) keep it.");
         inkBox.onChange = [this] { if (onInk) onInk (inkBox.getSelectedId() - 1); };
         for (auto* l : { &glowLabel, &pulseLabel })
         {

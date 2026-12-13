@@ -7683,6 +7683,18 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        what it last drew, and draws them again when anything differs: both halves of THE BANKS, and the one strip.
      - The rename to 7forty7 waits: there is no mirrored 7 to type, and you said to skip it for now.
 
+## The outline look: every colour display kept, both sides; thinner lines (Dec 13): the hundred and fifty-eighth build
+
+848. **You**, Dec 13: "For some reason the outline views still don't show full color on both EQs at the same time. Any of the
+     displays (EQ, groove, the config displays, etc.) that show color should be full color in all the outline view modes. And
+     both sides should always be full color active. Also, make the line weights on all the outlines thinner and less glowy."
+     - Why the second EQ stayed one colour: the look kept two places at most, and a lane's CONFIG display (200 high since the
+       hundred and thirty-ninth build) counted as one, so the side drawn first filled both with its display and its EQ.
+     - Now every display that shows colour says so as the screen is recorded (the EQ or GROOVE, every CONFIG display, a page's
+       graphs, the pocket maps), on both sides, and up to sixteen places keep their colours, in green, red and daylight alike.
+     - The lines are about half as wide (a half-width of 0.5 pixel to the unit, 0.95 before) and their glow a third of what it
+       was (0.018, 0.055 before). *Mine:* the amounts, judged by eye on renders of all three looks; say if they want to go further.
+
 ## Not verified
 
 - **SEQ and revision 6 (842)** are checked with made-up modules and both stand-in runtimes; not on yours. The colours between
