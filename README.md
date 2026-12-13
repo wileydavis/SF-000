@@ -1412,7 +1412,8 @@ workbench page starts with those three keys.
 under them macro knobs 1 to 4, and its four keys under those (RISER, IMPACT, TAPE STOP, STUTTER,
 held) are the same on every module. **Each macro knob has a bank of four macros** (the hundred
 and fifty-first build): four keys along the bottom of its place, each in its colour (red,
-yellow, cyan, magenta, as the PBF4's fader is lit). The one up is filled; one that holds a macro
+orange, yellow, green, as the PBF4's fader is lit: ROYGBIV, a place in a cycle, from the hundred
+and fifty-fifth build). The one up is filled; one that holds a macro
 is outlined. Press one to put it up (an empty one, to tie knobs to: it is then the macro knob,
 and is changed as any is). Beside it, **LOGICAL CONTROLS** are the six stack knobs on no hardware (9 to
 12, 14 and 15), played on the screen and by MOTION, kept in their places with their chips. A kept
@@ -2416,15 +2417,35 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
 - **The lights** (profile revision 3; GLIDE steady green from revision 4): every light is a brightness of red; **amber** is a lane
   chosen (either bank, MASTER too, and IDENTIFY's control); **green** is a control whose sound is
   gliding: an EN16 encoder's knob, a mixer's fader (the hundred and forty-eighth build), or a
-  PBF4 pot or fader whose own glide it is (a recall, TAKE CUE, its own turn: not a lane's knob
-  turned on an EN16 that it happens to hold). A level's brightness is the level. Dim red pulsing, on every control, is a
+  PBF4 pot whose own glide it is (a recall, TAKE CUE, its own turn: not a lane's knob
+  turned on an EN16 that it happens to hold); a PBF4 fader's glide pulses in its slot's colour
+  (revision 6). **Where a colour is a place, it is ROYGBIV** (revision 6): red, orange, yellow,
+  green, blue, indigo, violet. The macro slots, SEQ's notes and its pages. A level's brightness is the level. Dim red pulsing, on every control, is a
   module that has not heard from SF-000 for four seconds.
 - **Paced both ways** (profile revision 3): a fader, pot or encoder sends at most one message
   each 40 ms (its newest place; an encoder's detents summed, a press never overtaking them), and
   SF-000 sends each module at most one frame of lights each 60 ms, two modules at a time.
 - **An EF44 encoder** turns its lane's SEND A (on MASTER, DUB's level); held and turned, SEND B
   (SPACE's level). Its press puts the lane on its bank's EN16. A press while that bank's encoders
-  are turning waits until they have been still for a fifth of a second.
+  are turning waits until they have been still for a fifth of a second. **The lane already chosen,
+  tapped: SEQ** (below); tapped again, the knobs.
+- **SEQ** (the hundred and fifty-fifth build; profile revision 6): the bank's EN16 is sixteen
+  steps of its lane, the other EN16 as it was. **A tap lights a step or puts it out**, as it is
+  let go. **A turn is its velocity**, the step's brightness (a dark step turned is only chosen:
+  a nudge in passing lights nothing). **Hold a step and press a later one: a tie**, the held
+  step's note over every step to that one (lit steps between are put out, covered); the steps a
+  tie covers are white, and a white step tapped undoes the tie. **A step's colour is its note's
+  place in the key**, ROYGBIV: with KEY set, natural minor up from it, the first note red, the
+  second orange, ... the seventh violet, and the five notes between them the colours between;
+  KEY off, the same from C. A lane that plays no notes is yellow. The step last touched pulses.
+  Running, **the playhead** is a dim red over an empty step and a lit step's full light as it
+  passes. **The lane's EF44 encoder turned is the next sixteen steps** (or the ones before; held
+  and turned, still SEND B), its light the page in ROYGBIV (the eighth white). Choose another lane
+  of the bank and SEQ is its. While NOTE REC has the lane armed or taking, a step changed is
+  refused (a flash, and RECORDING on the screen). On the PBF4, **TAPE STOP tapped is the chosen
+  step's note up** through the key's notes (KEY off: a semitone), round from the top; **STUTTER
+  tapped its octave up**, round from 5. Their faders' macros are not switched while a bank is in
+  SEQ; held, both are still their effects.
 - **An EN16** plays its bank's lane: the lane's twelve panel knobs in their places, then SEND B,
   LOW, MID, HIGH. SEND B, LOW and MID held down and turned are the lane's three inserts' MIX. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the
   drum bus, GLIDE and TEMPO (not while an outside clock has the tempo). The presses are the same on
@@ -2451,9 +2472,11 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   hundred and forty-sixth build).
 - **The PBF4**: its pots are the first four stack knobs (where they stand, as above), its faders
   the four macros (picked up). **Each fader has a bank of four macros** (the hundred and
-  fifty-first build), sixteen in all, and its light is the colour of the one up: red, yellow,
-  cyan, magenta, as bright as the fader is high. Macros respond at once to the fader; GLIDE is
-  for recalls, not for them.
+  fifty-first build), sixteen in all, and its light is the colour of the one up: red, orange,
+  yellow, green (ROYGBIV from the hundred and fifty-fifth build), as bright as the fader is high.
+  Macros respond at once to the fader; GLIDE is for recalls, not for them: a fader whose recall
+  is gliding pulses in its slot's colour (green is the fourth slot's, so it is not GLIDE's
+  green there). A pot or fader moved brings up its tag on the stage, as the mouse does.
 - **The button under a fader, tapped: that fader's next macro** (the next of its bank that holds
   one), up at once where the fader stands: what it adds is heard at once. **The one that was up
   goes to zero** (the hundred and fifty-third build): what it added is gone at once. A fader with

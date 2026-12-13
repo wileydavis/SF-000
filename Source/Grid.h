@@ -119,8 +119,23 @@ private:
     juce::Random rnd;
 
     // the banks' own: FINE held, the last turn (a selection waits for 200 ms of quiet), a selection waiting
-    struct BankHand { int fineBy = 0; juce::uint32 lastTurn = 0; int pending = -1; bool glide = false; };     // (glide: encoder 1 is GLIDE, the hundred and forty-ninth build)
+    // (seq, the hundred and fifty-fifth build: the bank's EN16 is its lane's sixteen steps; page: which sixteen; chosen: the step
+    // last touched, which the PBF4's third and fourth buttons move; holding: a step held down, which a later step pressed ties to)
+    struct BankHand { int fineBy = 0; juce::uint32 lastTurn = 0; int pending = -1; bool glide = false;
+                      bool seq = false; int page = 0, chosen = -1, holding = -1, holdingE = -1; };     // (glide: encoder 1 is GLIDE, the hundred and forty-ninth build)
     std::array<BankHand, Session::kBanks> hands;
+    int seqBank = -1;                               // the bank whose SEQ step was last touched: what the PBF4's buttons move
+public:
+    // SEQ (the hundred and fifty-fifth build): the lane a bank's EN16 is the steps of (-1: it is not in SEQ, or not on a lane)
+    int seqLane (int bank) const;
+    int seqPage (int bank) const                    { return hands[(size_t) bank].page; }
+    int seqChosen (int bank) const                  { return hands[(size_t) bank].chosen; }
+    // a step's colour: a place in ROYGBIV (twelve hues, the protocol's HUE), its interval up from the key (natural minor's seven
+    // notes the seven colours); 2 (yellow) on a lane that plays no notes
+    static int hueOfStep (const Step&, int keyRoot, bool follows, bool pitched);
+    // the key's notes (natural minor up from KEY; no KEY: all twelve): the next note up from n, wrapping
+    static int nextNoteUp (int n, int keyRoot, bool follows);
+private:
 
     Engine& engine;
     Session& ses;
@@ -145,6 +160,10 @@ private:
     int insMixCtl (int lane, int slot) const;       // the control of the MIX of a lane's insert, or -1 (an empty slot)
     void perfPress (int r, int e, bool down);
     void perfHeld (int r, int e);
+    void seqTurn (int r, int e, int delta, int lane);       // (SEQ: an EN16's encoder is a step)
+    void seqPress (int r, int e, bool down, int lane);
+    std::pair<int, int> seqWant (int r, int e, int lane) const;
+    int seqCycle (int f);                           // (1 done, -1 refused, 0 not in SEQ) the PBF4's third or fourth button tapped in SEQ: the chosen step's note or octave
     void select (int bank, int target);
     void nudge (int ctl, int delta, int r, int e, bool fine);
     void nudgeMix (int fader, int delta, int r, int e);

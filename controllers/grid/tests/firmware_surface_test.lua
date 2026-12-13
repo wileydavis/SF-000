@@ -231,13 +231,13 @@ for role=0,5 do
   local mod=role<3 and 0 or (role==4 and 2 or 1)
   local d=device(mod,false)
   local sf=moduleAt(d,helperDir,"sf000")
-  d:invoke(sf.init,d.system,role,mod,instance,5,profileHash)
+  d:invoke(sf.init,d.system,role,mod,instance,6,profileHash)
   check(d.timer[d.n]==500,"System timer armed at physical-control count")
   check(d.rx[1]==3,"SysEx RX armed")
   check(#d.sent==1 and d.sent[1][6]==1,"initial HELLO")
   local h=d.sent[1]
   check(decodeSeven(h,14,5)==instance,"HELLO instance exact")
-  check(h[19]==5,"HELLO profile revision 5")
+  check(h[19]==6,"HELLO profile revision 6")
   check(decodeSeven(h,20,4)==profileHash,"HELLO hash exact")
   check(h[24]==mod and h[25]==0 and h[26]==2 and h[27]==62 and h[28]==65,"HELLO topology fields")
   d:receive(frame(65,role,session,1,seven(instance,5)))
@@ -278,6 +278,14 @@ for role=0,5 do
   d.leds[0][1].phase=77
   d:receive(frame(67,role,session,5,{1,0,8,0}))
   check(d.leds[0][1].phase==77 and armedPhase==0,"a pulse sent again while it runs is not begun again (revision 4)")
+  -- (revision 6) HUE: the level is a colour and a brightness; HUE PULSING begins again when its level changes
+  d:receive(frame(67,role,session,6,{1,0,23,3*8+7}))
+  check(equal(d.leds[0][1].color,{0,255,0}) and d.leds[0][1].rate==0 and d.leds[0][1].phase==30+7*32,"HUE: level/8 the colour, level%8 the brightness (revision 6)")
+  d:receive(frame(67,role,session,7,{1,0,24,5*8+3}))
+  check(equal(d.leds[0][1].color,{75,0,255}) and d.leds[0][1].rate>0,"HUE PULSING: violet, pulsing (revision 6)")
+  d.leds[0][1].phase=77
+  d:receive(frame(67,role,session,8,{1,0,24,0}))
+  check(equal(d.leds[0][1].color,{255,0,0}) and d.leds[0][1].phase==128,"HUE PULSING at a new level begins again, lit (revision 6)")
   for i=1,7 do d:invoke(sf.tick,d.system) check(d.sent[#d.sent][6]==5,"heartbeat") end
   d:invoke(sf.tick,d.system)
   check(not sf.state().ready and d.sent[#d.sent][6]==1,"eight silent ticks (revision 3) lose session and HELLO again")

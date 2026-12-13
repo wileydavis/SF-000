@@ -7606,7 +7606,47 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        stack kept here, a new one not yet filled among them. *Mine:* now only a stack that chip alone was in goes with it.
      - The rest of what I named as clunky (NEW STACK FROM THESE, naming at once, one way to add) waits for your word.
 
+## SEQ on the EN16; ROYGBIV; the PBF4's tags on the stage (Dec 13): the hundred and fifty-fifth build (profile revision 6)
+
+842. **You**, Dec 13: "Had an idea. We can use the two EN16s as sequencer controllsrs as well. What if pressing the ane knob on
+     the EF44 toggles between regular mode (where the en216 controls the knobs) to sequencer mode where the EN16 becomes the
+     sequencer for that lane. The EN16 lights go dark, the use yellow to indicate an active step. A knob press activates a
+     step. a kob turn adjusts the velocity, and holding a step while pressing a later step creates a tie. indicate ties with
+     white and indic=vidual steps with yellow. thoughts?" Then: "Use ROYGBIV for anytwhere wher color indicates a position.
+     That let me mentally know where something is in the cycle. We could also use the Tape Stop and stutetr keys on the PBF4
+     to cycle notes and octave while in sequencer mode. So the active step gets adjusted by hitting the keys one to cycle
+     notes one to cycle octave" And: "that sounds good. build it."
+     - The lane already chosen, its EF44 knob tapped: SEQ on its bank's EN16; again, the knobs. Another lane of the bank
+       chosen in SEQ: SEQ is its. Only that bank's EN16 changes.
+     - A tap lights or puts out a step (as it is let go); a turn is its velocity (brightness); a step held and a later one
+       pressed, a tie: the held step's gate stretched to the later one's end, the covered steps white; a white step tapped
+       undoes the tie. The EF44's turn is the next sixteen (its light the page in ROYGBIV). The step last touched pulses; the
+       playhead is a dim red over empty steps and the full light over lit ones.
+     - A step's colour is its note's place in the key, ROYGBIV (as I leaned and you agreed), velocity its brightness, ties
+       white. Yellow for every lit step, as you first had it, stays for a lane that plays no notes.
+     - TAPE STOP tapped: the chosen step's note up through the key's notes (KEY off: all twelve), round; STUTTER tapped: its
+       octave up, round. Held, both still their effects; faders 3 and 4 do not switch macros while a bank is in SEQ.
+     - The macro slots are red, orange, yellow, green; on the screen's slot keys too.
+     - *Mine:* KEY is a root, not a scale, so "the key's notes" needed one: **natural minor** up from KEY. Its seven are the
+       seven colours; the five between them get the colours between (red-orange, yellow-green, green-blue, indigo-violet,
+       violet-red). Easy to change to another scale, or to a scale chosen beside KEY, if you want one.
+     - *Mine:* a turn on a dark step only chooses it; a nudge in passing lights nothing. A tie puts out the lit steps it
+       covers; a step pressed before the held one is refused. The eighth page is white (there are seven colours).
+     - *Mine:* a fader's GLIDE is its slot's colour pulsing (25 to 28), since green is now the fourth slot's; elsewhere GLIDE
+       stays steady green. The chosen step, dark, pulses red (ARMED).
+     - *Mine:* entering or leaving SEQ lets go of anything held on that EN16 (FILL, NOTE REC going round, FINE).
+     - While NOTE REC has the lane armed or taking, a step change is refused (R07): a flash on the EN16, RECORDING on the screen.
+
+843. **You**, Dec 13: "also, on the morph knobs, moving them with the controller doesn't bring up the HUD like it does when I
+     move it on screen with the mouse, even though it should." "same is true for the faders on pbf4"
+     - The stage's tag (the HUD) comes up for a knob in the mouse's hand or moved from a controller in the last 1.3 s. The
+       encoders said so; the PBF4's pots and faders wrote their value without saying it was a controller's hand. Now they
+       do, and the tag comes up as for the mouse.
+
 ## Not verified
+
+- **SEQ and revision 6 (842)** are checked with made-up modules and both stand-in runtimes; not on yours. The colours between
+  ROYGBIV's seven (for notes out of the key) may be hard to tell apart on the EN16's LEDs: say if so.
 
 - **Macro banks and the held effects (838)** are checked with made-up modules and a tone through the effects; not on
   yours. TAPE STOP's two beats and STUTTER's eighth are mine to change if they feel wrong in the hand.

@@ -517,15 +517,45 @@ void Grid::mixTurn (int r, int e, int delta)
     const int target = faderTarget (r * 4 + e);
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     if (c.down) c.turned = true;
+    // (the hundred and fifty-fifth build) the lane its bank's EN16 is the steps of: a turn is the next sixteen, or the ones before
+    // (held and turned, SEND B as ever)
+    if (! c.down && target >= 0 && target < kLanes)
+        if (const int b = Session::bankOf (target); b >= 0 && seqLane (b) == target)
+        {
+            const int pages = (juce::jlimit (1, kMaxSteps, ses.pattern (target).length) + 15) / 16;
+            auto& h = hands[(size_t) b];
+            const int was = juce::jmin (h.page, pages - 1);
+            h.page = juce::jlimit (0, pages - 1, was + (delta > 0 ? 1 : -1));
+            if (h.page == was) refused (r, e);
+            return;
+        }
     if (target == Session::kMasterTarget) nudgeMix (c.down ? Engine::kMixSpace : Engine::kMixDub, delta, r, e);
     else nudge (cx::lane (target, c.down ? cx::kSendB : cx::kSendA), delta, r, e, false);
 }
 
 void Grid::mixPress (int r, int e, bool down)
 {
-    if (! down) return;
+    // A press chooses its lane for its bank's EN16. (The hundred and fifty-fifth build) the lane already chosen, tapped (let go
+    // unturned): SEQ, its EN16 the lane's steps, or back. Chosen while in SEQ, another lane is SEQ's. "What if pressing the lane
+    // knob on the EF44 toggles between regular mode ... to sequencer mode where the EN16 becomes the sequencer for that lane"
     const int target = faderTarget (r * 4 + e);
-    select (Session::bankOf (target), target);
+    const int b = Session::bankOf (target);
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    if (b < 0) return;
+    if (down)
+    {
+        if (ses.banks[(size_t) b].target == target && hands[(size_t) b].pending < 0) return;     // (chosen already: as it is let go)
+        c.fired = true;
+        select (b, target);
+        return;
+    }
+    if (c.turned || c.fired) return;
+    if (target < 0 || target >= kLanes) { refused (r, e); return; }      // (MASTER has no steps)
+    auto& h = hands[(size_t) b];
+    letGoHolds (b == 0 ? rBankLeft : rBankRight);       // (what its EN16 held, FILL, NOTE REC going round, FINE: let go)
+    h.seq = ! h.seq;
+    h.holding = h.holdingE = -1;
+    if (h.seq) seqBank = b;
 }
 
 float Grid::absValue (int r, int e) const
@@ -549,7 +579,15 @@ void Grid::absWrite (int r, int e, float v)
         ses.setupByHand (Engine::Target { Engine::kMixPage, 0, 0 }, target == Session::kMasterTarget ? juce::String (Engine::kOutputMasterId) : Engine::mixId (target), v);
     }
     else if (r == rPerformance && e < 8)
-        ses.userSet (cx::kSnap + (e < 4 ? Session::kMacroKnobs + e : e - 4), v);     // pots: the first four stack knobs (MORPH); faders: the macros
+    {
+        // pots: the first four stack knobs (MORPH); faders: the macros. (The hundred and fifty-fifth build) said to be a
+        // controller's hand, as an encoder's turn is: its tag comes up on the stage. "on the morph knobs, moving them with the
+        // controller doesn't bring up the HUD like it does when I move it on screen with the mouse", "same is true for the
+        // faders on pbf4"
+        const int ctl = cx::kSnap + (e < 4 ? Session::kMacroKnobs + e : e - 4);
+        ses.moved (ctl, 1);
+        ses.userSet (ctl, v);
+    }
 }
 
 // A fader or pot: nothing is written until the cap reaches SF-000's value (within a step) or crosses it.
@@ -584,6 +622,7 @@ void Grid::absMove (int r, int e, int v)
 void Grid::bankTurn (int r, int e, int delta)
 {
     const int b = bankOfRole (r);
+    if (const int lane = seqLane (b); lane >= 0) { seqTurn (r, e, delta, lane); return; }
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     if (c.down)
     {
@@ -624,6 +663,7 @@ void Grid::bankTurn (int r, int e, int delta)
 void Grid::bankPress (int r, int e, bool down)
 {
     const int b = bankOfRole (r);
+    if (const int lane = seqLane (b); lane >= 0) { seqPress (r, e, down, lane); return; }
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     const auto& bank = ses.banks[(size_t) b];
     const bool master = (down ? bank.target : c.target) == Session::kMasterTarget;
@@ -719,6 +759,7 @@ void Grid::bankPress (int r, int e, bool down)
 void Grid::bankHeld (int r, int e)
 {
     const int b = bankOfRole (r);
+    if (seqLane (b) >= 0) return;                   // (SEQ: a step held is held, for a tie)
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     const auto held = now - c.downAt;
     if (e == kRunPress)
@@ -829,6 +870,9 @@ void Grid::perfPress (int r, int e, bool down)
     const int f = e - 8;
     if (f < 0 || f >= 4 || down) return;                    // (down: a tap or a hold, told apart as it is held or let go)
     if (c.fired) { engine.punchHold (f, false); return; }
+    // (the hundred and fifty-fifth build) in SEQ the third and fourth buttons tapped are the chosen step's note and octave, and
+    // their faders' macros stay as they are; held, still TAPE STOP and STUTTER
+    if (f >= 2) if (const int done = seqCycle (f); done != 0) { if (done < 0) refused (r, e); return; }
     if (ses.macroNext (f) < 0) refused (r, e);              // (no other macro on that fader)
 }
 
@@ -838,6 +882,164 @@ void Grid::perfHeld (int r, int e)
     if ((juce::int32) (now - c.downAt) < kFxHoldMs) return;
     c.fired = true;
     engine.punchHold (e - 8, true, ses.transBars);
+}
+
+// ----------------------------------------------------------------------- SEQ on an EN16 (the hundred and fifty-fifth build)
+// The bank's EN16 is sixteen steps of its lane: a tap lights or puts out a step (as it is let go); a turn its velocity; a step held
+// and a later one pressed, a tie (the first's gate stretched over them); a covered step tapped, the tie undone. Each step's colour
+// is its note's place in the key (ROYGBIV), its brightness its velocity; a tie's steps are white; the step last touched pulses;
+// the playhead is a dim red over empty steps and the full light over lit ones.
+namespace
+{
+    constexpr int kMinor[7] = { 0, 2, 3, 5, 7, 8, 10 };                    // the key's notes: natural minor up from KEY (*Mine*)
+    constexpr int kHueOfInterval[12] = { 0, 7, 1, 2, 8, 3, 9, 4, 5, 10, 6, 11 };     // the seven ROYGBIV, the five between them
+    constexpr int kWhite = 12;
+
+    // the steps past its own that a lit step's gate covers: up to the next lit step, never over it
+    int coveredBy (const Pattern& p, int i)
+    {
+        const auto& s = p.steps[(size_t) i];
+        if (! s.on || s.ratchet > 1) return 0;
+        return juce::jlimit (0, stepsToNext (p, i) - 1, (int) std::ceil (s.gate - 1.0e-3f) - 1);
+    }
+    // the lit step whose tie covers dark step i (-1: none)
+    int tieOver (const Pattern& p, int i)
+    {
+        const int len = juce::jlimit (1, kMaxSteps, p.length);
+        for (int d = 1; d < len; ++d)
+            if (const int j = (i - d + len) % len; p.steps[(size_t) j].on) return coveredBy (p, j) >= d ? j : -1;
+        return -1;
+    }
+}
+
+int Grid::seqLane (int bank) const
+{
+    if (bank < 0 || bank >= Session::kBanks || ! hands[(size_t) bank].seq) return -1;
+    const int t = ses.banks[(size_t) bank].target;
+    return t >= 0 && t < kLanes ? t : -1;
+}
+
+int Grid::hueOfStep (const Step& s, int keyRoot, bool follows, bool pitched)
+{
+    if (! pitched) return 2;                        // (no notes: yellow)
+    const int n = juce::jlimit (0, 11, s.note);
+    return kHueOfInterval[(size_t) (follows || keyRoot < 0 ? n : (n - keyRoot + 12) % 12)];      // (a lane that follows is written in C)
+}
+
+int Grid::nextNoteUp (int n, int keyRoot, bool follows)
+{
+    n = juce::jlimit (0, 11, n);
+    if (keyRoot < 0) return (n + 1) % 12;
+    const int root = follows ? 0 : keyRoot;
+    const int i = (n - root + 12) % 12;
+    for (int d : kMinor) if (d > i) return (root + d) % 12;
+    return root;
+}
+
+void Grid::seqTurn (int r, int e, int delta, int lane)
+{
+    const int b = bankOfRole (r);
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    auto& h = hands[(size_t) b];
+    if (c.down) c.turned = true;
+    Pattern p = ses.pattern (lane);
+    const int len = juce::jlimit (1, kMaxSteps, p.length);
+    const int i = juce::jmin (h.page, (len + 15) / 16 - 1) * 16 + e;
+    if (i >= len) { refused (r, e); return; }
+    h.chosen = i; seqBank = b;
+    auto& s = p.steps[(size_t) i];
+    if (! s.on) return;                             // (a dark step: chosen; a turn in passing does not light it)
+    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }
+    const float v = juce::jlimit (0.15f, 1.0f, s.vel + (float) stepAcc (c, delta) * 0.02f);
+    if (v == s.vel) return;
+    s.vel = v;
+    ses.setPattern (lane, p);
+    if (lane == ses.activeLane) ses.selStep = i;
+}
+
+void Grid::seqPress (int r, int e, bool down, int lane)
+{
+    const int b = bankOfRole (r);
+    auto& c = leases[(size_t) r].ctl[(size_t) e];
+    auto& h = hands[(size_t) b];
+    Pattern p = ses.pattern (lane);
+    const int len = juce::jlimit (1, kMaxSteps, p.length);
+    const int i = juce::jmin (h.page, (len + 15) / 16 - 1) * 16 + e;
+    const int oct = lanes()[(size_t) lane].octave;
+    if (down)
+    {
+        seqBank = b;
+        if (i >= len) { refused (r, e); c.fired = true; return; }
+        if (h.holding >= 0 && h.holding != i)
+        {
+            // a step held and a later one pressed: a tie, the held step's note over every step to this one (the lit ones between put
+            // out: they are covered)
+            c.fired = true;
+            if (h.holdingE >= 0) leases[(size_t) r].ctl[(size_t) h.holdingE].fired = true;     // (the held one's let-go is no tap)
+            if (i < h.holding) { refused (r, e); return; }
+            if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }
+            auto& a = p.steps[(size_t) h.holding];
+            if (! a.on) ses.lightStep (lane, a);
+            for (int j = h.holding + 1; j <= i; ++j)
+                if (p.steps[(size_t) j].on) { putOut (p, j, oct); if (ses.lockLane.load() == lane && ses.lockStep == j) ses.lockLane = -1; }
+            a.ratchet = 1;
+            a.gate = (float) (i - h.holding + 1);
+            ses.setPattern (lane, p);
+            h.chosen = h.holding;
+            if (lane == ses.activeLane) ses.selStep = h.holding;
+            return;
+        }
+        h.holding = i; h.holdingE = e; h.chosen = i;
+        return;
+    }
+    if (h.holding == i) h.holding = h.holdingE = -1;
+    if (c.turned || c.fired || i >= len) return;
+    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }     // (NOTE REC is taking the lane: R07)
+    auto& s = p.steps[(size_t) i];
+    if (s.on) { putOut (p, i, oct); if (ses.lockLane.load() == lane && ses.lockStep == i) ses.lockLane = -1; }
+    else if (const int j = tieOver (p, i); j >= 0) p.steps[(size_t) j].gate = 1.0f;          // (a covered step: the tie undone)
+    else ses.lightStep (lane, s);
+    ses.setPattern (lane, p);
+    h.chosen = i;
+    if (lane == ses.activeLane) ses.selStep = i;
+}
+
+std::pair<int, int> Grid::seqWant (int r, int e, int lane) const
+{
+    const auto& h = hands[(size_t) bankOfRole (r)];
+    const Pattern p = ses.pattern (lane);
+    const int len = juce::jlimit (1, kMaxSteps, p.length);
+    const int i = juce::jmin (h.page, (len + 15) / 16 - 1) * 16 + e;
+    if (i >= len) return { stOff, 0 };
+    const int playing = engine.isRunning() ? (int) (((juce::int64) std::floor (engine.songPos() / kStepBeats)) % len) : -1;
+    const auto& s = p.steps[(size_t) i];
+    int hue = 0;
+    float vel = s.vel;
+    if (s.on) hue = hueOfStep (s, ses.keyRoot(), engine.laneFollowsKey (lane), engine.lanePlaysNotes (lane));
+    else if (const int j = tieOver (p, i); j >= 0) { hue = kWhite; vel = p.steps[(size_t) j].vel; }
+    else if (i == playing) return { stLevel, 12 };          // (the playhead over an empty step: a dim red)
+    else return { i == h.chosen ? stArmed : stOff, 0 };     // (chosen and dark: ARMED's red pulse)
+    // brightness 0 to 5 by velocity; 7 as the playhead passes
+    const int bright = i == playing ? 7 : juce::jlimit (0, 5, (int) std::lround ((vel - 0.15f) / 0.85f * 5.0f));
+    return { i == h.chosen ? stHuePulsing : stHue, hue * 8 + bright };
+}
+
+int Grid::seqCycle (int f)
+{
+    int b = seqBank >= 0 && seqLane (seqBank) >= 0 ? seqBank : -1;
+    for (int k = 0; b < 0 && k < Session::kBanks; ++k) if (seqLane (k) >= 0) b = k;
+    if (b < 0) return 0;
+    const int lane = seqLane (b);
+    const int i = hands[(size_t) b].chosen;
+    Pattern p = ses.pattern (lane);
+    if (i < 0 || i >= p.length || ! engine.lanePlaysNotes (lane)) return -1;
+    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); return -1; }
+    auto& s = p.steps[(size_t) i];
+    if (f == 2) s.note = nextNoteUp (s.note, ses.keyRoot(), engine.laneFollowsKey (lane));      // TAPE STOP: the next of the key's notes
+    else s.octave = s.octave >= 5 ? 1 : s.octave + 1;                                          // STUTTER: an octave up, round
+    ses.setPattern (lane, p);
+    if (lane == ses.activeLane) ses.selStep = i;
+    return 1;
 }
 
 // --------------------------------------------------------------------------------------- feedback
@@ -853,7 +1055,9 @@ std::pair<int, int> Grid::want (int r, int e) const
         const int t = (int) std::lround (absValue (r, e) * 127.0f);
         if (! c.caught && c.phys >= 0) return { c.phys < t ? stPickupUp : stPickupDown, t };
         // (the hundred and forty-seventh build) a morph pot or macro fader whose sound is still gliding (a recall, TAKE CUE)
-        if (r == rPerformance && e < 8 && ses.knobGliding (e < 4 ? Session::kMacroKnobs + e : e - 4)) return { stGlide, t };
+        // (the hundred and fifty-fifth build: a macro fader in its slot's colour, pulsing, green being the fourth slot's)
+        if (r == rPerformance && e < 8 && ses.knobGliding (e < 4 ? Session::kMacroKnobs + e : e - 4))
+            return { e < 4 ? (int) stGlide : stSlot1Glide + ses.bankUp[(size_t) (e - 4)], t };
         if (r == rPerformance && e < 4) return { ses.stackCue ? stCue : stLive, t };
         // (the hundred and fifty-first build) a macro fader: the colour of the slot up in its bank, as bright as the fader is high
         if (r == rPerformance) return { stSlot1 + ses.bankUp[(size_t) (e - 4)], t };
@@ -868,6 +1072,14 @@ std::pair<int, int> Grid::want (int r, int e) const
     if (r <= rMixRight)
     {
         const int target = faderTarget (r * 4 + e);
+        // (the hundred and fifty-fifth build) the lane in SEQ: which sixteen of its steps the EN16 is, in ROYGBIV (the eighth white)
+        if (target >= 0 && target < kLanes)
+            if (const int b = Session::bankOf (target); b >= 0 && seqLane (b) == target)
+            {
+                const int pages = (juce::jlimit (1, kMaxSteps, ses.pattern (target).length) + 15) / 16;
+                const int pg = juce::jmin (hands[(size_t) b].page, pages - 1);
+                return { stHue, (pg < 7 ? pg : 12) * 8 + 7 };
+            }
         if (ses.banks[0].target == target) return { stSelLeft, 0 };
         if (ses.banks[1].target == target) return { target == Session::kMasterTarget ? stMaster : stSelRight, 0 };
         const float v = target == Session::kMasterTarget ? engine.mixFader (Engine::kMixDub) : engine.target (cx::lane (target, cx::kSendA));
@@ -880,6 +1092,7 @@ std::pair<int, int> Grid::want (int r, int e) const
     }
     // an EN16
     const int b = bankOfRole (r);
+    if (const int lane = seqLane (b); lane >= 0) return seqWant (r, e, lane);
     const int target = ses.banks[(size_t) b].target;
     const bool master = target == Session::kMasterTarget;
     switch (e)

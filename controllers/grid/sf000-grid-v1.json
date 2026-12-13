@@ -3,7 +3,7 @@
   "manifestVersion": 1,
   "package": "SF-000 Grid",
   "protocolRevision": 1,
-  "profileRevision": 5,
+  "profileRevision": 6,
   "status": {
     "software": "profiles run in a Lua harness of the twin's runtime contract (controllers/grid/tests); not yet run in the twin itself",
     "hardware": "not yet run on Grid hardware: element order, LED addresses, sysex reception, potmeter_state at power-up and USB power are unverified",
@@ -98,10 +98,16 @@
       {"id": 16, "name": "MASTER",      "rgb": [255, 140, 0],   "pattern": 0, "note": "amber: RIGHT is on MASTER"},
       {"id": 17, "name": "FINE",        "rgb": [255, 0, 0],     "pattern": 0},
       {"id": 18, "name": "GLIDE",       "rgb": [0, 255, 0],     "pattern": 0, "note": "green, steady (revision 4): a control whose sound is still gliding to where it was sent"},
-      {"id": 19, "name": "SLOT 1",      "rgb": [255, 0, 0],     "pattern": 0, "note": "a macro fader's first macro (revision 5): red, as bright as the fader is high"},
-      {"id": 20, "name": "SLOT 2",      "rgb": [255, 200, 0],   "pattern": 0, "note": "its second: yellow"},
-      {"id": 21, "name": "SLOT 3",      "rgb": [0, 200, 255],   "pattern": 0, "note": "its third: cyan"},
-      {"id": 22, "name": "SLOT 4",      "rgb": [255, 0, 200],   "pattern": 0, "note": "its fourth: magenta"}
+      {"id": 19, "name": "SLOT 1",      "rgb": [255, 0, 0],     "pattern": 0, "note": "a macro fader's first macro (revision 5): red, as bright as the fader is high. Revision 6: the slots are ROYGBIV, a place in a cycle"},
+      {"id": 20, "name": "SLOT 2",      "rgb": [255, 100, 0],   "pattern": 0, "note": "its second: orange"},
+      {"id": 21, "name": "SLOT 3",      "rgb": [255, 220, 0],   "pattern": 0, "note": "its third: yellow"},
+      {"id": 22, "name": "SLOT 4",      "rgb": [0, 255, 0],     "pattern": 0, "note": "its fourth: green"},
+      {"id": 23, "name": "HUE",         "rgb": [255, 255, 255], "pattern": 0, "note": "(revision 6) the colour is the level's: level / 8 a place: 0 to 6 ROYGBIV (red, orange, yellow, green, blue, indigo, violet), 7 to 11 the colours between them, 12 white, level % 8 how bright. SEQ's steps and its page"},
+      {"id": 24, "name": "HUE PULSING", "rgb": [255, 255, 255], "pattern": 1, "note": "(revision 6) HUE, pulsing: SEQ's chosen step"},
+      {"id": 25, "name": "SLOT 1 GLIDE", "rgb": [255, 0, 0],    "pattern": 1, "note": "(revision 6) a macro fader whose sound is still gliding: its slot's colour, pulsing (green is the fourth slot's)"},
+      {"id": 26, "name": "SLOT 2 GLIDE", "rgb": [255, 100, 0],  "pattern": 1, "note": "its second slot's"},
+      {"id": 27, "name": "SLOT 3 GLIDE", "rgb": [255, 220, 0],  "pattern": 1, "note": "its third slot's"},
+      {"id": 28, "name": "SLOT 4 GLIDE", "rgb": [0, 255, 0],    "pattern": 1, "note": "its fourth slot's"}
     ],
     "priority": ["FAULT", "TAKING", "ARMED", "BUSY", "HOLD", "PICKUP", "SEL", "LEVEL"],
     "absolute": "for faders and pots the level is also the host's target, set with potmeter_value: the twin's ghost. It never moves a cap."
@@ -155,6 +161,6 @@
   "performance": {
     "pots": ["MORPH 1", "MORPH 2", "MORPH 3", "MORPH 4"],
     "faders": ["MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4"],
-    "buttons": ["FILL LEFT", "DUB THROW LEFT", "SPACE THROW RIGHT", "FILL RIGHT"]
+    "buttons": ["tap: fader 1's next macro; held: RISER", "tap: fader 2's next macro; held: IMPACT", "tap: fader 3's next macro (SEQ: the chosen step's note up); held: TAPE STOP", "tap: fader 4's next macro (SEQ: the chosen step's octave up); held: STUTTER"]
   }
 }

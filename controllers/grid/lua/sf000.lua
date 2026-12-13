@@ -39,9 +39,18 @@ local PAL = {
   {255, 0, 0, 1}, {255, 0, 0, 0}, {255, 0, 0, 2}, {255, 0, 0, 0},
   {30, 0, 0, 0}, {255, 0, 0, 2}, {255, 140, 0, 2}, {70, 0, 0, 1},
   {255, 140, 0, 0}, {255, 0, 0, 0}, {0, 255, 0, 0},
-  {255, 0, 0, 0}, {255, 200, 0, 0}, {0, 200, 255, 0}, {255, 0, 200, 0},
+  {255, 0, 0, 0}, {255, 100, 0, 0}, {255, 220, 0, 0}, {0, 255, 0, 0},
+  {255, 255, 255, 0}, {255, 255, 255, 1},
+  {255, 0, 0, 1}, {255, 100, 0, 1}, {255, 220, 0, 1}, {0, 255, 0, 1},
 }
--- (revision 5) 19 to 22: a macro fader's slot, each its colour, as bright as the fader is high (never quite out)
+-- (revision 5) 19 to 22: a macro fader's slot, each its colour, as bright as the fader is high (never quite out). (Revision 6)
+-- red, orange, yellow, green: ROYGBIV, a place in a cycle. 23 HUE and 24 HUE PULSING: the colour is the level's: level / 8 a
+-- place in HUE (0 to 6 ROYGBIV, 7 to 11 the colours between, 12 white), level % 8 how bright: SEQ's steps and its page, on an encoder. 25 to 28: a macro
+-- fader gliding, its slot's colour pulsing (its level is its place, as 19 to 22's)
+local HUE = {
+  [0] = {255, 0, 0}, {255, 100, 0}, {255, 220, 0}, {0, 255, 0}, {0, 80, 255}, {75, 0, 255}, {170, 0, 255},
+  {255, 45, 0}, {150, 255, 0}, {0, 255, 160}, {120, 0, 255}, {255, 0, 120}, {255, 255, 255},
+}
 -- (revision 4) GLIDE is a steady green: a slow pulse began dark, a glide of a beat was over before it lit, and each frame
 -- during a turn began it again
 local FAULT, NOHOST = 13, 15
@@ -88,21 +97,24 @@ end
 local function paint(e, st, lv)
   local c = PAL[st] or PAL[FAULT]
   local k = kind(e)
+  local hue = st == 23 or st == 24
   if k == "f" or k == "p" then potValue(element[e], lv) end
-  if c[4] ~= 0 and S.led[e] == st then return end   -- (revision 4) a pattern already running is not begun again
+  -- (revision 4) a pattern already running is not begun again (revision 6: a HUE's, while its level is the same)
+  if c[4] ~= 0 and S.led[e] == st and (not hue or S.lv[e] == lv) then return end
+  S.lv[e] = lv
   local a = ledIndex(element[e])
-  led_color(a, LAYER, c[1], c[2], c[3])
+  if hue then local h = HUE[math.floor(lv / 8)] or HUE[12]; led_color(a, LAYER, h[1], h[2], h[3]) else led_color(a, LAYER, c[1], c[2], c[3]) end
   local pat = c[4]
   if pat == 0 then
     local v = 255
-    if st == 1 then v = lv * 2 elseif st >= 19 then v = math.max(lv * 2, 40) end
+    if st == 1 then v = lv * 2 elseif hue then v = 30 + (lv % 8) * 32 elseif st >= 19 then v = math.max(lv * 2, 40) end
     led_animation_phase_rate_type(a, LAYER, v, 0, 0)
     led_timeout(a, LAYER, 0)
     S.anim[e] = nil
   else
     local rate, shape = 2, 3
     if pat == 2 then rate, shape = 8, 2 elseif pat == 3 then rate, shape = 4, 0 elseif pat == 4 then rate, shape = 4, 1 end
-    led_animation_phase_rate_type(a, LAYER, 0, rate, shape)
+    led_animation_phase_rate_type(a, LAYER, hue and 128 or 0, rate, shape)     -- (a HUE's pulse begins lit: seen at once)
     led_timeout(a, LAYER, PULSE)
     S.anim[e] = rate
   end
@@ -137,7 +149,7 @@ end
 function M.init(self, role, mod, inst, rev, hash)
   S = {role = role, mod = mod, inst = inst, rev = rev, hash = hash, ses = 0, seq = 0, hseq = -1,
        admitted = false, ready = false, silent = 0, tick = 0, n = #KINDS[mod], kinds = KINDS[mod],
-       down = {}, led = {}, anim = {}, rejected = 0, gap = {}, pend = {}}
+       down = {}, led = {}, lv = {}, anim = {}, rejected = 0, gap = {}, pend = {}}
   -- Firmware counts the System element too. KINDS counts only physical controls;
   -- the System element's timer index is therefore S.n on both hardware and Twin.
   -- SysEx defaults off in firmware: handle host messages and forward USB to the Grid network.

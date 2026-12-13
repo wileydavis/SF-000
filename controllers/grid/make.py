@@ -509,7 +509,7 @@ def labels():
                 if f[k] == "MASTER":
                     o.append("| %d encoder | DUB return LEVEL | select MASTER (RIGHT) | SPACE return LEVEL |" % i)
                 else:
-                    o.append("| %d encoder | %s SEND A / DUB | select %s (%s) | SEND B / SPACE |" % (i, t, t, "LEFT" if k < 6 else "RIGHT"))
+                    o.append("| %d encoder | %s SEND A / DUB (SEQ: its page of sixteen steps) | select %s (%s); chosen already, a tap: SEQ | SEND B / SPACE |" % (i, t, t, "LEFT" if k < 6 else "RIGHT"))
             for i, k in enumerate(r["faders"]):
                 t = f[k].upper().replace("_", " ")
                 o.append("| %d fader | %s | | |" % (i + 4, "MASTER output" if f[k] == "MASTER" else t + " level"))
@@ -518,6 +518,8 @@ def labels():
             o.append("|---|---|---|---|---|")
             for i in range(16):
                 o.append("| %d | %s | %s | %s | %s |" % (i, M["perform"]["cells"][i], M["perform"].get("heldTurn", [""] * 16)[i] or "-", M["perform"]["master"][i].replace("_", " ").upper(), M["perform"]["presses"][i] or "(none)"))
+            o.append("")
+            o.append("In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights or puts it out, a turn is its velocity, a step held and a later one pressed is a tie, a white (tied) step tapped undoes it.")
         else:
             o.append("| Element | Control |")
             o.append("|---|---|")

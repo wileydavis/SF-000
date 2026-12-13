@@ -6,10 +6,10 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 | Element | Turn | Press | Held and turned |
 |---|---|---|---|
-| 0 encoder | KICK SEND A / DUB | select KICK (LEFT) | SEND B / SPACE |
-| 1 encoder | RUMBLE SEND A / DUB | select RUMBLE (LEFT) | SEND B / SPACE |
-| 2 encoder | CLOSED HAT SEND A / DUB | select CLOSED HAT (LEFT) | SEND B / SPACE |
-| 3 encoder | OPEN HAT SEND A / DUB | select OPEN HAT (LEFT) | SEND B / SPACE |
+| 0 encoder | KICK SEND A / DUB (SEQ: its page of sixteen steps) | select KICK (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 1 encoder | RUMBLE SEND A / DUB (SEQ: its page of sixteen steps) | select RUMBLE (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 2 encoder | CLOSED HAT SEND A / DUB (SEQ: its page of sixteen steps) | select CLOSED HAT (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 3 encoder | OPEN HAT SEND A / DUB (SEQ: its page of sixteen steps) | select OPEN HAT (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
 | 4 fader | KICK level | | |
 | 5 fader | RUMBLE level | | |
 | 6 fader | CLOSED HAT level | | |
@@ -19,10 +19,10 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 | Element | Turn | Press | Held and turned |
 |---|---|---|---|
-| 0 encoder | CLAP SEND A / DUB | select CLAP (LEFT) | SEND B / SPACE |
-| 1 encoder | PERC SEND A / DUB | select PERC (LEFT) | SEND B / SPACE |
-| 2 encoder | BASS SEND A / DUB | select BASS (RIGHT) | SEND B / SPACE |
-| 3 encoder | LEAD SEND A / DUB | select LEAD (RIGHT) | SEND B / SPACE |
+| 0 encoder | CLAP SEND A / DUB (SEQ: its page of sixteen steps) | select CLAP (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 1 encoder | PERC SEND A / DUB (SEQ: its page of sixteen steps) | select PERC (LEFT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 2 encoder | BASS SEND A / DUB (SEQ: its page of sixteen steps) | select BASS (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 3 encoder | LEAD SEND A / DUB (SEQ: its page of sixteen steps) | select LEAD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
 | 4 fader | CLAP level | | |
 | 5 fader | PERC level | | |
 | 6 fader | BASS level | | |
@@ -32,9 +32,9 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 
 | Element | Turn | Press | Held and turned |
 |---|---|---|---|
-| 0 encoder | CHORD SEND A / DUB | select CHORD (RIGHT) | SEND B / SPACE |
-| 1 encoder | PAD SEND A / DUB | select PAD (RIGHT) | SEND B / SPACE |
-| 2 encoder | VOICE SEND A / DUB | select VOICE (RIGHT) | SEND B / SPACE |
+| 0 encoder | CHORD SEND A / DUB (SEQ: its page of sixteen steps) | select CHORD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 1 encoder | PAD SEND A / DUB (SEQ: its page of sixteen steps) | select PAD (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
+| 2 encoder | VOICE SEND A / DUB (SEQ: its page of sixteen steps) | select VOICE (RIGHT); chosen already, a tap: SEQ | SEND B / SPACE |
 | 3 encoder | DUB return LEVEL | select MASTER (RIGHT) | SPACE return LEVEL |
 | 4 fader | CHORD level | | |
 | 5 fader | PAD level | | |
@@ -62,6 +62,8 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 | 14 | MID | INSERT 3 MIX | GLIDE | PAGE NEXT |
 | 15 | HIGH | - | TEMPO | NOTE REC |
 
+In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights or puts it out, a turn is its velocity, a step held and a later one pressed is a tie, a white (tied) step tapped undoes it.
+
 ## PERFORMANCE (PBF4, channel 5)
 
 | Element | Control |
@@ -74,10 +76,10 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 | 5 fader | MACRO 2 |
 | 6 fader | MACRO 3 |
 | 7 fader | MACRO 4 |
-| 8 button | FILL LEFT |
-| 9 button | DUB THROW LEFT |
-| 10 button | SPACE THROW RIGHT |
-| 11 button | FILL RIGHT |
+| 8 button | tap: fader 1's next macro; held: RISER |
+| 9 button | tap: fader 2's next macro; held: IMPACT |
+| 10 button | tap: fader 3's next macro (SEQ: the chosen step's note up); held: TAPE STOP |
+| 11 button | tap: fader 4's next macro (SEQ: the chosen step's octave up); held: STUTTER |
 
 ## BANK_RIGHT (EN16, channel 6)
 
@@ -99,3 +101,5 @@ Made by `make.py` from `sf000-grid-v1.json`. The element numbers are the Grid's;
 | 13 | LOW | INSERT 2 MIX | DRUM BUS LEVEL | PAGE PREV |
 | 14 | MID | INSERT 3 MIX | GLIDE | PAGE NEXT |
 | 15 | HIGH | - | TEMPO | NOTE REC |
+
+In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights or puts it out, a turn is its velocity, a step held and a later one pressed is a tie, a white (tied) step tapped undoes it.

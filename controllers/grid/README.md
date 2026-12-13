@@ -76,6 +76,22 @@ were lost too, and the modules took SF-000 for gone. Revision 3:
 5. **The lights**: red at a brightness for everything; amber a lane chosen (and IDENTIFY's);
    green a glide.
 
+## Profile revision 6 (Dec 13): ROYGBIV, and SEQ's colours
+
+Where a colour is a place, it is ROYGBIV (red, orange, yellow, green, blue, indigo, violet), so a
+glance says where in a cycle something is (SF-000's hundred and fifty-fifth build):
+
+1. **SLOT 1 to 4** are red, orange, yellow, green (they were red, yellow, cyan, magenta).
+2. **HUE (23) and HUE PULSING (24)**: the level is the colour and the brightness: level / 8 a
+   place (0 to 6 ROYGBIV, 7 to 11 the colours between them, 12 white), level % 8 how bright. For
+   SEQ, on encoders only: a step's note, a tie's white, the chosen step pulsing, the page on the
+   EF44. A pulse at a new level begins again, lit.
+3. **SLOT 1 to 4 GLIDE (25 to 28)**: a macro fader whose recall glides pulses in its slot's
+   colour (green being the fourth slot's, GLIDE's steady green could not be told from it). Its
+   level is still its place, as SLOT's is.
+
+Load the six from `commissioned/` again: SF-000 refuses revision 5 (PROFILE MISMATCH).
+
 ## Profile revision 5 (Dec 10): the macro faders' colours
 
 A PBF4 fader is lit the colour of the macro up in its bank (SF-000's hundred and fifty-first

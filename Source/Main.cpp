@@ -7062,6 +7062,8 @@ static void gridTest (int& bad)
     }
     // 4. G03: presses select, each in its own bank; RIGHT's last is MASTER; held and turned is SEND B
     {
+        ses.selectTarget (0, kick); ses.selectTarget (1, laneOf ("voice"));      // (the hundred and fifty-fifth build: none chosen already, whose tap is SEQ)
+        t += 300; g.service (t);
         press (rMixCenter, 41, true); press (rMixCenter, 41, false);         // fader 6's encoder: PERC (LEFT)
         const bool left = ses.banks[0].target == perc;
         press (rMixCenter, 42, true); press (rMixCenter, 42, false);         // fader 7's: BASS (RIGHT)
@@ -7457,6 +7459,126 @@ static void gridTest (int& bad)
         check (atOnce && newest && laid && laidAgain, "the PBF4's pots are where they stand: a move is its stack knob at once, never a pickup; three moves in one service, the newest; on connecting, "
                                                       "the positions the module reports are laid on the knobs, and again when another module goes in");
         if (! (atOnce && newest && laid && laidAgain)) std::printf ("    (at once %d newest %d rejoined %d laid %d again %d)\n", (int) atOnce, (int) newest, (int) rejoined, (int) laid, (int) laidAgain);
+    }
+    // 19b. (the hundred and fifty-fifth build) a morph pot or macro fader moved on the PBF4 is a controller's hand, as an encoder's
+    //      turn is: its tag comes up on the stage ("moving them with the controller doesn't bring up the HUD", "same is true for
+    //      the faders on pbf4")
+    {
+        const int k1 = cx::kSnap + Session::kMacroKnobs + 1, f1 = cx::kSnap + 0;
+        ses.movedBy[(size_t) k1] = 0; ses.movedBy[(size_t) f1] = 0;
+        move (rPerformance, 21, 80); t += 25; g.service (t);
+        const bool pot = ses.movedBy[(size_t) k1].load() == 1 && juce::Time::getMillisecondCounter() - ses.movedAt[(size_t) k1].load() < 1300u;
+        ses.userSet (f1, 0.0f);
+        move (rPerformance, 60, 0); t += 25; g.service (t);
+        move (rPerformance, 60, 40); t += 25; g.service (t);
+        const bool fader = ses.movedBy[(size_t) f1].load() == 1 && std::abs (e.target (f1) - 40.0f / 127.0f) < 1.0e-3f;
+        move (rPerformance, 60, 0); t += 25; g.service (t);
+        ses.userSet (f1, 0.0f);
+        if (! (pot && fader)) std::printf ("    (pot %d fader %d)\n", (int) pot, (int) fader);
+        check (pot && fader, "a morph pot and a macro fader moved on the PBF4 are said to be a controller's hand, as an encoder's turn is: their tags come up on the stage");
+    }
+    // 21. (the hundred and fifty-fifth build) SEQ: the chosen lane's EF44 knob tapped, its bank's EN16 is the lane's steps. A tap
+    //     lights or puts out a step as it is let go; a turn its velocity (a dark step: chosen, not lit); a step held and a later
+    //     one pressed, a tie (white), a white step tapped, undone; the EF44's turn the next sixteen (its colour the page); the
+    //     PBF4's TAPE STOP and STUTTER tapped, the chosen step's note through the key and its octave, held still their effects;
+    //     NOTE REC on the lane: refused; another lane of the bank chosen, SEQ is its; tapped again, the knobs come back
+    {
+        const int bassL = laneOf ("bass"), leadL = laneOf ("lead");
+        for (int r : { (int) rMixLeft, (int) rMixCenter, (int) rMixRight }) if (! g.role (r).held) join (0, r, 2100 + r, {});
+        ses.selectTarget (0, kick); ses.selectTarget (1, bassL);
+        t += 300; g.service (t);
+        const Pattern bass0 = ses.pattern (bassL), kick0 = ses.pattern (kick), lead0 = ses.pattern (leadL);
+        { Pattern p; p.length = 32; ses.setPattern (bassL, p); ses.setPattern (kick, Pattern()); }
+        auto tap = [&] (int r, int cc) { press (r, cc, true); press (r, cc, false); g.service (t); };
+        auto steps = [&] { return ses.pattern (bassL).steps; };
+        tap (rMixCenter, 42);                                                  // BASS, chosen already: SEQ on RIGHT's EN16
+        const bool on = g.seqLane (1) == bassL && g.seqLane (0) < 0 && g.fedOf (rMixCenter, 2) == std::make_pair ((int) stHue, 7)
+                        && g.fedOf (rBankRight, 2).first == stOff && g.fedOf (rBankLeft, 2).first != stOff;
+        press (rBankRight, 42, true); g.service (t);
+        const bool notYet = ! steps()[2].on;
+        press (rBankRight, 42, false); g.service (t);
+        const auto f2 = g.fedOf (rBankRight, 2);
+        const bool lit = steps()[2].on && steps()[2].note == 0 && f2.first == stHuePulsing && f2.second / 8 == 0;     // (KEY off: C, red)
+        const float v0 = steps()[2].vel;
+        turn (rBankRight, 2, 3); g.service (t);
+        const bool louder = steps()[2].vel > v0 + 0.05f && steps()[2].on;
+        turn (rBankRight, 5, 2); g.service (t);
+        const bool darkStays = ! steps()[5].on && g.seqChosen (1) == 5;
+        press (rBankRight, 42, true); press (rBankRight, 45, true); press (rBankRight, 45, false); press (rBankRight, 42, false);
+        g.service (t);
+        const bool tie = steps()[2].on && std::abs (steps()[2].gate - 4.0f) < 1.0e-6f && ! steps()[3].on && ! steps()[5].on
+                         && g.fedOf (rBankRight, 3).first == stHue && g.fedOf (rBankRight, 3).second / 8 == 12 && g.fedOf (rBankRight, 5).second / 8 == 12
+                         && g.fedOf (rBankRight, 6).first == stOff && g.fedOf (rBankRight, 2).second / 8 == 0;
+        tap (rBankRight, 44);                                                  // a white step: the tie undone
+        const bool untied = steps()[2].on && std::abs (steps()[2].gate - 1.0f) < 1.0e-6f && ! steps()[4].on && g.fedOf (rBankRight, 4).first == stArmed;     // (dark, and chosen: ARMED's pulse)
+        tap (rBankRight, 42);                                                  // (step 3 chosen again for what follows)
+        tap (rBankRight, 42);
+        const bool chosen = steps()[2].on && g.seqChosen (1) == 2;
+        // the next sixteen
+        turn (rMixCenter, 2, 1); g.service (t);
+        const bool page2 = g.seqPage (1) == 1 && g.fedOf (rMixCenter, 2) == std::make_pair ((int) stHue, 15);
+        tap (rBankRight, 40);
+        const bool sixteenth = steps()[16].on && ! steps()[0].on;
+        tap (rBankRight, 40);
+        turn (rMixCenter, 2, 1); g.service (t);
+        const bool last = g.seqPage (1) == 1;                                  // (two pages: no third)
+        turn (rMixCenter, 2, -1); g.service (t);
+        const bool back = g.seqPage (1) == 0 && ! steps()[16].on;
+        turn (rBankRight, 2, 1); g.service (t);                                // (step 3 chosen: a turn, not a tap)
+        // the PBF4: TAPE STOP the next of the key's notes (KEY A: natural minor from A, BASS written in C), STUTTER an octave
+        ses.userSet (cx::kKey, 10.0f / 12.0f);                                // (A)
+        const int bank2 = ses.bankUp[2], oct0 = steps()[2].octave;
+        auto tapPerf = [&] (int cc) { press (rPerformance, cc, true); t += 50; g.service (t); press (rPerformance, cc, false); t += 50; g.service (t); };
+        tapPerf (42);
+        const bool noteUp = steps()[2].note == 2;
+        tapPerf (42);
+        const auto fy = g.fedOf (rBankRight, 2);
+        const bool noteUp2 = steps()[2].note == 3 && fy.second / 8 == 2 && ses.bankUp[2] == bank2;        // (the third of the key: yellow; no macro switched)
+        tapPerf (43);
+        const bool octUp = steps()[2].octave == (oct0 >= 5 ? 1 : oct0 + 1) && ses.bankUp[3] == 0;
+        ses.userSet (cx::kKey, 0.0f);
+        tapPerf (42);
+        const bool chromatic = steps()[2].note == 4;                           // (KEY off: all twelve)
+        press (rPerformance, 42, true); t += 250; g.service (t);
+        const bool fxHeld = e.punch.want[Punch::kTape].load();
+        press (rPerformance, 42, false); t += 50; g.service (t);
+        const bool fxCut = ! e.punch.want[Punch::kTape].load() && steps()[2].note == 4;
+        // NOTE REC on the lane: R07
+        juce::AudioBuffer<float> ab (2, 256);
+        const int take = e.recArm (bassL); e.render (ab);                    // (the recorder's commands are the audio thread's)
+        tap (rBankRight, 47);
+        const bool r07 = ses.laneRecHeld (bassL) && ! steps()[7].on && g.fedOf (rBankRight, 7).first == stUnavailable;
+        e.recCancel (take); e.render (ab);
+        // another lane of RIGHT chosen: SEQ is LEAD's; tapped again, the knobs
+        t += 300;
+        tap (rMixCenter, 43);
+        t += 300; g.service (t);
+        const bool moved = ses.banks[1].target == leadL && g.seqLane (1) == leadL && g.fedOf (rMixCenter, 2).first != stHue;
+        tap (rMixCenter, 43);
+        t += 100; g.service (t);
+        const bool out = g.seqLane (1) < 0 && g.fedOf (rBankRight, 2).first == stLevel;
+        // a lane with no notes: yellow; the playhead a dim red over an empty step
+        tap (rMixLeft, 40);
+        tap (rBankLeft, 41);
+        const bool drum = g.seqLane (0) == kick && ses.pattern (kick).steps[1].on && g.fedOf (rBankLeft, 1).second / 8 == 2;
+        e.setRunning (true); g.service (t);
+        const int at = (int) (((juce::int64) std::floor (e.songPos() / kStepBeats)) % 16);
+        const bool head = at == 1 ? g.fedOf (rBankLeft, 1).second % 8 == 7 : g.fedOf (rBankLeft, at) == std::make_pair ((int) stLevel, 12);
+        e.setRunning (false); g.service (t);
+        const bool stopped = g.fedOf (rBankLeft, at == 1 ? 0 : at).first == stOff && g.fedOf (rBankLeft, 1).second % 8 < 7;
+        tap (rMixLeft, 40);
+        const bool leftOut = g.seqLane (0) < 0;
+        ses.setPattern (bassL, bass0); ses.setPattern (kick, kick0); ses.setPattern (leadL, lead0);
+        const bool all = on && notYet && lit && louder && darkStays && tie && untied && chosen && page2 && sixteenth && last && back && noteUp && noteUp2 && octUp
+                         && chromatic && fxHeld && fxCut && r07 && moved && out && drum && head && stopped && leftOut;
+        if (! all) std::printf ("    (on %d notYet %d lit %d louder %d dark %d tie %d untied %d chosen %d page2 %d 16th %d last %d back %d note %d note2 %d oct %d chrom %d fx %d cut %d r07 %d moved %d out %d drum %d head %d stopped %d leftOut %d)\n",
+                                (int) on, (int) notYet, (int) lit, (int) louder, (int) darkStays, (int) tie, (int) untied, (int) chosen, (int) page2, (int) sixteenth, (int) last, (int) back,
+                                (int) noteUp, (int) noteUp2, (int) octUp, (int) chromatic, (int) fxHeld, (int) fxCut, (int) r07, (int) moved, (int) out, (int) drum, (int) head, (int) stopped, (int) leftOut);
+        check (all, "SEQ: the chosen lane's EF44 knob tapped, its bank's EN16 is its sixteen steps (the EF44 lit the page's colour): a tap lights a step as it is let go, in its note's colour (C red); "
+                    "a turn its velocity, a dark step turned only chosen; a step held and a later one pressed, a tie (the steps it covers white), a white step tapped undoes it; "
+                    "the EF44 turned, the next sixteen (orange) and no further; TAPE STOP tapped, the chosen step's next note in the key (KEY A, natural minor: its second, then its third, yellow), no macro switched; "
+                    "STUTTER, its octave up; KEY off, a semitone; held, TAPE STOP still the effect; NOTE REC armed on the lane: refused; another lane chosen, SEQ is its, tapped again the knobs; "
+                    "KICK's steps yellow; running, the playhead a dim red over an empty step");
     }
     // 20. (profile revision 3) feedback paced: no more than two modules sent a frame a service, none more often than every 60 ms;
     //     all of them reached within a few services
@@ -21384,7 +21506,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 154)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 155)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

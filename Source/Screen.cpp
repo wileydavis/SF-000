@@ -5548,7 +5548,7 @@ void Screen::drawFacePlace (G& g, int k, const MacroKnob& kn, bool live, bool se
 // that slot up, at once where the knob stands (an empty one: to tie knobs to).
 juce::Colour Screen::slotColour (int s)
 {
-    static const juce::uint32 c[] = { 0xffff3b30, 0xffffc800, 0xff00c8ff, 0xffff00c8 };
+    static const juce::uint32 c[] = { 0xffff3b30, 0xffff6a00, 0xffffd400, 0xff2ee04a };     // (the hundred and fifty-fifth build: red, orange, yellow, green)
     return juce::Colour (c[juce::jlimit (0, 3, s)]);
 }
 
