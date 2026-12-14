@@ -566,6 +566,10 @@ void Grid::mixPress (int r, int e, bool down)
     auto& h = hands[(size_t) b];
     letGoHolds (b == 0 ? rBankLeft : rBankRight);       // (what its EN16 held, FILL, NOTE REC going round, FINE: let go)
     h.seq = ! h.seq;
+    // (the hundred and sixtieth build) SEQ is had from the knobs and goes back to them, never to CONFIG: "toggles between regular
+    // mode (where the en216 controls the knobs) to sequencer mode". Wiley, Dec 13: "the left side sequencer mode works, but not
+    // the normal control mode" (a bank left on CONFIG came out of SEQ onto it, and its knobs moved CONFIG's cells)
+    ses.setBankPage (b, ses.banks[(size_t) b].page, false);
     h.holding = h.holdingE = -1;
     if (h.seq && engine.lanePlaysNotes (target)) seqBank = b;
 }

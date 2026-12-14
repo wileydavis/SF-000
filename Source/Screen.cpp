@@ -1,4 +1,5 @@
 #include "Screen.h"
+#include "Watch.h"
 #include "Groove.h"
 #include "Recorder.h"
 #include "Online.h"
@@ -1233,6 +1234,7 @@ void Screen::drawTip (G& g)
 // ------------------------------------------------------------------------------------ the pages
 void Screen::paint (G& g)
 {
+    const watch::Doing doing ("the screen drawn");
     if (three) { g.fillAll (juce::Colours::black); return; }       // (the stage covers it)
     collect = hits.empty() || g.getClipBounds().contains (getLocalBounds());
     g.fillAll (night() ? night::room : col::black);
@@ -1501,6 +1503,7 @@ void Screen::swapSide()
     std::swap (cfgName, o.name); std::swap (cfgNote, o.note); std::swap (cfgStatus, o.status);
     std::swap (cfgDisplay, o.display); std::swap (cfgRect, o.rect); std::swap (eqRect, o.eq); std::swap (eqGraph, o.eqGraph); std::swap (loudRect, o.loud);
     std::swap (dispHandles, o.handles); std::swap (loadOpen, o.loadOpen); std::swap (loadScroll, o.loadScroll); std::swap (eqCostShown, o.eqCost);
+    std::swap (saysOf, o.says); std::swap (loopText, o.loopText); std::swap (loopStamp, o.loopStamp); std::swap (loopLane, o.loopLane); std::swap (loopTempo, o.loopTempo); std::swap (loopSerial, o.loopSerial);
     cfgSide = 1 - cfgSide;
 }
 
@@ -2134,6 +2137,7 @@ void Screen::drawConfig (G& g, R r)
             }
             if (! paged || cfgViewShown < 2) hit (cfgDisplay, hDisplay);
             else hit (cfgDisplay, hCfgDisp);        // (SHAPE's and MOTION's: their points dragged)
+            if (paged && cfgViewShown == 3 && cfg.kind == 0) motionHits (cfgDisplay);       // (the hundred and sixtieth build: MOTION's editor)
             y += (float) dh + 6;
         }
         // what the module says of itself, and where a dropped file goes: onto this panel, for this panel
@@ -2142,11 +2146,14 @@ void Screen::drawConfig (G& g, R r)
         if (cfg.kind == 0 && m.acceptsFiles())
         {
             const String f = juce::File (eng.laneFile (cfg.lane)).getFileName();
-            if (f.isNotEmpty() && saysPath != eng.laneFile (cfg.lane)) { saysPath = eng.laneFile (cfg.lane); saysOf = ses.sampleSays (cfg.lane); }
+            // (what the sample the lane holds is heard to be: a few numbers it carries, no file read. The hundred and sixtieth build:
+            // this read the file, at every draw while the two banks' CONFIGs showed different samples, or the lane's had come by a
+            // snapshot)
+            saysOf = f.isNotEmpty() ? ses.sampleSays (cfg.lane) : Session::SampleSays();
             // (LOOP on: how many bars the file is taken for and the tempo it was made at, first, where a long name cannot push it off)
-            if (f.isEmpty()) loopText.clear();
-            else if (loopStamp != eng.stateStamp() || loopLane != cfg.lane || loopTempo != eng.tempo() || loopPath != saysPath)      // (asked again only when something has moved)
-            { loopStamp = eng.stateStamp(); loopLane = cfg.lane; loopTempo = eng.tempo(); loopPath = saysPath; loopText = ses.loopSays (cfg.lane, saysOf); }
+            if (! saysOf.has) { loopText.clear(); loopSerial = 0; }
+            else if (loopStamp != eng.stateStamp() || loopLane != cfg.lane || loopTempo != eng.tempo() || loopSerial != saysOf.serial)      // (asked again only when something has moved)
+            { loopStamp = eng.stateStamp(); loopLane = cfg.lane; loopTempo = eng.tempo(); loopSerial = saysOf.serial; loopText = ses.loopSays (cfg.lane, saysOf); }
             if (loopText.isNotEmpty()) status << (status.isEmpty() ? "" : "   ") << "LOOP " << loopText;
             status << (status.isEmpty() ? "" : "   ") << (f.isNotEmpty() ? "FILE: " + f : m.fileHint() + " ON THIS LANE");
             // (what the file is heard to be: its loudest point, which nothing here raises, and the note that plays it at its own pitch)
@@ -2613,7 +2620,7 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
             g.setColour (tone (col::black).withAlpha (0.16f)); g.fillPath (dashed);
         }
     // the value of the control in the hand, on the flat screen (in 3D the stage floats it, as the panel's: showTags)
-    if (! three && ! recording && mouseIsDown && (drag.kind == hSetup || drag.kind == hCfgDisp) && tagParam.isNotEmpty() && ! tagAt.isEmpty())
+    if (! three && ! recording && mouseIsDown && (drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hMotRoute) && tagParam.isNotEmpty() && ! tagAt.isEmpty())
     {
         const auto img = setupTagPicture (tagParam);
         const float s2 = 2.0f, w = (float) img.getWidth() / s2, h = (float) img.getHeight() / s2;
@@ -2952,27 +2959,31 @@ void Screen::drawPageDisplay (G& g, R d, int page)
         }
         return;
     }
-    // MOTION: each MOTION's wave, what it moves and how far (dragged up and down: AMOUNT); the note's envelope beside them
-    const R left = pad.withWidth (pad.getWidth() * 0.64f);
-    for (int k = 0; k < 2; ++k)
+    // MOTION (the hundred and sixtieth build): the editor (drawMotionEditor) has M1 to M4's tabs, the chosen one's PATTERN,
+    // its TARGETS and the tools. A MOTION on another WAVE is drawn in the editor's place as it was, dragged up and down for its
+    // AMOUNT; on NOTE ENV, the note's envelope there, its points dragged.
+    const auto L = motionLayout (d);
+    const int sel = motSel(), src = motSrcOf (sel);
+    const String m = motId (sel, "");
+    if (src == sf::MOT_NOTE_ENV)
+        envelope (L.edit, "NOTE ENVELOPE", paramPlain ("env_attack") * 0.001f, paramPlain ("env_decay") * 0.001f, paramPlain ("env_sustain"), paramPlain ("env_release") * 0.001f, label,
+                  { "env_attack", "env_decay", "env_sustain", "env_release", {} });
+    else if (src != sf::MOT_PATTERN)
     {
-        const R box = R (left.getX(), left.getY() + (float) k * (left.getHeight() * 0.5f + 3.0f), left.getWidth(), left.getHeight() * 0.5f - 3.0f);
-        const String m = "m" + String (k + 1);
-        const String wave = textOf (m + "_src"), speed = textOf (m + "_rate"), depth = textOf (m + "_depth");
-        String target; for (auto& sp : cfgParams) if (sp.id == m + "_target") target = sp.text.toUpperCase();
-        g.setColour (grid); g.drawRect (box, 1.0f);
-        const bool off = wave.isEmpty() || wave == "OFF" || target == "OFF" || target.isEmpty();
-        say ("MOTION " + String (k + 1) + "   " + wave + "   " + speed + "   " + (off ? String ("MOVES NOTHING") : "MOVES " + target + "  " + depth), R (box.getX() + 4, box.getY() + 2, box.getWidth() - 8, 14), off ? dim.brighter (0.6f) : label);
-        const R in = box.reduced (6.0f).withTrimmedTop (14.0f);
+        const R in = L.edit.reduced (4.0f);
+        const String wave = textOf (m + "_src");
+        const bool off = src == sf::MOT_OFF;
         const float depthV = normOf (m + "_depth") * 2.0f - 1.0f;
-        g.setColour (grid); g.fillRect (R (in.getX(), in.getCentreY(), in.getWidth(), 1.0f));
-        juce::Path p;
-        juce::Random rnd (k + 7);
+        g.setColour (grid); g.drawRect (L.edit, 1.0f); g.fillRect (R (in.getX(), in.getCentreY(), in.getWidth(), 1.0f));
+        juce::Path pth;
+        juce::Random rnd (sel + 7);
         float held = 0.0f, drift = 0.0f;
         const float amp = juce::jlimit (0.0f, 1.0f, std::abs (depthV)) * in.getHeight() * 0.45f * (depthV < 0.0f ? -1.0f : 1.0f);
-        for (int st = 0; st <= 160; ++st)
+        const double win = motWindow(), per = motPeriod (sel), phase = (double) normOf (m + "_phase");
+        for (int st = 0; st <= 200; ++st)
         {
-            const float t = (float) st / 160.0f * 2.0f, ph = t - std::floor (t);       // (two of its cycles)
+            const double b = (double) st / 200.0 * win;
+            const float ph = (float) (b / per + phase - std::floor (b / per + phase));
             float v = 0.0f;
             if (wave == "SINE") v = std::sin (ph * juce::MathConstants<float>::twoPi);
             else if (wave == "TRIANGLE") v = 1.0f - 4.0f * std::abs (ph - 0.5f);
@@ -2981,16 +2992,312 @@ void Screen::drawPageDisplay (G& g, R d, int page)
             else if (wave == "RAMP DOWN") v = 1.0f - ph * 2.0f;
             else if (wave == "RANDOM") { if (st % 20 == 0) held = rnd.nextFloat() * 2.0f - 1.0f; v = held; }
             else if (wave == "DRIFT") { drift += (rnd.nextFloat() - 0.5f) * 0.15f; drift = juce::jlimit (-1.0f, 1.0f, drift * 0.995f); v = drift; }
-            else if (! off) v = std::exp (-ph * 6.0f) * 2.0f - 1.0f;        // (KICK, NOTES, STEPS, ENVELOPE: struck, and falling)
+            else if (! off) v = std::exp (-ph * 6.0f) * 2.0f - 1.0f;        // (KICK, NOTES, STEPS, ENVELOPE, RISE, FALL: struck, and falling)
             const float yy = in.getCentreY() - v * amp;
-            if (st == 0) p.startNewSubPath (in.getX(), yy); else p.lineTo (in.getX() + in.getWidth() * (float) st / 160.0f, yy);
+            if (st == 0) pth.startNewSubPath (in.getX(), yy); else pth.lineTo (in.getX() + in.getWidth() * (float) st / 200.0f, yy);
         }
-        g.setColour (off ? dim : yellow); g.strokePath (p, juce::PathStrokeType (1.6f));
-        handle ({ in.getX() + in.getWidth() * 0.125f, in.getCentreY() - amp }, {}, 0.0f, m + "_depth", 0.5f / std::max (1.0f, in.getHeight() * 0.45f));
+        g.setColour (off ? dim : yellow); g.strokePath (pth, juce::PathStrokeType (1.6f));
+        if (off) say ("OFF: CHOOSE A WAVE (PATTERN TO DRAW ONE)", in, dim.brighter (0.6f), juce::Justification::centred);
+        else handle ({ in.getX() + in.getWidth() * 0.125f, in.getCentreY() - amp }, {}, 0.0f, m + "_depth", 0.5f / std::max (1.0f, in.getHeight() * 0.45f));
     }
-    const R right (left.getRight() + 10.0f, pad.getY(), pad.getRight() - left.getRight() - 10.0f, pad.getHeight());
-    envelope (right, "NOTE ENVELOPE", paramPlain ("env_attack") * 0.001f, paramPlain ("env_decay") * 0.001f, paramPlain ("env_sustain"), paramPlain ("env_release") * 0.001f, label,
-              { "env_attack", "env_decay", "env_sustain", "env_release", {} });
+    drawMotionEditor (g, d);
+}
+
+// ---------------------------------------------------------------------------- MOTION's editor (the hundred and sixtieth build)
+Screen::MotLayout Screen::motionLayout (R d) const
+{
+    MotLayout L;
+    const R pad = d.reduced (6.0f, 5.0f);
+    const float leftW = std::floor (pad.getWidth() * 0.66f);
+    const R tabs (pad.getX(), pad.getY(), leftW, 26.0f);
+    for (int k = 0; k < 4; ++k) L.tabs[k] = R (tabs.getX() + tabs.getWidth() * (float) k / 4.0f, tabs.getY(), tabs.getWidth() / 4.0f - 3.0f, tabs.getHeight());
+    const float toolsY = pad.getBottom() - 16.0f;
+    L.edit = R (pad.getX(), tabs.getBottom() + 15.0f, leftW, toolsY - 3.0f - (tabs.getBottom() + 15.0f));      // (a line above it says what is chosen)
+    for (int i = 0; i < kMotTools; ++i) L.tools[i] = R (pad.getX() + pad.getWidth() * (float) i / (float) kMotTools, toolsY, pad.getWidth() / (float) kMotTools - 3.0f, 16.0f);
+    const float rx = pad.getX() + leftW + 8.0f;
+    L.head = R (rx, pad.getY(), pad.getRight() - rx, 14.0f);
+    for (int r = 0; r < 9; ++r) L.rows[r] = R (rx, L.head.getBottom() + 2.0f + 15.0f * (float) r, pad.getRight() - rx, 14.0f);
+    return L;
+}
+
+juce::String Screen::motToolName (int i) const
+{
+    static const char* const names[kMotTools] = { "DRAW", "SNAP", "HOLD", "LINEAR", "SMOOTH", "INVERT", "COPY", "PASTE", "CLEAR", "UNDO", "REDO" };
+    if (i == 1) { static const char* const sn[4] = { "FREE", "1/4", "1/8", "1/16" }; return sn[juce::jlimit (0, 3, motSnap)]; }       // (SNAP: to what)
+    return i >= 0 && i < kMotTools ? names[i] : "";
+}
+
+int Screen::motSrcOf (int k) const
+{
+    auto* pr = eng.processorFor (cfg);
+    if (pr == nullptr) return 0;
+    const int i = pr->paramIndex (motId (k, "_src").toStdString());
+    return i < 0 ? 0 : (int) std::lround (pr->param (i)->convertFrom0to1 (normOf (motId (k, "_src"))));
+}
+
+double Screen::motPeriod (int k) const
+{
+    auto* pr = eng.processorFor (cfg);
+    if (pr == nullptr) return 4.0;
+    const int i = pr->paramIndex (motId (k, "_rate").toStdString());
+    const int rate = i < 0 ? 4 : (int) std::lround (pr->param (i)->convertFrom0to1 (normOf (motId (k, "_rate"))));
+    return sf::motionRateBeats (rate, 4.0);
+}
+
+double Screen::motWindow() const
+{
+    // a one-bar PATTERN beside a four-bar one is four times round over four bars (the handoff: "Time in the editor must represent
+    // actual musical time")
+    double w = motPeriod (motSel());
+    for (int k = 0; k < 4; ++k) if (sf::motionRepeats (motSrcOf (k))) w = std::max (w, motPeriod (k));
+    return std::min (w, 64.0);
+}
+
+std::vector<sf::MotionPoint> Screen::motPts() const { return cfg.kind == 0 ? eng.motionPattern (cfg, motSel()) : std::vector<sf::MotionPoint>(); }
+
+void Screen::motPushUndo()
+{
+    motUndo.push_back ({ cfg.lane, motSel(), motPts() });
+    if (motUndo.size() > 64) motUndo.erase (motUndo.begin());
+    motRedo.clear();
+}
+
+void Screen::motSet (std::vector<sf::MotionPoint> pts, bool undoable)
+{
+    if (cfg.kind != 0) return;
+    if (undoable) motPushUndo();
+    eng.setMotionPattern (cfg, motSel(), sf::patternClean (pts));
+    ses.touch();
+    dirty (cfgDisplay);
+}
+
+float Screen::motTAt (float x, R edit) const
+{
+    const double win = motWindow(), per = std::max (1.0e-6, motPeriod (motSel()));
+    const double phase = (double) normOf (motId (motSel(), "_phase"));
+    const double beats = juce::jlimit (0.0, win, (double) (x - edit.getX()) / std::max (1.0, (double) edit.getWidth()) * win);
+    double tb = (beats / per + phase - std::floor (beats / per + phase)) * per;        // (beats into the turn)
+    static const double snaps[4] = { 0.0, 1.0, 0.5, 0.25 };
+    if (const double su = snaps[juce::jlimit (0, 3, motSnap)]; su > 0.0) tb = std::round (tb / su) * su;
+    double t = tb / per;
+    t -= std::floor (t);
+    return (float) juce::jlimit (0.0, 0.999999, t);
+}
+
+// The point nearest the hand, on any of its turns drawn, if it is near enough (-1: none)
+int Screen::motNearest (juce::Point<float> p, R edit) const
+{
+    const auto pts = motPts();
+    const double win = motWindow(), per = std::max (1.0e-6, motPeriod (motSel())), phase = (double) normOf (motId (motSel(), "_phase"));
+    int best = -1; float bd = 10.0f;
+    for (size_t i = 0; i < pts.size(); ++i)
+        for (int n = -1; n <= (int) (win / per) + 1; ++n)
+        {
+            const double b = ((double) pts[i].t - phase + (double) n) * per;
+            if (b < -1e-9 || b > win + 1e-9) continue;
+            const juce::Point<float> at (edit.getX() + edit.getWidth() * (float) (b / win), edit.getY() + edit.getHeight() * (1.0f - pts[i].v));
+            if (const float dd = at.getDistanceFrom (p); dd < bd) { bd = dd; best = (int) i; }
+        }
+    return best;
+}
+
+void Screen::drawMotionEditor (G& g, R d)
+{
+    const auto L = motionLayout (d);
+    auto* pr = eng.processorFor (cfg);
+    if (pr == nullptr || cfg.kind != 0) return;
+    const Colour yellow (0xffe2c33c), label (0xfff4f4f0), dim (0xff5a5d5a), grid (0x24ffffff), faint (0x9963a7ff);
+    const juce::Font f = fLbl.withHeight (10.5f), fb = fLbl.withHeight (11.5f);
+    auto say = [&] (const String& t, R r, Colour c, juce::Justification j = juce::Justification::centredLeft, const juce::Font& ff = juce::Font()) { g.setColour (c); g.setFont (ff.getHeight() > 1.0f ? ff : f); g.drawText (t, r, j, true); };
+    auto txt = [&] (const String& id) -> String
+    {
+        const int i = pr->paramIndex (id.toStdString());
+        return i < 0 ? String() : pr->param (i)->getText (normOf (id), 0).toUpperCase();
+    };
+    const int sel = motSel(), src = motSrcOf (sel);
+    const bool pattern = src == sf::MOT_PATTERN;
+    // M1 to M4: what each is, how long its turn, how far it goes
+    for (int k = 0; k < 4; ++k)
+    {
+        const R t = L.tabs[k];
+        const int sk = motSrcOf (k);
+        const bool on = sk != sf::MOT_OFF, chosen = k == sel;
+        g.setColour (chosen ? yellow.withAlpha (0.22f) : grid); g.fillRect (t);
+        g.setColour (chosen ? yellow : grid); g.drawRect (t, 1.0f);
+        say ("M" + String (k + 1) + "  " + (on ? txt (motId (k, "_src")) : String ("OFF")), t.withHeight (13.0f).reduced (4.0f, 0.0f), on ? label : dim.brighter (0.5f), juce::Justification::centredLeft, fb);
+        if (on) say (txt (motId (k, "_rate")).removeCharacters (" ") + " " + txt (motId (k, "_depth")).removeCharacters (" "), t.withTrimmedTop (13.0f).reduced (3.0f, 0.0f), chosen ? yellow : dim.brighter (0.8f));
+    }
+    // the PATTERN, over the bars: the bars and beats, nought's line, the other MOTIONs faint behind, this one's shape and points
+    const R e = L.edit;
+    const double win = motWindow(), per = std::max (1.0e-6, motPeriod (sel)), phase = (double) normOf (motId (sel, "_phase"));
+    if (pattern)
+    {
+        const bool bi = normOf (motId (sel, "_polar")) >= 0.5f;
+        g.setColour (Colour (0xff0b0c0b)); g.fillRect (e);
+        for (int b = 1; b < (int) std::round (win); ++b)
+        {
+            const float x = e.getX() + e.getWidth() * (float) ((double) b / win);
+            g.setColour (b % 4 == 0 ? Colour (0x40ffffff) : grid); g.fillRect (R (x, e.getY(), 1.0f, e.getHeight()));
+        }
+        g.setColour (Colour (0x55ffffff)); g.fillRect (R (e.getX(), bi ? e.getCentreY() : e.getBottom() - 1.0f, e.getWidth(), 1.0f));       // (nought)
+        g.setColour (grid); g.drawRect (e, 1.0f);
+        // the lane's other PATTERNs, faint, so what answers what is seen
+        for (int k = 0; k < 4; ++k)
+        {
+            if (k == sel || motSrcOf (k) != sf::MOT_PATTERN) continue;
+            const auto op = eng.motionPattern (cfg, k);
+            sf::MotionPattern mp; mp.n = (int) std::min (op.size(), (size_t) sf::MotionPattern::kMost); for (int i = 0; i < mp.n; ++i) mp.pts[(size_t) i] = op[(size_t) i];
+            const double pk = std::max (1.0e-6, motPeriod (k)), phk = (double) normOf (motId (k, "_phase"));
+            juce::Path q;
+            for (int st = 0; st <= (int) e.getWidth(); st += 2)
+            {
+                const double b = (double) st / e.getWidth() * win, x = b / pk + phk;
+                const float y = e.getBottom() - e.getHeight() * sf::patternAt (mp, x - std::floor (x));
+                if (st == 0) q.startNewSubPath (e.getX(), y); else q.lineTo (e.getX() + (float) st, y);
+            }
+            g.setColour (faint); g.strokePath (q, juce::PathStrokeType (1.2f));
+            say ("M" + String (k + 1), R (e.getRight() - 22.0f - 18.0f * (float) k, e.getY() + 2.0f, 18.0f, 10.0f), faint, juce::Justification::centredRight);
+        }
+        const auto pts = motPts();
+        sf::MotionPattern mp; mp.n = (int) pts.size(); for (size_t i = 0; i < pts.size(); ++i) mp.pts[i] = pts[i];
+        juce::Path q;
+        for (int st = 0; st <= (int) e.getWidth(); ++st)
+        {
+            const double b = (double) st / e.getWidth() * win, x = b / per + phase;
+            const float y = e.getBottom() - e.getHeight() * sf::patternAt (mp, x - std::floor (x));
+            if (st == 0) q.startNewSubPath (e.getX(), y); else q.lineTo (e.getX() + (float) st, y);
+        }
+        g.setColour (yellow); g.strokePath (q, juce::PathStrokeType (1.6f));
+        for (size_t i = 0; i < pts.size(); ++i)
+            for (int n = -1; n <= (int) (win / per) + 1; ++n)
+            {
+                const double b = ((double) pts[i].t - phase + (double) n) * per;
+                if (b < -1e-9 || b > win + 1e-9) continue;
+                const juce::Point<float> at (e.getX() + e.getWidth() * (float) (b / win), e.getBottom() - e.getHeight() * pts[i].v);
+                const bool chosen = (int) i == motPt;
+                g.setColour (juce::Colours::black); g.fillEllipse (at.x - 4.5f, at.y - 4.5f, 9.0f, 9.0f);
+                g.setColour (chosen ? yellow : juce::Colours::white);
+                if (pts[i].seg == sf::SEG_HOLD) g.fillRect (at.x - 3.0f, at.y - 3.0f, 6.0f, 6.0f); else g.fillEllipse (at.x - 3.0f, at.y - 3.0f, 6.0f, 6.0f);
+            }
+        // where the song is in it
+        if (eng.isRunning())
+        {
+            const double pos = eng.songPos(), at = pos - std::floor (pos / win) * win;
+            g.setColour (juce::Colours::white.withAlpha (0.6f)); g.fillRect (R (e.getX() + e.getWidth() * (float) (at / win), e.getY(), 1.0f, e.getHeight()));
+        }
+        // what is said of it: the chosen point in beats and per cent, or how to begin; SPEED waiting for the bar line
+        String note;
+        if (motPt >= 0 && motPt < (int) pts.size())
+        {
+            static const char* const segs[3] = { "HOLD", "LINEAR", "SMOOTH" };
+            note = "POINT " + String (motPt + 1) + ": BEAT " + String ((double) pts[(size_t) motPt].t * per + 1.0, 2) + "   " + String (juce::roundToInt ((bi ? pts[(size_t) motPt].v * 2.0f - 1.0f : pts[(size_t) motPt].v) * 100.0f)) + "%   " + segs[juce::jlimit (0, 2, pts[(size_t) motPt].seg)];
+        }
+        else if (pts.empty()) note = motDraw ? "DRAG TO DRAW THE SHAPE" : "CLICK TO ADD A POINT (DRAW: DRAG A SHAPE)";
+        else note = String (pts.size()) + " POINTS   " + (bi ? "BIPOLAR" : "UNIPOLAR") + "   EDGE " + txt (motId (sel, "_edge"));
+        if (const int heard = pr->motionRateHeard (sel); eng.isRunning() && heard >= 0 && std::abs (motPeriod (sel) - sf::motionRateBeats (heard, 4.0)) > 1e-9)
+            note = "SPEED " + txt (motId (sel, "_rate")) + " FROM THE NEXT BAR";
+        say (note, R (e.getX(), e.getY() - 13.0f, e.getWidth(), 12.0f), label.withAlpha (0.85f));
+    }
+    // TARGETS: each route this MOTION moves, its amount (dragged up and down), x to take it off; one more to add
+    {
+        say ("M" + String (sel + 1) + " TARGETS   AMOUNT " + txt (motId (sel, "_depth")), L.head, label, juce::Justification::centredLeft, fb);
+        int row = 0;
+        bool free = false;
+        for (int r = 1; r <= SFProcessor::kRoutes && row < 9; ++r)
+        {
+            const String tId = r == 1 ? motId (sel, "_target") : motId (sel, ("_r" + String (r) + "_target").toRawUTF8());
+            const String aId = motId (sel, ("_r" + String (r) + "_amt").toRawUTF8());
+            const int ci = cfgIndexOf (tId);
+            const String name = ci >= 0 ? cfgParams[(size_t) ci].text.toUpperCase() : txt (tId);
+            if (name.isEmpty() || name == "OFF") { free = free || r > 1; continue; }
+            const R rr = L.rows[row++];
+            const float amt = pr->param (pr->paramIndex (aId.toStdString()))->convertFrom0to1 (normOf (aId));
+            g.setColour (grid); g.fillRect (rr);
+            say (String (r) + "  " + name, rr.withTrimmedRight (66.0f).reduced (3.0f, 0.0f), label);
+            const R ar = R (rr.getRight() - 64.0f, rr.getY(), 46.0f, rr.getHeight());
+            g.setColour (Colour (0xff0b0c0b)); g.fillRect (ar);
+            say ((amt > 0.0f ? "+" : "") + String (juce::roundToInt (amt * 100.0f)) + "%", ar, amt == 0.0f ? dim.brighter (0.6f) : (amt < 0.0f ? Colour (0xff6fb0ff) : yellow), juce::Justification::centred);
+            say ("x", R (rr.getRight() - 16.0f, rr.getY(), 14.0f, rr.getHeight()), dim.brighter (0.8f), juce::Justification::centred);
+        }
+        if (free && row < 9) say ("+ ADD A TARGET", L.rows[row].reduced (3.0f, 0.0f), yellow.withAlpha (0.85f));
+        if (row == 0 && ! free) say ("MOVES NOTHING", L.rows[0].reduced (3.0f, 0.0f), dim.brighter (0.6f));
+    }
+    // the tools (a PATTERN's only)
+    for (int i = 0; i < kMotTools; ++i)
+    {
+        const R t = L.tools[i];
+        const bool lit = (i == 0 && motDraw) || (i == 1 && motSnap > 0);
+        const bool can = pattern && (i != 7 || motClipped) && (i != 9 || ! motUndo.empty()) && (i != 10 || ! motRedo.empty());
+        g.setColour (lit ? yellow.withAlpha (0.3f) : grid); g.fillRect (t);
+        g.setColour (can ? (lit ? yellow : label) : dim); g.setFont (fLbl.withHeight (9.5f)); g.drawText (motToolName (i), t, juce::Justification::centred, false);
+    }
+}
+
+// The editor's places to be pressed: the tabs, the PATTERN (a PATTERN's only: other WAVEs are dragged as the display always
+// had them), the routes' parts, the tools. Registered after the display's own, so these are found first.
+void Screen::motionHits (R d)
+{
+    if (cfg.kind != 0) return;
+    const auto L = motionLayout (d);
+    for (int k = 0; k < 4; ++k) hit (L.tabs[k], hMotTab, k, 0);
+    const int sel = motSel();
+    if (motSrcOf (sel) == sf::MOT_PATTERN)
+    {
+        hit (L.edit, hMotEdit, sel, 0);
+        for (int i = 0; i < kMotTools; ++i) hit (L.tools[i], hMotTool, i, 0);
+    }
+    int row = 0, firstFree = -1;
+    for (int r = 1; r <= SFProcessor::kRoutes && row < 9; ++r)
+    {
+        const String tId = r == 1 ? motId (sel, "_target") : motId (sel, ("_r" + String (r) + "_target").toRawUTF8());
+        const int ci = cfgIndexOf (tId);
+        const String name = ci >= 0 ? cfgParams[(size_t) ci].text.toUpperCase() : String();
+        if (name.isEmpty() || name == "OFF") { if (r > 1 && firstFree < 0) firstFree = r; continue; }
+        const R rr = L.rows[row++];
+        hit (rr.withTrimmedRight (66.0f), hMotRoute, r, 0);
+        hit (R (rr.getRight() - 64.0f, rr.getY(), 46.0f, rr.getHeight()), hMotRoute, r, 1);
+        hit (R (rr.getRight() - 16.0f, rr.getY(), 14.0f, rr.getHeight()), hMotRoute, r, 2);
+    }
+    if (firstFree > 0 && row < 9) hit (L.rows[row], hMotRoute, firstFree, 3);
+}
+
+void Screen::motToolPress (int i)
+{
+    if (cfg.kind != 0 || motSrcOf (motSel()) != sf::MOT_PATTERN) return;
+    auto pts = motPts();
+    const int sel = motSel();
+    switch (i)
+    {
+        case 0: motDraw = ! motDraw; break;
+        case 1: motSnap = (motSnap + 1) % 4; break;
+        case 2: case 3: case 4:
+        {
+            // a segment's way on: the chosen point's (none chosen: every one)
+            const int seg = i - 2;
+            for (size_t q = 0; q < pts.size(); ++q) if (motPt < 0 || (int) q == motPt) pts[q].seg = seg;
+            motSet (pts, true);
+            break;
+        }
+        case 5: for (auto& q : pts) q.v = 1.0f - q.v; motSet (pts, true); break;      // (bipolar: turned over nought; unipolar: what is left of it)
+        case 6: motClip = pts; motClipped = true; motClipBi = normOf (motId (sel, "_polar")); motClipEdge = normOf (motId (sel, "_edge")); break;
+        case 7:
+            if (motClipped) { motSet (motClip, true); setNorm (motId (sel, "_polar"), motClipBi); setNorm (motId (sel, "_edge"), motClipEdge); motPt = -1; }
+            break;
+        case 8: motSet ({}, true); motPt = -1; break;          // (none: nought, either way)
+        case 9: case 10:
+        {
+            auto& from = i == 9 ? motUndo : motRedo;
+            auto& to = i == 9 ? motRedo : motUndo;
+            if (from.empty()) break;
+            const auto u = from.back(); from.pop_back();
+            to.push_back ({ u.lane, u.k, eng.motionPattern ({ 0, u.lane, 0 }, u.k) });
+            eng.setMotionPattern ({ 0, u.lane, 0 }, u.k, u.pts);
+            ses.touch(); motPt = -1;
+            break;
+        }
+        default: break;
+    }
+    dirty (cfgDisplay); repaint();
 }
 
 // The lane EQ (Engine.h, eqBand): what it does to the lane, drawn over what the lane is playing, with what every other
@@ -7652,6 +7959,50 @@ void Screen::downOn (Hit on, juce::Point<float> p)
                 }
             }
             break;
+        // (the hundred and sixtieth build) MOTION's editor
+        case hMotTab:
+            if (cfg.kind == 0) { eng.setMotionSel (cfg.lane, h->a); motPt = -1; motLastT = -1.0f; cfgStale = true; ses.touch(); repaint(); }
+            break;
+        case hMotTool: motToolPress (h->a); break;
+        case hMotEdit:
+        {
+            // a point near the hand is chosen (and dragged); anywhere else a point is put there (DRAW: the stroke begins)
+            const R ed = motionLayout (cfgDisplay).edit;
+            const int near = motNearest (p, ed);
+            drag.fired = false;
+            if (near >= 0 && ! motDraw) motPt = near;
+            else
+            {
+                motPushUndo(); drag.fired = true;
+                auto pts = motPts();
+                const float t = motTAt (p.x, ed), v = motVAt (p.y, ed);
+                pts.erase (std::remove_if (pts.begin(), pts.end(), [t] (const sf::MotionPoint& q) { return std::abs (q.t - t) < 1.0e-4f; }), pts.end());
+                if ((int) pts.size() < SFProcessor::kPatternPoints) pts.push_back ({ t, v, sf::SEG_LINEAR });
+                pts = sf::patternClean (pts);
+                motPt = -1;
+                for (size_t i = 0; i < pts.size(); ++i) if (pts[i].t == t && pts[i].v == v) motPt = (int) i;
+                motLastT = t;
+                eng.setMotionPattern (cfg, motSel(), pts); ses.touch();
+            }
+            dirty (cfgDisplay); repaint();
+            break;
+        }
+        case hMotRoute:
+        {
+            const int sel = motSel(), r = h->a;
+            const String tId = r == 1 ? motId (sel, "_target") : motId (sel, ("_r" + String (r) + "_target").toRawUTF8());
+            const String aId = motId (sel, ("_r" + String (r) + "_amt").toRawUTF8());
+            if (h->b == 0 || h->b == 3) openCfgMenu (cfgIndexOf (tId));        // (a target, chosen from what TARGET lists)
+            else if (h->b == 1) { drag.v0 = normOf (aId); tagParam = aId; tagAt = R (p.x - 6.0f, p.y - 6.0f, 12.0f, 12.0f); cfgName = aId; }
+            else if (h->b == 2)
+            {
+                // taken off: no target, and (but for route 1, whose AMOUNT is its MOTION's own as it opens) nothing
+                setNorm (tId, 0.0f);
+                if (r > 1) if (auto* pr = eng.processorFor (cfg)) if (const int i = pr->paramIndex (aId.toStdString()); i >= 0) setNorm (aId, pr->param (i)->getDefaultValue());
+                cfgStale = true; ses.touch(); repaint();
+            }
+            break;
+        }
         case hCfgDisp:
         {
             // the point nearest the hand, if it is near enough: its controls as they are, to be moved from
@@ -7878,7 +8229,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
     const float dx = p.x - drag.start.x, dy = drag.start.y - p.y;
     // (the hundred and thirty-seventh build) CONFIG put on another lane or effect while the hand drags one of its EQ points, its
     // low graph or one of its settings (a controller chose it): what the hand was doing is given up, not done to the other
-    if ((drag.kind == hEq || drag.kind == hLow || drag.kind == hSetup || drag.kind == hCfgGraph || drag.kind == hCfgDisp)
+    if ((drag.kind == hEq || drag.kind == hLow || drag.kind == hSetup || drag.kind == hCfgGraph || drag.kind == hCfgDisp || drag.kind == hMotEdit || drag.kind == hMotRoute)
         && (drag.cfgAt.kind != cfg.kind || drag.cfgAt.lane != cfg.lane || drag.cfgAt.slot != cfg.slot)) { drag.kind = 0; return; }
     switch (drag.kind)
     {
@@ -7974,6 +8325,48 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
         case hDisplay:
             if (auto* pr = eng.processorFor (cfg)) { pr->mod().displayMouse (p, cfgDisplay, false); cfgStale = true; }
             dirty (cfgDisplay);
+            break;
+        case hMotEdit:
+        {
+            // DRAW: the stroke paints over what was between; otherwise the chosen point goes where the hand is (one undo a gesture)
+            const R ed = motionLayout (cfgDisplay).edit;
+            auto pts = motPts();
+            const float t = motTAt (p.x, ed), v = motVAt (p.y, ed);
+            if (motDraw)
+            {
+                if (! drag.fired) { motPushUndo(); drag.fired = true; }
+                const float lo = std::min (motLastT, t), hi = std::max (motLastT, t);
+                pts.erase (std::remove_if (pts.begin(), pts.end(), [&] (const sf::MotionPoint& q) { return (q.t > lo + 1.0e-5f && q.t < hi - 1.0e-5f) || std::abs (q.t - t) < 1.0e-4f; }), pts.end());
+                if ((int) pts.size() < SFProcessor::kPatternPoints) pts.push_back ({ t, v, sf::SEG_LINEAR });
+                motLastT = t;
+                pts = sf::patternClean (pts);
+                motPt = -1;
+            }
+            else if (motPt >= 0 && motPt < (int) pts.size())
+            {
+                if (! drag.fired) { motPushUndo(); drag.fired = true; }
+                auto q = pts[(size_t) motPt];
+                q.t = t; q.v = v;
+                pts.erase (pts.begin() + motPt);
+                pts.push_back (q);
+                pts = sf::patternClean (pts);
+                for (size_t i = 0; i < pts.size(); ++i) if (pts[i].t == q.t && pts[i].v == q.v) motPt = (int) i;
+            }
+            else break;
+            drag.moved = true;
+            eng.setMotionPattern (cfg, motSel(), pts); ses.touch(); dirty (cfgDisplay); repaint();
+            break;
+        }
+        case hMotRoute:
+            if (drag.b == 1)
+            {
+                const String aId = motId (motSel(), ("_r" + String (drag.a) + "_amt").toRawUTF8());
+                const float fine = e.mods.isShiftDown() ? 0.2f : 1.0f;
+                drag.moved = true;
+                setNorm (aId, drag.v0 + fine * dy * 0.004f);
+                tagParam = aId; tagAt = R (p.x - 6.0f, p.y - 6.0f, 12.0f, 12.0f);
+                cfgStale = true; ses.touch(); repaint();
+            }
             break;
         case hCfgDisp:
             if (drag.b >= 0 && drag.b < (int) dispHandles.size())
@@ -8184,6 +8577,27 @@ void Screen::mouseDoubleClick (const juce::MouseEvent& e)
     {
         // (a display's own: a sample's slice markers, put in and taken out)
         if (h->kind == hDisplay) { if (auto* pr = eng.processorFor (cfg)) pr->mod().displayDouble (where (e), cfgDisplay); ses.touch(); cfgStale = true; repaint(); return; }
+        if (h->kind == hMotEdit)
+        {
+            // (the hundred and sixtieth build) a PATTERN's point double-clicked: taken out
+            const R ed = motionLayout (cfgDisplay).edit;
+            if (const int near = motNearest (where (e), ed); near >= 0)
+            {
+                auto pts = motPts();
+                pts.erase (pts.begin() + near);
+                motSet (pts, true);
+                motPt = -1;
+            }
+            repaint();
+            return;
+        }
+        if (h->kind == hMotRoute && h->b == 1)
+        {
+            const String aId = motId (motSel(), ("_r" + String (h->a) + "_amt").toRawUTF8());
+            if (auto* pr = eng.processorFor (cfg)) if (const int i = pr->paramIndex (aId.toStdString()); i >= 0) setNorm (aId, pr->param (i)->getDefaultValue());
+            cfgStale = true; ses.touch(); repaint();
+            return;
+        }
         if (h->kind == hLock) { ses.lockClear (ses.activeLane, h->a); repaint(); }      // (a step's LOCK double-clicked: it forgets all it learnt, and is OFF)
         else if (h->kind == hKnob && ses.lockTeaches (h->a)) { ses.lockForget (h->a); repaint(); }      // (a step at LEARN: it forgets that knob, which is the lane's again)
         else if (h->kind == hKnob) ses.userSet (h->a, eng.control (h->a).def);
@@ -8966,7 +9380,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     return stage->unitsAt (e.position);
 }
 
-void Screen::handleAsyncUpdate() { refreshStage(); }
+void Screen::handleAsyncUpdate() { const watch::Doing doing ("the 3D stage's pictures made again"); refreshStage(); }
 
 Screen::R Screen::panelOf (juce::Point<float> p) const
 {
@@ -8979,6 +9393,7 @@ Screen::R Screen::panelOf (juce::Point<float> p) const
 
 void Screen::followMoves()
 {
+    const watch::Doing doing ("the 3D stage following the knobs");
     if (stage == nullptr) return;
     const auto now = juce::Time::getMillisecondCounter();
     std::vector<R> direct, swept;
@@ -9126,6 +9541,7 @@ juce::Image Screen::tagPicture (int ctl)
 
 void Screen::showTags()
 {
+    const watch::Doing doing ("the 3D stage's tags");
     if (stage == nullptr) return;
     const auto now = juce::Time::getMillisecondCounter();
     std::vector<Stage::Tag> out;
@@ -9146,7 +9562,7 @@ void Screen::showTags()
     std::sort (moved.begin(), moved.end(), [] (const Moved& a, const Moved& b) { return a.at > b.at; });
     if (moved.size() > 3) moved.resize (3);
     // (the hundred and thirty-ninth build) a CONFIG control in the hand: its tag, as the panel's knobs have theirs
-    if (mouseIsDown && (drag.kind == hSetup || drag.kind == hCfgDisp) && tagParam.isNotEmpty() && ! tagAt.isEmpty() && cfgOpen)
+    if (mouseIsDown && (drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hMotRoute) && tagParam.isNotEmpty() && ! tagAt.isEmpty() && cfgOpen)
     {
         Stage::Tag t;
         t.id = 90;
@@ -9350,6 +9766,7 @@ void Screen::takeFinish()
 
 void Screen::timerCallback()
 {
+    const watch::Doing doing ("the screen's timer");
     // (the hundred and fifty-first build) a PBF4 button on the screen held a fifth of a second: its effect
     if (pbfDown >= 0 && ! pbfFired && (juce::int32) (juce::Time::getMillisecondCounter() - pbfDownAt) >= 200)      // (Grid::kFxHoldMs)
     {

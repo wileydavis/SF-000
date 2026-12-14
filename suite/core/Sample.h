@@ -48,6 +48,10 @@ struct SampleView
 struct SampleData
 {
     static constexpr int kOverview = 1024;
+    // (SF-000, the hundred and sixtieth build) which sample this is: a number no other sample made in this run has, so that
+    // what is kept of one (a display's summary of it) is known to be of it, and not of one made later at the same address
+    static juce::uint64 nextSerial() { static std::atomic<juce::uint64> n { 0 }; return ++n; }
+    const juce::uint64 serial = nextSerial();
     juce::AudioBuffer<float> buf;   // stereo, at the module's sample rate
     double sr = 48000.0;
     juce::String name;
@@ -125,6 +129,7 @@ struct Slices
 SamplePtr loadSampleFile (const juce::File&, double targetSr, double maxSeconds = 60.0);
 SamplePtr loadSampleFlac (const juce::MemoryBlock&, const juce::String& name, double targetSr, float gain = 1.0f);
 SamplePtr makeSample (juce::AudioBuffer<float>&& audio, double fileSr, double targetSr, const juce::String& name, bool encode);
+std::atomic<int>& samplesMade();        // (SF-000, the hundred and sixtieth build) how many samples have been made in this run: the checks
 
 // Sample holder shared by the message thread (set, save, paint) and the audio thread (audio()).
 // The audio thread only ever loads a raw pointer (lock-free, wait-free); a replaced sample is

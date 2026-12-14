@@ -2111,6 +2111,13 @@ sf::Reach Engine::reachOf (int lane, const juce::String& id) const
     return p->allSpecs()[(size_t) i].reachIn (model);
 }
 
+std::shared_ptr<const sf::SampleData> Engine::laneSample (int l) const
+{
+    if (l < 0 || l >= kLanes) return nullptr;
+    auto* p = processorFor ({ 0, l, 0 });
+    return p != nullptr ? p->mod().loadedSample() : nullptr;
+}
+
 SFProcessor* Engine::processorFor (Target t) const
 {
     if (t.kind == kMixPage) return nullptr;       // (the mix: no instrument's, the engine's own)
@@ -2408,8 +2415,6 @@ Engine::SetupPage Engine::setupPage (Target t) const
             { "echo_prob", 0, 3, 0, 1, false }, { "echo_space", 0, 3, 1, 1, false }, { "echo_swing", 0, 3, 2, 1, false },
             { "pocket_depth", 0, 3, 3, 1, false }, { "pocket_shape", 0, 3, 4, 1, false }, { "pocket_post", 0, 3, 5, 1, false },
             { "res", 2, 0, 7, 1, false },
-            { "m1_src", 3, 0, 0, 2, false }, { "m1_rate", 3, 0, 2, 1, false }, { "m1_target", 3, 0, 3, 3, false }, { "m1_depth", 3, 0, 6, 1, false },
-            { "m2_src", 3, 1, 0, 2, false }, { "m2_rate", 3, 1, 2, 1, false }, { "m2_target", 3, 1, 3, 3, false }, { "m2_depth", 3, 1, 6, 1, false },
             { "env_attack", 3, 2, 4, 1, false }, { "env_decay", 3, 2, 5, 1, false }, { "env_sustain", 3, 2, 6, 1, false }, { "env_release", 3, 2, 7, 1, false } };
         static const Slot synth[] = {
             { "sy_voices", 0, 1, 0, 1, false }, { "sy_glide", 0, 1, 1, 1, false }, { "sy_slide", 0, 1, 2, 1, false }, { "sy_chord", 0, 1, 3, 1, false },
@@ -2458,9 +2463,31 @@ Engine::SetupPage Engine::setupPage (Target t) const
             { "fg_curve", 2, 1, 4, 1, false }, { "fg_ptime", 2, 1, 5, 1, false }, { "fg_hang", 2, 1, 6, 1, false }, { "fg_hold", 2, 1, 7, 1, false },
             { "decay", 2, 2, 0, 1, false }, { "gate", 2, 2, 0, 1, false },
             { "fg_gduck", 2, 2, 4, 1, false }, { "fg_grec", 2, 2, 5, 1, false } };
+        // (the hundred and sixtieth build) MOTION's page: the pair the chosen MOTION is in (M1 and M2, or M3 and M4) on its first
+        // two rows, each as M1 and M2 always were (WAVE, SPEED, TARGET, AMOUNT) and its PHASE at the end; NOTE ENVELOPE on the
+        // third, as before; on the fourth the chosen one's EDGE, POLARITY and routes 2 to 4. Its route 1's AMOUNT and routes 5
+        // to 8 are the display's TARGETS list's (listed, with no cell). Wiley's handoff, Dec 13: "Keep M1/M2's existing mappings
+        // where feasible. Use explicit source-pair or route-page selection for more controls"
+        const int mSel = motionSel (t.lane), mA = mSel / 2 * 2;
+        std::vector<std::string> mIds;
+        std::vector<Slot> mSlots;
+        {
+            auto add = [&] (const std::string& id, int row, int col, int w) { mIds.push_back (id); mSlots.push_back ({ nullptr, 3, row, col, w, false }); };
+            for (int q = 0; q < 2; ++q)
+            {
+                const std::string m = "m" + std::to_string (mA + q + 1);
+                add (m + "_src", q, 0, 2); add (m + "_rate", q, 2, 1); add (m + "_target", q, 3, 3); add (m + "_depth", q, 6, 1); add (m + "_phase", q, 7, 1);
+            }
+            const std::string m = "m" + std::to_string (mSel + 1);
+            add (m + "_edge", 3, 0, 1); add (m + "_polar", 3, 1, 1);
+            for (int r = 2; r <= 4; ++r) { add (m + "_r" + std::to_string (r) + "_target", 3, 2 * r - 2, 1); add (m + "_r" + std::to_string (r) + "_amt", 3, 2 * r - 1, 1); }
+            for (size_t i = 0; i < mSlots.size(); ++i) mSlots[i].id = mIds[i].c_str();
+        }
         using Band = SetupPage::Band;
+        const juce::String mN = "MOTION " + juce::String (mSel + 1);
         std::vector<Band> bands { { 0, 0, 0, 8, "LANE" }, { 0, 3, 0, 3, "ECHO" }, { 2, 0, 0, 8, "FILTER" },
-                                  { 3, 0, 0, 8, "MOTION 1" }, { 3, 1, 0, 8, "MOTION 2" }, { 3, 2, 0, 8, "NOTE ENVELOPE" } };
+                                  { 3, 0, 0, 8, "MOTION " + juce::String (mA + 1) }, { 3, 1, 0, 8, "MOTION " + juce::String (mA + 2) }, { 3, 2, 0, 8, "NOTE ENVELOPE" },
+                                  { 3, 3, 0, 2, mN }, { 3, 3, 2, 6, mN + " TARGETS" } };
         if (p->paramIndex ("pocket_depth") >= 0) bands.push_back ({ 0, 3, 3, 3, "POCKET" });
         const Slot* mine = nullptr; size_t nMine = 0;
         if (model == "SYNTH")
@@ -2539,6 +2566,11 @@ Engine::SetupPage Engine::setupPage (Target t) const
                 static const char* const names[4] = { "WAVE", "SPEED", "TARGET", "AMOUNT" };
                 for (int j = 0; j < 4; ++j) if (sp.id.endsWith (tail[j]) && ! sp.id.startsWith ("env_")) sp.name = names[j];
                 if (sp.id.startsWith ("env_")) sp.name = sp.id == "env_attack" ? "ATTACK" : sp.id == "env_decay" ? "DECAY" : sp.id == "env_sustain" ? "SUSTAIN" : "RELEASE";
+                // (the hundred and sixtieth build) PHASE, EDGE, POLARITY, and a route's TARGET and AMOUNT by its number
+                if (sp.id.endsWith ("_phase")) sp.name = "PHASE";
+                if (sp.id.endsWith ("_edge")) sp.name = "EDGE";
+                if (sp.id.endsWith ("_polar")) sp.name = "POLARITY";
+                if (sp.id.length() > 4 && sp.id[3] == 'r' && juce::CharacterFunctions::isDigit (sp.id[4])) { const juce::String r = sp.id.substring (4).upToFirstOccurrenceOf ("_", false, false); sp.name = (sp.id.endsWith ("_amt") ? "AMOUNT " : "TARGET ") + r; }
             }
             if (sp.id == "res") sp.name = "LANE RES";
             // (PATCH put back, double-clicked: the patch this lane's SYNTH opens on, not the list's first)
@@ -2547,7 +2579,21 @@ Engine::SetupPage Engine::setupPage (Target t) const
             out.push_back (sp);
         };
         for (auto& sl : common) put (sl);
+        for (auto& sl : mSlots) put (sl);
         for (size_t k = 0; k < nMine; ++k) put (mine[k]);
+        // (the hundred and sixtieth build) the chosen MOTION's route 1 AMOUNT and routes 5 to 8: listed, no cell (the TARGETS list)
+        {
+            const std::string m = "m" + std::to_string (mSel + 1);
+            std::vector<std::string> listed { m + "_r1_amt" };
+            for (int r = 5; r <= SFProcessor::kRoutes; ++r) { listed.push_back (m + "_r" + std::to_string (r) + "_target"); listed.push_back (m + "_r" + std::to_string (r) + "_amt"); }
+            for (auto& id : listed)
+                if (const int i = p->paramIndex (id); i >= 0)
+                {
+                    auto sp = made (i);
+                    sp.page = 3; sp.row = 3; sp.col = 0; sp.w = 1; sp.inGraph = true; sp.group = mN + " TARGETS"; sp.section = 3;
+                    out.push_back (sp);
+                }
+        }
         // SYNTH's wave envelope: its four stages' times and places, in the graph (and in the list for the E16 and the checks)
         if (model == "SYNTH")
             for (const char* id : { "sy_wt1", "sy_wp1", "sy_wt2", "sy_wp2", "sy_wt3", "sy_wp3", "sy_wt4", "sy_wp4" })

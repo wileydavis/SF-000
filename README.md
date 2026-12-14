@@ -245,14 +245,29 @@ back at the other. The sequencer stays where it is.
   and the lane's EQ at the foot. The display shows what the page is of: on SETUP and SOURCE the
   model's own (SAMPLE's waveform with its marks, which takes the mouse; SYNTH's tables; the
   Forge's hits), on SHAPE the filter's curve and the envelopes (the Forge's pitch fall and its
-  level), on MOTION the two MOTIONs' waves and NOTE ENVELOPE.
+  level), on MOTION the MOTION editor (below).
 
   | page | every lane | SYNTH | SAMPLE | KICK FORGE |
   |---|---|---|---|---|
   | **1 SETUP** | LANE: MODEL, PLAYS, KEY FOLLOW, VEL SENS, MONO (RUMBLE: SOURCE); last row ECHO (PROB, SPACE, SWING) and POCKET (DEPTH, SHAPE, AFTER FX) | SYNTH VOICES: VOICES, GLIDE, SLIDE, CHORD, UNISON, DETUNE, WIDTH, DRIFT; SYNTH: PATCH, PHASE, GAIN, SPACE | SAMPLE PLAYS: PLAY [HELD THROUGH], NOTES [PITCH SLICES], CHOKE, CYCLE; SAMPLE: METHOD [REPITCH STRETCH GRAIN], WARP, BARS, LOCK | KICK FORGE: CHARACTER, VARIATION, POLARITY, IMPACT ONLY |
   | **2 SOURCE** | | OSC A: TABLE A, SHAPE, WARP, WARP AS, TUNE, SYNC; OSC B: TABLE B, SHAPE B, PITCH B, FINE B, and MIX: MIX, FM, AM; WAVE SCAN: SCAN, SCAN SYNC, SCAN END, SPAN, STEPS; NOISE AND SUB: SUB, NOISE, COLOR, and FOLD: TIMBRE, SYMMETRY | REGION: START, END, FADE IN, FADE OUT, GAIN, NORMALISE, REVERSE, TUNE; LOOP: LOOP, LOOP START, LOOP END, CROSSFADE, and PITCH: ROOT; SLICES: SLICE BY, COUNT, SENSITIVITY, BASE NOTE, VEL START, VARIATION; GRAIN: POSITION, SIZE, SCAN, SPREAD, RATE, PITCH SPREAD, GRAIN SHAPE, SYNC | BODY: TUNE, BODY, TONE, LOW PRESERVE, PHASE, PUNCH, CLICK; IMPACT: IMPACT, POSITION, LENGTH, PITCH, CUT, WIDTH; GROUND: GROUND, LENGTH, DARK, WIDTH |
   | **3 SHAPE** | FILTER on the first row, LANE RES at its end; the amp envelope on the third, in the same columns on every model | FILTER: CIRCUIT, CUTOFF, RES, KEY TRACK, DRIVE, LOW-PASS GATE; FILTER ENV: ENV AMT, ENV DECAY, MOD ATTACK, ACCENT, and PITCH: PITCH ENV, PITCH TIME, BURSTS, BURST GAP; AMP: ATTACK, (its decay is ENV DECAY), SUSTAIN, RELEASE, and BODY; WAVE ENVELOPE: its graph, W DEPTH, W LOOP, W VEL, W KEY | FILTER: CIRCUIT, CUTOFF, RES, KEY TRACK, DRIVE; FILTER ENV: ENV AMT (either way), ENV DECAY, ENV ATTACK, VEL AMT, and PITCH: PITCH ENV, PITCH TIME; AMP: ATTACK, DECAY, SUSTAIN, RELEASE | DRIVE; HARMONICS: HARM DECAY; PITCH FALL: CURVE, PITCH TIME, HANG, HOLD; AMP: the lane's DECAY; GROUND'S ENVELOPE: DUCK, RECOVER |
-  | **4 MOTION** | MOTION 1 and MOTION 2: WAVE, SPEED, TARGET, AMOUNT; NOTE ENVELOPE: its graph, ATTACK, DECAY, SUSTAIN, RELEASE | | | |
+  | **4 MOTION** | the pair the chosen MOTION is in (1 and 2, or 3 and 4), a row each: WAVE, SPEED, TARGET, AMOUNT, PHASE; NOTE ENVELOPE: its graph, ATTACK, DECAY, SUSTAIN, RELEASE; the chosen MOTION's EDGE, POLARITY and TARGET 2 to 4 with their AMOUNTs | | | |
+
+  **The MOTION editor** (the hundred and sixtieth build), in the display on 4 MOTION. Across its
+  top, **M1 to M4**: each one's WAVE, SPEED and AMOUNT; pressed, it is the one chosen, and the
+  page's rows follow (its pair on the first two, its own on the fourth). On the right, its
+  **TARGETS**: every route it moves, each a target (pressed: chosen from TARGET's list) and an
+  AMOUNT (dragged up and down, either way; double-clicked, as it opens), x takes one off, and
+  **+ ADD A TARGET** a free route (it begins at no AMOUNT, so choosing a target changes nothing
+  till it is given some). On PATTERN the middle is the shape, over as many bars as the lane's
+  longest repeating MOTION, so a one-bar PATTERN beside a four-bar one is seen four times round;
+  the lane's other PATTERNs faint behind, the bars, nought's line, the song's place in it.
+  **Click to put a point in; drag it; double-click it to take it out.** DRAW: a drag paints the
+  shape. SNAP: FREE, 1/4, 1/8, 1/16. HOLD, LINEAR, SMOOTH: the chosen point's way on to the next
+  (none chosen: every one's). INVERT, COPY, PASTE (the shape, its POLARITY and EDGE; never its
+  targets), CLEAR (none: nothing), UNDO and REDO (a drag or a stroke is one). Another WAVE is
+  drawn as before, dragged for its AMOUNT; NOTE ENV, the note's envelope, its points dragged.
 
   A knob is a cell; a menu is a plain dropdown one to three cells wide (pressed, a standard menu
   opens at the hand; dragged up and down, it steps through); a few choices side by side are a key
@@ -2466,7 +2481,8 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   hundred and fifty-sixth build), a step a detent (faster, more), and its tag comes up on the stage
   as a knob's does (on the lane's LENGTH key, or at the foot of the window); the mouse on LENGTH
   brings up the same tag. Choose another lane
-  of the bank and SEQ is its. While NOTE REC has the lane armed or taking, a step changed is
+  of the bank and SEQ is its. Out of SEQ the bank is on its knobs again, never CONFIG (the hundred
+  and sixtieth build). While NOTE REC has the lane armed or taking, a step changed is
   refused (a flash, and RECORDING on the screen). Both EN16s can be in SEQ at once, a lane of each
   side. On the PBF4, **TAPE STOP tapped is the chosen step's note up** through the key's notes (KEY off: a semitone), round from the top; **STUTTER
   tapped its octave up**, round from 5: on the side where a step of a lane that plays notes was

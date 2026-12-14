@@ -107,7 +107,10 @@ private:
     void readLedger();
     void writeLedger() const;
     void say (State, int waiting, int sent, const juce::String& note = {});
-    juce::String body (const juce::String& uid, const std::set<juce::String>& forced, juce::StringArray& sending) const;
+    // (the hundred and sixtieth build) what is sent for a snapshot, as values: gathered with the message thread's lock, made into
+    // text after it is let go. A snapshot kept is never changed in place (Session: what the save's thread reads), nor is a
+    // definition, so the text is made from them on this thread without holding up the screen.
+    juce::var body (const juce::String& uid, const std::set<juce::String>& forced, juce::StringArray& sending) const;
 
     Session& ses;
     mutable juce::CriticalSection lock;     // the settings and the status

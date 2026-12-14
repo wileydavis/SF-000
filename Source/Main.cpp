@@ -15,6 +15,7 @@
 #include "modules/SynthEngine.h"
 #include "modules/Forge.h"
 #include "Screen.h"
+#include "Watch.h"
 #include "Midi.h"
 #include "Recorder.h"
 #include "Online.h"
@@ -7593,7 +7594,18 @@ static void gridTest (int& bad)
         if (! (bothOn && followsNote && length)) std::printf ("    (both %d follows %d longer %d length %d)\n", (int) bothOn, (int) followsNote, (int) longer, (int) length);
         tap (rMixCenter, 42);
         tap (rMixLeft, 40);
-        const bool leftOut = g.seqLane (0) < 0 && g.seqLane (1) < 0 && bothOn && followsNote && length;
+        // (Wiley, Dec 13: "something in the last build broke the left EN16 and made it so that it can't control the module
+        // parameters. the right side works well, and the left side sequencer mode works, but not the normal control mode")
+        // out of SEQ, LEFT's and RIGHT's knobs turn their lanes' again
+        // (a bank on CONFIG when SEQ was had: back to its knobs, not CONFIG. RIGHT was left on CONFIG by the checks before)
+        ses.setBankPage (0, 0, true);
+        tap (rMixLeft, 40); tap (rMixLeft, 40);
+        t += 400; g.service (t);
+        const float k2 = e.target (cx::lane (kick, 2)), b2 = e.target (cx::lane (bassL, 2));
+        turn (rBankLeft, 2, 3); turn (rBankRight, 2, 3); t += 50; g.service (t);
+        const bool knobsAgain = e.target (cx::lane (kick, 2)) > k2 + 0.005f && e.target (cx::lane (bassL, 2)) > b2 + 0.005f;
+        if (! knobsAgain) std::printf ("    (out of SEQ: kick knob %.3f -> %.3f, bass knob %.3f -> %.3f; banks %d %d config %d %d)\n", k2, e.target (cx::lane (kick, 2)), b2, e.target (cx::lane (bassL, 2)), ses.banks[0].target, ses.banks[1].target, (int) ses.banks[0].config, (int) ses.banks[1].config);
+        const bool leftOut = g.seqLane (0) < 0 && g.seqLane (1) < 0 && bothOn && followsNote && length && knobsAgain;
         ses.setPattern (bassL, bass0); ses.setPattern (kick, kick0); ses.setPattern (leadL, lead0);
         const bool all = on && notYet && lit && louder && darkStays && tie && untied && chosen && page2 && sixteenth && last && back && noteUp && noteUp2 && octUp
                          && chromatic && fxHeld && fxCut && r07 && moved && out && drum && head && stopped && leftOut;
@@ -8789,6 +8801,70 @@ static void stoppedSoundsTest (int& bad)
     }
 }
 
+// (the hundred and sixtieth build) What a lane's sample is heard to be (CONFIG's PEAK, ROOT and LOOP) is taken from the sample
+// the lane holds, never read from its file. Wiley, Dec 13, a sample of the process taken while the screen lagged: drawing
+// CONFIG read the file again (decoded, resampled, its pictures made, its FLAC copy made) at every draw, whenever the lane's
+// sample had come otherwise than the file's reading was kept (by a snapshot, a recall, another rate), and on THE BANKS whenever
+// the two panels showed different samples.
+static juce::File sayingTone (const juce::File& file, double seconds, float level, double hz)
+{
+    file.deleteFile();
+    juce::AudioBuffer<float> b (2, (int) (44100.0 * seconds));
+    juce::Random r (7);
+    for (int i = 0; i < b.getNumSamples(); ++i)         // (hz 0: noise, no pitch)
+        for (int c = 0; c < 2; ++c) b.setSample (c, i, hz > 0.0 ? level * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / 44100.0) : level * (2.0f * r.nextFloat() - 1.0f));
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (file), 44100.0, 2, 24, {}, 0));
+    if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return file;
+}
+
+static void saysKeptTest (int& bad)
+{
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    std::printf ("A lane's sample, as CONFIG says it (the hundred and sixtieth build)\n");
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000-says-" + juce::String (juce::Random::getSystemRandom().nextInt (1 << 30)));
+    dir.createDirectory();
+    const auto a = sayingTone (dir.getChildFile ("a.wav"), 20.0, 0.5f, 220.0);
+    sf0::Engine e; e.prepare (48000.0, 256);
+    sf0::Session ses (e, false);
+    int lead = 0; for (int l = 0; l < sf0::kLanes; ++l) if (juce::String (sf0::lanes()[(size_t) l].slug) == "lead") lead = l;
+    check (! ses.sampleSays (lead).has, "a lane with no sample: nothing said (no ROOT, PEAK or LOOP)");
+    e.loadFile (lead, a);
+    const int made = sf::samplesMade().load();
+    const auto first = ses.sampleSays (lead);
+    sf0::Session::SampleSays again;
+    for (int i = 0; i < 200; ++i) again = ses.sampleSays (lead);
+    check (first.has && first.serial != 0 && again.serial == first.serial && std::abs (first.seconds - 20.0) < 0.01 && std::abs (first.peakDb - -6.0f) < 0.2f
+               && first.pitched && first.root.startsWith ("A") && sf::samplesMade().load() == made,
+           "the sample the lane holds, as it holds it (" + juce::String (first.seconds, 2) + " s, PEAK " + juce::String (first.peakDb, 1) + " DB, ROOT " + first.root
+               + "), asked 201 times: no sample made for it (" + juce::String (sf::samplesMade().load() - made) + ")");
+    // its file moved away: what the lane holds is still said
+    a.moveFileTo (dir.getChildFile ("moved.wav"));
+    const auto gone = ses.sampleSays (lead);
+    check (gone.has && gone.serial == first.serial && std::abs (gone.seconds - first.seconds) < 1.0e-9, "the file moved away after loading: the lane still plays it, and it is still said");
+    // the lane's state set back, as a snapshot or a recall does: its sample comes from the state's FLAC, a new one
+    auto* p = e.processorFor ({ 0, lead, 0 });
+    juce::MemoryBlock st;
+    if (p != nullptr) p->getStateInformation (st);
+    if (p != nullptr) p->setStateInformation (st.getData(), (int) st.getSize());
+    const auto recalled = ses.sampleSays (lead);
+    check (recalled.has && recalled.serial != first.serial && std::abs (recalled.seconds - first.seconds) < 0.01 && std::abs (recalled.peakDb - first.peakDb) < 0.2f && recalled.root == first.root,
+           "set back from its state (a snapshot's FLAC): said of the new sample, the same length, PEAK and ROOT");
+    // another rate: the lane's sample made again at it, and that one said
+    e.prepare (96000.0, 256);
+    const auto rated = ses.sampleSays (lead);
+    check (rated.has && rated.serial != recalled.serial && std::abs (rated.seconds - first.seconds) < 0.01,
+           "the rate changed (96 kHz): said of the sample made at it (" + juce::String (rated.seconds, 2) + " s)");
+    // another file at the same path, loaded: the new one is said
+    const auto b = sayingTone (dir.getChildFile ("a.wav"), 5.0, 0.25f, 0.0);
+    e.loadFile (lead, b);
+    const auto other = ses.sampleSays (lead);
+    check (other.has && other.serial != rated.serial && std::abs (other.seconds - 5.0) < 0.01 && other.peakDb > -20.0f && ! other.pitched,
+           "another file at the same path (noise), loaded: it is said (" + juce::String (other.seconds, 2) + " s, PEAK " + juce::String (other.peakDb, 1) + " DB, " + (other.pitched ? "ROOT " + other.root : juce::String ("no ROOT")) + ")");
+    dir.deleteRecursively();
+}
+
 // (the hundred and fifty-ninth build) MOTION: four on each lane, each moving up to eight targets with an amount each, and a
 // PATTERN of drawn points (the handoff of Dec 13: "Independent editable MOTION patterns, multiple destinations per source").
 static void motionRoutesTest (int& bad)
@@ -9792,7 +9868,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -12250,6 +12326,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     namesTest (bad);                    // (the hundred and twenty-fourth)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
     motionRoutesTest (bad);             // (the hundred and fifty-ninth: four MOTIONs, routes, PATTERN)
+    saysKeptTest (bad);                 // (the hundred and sixtieth: a lane's sample read once, not at every draw)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
     velocityTest (bad);                 // (the hundred and twenty-eighth)
@@ -13848,7 +13925,8 @@ static bool configStays (juce::String& says)
                     if (sp.group.startsWith ("EQ ")) continue;
                     ++n;
                     if (! sp.inGraph) claim (sp.name, sp.page, sp.row, sp.col, sp.w);
-                    else if (! std::any_of (page.graphs.begin(), page.graphs.end(), [&] (const auto& gr) { return gr.page == sp.page && gr.row == sp.row; })) { ++clash; if (firstClash.isEmpty()) firstClash = what + ": " + sp.name + " in no graph"; }
+                    // (the hundred and sixtieth build: or the MOTION editor's TARGETS list, in the display: a route's own)
+                    else if (! sp.group.endsWith (" TARGETS") && ! std::any_of (page.graphs.begin(), page.graphs.end(), [&] (const auto& gr) { return gr.page == sp.page && gr.row == sp.row; })) { ++clash; if (firstClash.isEmpty()) firstClash = what + ": " + sp.name + " in no graph"; }
                     const bool own = sp.id.startsWith ("sp_") || sp.id.startsWith ("sy_") || sp.id.startsWith ("fg_");
                     const juce::String key = "lane/" + (own ? model : juce::String ("ANY")) + "/" + sp.id;
                     const juce::String place = juce::String (sp.page) + "." + juce::String (sp.row) + "." + juce::String (sp.col) + "x" + juce::String (sp.w);
@@ -14113,11 +14191,154 @@ static void banksUiTest (int& bad)
     check (master && classic && back, "RIGHT on MASTER from a controller, its CONFIG the mix, the snapshots still there; B to the rig as it was and back keeps what each bank had");
 }
 
+// (the hundred and sixtieth build) MOTION's editor in a lane's CONFIG display: its tabs, a PATTERN's points put in, dragged and
+// taken out, its tools, and its TARGETS; the MOTION page's cells for the pair chosen
+// (the hundred and sixtieth build) THE BANKS with a sample on each side's CONFIG: drawn, first and again and again, with no
+// sample made for it; each side says its own.
+static void saysDrawnUiTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("CONFIG's PEAK and ROOT on both banks, drawn (the hundred and sixtieth build)\n");
+    auto check = [&] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000-saysui-" + juce::String (juce::Random::getSystemRandom().nextInt (1 << 30)));
+    dir.createDirectory();
+    Engine e; e.prepare (48000.0, 512);
+    Session ses (e, false);
+    Screen sc (ses);
+    sc.setSize ((int) Screen::kW, (int) Screen::kH);
+    auto draw = [&] { sc.createComponentSnapshot (sc.getLocalBounds(), false, 0.25f); };
+    sc.setBanksView (true);
+    const int left = ses.banks[0].inspect.lane, right = ses.banks[1].inspect.lane;
+    e.loadFile (left, sayingTone (dir.getChildFile ("left.wav"), 30.0, 0.5f, 220.0));
+    e.loadFile (right, sayingTone (dir.getChildFile ("right.wav"), 12.0, 0.25f, 0.0));
+    // the right lane's sample set back from its state, as a recall leaves it; then the interface at another rate, as at a launch
+    // whose session was read before the device was open: each lane's sample is made again from its FLAC at that rate, and no
+    // reading of the file at it is kept by anything (the case the sample of the lagging process caught)
+    if (auto* p = e.processorFor ({ 0, right, 0 })) { juce::MemoryBlock st; p->getStateInformation (st); p->setStateInformation (st.getData(), (int) st.getSize()); }
+    e.prepare (44100.0, 512);
+    const int made = sf::samplesMade().load();
+    draw();
+    const auto l1 = sc.testSaysOf (0), r1 = sc.testSaysOf (1);
+    for (int i = 0; i < 20; ++i) draw();
+    const auto l2 = sc.testSaysOf (0), r2 = sc.testSaysOf (1);
+    check (sf::samplesMade().load() == made, "both banks' CONFIG drawn 21 times, the first included, each on a lane with a sample: no sample made (" + juce::String (sf::samplesMade().load() - made) + ")");
+    check (l1.has && r1.has && l1.serial != r1.serial && l2.serial == l1.serial && r2.serial == r1.serial && std::abs (l2.seconds - 30.0) < 0.01 && std::abs (r2.seconds - 12.0) < 0.01
+               && l2.pitched && ! r2.pitched,
+           "each side says its own lane's sample (LEFT " + juce::String (l2.seconds, 1) + " s, ROOT " + l2.root + "; RIGHT " + juce::String (r2.seconds, 1) + " s, no ROOT)");
+    // RIGHT's lane's sample replaced: RIGHT says the new one, LEFT is as it was
+    e.loadFile (right, sayingTone (dir.getChildFile ("right2.wav"), 3.0, 0.5f, 440.0));
+    draw(); draw();
+    const auto r3 = sc.testSaysOf (1), l3 = sc.testSaysOf (0);
+    check (r3.has && r3.serial != r2.serial && std::abs (r3.seconds - 3.0) < 0.01 && r3.pitched && l3.serial == l1.serial, "RIGHT's sample replaced: RIGHT says the new one (" + juce::String (r3.seconds, 1) + " s, ROOT " + r3.root + "), LEFT as it was");
+    // RIGHT on a lane with no sample: nothing said there
+    // (RIGHT's ▼: its next lane, which has none)
+    for (auto& h : sc.testHits())
+        if (Screen::testIsBankStep (h, 1, 1))
+        {
+            const auto pt = h.r.getCentre();
+            const juce::MouseEvent me (juce::Desktop::getInstance().getMainMouseSource(), pt, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                       &sc, &sc, juce::Time::getCurrentTime(), pt, juce::Time::getCurrentTime(), 1, false);
+            sc.mouseDown (me); sc.mouseUp (me);
+            break;
+        }
+    draw(); draw();
+    const int now = sc.testSideTarget (1).lane;
+    check (now != right && now >= 0 && e.laneFile (now).isEmpty() && ! sc.testSaysOf (1).has && sc.testSaysOf (0).serial == l1.serial, "RIGHT on to a lane with no sample: no PEAK or ROOT there; LEFT as it was");
+    dir.deleteRecursively();
+}
+
+static void motionEditorUiTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("MOTION's editor (the hundred and sixtieth build)\n");
+    auto check = [&] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 512);
+    Session ses (e, false);
+    Screen sc (ses);
+    sc.setSize ((int) Screen::kW, (int) Screen::kH);
+    auto draw = [&] { sc.createComponentSnapshot (sc.getLocalBounds(), false, 0.25f); };
+    auto ev = [&] (juce::Point<float> p, juce::Point<float> down, bool dragged, int clicks = 1)
+    {
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                 &sc, &sc, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), clicks, dragged);
+    };
+    auto click = [&] (juce::Point<float> p) { sc.mouseDown (ev (p, p, false)); sc.mouseUp (ev (p, p, false)); draw(); };
+    auto dragFrom = [&] (juce::Point<float> a, juce::Point<float> b) { sc.mouseDown (ev (a, a, false)); sc.mouseDrag (ev (b, a, true)); sc.mouseUp (ev (b, a, true)); draw(); };
+    auto find = [&] (int kind, int a, int b = -99) -> juce::Rectangle<float> { for (auto& h : sc.testHits()) if (h.kind == kind && h.a == a && (b == -99 || h.b == b)) return h.r; return {}; };
+    int lead = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "lead") lead = l;
+    const Engine::Target t { 0, lead, 0 };
+    sc.setPage (Screen::pMain); ses.activeLane = lead; sc.testCfgScroll (3); sc.showConfig (t); draw();
+    // the tabs: M3 chosen, its pair's cells on the page (M3 and M4's WAVE, M3's routes)
+    const auto tab3 = find (Screen::testMotKind (0), 2);
+    if (! tab3.isEmpty()) click (tab3.getCentre());
+    auto listed = [&] (const char* id) { for (auto& sp : e.setupParams (t)) if (sp.id == id) return sp.grid >= 0 && ! sp.inGraph; return false; };
+    auto inList = [&] (const char* id) { for (auto& sp : e.setupParams (t)) if (sp.id == id) return true; return false; };
+    const bool tabs = ! tab3.isEmpty() && e.motionSel (lead) == 2 && listed ("m3_src") && listed ("m4_src") && listed ("m3_phase") && listed ("m3_r2_target") && listed ("m3_r4_amt")
+                      && ! listed ("m1_src") && inList ("m3_r8_target") && inList ("m3_r1_amt") && listed ("env_attack");
+    check (tabs, "M3's tab: M3 and M4 on the page's first two rows (each with PHASE), NOTE ENVELOPE where it was, M3's EDGE, POLARITY and routes 2 to 4 on the fourth; its route 1's AMOUNT and routes 5 to 8 listed for the TARGETS list");
+    // PATTERN on M3; the editor's places come
+    ses.setupByHand (t, "m3_src", (float) sf::MOT_PATTERN / (float) (sf::kNumMotionSrc - 1));
+    sc.testCfgScroll (3); sc.showConfig (t); draw();
+    const auto ed = find (Screen::testMotKind (1), 2);
+    check (! ed.isEmpty() && ! find (Screen::testMotKind (2), 0).isEmpty(), "M3 on PATTERN: its shape is there to draw in, with its tools");
+    // two points put in (snap a sixteenth), one dragged up, one double-clicked away
+    const juce::Point<float> p1 (ed.getX() + ed.getWidth() * 0.25f, ed.getY() + ed.getHeight() * 0.75f), p2 (ed.getX() + ed.getWidth() * 0.75f, ed.getY() + ed.getHeight() * 0.25f);
+    click (p1); click (p2);
+    const auto two = e.motionPattern (t, 2);
+    dragFrom (p1, { p1.x, ed.getY() + 2.0f });
+    const auto moved = e.motionPattern (t, 2);
+    sc.mouseDown (ev (p2, p2, false)); sc.mouseUp (ev (p2, p2, false)); sc.mouseDoubleClick (ev (p2, p2, false, 2)); draw();
+    const auto one = e.motionPattern (t, 2);
+    check (two.size() == 2 && std::abs (two[0].t - 0.25f) < 0.01f && std::abs (two[0].v - 0.25f) < 0.03f && moved.size() == 2 && moved[0].v > 0.95f && one.size() == 1,
+           "two points put in where the hand was (" + juce::String (two.size()) + "), the first dragged to the top (" + (moved.empty() ? juce::String ("-") : juce::String (moved[0].v, 2)) + "), the second double-clicked away (" + juce::String (one.size()) + " left)");
+    // INVERT, then UNDO brings it back; HOLD on the chosen point
+    const float before = e.motionPattern (t, 2).empty() ? -1.0f : e.motionPattern (t, 2)[0].v;
+    click (find (Screen::testMotKind (2), 5).getCentre());
+    const float inverted = e.motionPattern (t, 2)[0].v;
+    click (find (Screen::testMotKind (2), 9).getCentre());
+    const float undone = e.motionPattern (t, 2)[0].v;
+    click (find (Screen::testMotKind (2), 2).getCentre());
+    check (std::abs (inverted - (1.0f - before)) < 1e-4f && std::abs (undone - before) < 1e-4f && e.motionPattern (t, 2)[0].seg == sf::SEG_HOLD,
+           "INVERT turns it over (" + juce::String (before, 2) + " to " + juce::String (inverted, 2) + "), UNDO brings it back (" + juce::String (undone, 2) + "), HOLD on it");
+    // TARGETS: + ADD A TARGET, its list chosen from, an amount dragged; x takes it off
+    const auto add = find (Screen::testMotKind (3), 2, 3);
+    if (! add.isEmpty()) { click (add.getCentre()); sc.testChooseCfgMenu (2); draw(); }
+    auto* pr = e.processorFor (t);
+    auto norm = [&] (const char* id) { return pr->param (pr->paramIndex (id))->getValue(); };
+    const bool targeted = norm ("m3_r2_target") > 0.0f;
+    const auto amt = find (Screen::testMotKind (3), 2, 1);
+    if (! amt.isEmpty()) dragFrom (amt.getCentre(), { amt.getCentreX(), amt.getCentreY() - 50.0f });
+    const float a2 = pr->param (pr->paramIndex ("m3_r2_amt"))->convertFrom0to1 (norm ("m3_r2_amt"));
+    const auto x = find (Screen::testMotKind (3), 2, 2);
+    if (! x.isEmpty()) click (x.getCentre());
+    check (! add.isEmpty() && targeted && a2 > 0.3f && ! x.isEmpty() && norm ("m3_r2_target") == 0.0f && norm ("m3_r2_amt") == pr->param (pr->paramIndex ("m3_r2_amt"))->getDefaultValue(),
+           "TARGETS: + ADD A TARGET chose route 2's from the list, its AMOUNT dragged up (" + juce::String (a2, 2) + "), x took it off (no target, no amount)");
+    // (SF000_MOTION_SHOT=<file>: a picture of the editor with a PATTERN drawn and three targets, to look at)
+    if (const char* shot = std::getenv ("SF000_MOTION_SHOT"))
+    {
+        auto setPlain = [&] (const char* id, float v) { if (const int i = pr->paramIndex (id); i >= 0) ses.setupByHand (t, id, pr->param (i)->convertTo0to1 (v)); };
+        setPlain ("m3_rate", 4.0f); setPlain ("m3_depth", 0.6f);
+        e.setMotionPattern (t, 2, { { 0.0f, 0.1f, sf::SEG_HOLD }, { 0.25f, 0.9f, sf::SEG_LINEAR }, { 0.5f, 0.6f, sf::SEG_SMOOTH }, { 0.75f, 0.2f, sf::SEG_LINEAR }, { 0.875f, 0.95f, sf::SEG_HOLD } });
+        setPlain ("m1_src", (float) sf::MOT_PATTERN); setPlain ("m1_rate", 6.0f); setPlain ("m1_depth", -0.4f);
+        e.setMotionPattern (t, 0, { { 0.0f, 0.0f, sf::SEG_HOLD }, { 0.25f, 1.0f, sf::SEG_HOLD }, { 0.5f, 1.0f, sf::SEG_HOLD }, { 0.75f, 0.0f, sf::SEG_HOLD } });
+        const float one = 1.0f / (float) pr->motionTargetParams().size();
+        ses.setupByHand (t, "m3_target", one); ses.setupByHand (t, "m3_r2_target", 2.0f * one); ses.setupByHand (t, "m3_r3_target", 3.0f * one);
+        setPlain ("m3_r2_amt", -0.15f); setPlain ("m3_r3_amt", 0.1f);
+        sc.testCfgScroll (3); sc.showConfig (t); draw();
+        sc.createComponentSnapshot (sc.getLocalBounds(), false, 1.0f);
+        const auto img = sc.createComponentSnapshot (sc.getLocalBounds(), false, 1.0f);
+        juce::File f (shot); f.deleteFile();
+        if (auto os = f.createOutputStream()) { juce::PNGImageFormat png; png.writeImageToStream (img, *os); }
+    }
+}
+
 static int uiTest()
 {
     using namespace sf0;
     int bad = 0;
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "kb") { keyboardRackUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
+    if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "says") { saysDrawnUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
+    if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "motion") { motionEditorUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "banks") { banksUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     auto check = [&] (bool ok, const char* what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what); if (! ok) ++bad; };
     Engine e;
@@ -18164,6 +18385,8 @@ static int uiTest()
         tmp.deleteRecursively();
     }
     banksUiTest (bad);
+    motionEditorUiTest (bad);       // (the hundred and sixtieth build)
+    saysDrawnUiTest (bad);          // (the hundred and sixtieth build)
     std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad);
     return bad;
 }
@@ -20731,6 +20954,96 @@ static int perf()
     return 0;
 }
 
+// (the hundred and sixtieth build) THE START WATCH. Wiley, Dec 13: "it's still doing the stutter laggy thing when it starts
+// up sometimes. thought we'd fixed that." Then: "online off didn't fix it". For the first two minutes after the instrument
+// opens, a thread of its own asks the screen's thread, twenty times a second, to answer; an answer later than a tenth of a
+// second is written down with what the screen's thread was doing while it was waited for (Watch.h), and so is every
+// buffer of sound that ran late. start.log, beside the session, a new one each launch.
+class StartWatch : private juce::Thread
+{
+public:
+    StartWatch (sf0::Engine& e, juce::AudioDeviceManager& d, const juce::File& f)
+        : juce::Thread ("SF-000 start watch"), eng (e), file (f), t0 (juce::Time::getMillisecondCounterHiRes())
+    {
+        st = std::make_shared<Shared>();
+        st->dev = &d;
+        file.replaceWithText ("SF-000 " + sf0::Session::madeBy() + ", started " + juce::Time::getCurrentTime().toString (true, true, true, true)
+                              + " (times from the start; the screen's thread waited on for more than 100 ms, and every buffer of sound that ran late)\n");
+        lateSeen = eng.overCount.load();
+        startThread();
+    }
+    ~StartWatch() override { st->dev = nullptr; stopThread (1000); }
+    // something that happened, for the log (message thread)
+    void note (const juce::String& what) { add (what); }
+
+private:
+    struct Shared { std::atomic<bool> pending { false }; std::atomic<double> answeredAt { 0.0 }; std::atomic<int> xruns { 0 }; juce::AudioDeviceManager* dev = nullptr; };      // (dev: the message thread's alone)
+    double now() const { return juce::Time::getMillisecondCounterHiRes() - t0; }
+    void add (const juce::String& line)
+    {
+        const juce::ScopedLock g (lock);
+        file.appendText (juce::String (now() / 1000.0, 2).paddedLeft (' ', 7) + " s  " + line + "\n");
+    }
+    void run() override
+    {
+        std::map<juce::String, int> held;          // what the screen's thread was doing, sampled every 5 ms while it was waited on
+        double askedAt = 0.0;
+        int xrunsSeen = 0;
+        while (! threadShouldExit() && now() < 120000.0)
+        {
+            const double t = now();
+            if (! st->pending.load())
+            {
+                const double answered = st->answeredAt.load();
+                if (askedAt > 0.0)
+                {
+                    const double waited = answered - askedAt;
+                    if (waited > 100.0)
+                    {
+                        juce::String what;
+                        std::vector<std::pair<int, juce::String>> by;
+                        for (auto& [k, n] : held) by.push_back ({ n, k });
+                        std::sort (by.begin(), by.end(), [] (auto& a, auto& b) { return a.first > b.first; });
+                        int total = 0; for (auto& b : by) total += b.first;
+                        for (auto& b : by) what << (what.isEmpty() ? "" : ", ") << b.second << " " << juce::roundToInt (100.0 * b.first / std::max (1, total)) << " %";
+                        add ("the screen's thread held " + juce::String (juce::roundToInt (waited)) + " ms: " + (what.isEmpty() ? juce::String ("(not seen)") : what));
+                    }
+                    const int x = st->xruns.load();
+                    if (x > xrunsSeen) { add ("the interface counted " + juce::String (x - xrunsSeen) + " dropped buffer(s)"); xrunsSeen = x; }
+                }
+                held.clear();
+                askedAt = t;
+                st->pending = true;
+                juce::MessageManager::callAsync ([s = st, this_t0 = t0]
+                {
+                    if (s->dev != nullptr) s->xruns = s->dev->getXRunCount();
+                    s->answeredAt = juce::Time::getMillisecondCounterHiRes() - this_t0;
+                    s->pending = false;
+                });
+            }
+            else if (t - askedAt > 20.0)
+            {
+                const char* d = sf0::watch::doing().load();
+                ++held[d != nullptr ? juce::String (d) : juce::String ("something unnamed (the system, a window, a menu, or a lock held by another thread)")];
+            }
+            const int late = eng.overCount.load();
+            if (late > lateSeen)
+            {
+                add ("the sound ran late " + juce::String (late - lateSeen) + " time(s) (each a gap): its most lately " + juce::String (juce::roundToInt (100.0 * eng.cpuMost.load())) + " % of a buffer's time");
+                lateSeen = late;
+            }
+            wait (st->pending.load() ? 5 : 50);
+        }
+        if (! threadShouldExit()) add ("two minutes: the watch stops");
+    }
+    sf0::Engine& eng;
+    juce::File file;
+    const double t0;
+    std::shared_ptr<Shared> st;
+    int lateSeen = 0;
+    juce::CriticalSection lock;
+};
+
 // The 3D stage, played: SF-000 --stagetest. It needs a display to open a window on (xvfb will do)
 // and OpenGL 3.2 (a software driver will do: this is about what is drawn and what the hand
 // reaches, not how fast).
@@ -21761,7 +22074,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 159)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 160)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -24086,12 +24399,22 @@ public:
         if (args.contains ("--e16")) { const int i = args.indexOf ("--e16"); setApplicationReturnValue (writeScene (i + 1 < args.size() ? args[i + 1].unquoted() : juce::String ("SF-000.oxie16"))); quit(); return; }
 
         sf0::Session::settlePlaces();        // where the library is this time (a folder chosen in SETUP is taken up here)
+        const double startedAt = juce::Time::getMillisecondCounterHiRes();
+        const sf0::watch::Doing opening ("the instrument opening (its session, the window, the stage started)");
         engine = std::make_unique<sf0::Engine>();
         session = std::make_unique<sf0::Session> (*engine);
+        const double sessionAt = juce::Time::getMillisecondCounterHiRes();
         std::unique_ptr<juce::XmlElement> saved (juce::XmlDocument::parse (audioFile()));
         const auto err = devices.initialise (2, 4, saved.get(), true);       // the set on 1 + 2, the headphones' cue on 3 + 4; in on 1 + 2 (RECORD, the hundred and thirty-second build)
         if (err.isNotEmpty()) juce::Logger::writeToLog ("SF-000 audio: " + err);
         devices.addAudioCallback (engine.get());
+        if (juce::SystemStats::getEnvironmentVariable ("SF000_NO_WATCH", {}).isEmpty())
+        {
+            startWatch = std::make_unique<StartWatch> (*engine, devices, sf0::Session::stateFile().getSiblingFile ("start.log"));
+            startWatch->note ("the session read in " + juce::String (juce::roundToInt (sessionAt - startedAt)) + " ms; the sound started" + (devices.getCurrentAudioDevice() != nullptr
+                              ? " on " + devices.getCurrentAudioDevice()->getName() + ", " + juce::String (devices.getCurrentAudioDevice()->getCurrentBufferSizeSamples()) + " samples at "
+                                + juce::String (devices.getCurrentAudioDevice()->getCurrentSampleRate(), 0) : juce::String (" (no device)")));
+        }
         midi = std::make_unique<sf0::Midi> (*engine, *session);
         session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
         session->applyLaneOuts();          // (LANE OUT: the devices the session names, now there is someone to send to them)
@@ -24112,7 +24435,7 @@ public:
             cueRigWanted = c.isObject() ? (bool) c.getProperty ("rig", true) : true;
             if (juce::SystemStats::getEnvironmentVariable ("SF000_CUE_CLIPS", {}).isNotEmpty()) cueRigWanted = false;
         }
-        if (cueRigWanted) cueRig->start();
+        if (cueRigWanted) { cueRig->start(); if (startWatch != nullptr) startWatch->note ("the cue rig started"); }
         // ONLINE: snapshots go to the library on the web as they are taken (if it is lit and set up)
         online = std::make_unique<sf0::Online> (*session);
         session->onLibrary = [this] { if (online != nullptr) online->poke(); };
@@ -24193,7 +24516,7 @@ public:
             const bool died = stageGuard.lastStartDied();
             stageGuard.settled();
             screen->onThreeStarting = [this] { stageGuard.starting(); };
-            screen->onThreeSettled = [this] { stageGuard.settled(); };
+            screen->onThreeSettled = [this] { stageGuard.settled(); if (startWatch != nullptr) startWatch->note ("the 3D stage is up and has drawn"); };
             // (the hundred and forty-third build) THE BANKS, the main page as the two hands have it (B: the rig as it was, with its
             // stage if it had one; the stage is not started under them)
             const bool banks = look.isObject() ? (bool) look.getProperty ("banks", true) : true;
@@ -24207,6 +24530,7 @@ public:
             if (banks) screen->setBanksView (true);
         }
         window = std::make_unique<MainWindow> (screen);
+        if (startWatch != nullptr) startWatch->note ("the window is open");
         screen->grabKeyboardFocus();
         if (session->notSavingWhy.isNotEmpty())
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "NOTHING WILL BE SAVED THIS TIME", session->notSavingWhy);
@@ -24220,6 +24544,7 @@ public:
     {
         if (cueWorker != nullptr) { cueWorker = nullptr; return; }      // (the cue's rig, if that is what this process is: it has nothing else to put away)
         stageGuard.settled();               // (leaving in good order, even with the stage still coming up, is not a start that died)
+        startWatch = nullptr;
         if (midi != nullptr) midi->surface().recorder = nullptr;
         recorder = nullptr;                 // a take under way is finished and kept
         if (engine != nullptr)
@@ -24339,6 +24664,7 @@ private:
     bool cueRigWanted = true;
     std::unique_ptr<MainWindow> window;
     StageGuard stageGuard;
+    std::unique_ptr<StartWatch> startWatch;     // (gone first, as the app goes)
     juce::Component::SafePointer<juce::DialogWindow> setup;
 };
 

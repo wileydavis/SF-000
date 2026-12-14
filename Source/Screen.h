@@ -67,6 +67,7 @@ public:
     juce::Rectangle<float> testSeqHalf (int side) const { return seqRects[(size_t) side]; }
     int testCfgSide() const { return cfgSide; }
     Engine::Target testSideTarget (int side);
+    Session::SampleSays testSaysOf (int side) const { return side == cfgSide ? saysOf : stash.says; }        // (the hundred and sixtieth build)
     juce::Rectangle<float> testLaneBlock (int lane) const;                  // where a lane's panel stands now, on the screen
     // Where the eye is kept, whether a drag off the controls may move it (locked: it may not), and
     // whether it goes to what a controller moves.
@@ -254,6 +255,7 @@ public:
     int testCfgMenuOf() const { return cfgMenuOf; }
     void testChooseCfgMenu (int choice) { chooseCfgMenu (choice); }
     static bool testIsCfgDisp (const TestHit& h) { return h.kind == hCfgDisp; }
+    static int testMotKind (int which) { return which == 0 ? (int) hMotTab : which == 1 ? (int) hMotEdit : which == 2 ? (int) hMotTool : (int) hMotRoute; }      // (the hundred and sixtieth build: MOTION's editor's places)
     std::vector<juce::Point<float>> testDispHandles() const { std::vector<juce::Point<float>> v; for (auto& d : dispHandles) v.push_back (d.at); return v; }
     static bool testIsConfigOf (const TestHit& h, int kind) { return h.kind == hConfig && h.a == kind; }     // (the key that opens that kind of CONFIG: 5, the mix page)
     static bool testIsLufsReset (const TestHit& h) { return h.kind == hAct && h.a == aLufsReset; }             // (the mix page's loudness readout)
@@ -440,6 +442,7 @@ private:
                    // choice of the menu that is open (a: which); a graph (a: which of the page's: dragged at its point nearest the hand)
                    hCfgSeg, hCfgMenu, hCfgGraph,
                    hCfgDisp,
+                   hMotTab, hMotEdit, hMotTool, hMotRoute,      // (the hundred and sixtieth build: MOTION's editor; a: a MOTION, a tool, a route; b: a route's part)
                    hBankStep,
                    hMacroSlot }; // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
@@ -903,6 +906,35 @@ private:
     // graph's points (where they stand in r, x and y each 0 to 1 of it, and the controls each moves: -1 none)
     void drawLanePage (G&, float x0, float y, int total);
     void drawPageDisplay (G&, R, int page);
+    // (the hundred and sixtieth build) MOTION's editor, in a lane's CONFIG display on its MOTION page: M1 to M4's tabs, the chosen
+    // one's PATTERN drawn and edited over the bars, its TARGETS (each route's target and amount), and the editor's tools
+    struct MotLayout { R tabs[4]; R edit; R tools[11]; R head; R rows[9]; };
+    MotLayout motionLayout (R d) const;
+    void motionHits (R d);
+    void drawMotionEditor (G&, R d);
+    static constexpr int kMotTools = 11;
+    juce::String motToolName (int i) const;
+    void motToolPress (int i);
+    int motPt = -1;                     // the PATTERN's point chosen (-1: none)
+    bool motDraw = false;               // DRAW: a drag paints the shape
+    int motSnap = 3;                    // SNAP: 0 OFF, 1 a beat, 2 an eighth, 3 a sixteenth
+    float motLastT = -1.0f;             // (DRAW: where the stroke has got to)
+    struct MotUndo { int lane = -1, k = 0; std::vector<sf::MotionPoint> pts; };
+    std::vector<MotUndo> motUndo, motRedo;
+    std::vector<sf::MotionPoint> motClip; bool motClipped = false; float motClipBi = 0.0f, motClipEdge = 0.0f;
+    int motSel() const                  { return cfg.kind == 0 ? eng.motionSel (cfg.lane) : 0; }
+    juce::String motId (int k, const char* tail) const { return "m" + juce::String (k + 1) + tail; }
+    int motSrcOf (int k) const;
+    double motPeriod (int k) const;     // a MOTION's turn, in beats
+    double motWindow() const;           // what the editor spans: the longest turn of the lane's repeating MOTIONs (16 bars at most)
+    std::vector<sf::MotionPoint> motPts() const;
+    void motSet (std::vector<sf::MotionPoint> pts, bool undoable);
+    void motPushUndo();
+    // where the hand is, as the PATTERN has it: x a place along its turn, y a value
+    float motTAt (float x, R edit) const;
+    float motVAt (float y, R edit) const { return juce::jlimit (0.0f, 1.0f, 1.0f - (y - edit.getY()) / std::max (1.0f, edit.getHeight())); }
+    int motNearest (juce::Point<float> p, R edit) const;
+    int cfgIndexOf (const juce::String& id) const { for (size_t i = 0; i < cfgParams.size(); ++i) if (cfgParams[i].id == id) return (int) i; return -1; }
     struct GraphPoint { float x, y; int xParam, yParam; };
     std::vector<GraphPoint> graphPoints (int kind) const;
     int cfgMenuOf = -1;                 // the control whose menu is open (-1: none)
@@ -978,8 +1010,11 @@ private:
     void takeFinish();                          // RECORD stopped: what came in becomes that lane's sample
     float takePeakDb = -100.0f;
     public: bool testRecording() const { return takeLane >= 0; } private:
-    juce::String saysPath; Session::SampleSays saysOf;      // (the lane's file in CONFIG: what it is heard to be, read when the file changes)
-    juce::String loopText, loopPath; juce::uint32 loopStamp = 0; int loopLane = -1; double loopTempo = 0.0;      // (and, with LOOP on, its bars and own tempo)
+    // (the lane's sample in CONFIG: what it is heard to be, from the sample the lane holds; and, with LOOP on, its bars and own
+    // tempo, asked again only when something it rests on has moved. Each bank's CONFIG has its own: the hundred and sixtieth
+    // build, when the two, one shared, had each panel throw away what the other had found at every draw.)
+    Session::SampleSays saysOf;
+    juce::String loopText; juce::uint32 loopStamp = 0; int loopLane = -1; double loopTempo = 0.0; juce::uint64 loopSerial = 0;
     R cfgDisplay, cfgRect;
     // THE BANKS: the side whose CONFIG is the one above (the screen's own CONFIG state, and the session's cfg), and the other's
     // kept aside; a swap makes the other the one above. Every draw and every hand goes through the side it is for.
@@ -992,6 +1027,7 @@ private:
         std::vector<CfgCell> at; Engine::SetupPage page; std::vector<R> graphRects; std::vector<Engine::SetupParam> params;
         juce::String name, note, status; R display, rect, eq, eqGraph, loud; std::vector<DispHandle> handles; bool loadOpen = false; int loadScroll = 0;
         float eqCost = 0.0f;
+        Session::SampleSays says; juce::String loopText; juce::uint32 loopStamp = 0; int loopLane = -1; double loopTempo = 0.0; juce::uint64 loopSerial = 0;     // (the hundred and sixtieth build)
     };
     SideState stash;
     int cfgSide = 0;

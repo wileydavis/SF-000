@@ -89,6 +89,7 @@ public:
 
     bool acceptsFiles() const override { return true; }
     juce::String fileHint() const override { return "DROP A SAMPLE: SAMPLE PLAYS IT; SYNTH'S TABLES AND THE FORGE'S IMPACT READ IT"; }
+    std::shared_ptr<const SampleData> loadedSample() const override { return sample.get(); }      // (SF-000)
     void loadFiles (const juce::StringArray& f) override { if (f.size() > 0) { sample.set (loadSampleFile (juce::File (f[0]), sr, 300.0)); sy.fileChanged (sample.get()); } }
     void save (juce::ValueTree& t) const override { sample.save (t, "SAMPLE"); }
     void load (const juce::ValueTree& t) override { sample.load (t, "SAMPLE", sr); sy.fileChanged (sample.get()); }

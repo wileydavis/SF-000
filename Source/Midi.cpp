@@ -1,5 +1,6 @@
 #include "Midi.h"
 #include "BinaryData.h"
+#include "Watch.h"
 #include <chrono>
 #include <map>
 #include <thread>
@@ -1301,6 +1302,7 @@ void Midi::sendE16 (const juce::MidiMessage& m)
 
 void Midi::timerCallback()
 {
+    const watch::Doing doing ("MIDI's timer (the Grid, the EN16s, the ports)");
     if (--scanIn <= 0) { scanIn = 80; scan(); }         // every two seconds: what was plugged in or pulled
     service();
 }

@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -157,9 +158,14 @@ struct Ctx
     }
 };
 
+struct SampleData;      // (Sample.h)
+
 class Module
 {
 public:
+    // (SF-000, the hundred and sixtieth build) the sample this module plays now, if it plays one: what it holds, never read
+    // from a file for the asking (message thread; its summary is drawn in CONFIG)
+    virtual std::shared_ptr<const SampleData> loadedSample() const { return nullptr; }
     virtual ~Module() = default;
 
     virtual std::string id() const = 0;                          // "KICK"

@@ -7722,7 +7722,63 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        the bar line, a snapshot with and without, a set saved and opened, a fork.
      - Not yet: the editor and TARGETS list (the next build); M3, M4 and the routes are not on the CONFIG grids or the E16 yet.
 
+## The handoff, stage 2: the MOTION editor; SEQ back to the knobs (Dec 13): the hundred and sixtieth build
+
+850. The handoff's MOTION editor and TARGETS (its 4.1, 4.2, 5.1), in a lane's CONFIG display on 4 MOTION.
+     - M1 to M4 tabs (each its WAVE, SPEED, AMOUNT); the chosen one's PATTERN drawn over the bars, the window the lane's longest
+       repeating MOTION (16 bars at most), the other PATTERNs faint behind; points put in by a click, dragged, double-clicked
+       out; DRAW, SNAP, HOLD / LINEAR / SMOOTH for the chosen point (none: all), INVERT, COPY / PASTE (shape, POLARITY and EDGE,
+       never the routes), CLEAR, UNDO / REDO (one a gesture, sixty-four deep); the song's place; the chosen point in beats and
+       per cent.
+     - TARGETS: each route's target (TARGET's list), its AMOUNT dragged, x, + ADD A TARGET (at no AMOUNT).
+     - The page's cells stay where they were: the first two rows are the pair the chosen MOTION is in, as M1 and M2 always were,
+       each with PHASE added at its end (a cell that was empty); NOTE ENVELOPE as before; the fourth row (empty before) is the
+       chosen MOTION's EDGE, POLARITY and routes 2 to 4. Its route 1 AMOUNT and routes 5 to 8 are listed with no cell (the
+       TARGETS list). *Mine:* the pair, rather than a fifth row or other pages, so an E16 or EN16 on the page has M1 and M2 where
+       they always were and the same cells for M3 and M4.
+     - *Mine:* SPEED and LENGTH are one control (SPEED), as the handoff asks; PHASE, EDGE and AMOUNT are the cells, shown in the
+       editor. The display is the same 544 by 200, so the tools are small; the handoff's later stage gives CONFIG its fixed panels.
+     - Effects' and returns' MOTION pages are as they were (M1 and M2): the handoff, "do not force unrelated effect UI changes".
+
+851. **You**, Dec 13: "something in the last build broke the left EN16 and made it so that it can't control the module
+     parameters. the right side works well, and the left side sequencer mode works, but not the normal control mode." Then:
+     "all red. the when i turn a knob, a whole row will do dark ... pressing encoder 13 seems to make it work normally again."
+     - The bank was on CONFIG (encoder 14 or 15 pressed is PAGE, which puts it there; 13, VIEW, takes it back), and SEQ, had
+       from it, went back to it. Now SEQ is had from the knobs and gives back the knobs, as it was asked for ("toggles between
+       regular mode ... to sequencer mode"). The checks turn both banks' knobs after SEQ, one of them having been on CONFIG.
+
+852. **You**, Dec 13: "it's still doing the stutter laggy thing when it starts up sometimes. thought we'd fixed that." Then,
+     ONLINE turned off: "online off didn't fix it". Then a sample of the process taken while it lagged: "process sample during
+     lad if that helps. this one hasn't gone away", and the handoff made from it, "SF-000: Fix CONFIG redraw stalls" (the
+     sequencer's display a beat behind, the keys half a second to a second late; the config view changed: "that made it go
+     away").
+     - The cause, as the sample and the handoff show it: drawing CONFIG asked what the lane's sample is (its PEAK, ROOT and
+       length, for CONFIG's line), and that asked the file: read, decoded, resampled, its pictures and its FLAC copy made.
+       That reading was shared with the lane's own only while nothing differed between them; once the lane's sample was made
+       otherwise (from a snapshot's FLAC on a recall, or made again at the interface's rate when the session was read before
+       the device opened: a launch), nothing kept the file's reading, and each draw made it again. THE BANKS made it worse:
+       the two panels kept one answer between them, so each threw the other's away. Reproduced here: the two banks' CONFIG on
+       two lanes with samples, the rate then changed, drawn 21 times: 42 samples made by the old code; none now.
+     - The handoff's repair, as it asks: the sample a lane's instrument holds now answers for itself (Module::loadedSample,
+       Engine::laneSample: the slot's own pointer, held, nothing read). Session::sampleSays says it from that, with the same
+       meanings (the whole sample's length at its own rate, the louder channel's peak, ROOT as before), and with which sample
+       it was (each sample is numbered as it is made, a number never used again). Each bank's CONFIG keeps its own answer and
+       its own LOOP line, the LOOP line asked again only when the sample's number, the lane, the tempo or the rig's settings
+       move. A file moved or deleted after loading: what the lane plays is still said; a file changed on the disk is not said
+       until it is loaded again, as the lane does not play it until then.
+     - *Mine*, kept: the START WATCH. For the first two minutes after the instrument opens, a thread of its own asks the
+       screen's thread to answer twenty times a second; a wait longer than a tenth of a second is written to start.log
+       (beside the session, a new one each launch) with what the screen's thread was doing meanwhile, and so is each buffer of
+       sound that ran late. Nothing is written while nothing is wrong; after two minutes it stops.
+     - *Mine*, found on the way: ONLINE's sender made each snapshot still to go into text with the screen's thread held (a
+       hundred kilobytes and more each). It gathers them with the thread held and makes the text after letting go.
+     - The MOTION editor's new controls (PHASE, EDGE, POLARITY, the TARGETS) had no INFO lines; now they have.
+
 ## Not verified
+
+- **CONFIG's sample summary (852)** is checked here on made-up files (both banks drawn after a rate change and a state set
+  back, a replaced sample, a lane with none, a moved file); not on your Mac. If a lag is left, the START WATCH's start.log or
+  another sample of the process says where.
 
 - **SEQ and revision 6 (842)** are checked with made-up modules and both stand-in runtimes; not on yours. The colours between
   ROYGBIV's seven (for notes out of the key) may be hard to tell apart on the EN16's LEDs: say if so.

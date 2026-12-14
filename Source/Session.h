@@ -3,6 +3,7 @@
 // the sixteen snapshot knobs and their morph, the armed generators, and the file it is all kept in.
 #include "Engine.h"
 #include <set>
+#include <mutex>
 #include <unordered_map>
 #include "Profile.h"
 #include <functional>
@@ -567,7 +568,7 @@ public:
     // and, where the lane plays a sample at the pitch of the note, TUNE set so that its first lit step plays it at its own.
     // LEVEL, the sends and the lane's insert effects are left. What it did, in words (empty: the lane plays no sample).
     bool playsSample (int lane) const;
-    struct SampleSays { bool has = false; juce::String root; float peakDb = 0.0f; bool pitched = false; int rootNote = 60; double seconds = 0.0; };
+    struct SampleSays { bool has = false; juce::String root; float peakDb = 0.0f; bool pitched = false; int rootNote = 60; double seconds = 0.0; juce::uint64 serial = 0; };      // (serial: which sample, SampleData's)
     // LOOP on a lane's sample: how many bars it is taken for now and the tempo it was made at ("8 BARS AT 131.1"); nothing with LOOP off
     juce::String loopSays (int lane, const SampleSays&) const;
     SampleSays sampleSays (int lane) const;         // what the lane's file is heard to be (its root, its loudest point)

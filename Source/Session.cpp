@@ -1,6 +1,7 @@
 #include "Session.h"
 #include <map>
 #include "Build.h"
+#include "Watch.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include "core/Sample.h"
 #include "core/Processor.h"
@@ -53,6 +54,7 @@ Session::~Session()
 
 void Session::timerCallback()
 {
+    const watch::Doing doing ("the session's timer");
     if (printRig) return;
     saveTaken();                                    // (a save on its own thread: what it came to)                           // (a print's own rig: the print does its looking)
     if (const int ll = lockLane.load(); ll >= 0 && ll != activeLane) lockDone();      // (another lane chosen: its step's LEARN is over)
@@ -2416,12 +2418,14 @@ Session::SampleSays Session::sampleSays (int lane) const
 {
     SampleSays out;
     if (lane < 0 || lane >= kLanes || engine.laneFile (lane).isEmpty()) return out;
-    // (the sample as the lane's module holds it: read once, and shared)
-    // (as much of it as the lane's module reads: the drums a minute, the others five)
-    const double most = 300.0;     // (every lane reads five minutes of it: Lane.cpp)
-    if (const auto smp = sf::loadSampleFile (juce::File (engine.laneFile (lane)), engine.sampleRate(), most))
+    // (the hundred and sixtieth build) what the lane's instrument holds, as it holds it: no file is read, decoded or resampled
+    // for it. It was read from the file each time (shared with the lane's own reading only while the two asked for it alike,
+    // and never for a sample that came by a snapshot or a recall), and the screen asks this each time it draws CONFIG.
+    // Wiley, Dec 13, a sample of the process taken while it lagged: "this one hasn't gone away".
+    if (const auto smp = engine.laneSample (lane))
     {
         out.has = true;
+        out.serial = smp->serial;
         out.pitched = smp->rootHz > 0.0f;
         out.rootNote = out.pitched ? (int) std::lround (smp->rootNote) : 60;
         out.root = juce::MidiMessage::getMidiNoteName (out.rootNote, true, true, 3);

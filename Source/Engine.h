@@ -654,6 +654,8 @@ public:
     bool loadFiles (Target, const juce::StringArray& paths);
     bool loadFile (int lane, const juce::File& f)   { return loadFiles ({ 0, lane, 0 }, juce::StringArray (f.getFullPathName())); }
     juce::String laneFile (int lane) const      { return files[(size_t) lane]; }
+    // (the hundred and sixtieth build) the sample a lane's instrument plays now, as it holds it (null: none): never a file read
+    std::shared_ptr<const sf::SampleData> laneSample (int lane) const;
     const std::vector<FileRef>& heldFiles (Target) const;
     // A session opening: a return reads them at once, an insert when that effect is next in the slot.
     void setHeldFiles (Target, const std::vector<FileRef>&);
@@ -716,6 +718,9 @@ public:
     static void patternWrite (const SFProcessor&, SetupState&);
     static void patternRead (SFProcessor&, const SetupState&);
     void setMotionPattern (Target t, int k, const std::vector<sf::MotionPoint>& pts);
+    // (the hundred and sixtieth build) which of a lane's four MOTIONs its CONFIG page and editor have chosen (not kept: a view)
+    int motionSel (int lane) const          { return lane >= 0 && lane < kLanes ? motSel[(size_t) lane] : 0; }
+    void setMotionSel (int lane, int k)     { if (lane >= 0 && lane < kLanes) motSel[(size_t) lane] = juce::jlimit (0, 3, k); }
     std::vector<sf::MotionPoint> motionPattern (Target t, int k) const;
     // What MOTION's RANDOM, DRIFT and STEPS are drawn from, for a place in the rig: a lane, an
     // insert's slot, a return. Always the same there, so a snapshot's random wave is the same
@@ -783,6 +788,7 @@ public:
     bool setAt (int ctl, float v, double atPpq);
     void clearSetsAt();     // a sample's own controls (GAIN, NORMALISE, PLAY, ENVELOPE) as they open: the same, for a snapshot from before them
     SFProcessor* processorFor (Target) const;
+    std::array<int, kLanes> motSel {};
     // (the hundred and twenty-first build) every processor in the rig, with where it is, for the fault watch (message thread)
     struct ProcAt { SFProcessor* proc; juce::String where; };
     std::vector<ProcAt> allProcessors() const;

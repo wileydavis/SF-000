@@ -1,5 +1,6 @@
 #include "CueRig.h"
 #include "Engine.h"
+#include "Watch.h"
 #include "Session.h"
 #include "core/Bus.h"
 #include <cstdlib>
@@ -264,6 +265,7 @@ void CueRig::quiet()
 
 void CueRig::timerCallback()
 {
+    const watch::Doing doing ("the cue rig's timer");
     const auto now = juce::Time::getMillisecondCounter();
     if (state == starting && now - startedAt > 12000) lost ("IT DID NOT START");
     else if (state == ready)

@@ -4,6 +4,7 @@
 // effect's does here. A test holds every knob of every lane and effect to having a line.
 #include "Rig.h"
 #include <cstring>
+#include <string>
 
 namespace sf0
 {
@@ -508,6 +509,13 @@ inline const char* param (const char* module, const char* id)
         { nullptr, "m2_rate", "HOW LONG ONE CYCLE TAKES, A SIXTEENTH TO 64 BARS, LOCKED TO THE BARS: A 16 BAR RAMP ENDS ON THE SIXTEENTH BAR. THE ODD ONES (3/16, 5 BAR) RUN AGAINST THE BAR. FOR KICK, NOTES AND INPUT: HOW LONG IT TAKES TO FALL BACK." },
         { nullptr, "m2_target", "THE KNOB IT MOVES: THOSE ON ITS OWN PANEL FIRST, IN THE PANEL'S ORDER, THEN THE REST THAT CONFIG HOLDS. OFF: NONE." },
         { nullptr, "m2_depth", "HOW FAR IT MOVES THE TARGET, UP TO ALL OF ITS RANGE EITHER WAY. LEFT OF THE MIDDLE TURNS THE WAVE UPSIDE DOWN. IT ADDS TO WHERE THE KNOB STANDS, AND TO WHAT A SNAPSHOT KNOB DOES." },
+        // (the hundred and fifty-ninth and sixtieth builds: four MOTIONs, PATTERN, eight TARGETS each; M2 to M4 read M1's lines)
+        { nullptr, "m1_phase", "WHERE IN ITS CYCLE A REPEATING WAVE STANDS AGAINST THE BAR: A QUARTER IS A QUARTER OF THE WAY IN. TWO MOTIONS ON ONE SPEED, A HALF APART, MOVE AGAINST EACH OTHER." },
+        { nullptr, "m1_edge", "PATTERN: HOW LONG A STEP OR A HELD POINT TAKES TO REACH ITS NEW VALUE. NOUGHT IS A HARD STEP; LONGER ROUNDS THE CORNERS OFF." },
+        { nullptr, "m1_polar", "PATTERN: BIPOLAR, THE DRAWING SWINGS EITHER SIDE OF THE KNOB (ITS MIDDLE LINE IS THE KNOB); UNIPOLAR, IT ONLY ADDS, FROM WHERE THE KNOB STANDS. THE OTHER WAVES KEEP THEIR OWN." },
+        { nullptr, "m1_r1_amt", "HOW FAR THIS MOTION MOVES ITS FIRST TARGET, EITHER WAY: LEFT OF THE MIDDLE MOVES IT THE OTHER WAY. DEPTH SCALES IT AND EVERY OTHER TARGET'S TOGETHER." },
+        { nullptr, "m1_rR_target", "ANOTHER KNOB THE SAME WAVE MOVES, AS FAR AS ITS OWN AMOUNT SAYS. OFF: NONE." },
+        { nullptr, "m1_rR_amt", "HOW FAR THE WAVE MOVES THIS TARGET, EITHER WAY: LEFT OF THE MIDDLE MOVES IT THE OTHER WAY. DEPTH SCALES IT WITH THE REST." },
         // ---- the lane strip, the master
         { "LANE", "send_a", "HOW MUCH OF THE LANE GOES TO RETURN A, THE DUB DELAY." },
         { "LANE", "send_b", "HOW MUCH OF THE LANE GOES TO RETURN B, THE SPACE." },
@@ -542,6 +550,13 @@ inline const char* param (const char* module, const char* id)
             if (std::strcmp (l.param, id) != 0) continue;
             if (want == nullptr ? l.module == nullptr : (l.module != nullptr && std::strcmp (l.module, want) == 0)) return l.text;
         }
+    }
+    // M2 to M4, and routes 2 to 8, say what M1's do (the hundred and sixtieth build)
+    if (id != nullptr && id[0] == 'm' && id[1] >= '1' && id[1] <= '4' && id[2] == '_')
+    {
+        std::string canon = std::string ("m1_") + (id + 3);
+        if (canon.size() > 5 && canon[3] == 'r' && canon[4] >= '2' && canon[4] <= '8' && canon[5] == '_') canon[4] = 'R';
+        if (canon != id) return param (module, canon.c_str());
     }
     return nullptr;
 }

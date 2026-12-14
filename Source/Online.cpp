@@ -325,7 +325,7 @@ String Online::check (const Setup& given)
 // -------------------------------------------------------------------------------- what to send
 // A snapshot as the session file holds it, and the definitions it names that the library has not
 // got (a lane's, effect's or return's sound engine with it). With the message lock.
-String Online::body (const String& uid, const std::set<String>& forced, juce::StringArray& sending) const
+var Online::body (const String& uid, const std::set<String>& forced, juce::StringArray& sending) const
 {
     const Snapshot* s = nullptr;
     for (auto& x : ses.library) if (x.uid == uid) { s = &x; break; }
@@ -352,7 +352,7 @@ String Online::body (const String& uid, const std::set<String>& forced, juce::St
     auto* root = new juce::DynamicObject();
     root->setProperty ("snapshot", snap);
     root->setProperty ("defs", var (defs));
-    return juce::JSON::toString (var (root), true);
+    return var (root);
 }
 
 // ------------------------------------------------------------------------------------ one pass
@@ -460,13 +460,17 @@ bool Online::pass()
             for (int attempt = 0; attempt < 2; ++attempt)
             {
                 juce::StringArray sending;
-                String text;
+                var made;
                 {
                     const juce::MessageManagerLock mm (juce::Thread::getCurrentThread());
                     if (! mm.lockWasGained()) { if (changed) writeLedger(); return false; }
-                    text = body (it.uid, forced, sending);
+                    made = body (it.uid, forced, sending);
                 }
-                if (text.isEmpty()) break;                                  // deleted here meanwhile
+                if (! made.isObject()) break;                               // deleted here meanwhile
+                // (the hundred and sixtieth build: made into text here, the screen let go. Wiley, Dec 13: "it's still doing the
+                // stutter laggy thing when it starts up sometimes" — each snapshot still to go was written out, a hundred
+                // kilobytes and more, with the screen held)
+                const String text = juce::JSON::toString (made, true);
                 const juce::MemoryBlock mb (text.toRawUTF8(), text.getNumBytesAsUTF8());
                 ++asked;
                 const auto r = http (s, "POST", "/api/snapshots", &mb, "application/json", 15000, &callOff);

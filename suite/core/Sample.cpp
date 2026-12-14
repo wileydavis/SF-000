@@ -287,8 +287,11 @@ double Slices::start (const SampleData& s, int mode, int k, const SampleRegion& 
     return reg.start;
 }
 
+std::atomic<int>& samplesMade() { static std::atomic<int> n { 0 }; return n; }
+
 SamplePtr makeSample (juce::AudioBuffer<float>&& audio, double fileSr, double targetSr, const juce::String& name, bool encode)
 {
+    ++samplesMade();
     auto s = std::make_shared<SampleData>();
     s->name = name;
     s->sr = targetSr;
