@@ -7695,6 +7695,33 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - The lines are about half as wide (a half-width of 0.5 pixel to the unit, 0.95 before) and their glow a third of what it
        was (0.018, 0.055 before). *Mine:* the amounts, judged by eye on renders of all three looks; say if they want to go further.
 
+## The handoff, stage 1: four MOTIONs, routes, PATTERN (Dec 13): the hundred and fifty-ninth build
+
+849. **You**, Dec 13, sent "SF-000: editable motion, expanded macro learning, and a Grid-aligned interface", an implementation
+     handoff (two workstreams: independent editable MOTION patterns with several targets each and macro LEARN of CONFIG and
+     MOTION; and the main view rearranged to match the Grid, with two CONFIG panels always up). Built in its own order, a
+     build a stage, each pushed once every check passes. This is the first: the engine and what is kept.
+     - Four MOTIONs on everything that has MOTION (lanes, inserts, returns). M1 and M2 keep their parameters and places; M3 and
+       M4 come after NOTE ENV, so nothing before moves (the handoff: "Increasing the loop count alone would make M3/M4 read
+       the wrong parameters").
+     - Routes: each MOTION's own TARGET is route 1 (its AMOUNT +100 % unless set, so an old MOTION is exactly as it was), and
+       seven more, each a TARGET and a signed AMOUNT (nothing as it opens). Each is DEPTH x route AMOUNT x the wave, added in
+       the knob's travel and clamped once with the rest, as MOTION always was. *Mine:* eight routes a MOTION, not the
+       handoff's suggested sixteen: enough for a gesture, and each is two parameters that every snapshot can carry.
+     - PATTERN: points along one turn of SPEED (64 at most), each HOLD, LINEAR or SMOOTH to the next (SMOOTH eased, never past
+       its ends), the loop's seam one more segment; UNIPOLAR or BIPOLAR; EDGE its own slew (3 ms as it opens). PHASE on every
+       repeating source (0: exactly as before). A PATTERN's SPEED changed while the clock runs waits for the next bar line.
+       The points reach the audio thread through a triple buffer: no lock, no allocation there.
+     - *Mine, where the handoff suggested otherwise:* the new fields, the points too, are named values in the same CONFIG
+       state every snapshot, the BASE, modules, the library, CUE and ONLINE already carry, rather than a structure of their
+       own: one form, so no path that carries CONFIG can leave them behind. Written only where they are not as they open (a
+       snapshot is no bigger for them); a state that does not name one means it as it opens, so an old snapshot has M3 and M4
+       off and no PATTERN, never what was playing (the handoff's 17). A voice forked keeps its PATTERNs.
+     - Checked: the sound of every engine is the same, to the bit, as the build before; the new checks (motionRoutesTest)
+       cover the PATTERN's values, two routes in step and opposite, AMOUNT at nought keeping the song's phase, PHASE, SPEED at
+       the bar line, a snapshot with and without, a set saved and opened, a fork.
+     - Not yet: the editor and TARGETS list (the next build); M3, M4 and the routes are not on the CONFIG grids or the E16 yet.
+
 ## Not verified
 
 - **SEQ and revision 6 (842)** are checked with made-up modules and both stand-in runtimes; not on yours. The colours between

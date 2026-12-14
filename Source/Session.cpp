@@ -2701,9 +2701,15 @@ static Engine::SetupState withMotion (const Engine& engine, Engine::Target t, En
     bool motion = false, own = false;
     for (auto& kv : st) { motion = motion || Engine::isMotionId (kv.first); own = own || kv.first == "smp_gain"; }
     if (! motion) for (auto& kv : engine.motionOff (t)) st.push_back (kv);
-    // (and one from before NOTE ENV's ENVELOPE, the hundred and twenty-fifth build: it as it opens)
-    else if (std::none_of (st.begin(), st.end(), [] (const auto& kv) { return kv.first.startsWith ("env_"); }))
-        for (auto& kv : engine.motionOff (t)) if (kv.first.startsWith ("env_")) st.push_back (kv);
+    // (and one from before NOTE ENV's ENVELOPE, the hundred and twenty-fifth build: it as it opens. From the hundred and
+    // fifty-ninth, every field the same way, each MOTION's and each route's, and a PATTERN not named is none: M3 and M4 off
+    // for a snapshot from before them, never what was playing. A state now names only what is not as it opens: getSetup.)
+    else
+    {
+        std::set<juce::String> named;
+        for (auto& kv : st) named.insert (kv.first);
+        for (auto& kv : engine.motionOff (t)) if (named.count (kv.first) == 0) st.push_back (kv);
+    }
     // (and one taken before a sample had controls of its own means them as they open: no gain, HELD, no envelope)
     if (! own) for (auto& kv : engine.sampleOwnOff (t)) st.push_back (kv);
     // (and what came later still, where the state does not name it: LOOP, PERC's sample, the slice markers. A marker

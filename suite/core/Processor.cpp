@@ -72,7 +72,7 @@ static std::vector<ParamSpec> withSystem (std::vector<ParamSpec> s, bool instrum
     auto ms = choice ("macro_src", "MACRO SRC", { "OFF", "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "MACRO 5", "MACRO 6" }, 0); ms.song = false; ms.preset = false;
     auto ma = knob ("macro_amt", "MACRO AMT", -1.0f, 1.0f, 0.5f, "%"); ma.song = false; ma.glide = false; ma.preset = false;
     s.push_back (g); s.push_back (ms); s.push_back (ma);
-    for (int k = 1; k <= SFProcessor::kMotions; ++k)
+    auto four = [&] (int k)
     {
         const std::string id = "m" + std::to_string (k), nm = "M" + std::to_string (k);
         s.push_back (choice ((id + "_src").c_str(), (nm + " SOURCE").c_str(), motionSourceNames (instrument), 0));
@@ -81,7 +81,8 @@ static std::vector<ParamSpec> withSystem (std::vector<ParamSpec> s, bool instrum
         auto dp = knob ((id + "_depth").c_str(), (nm + " DEPTH").c_str(), -1.0f, 1.0f, 0.0f, "%");
         dp.glide = false;
         s.push_back (dp);
-    }
+    };
+    four (1); four (2);
     // (SF-000, the hundred and twenty-fifth build) the ENVELOPE NOTE ENV follows, one for both MOTIONs (each its own TARGET
     // and DEPTH, an amount either way): after all the rest, so that what was before keeps its place
     for (auto [id, name, def, mx, mid] : { std::tuple<const char*, const char*, float, float, float> { "env_attack", "ENV ATTACK", 5.0f, 10000.0f, 150.0f },
@@ -91,6 +92,24 @@ static std::vector<ParamSpec> withSystem (std::vector<ParamSpec> s, bool instrum
         auto p = std::string (id) == "env_sustain" ? knob (id, name, 0.0f, 1.0f, def, "%") : knob (id, name, 1.0f, mx, def, "ms", mid);
         p.glide = false;
         s.push_back (p);
+    }
+    // (SF-000, the hundred and fifty-ninth build) M3 and M4, after all that was before, so that it keeps its place; then each
+    // MOTION's PHASE, EDGE, POLARITY, route 1's AMOUNT (its own TARGET's: +100 %, as it always moved it), and seven routes
+    // more, each a TARGET and an AMOUNT (nothing, at first: a target chosen moves nothing till it is given some)
+    four (3); four (4);
+    for (int k = 1; k <= SFProcessor::kMotions; ++k)
+    {
+        const std::string id = "m" + std::to_string (k), nm = "M" + std::to_string (k);
+        auto ph = knob ((id + "_phase").c_str(), (nm + " PHASE").c_str(), 0.0f, 1.0f, 0.0f, "%"); ph.glide = false; s.push_back (ph);
+        auto ed = knob ((id + "_edge").c_str(), (nm + " EDGE").c_str(), 0.0f, 500.0f, 3.0f, "ms", 40.0f); ed.glide = false; s.push_back (ed);
+        s.push_back (choice ((id + "_polar").c_str(), (nm + " POLARITY").c_str(), { "UNIPOLAR", "BIPOLAR" }, 0));
+        auto r1 = knob ((id + "_r1_amt").c_str(), (nm + " ROUTE 1 AMOUNT").c_str(), -1.0f, 1.0f, 1.0f, "%"); r1.glide = false; s.push_back (r1);
+        for (int r = 2; r <= SFProcessor::kRoutes; ++r)
+        {
+            const std::string rid = id + "_r" + std::to_string (r), rnm = nm + " ROUTE " + std::to_string (r);
+            s.push_back (choice ((rid + "_target").c_str(), (rnm + " TARGET").c_str(), tnames, 0));
+            auto ra = knob ((rid + "_amt").c_str(), (rnm + " AMOUNT").c_str(), -1.0f, 1.0f, 0.0f, "%"); ra.glide = false; s.push_back (ra);
+        }
     }
     return s;
 }
@@ -650,6 +669,20 @@ void SFProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuff
             buffer.clear (ch, 0, total);
 }
 
+// (SF-000, the hundred and fifty-ninth build) a MOTION's PATTERN, from the message thread: made fit, kept, and handed to the
+// audio thread through its triple buffer (never waiting, never half written)
+void SFProcessor::setMotionPattern (int k, const std::vector<MotionPoint>& in)
+{
+    if (k < 0 || k >= kMotions) return;
+    auto pts = patternClean (in);
+    patternMsg[(size_t) k] = pts;
+    auto& bx = patterns[(size_t) k];
+    auto& dst = bx.b[(size_t) bx.back];
+    dst.n = (int) pts.size();
+    for (size_t i = 0; i < pts.size(); ++i) dst.pts[i] = pts[i];
+    bx.back = bx.middle.exchange (bx.back | 4, std::memory_order_acq_rel) & 3;
+}
+
 void SFProcessor::updateParams (const Ctx& c, int n, float motionInput)
 {
     const auto& d = c.bus->d();
@@ -678,20 +711,57 @@ void SFProcessor::updateParams (const Ctx& c, int n, float motionInput)
     const bool struck = struckNow; struckNow = false;
     for (int k = 0; k < kMotions; ++k)
     {
-        const size_t base0 = (size_t) (numModParams + SYS_M1_SRC + k * 4);
+        const size_t base0 = (size_t) (numModParams + motionField (k, 0)), x0 = (size_t) (numModParams + motionExtra (k, 0));
         const int src = (int) std::lround (cur[base0]);
         motionSrcOut[(size_t) k] = src;          // (SF-000, the hundred and twenty-seventh build)
-        if (src <= MOT_OFF || src >= kNumMotionSrc) { motion[(size_t) k].reset(); motionOut[(size_t) k] = 0.0f; continue; }
+        auto& mo = motion[(size_t) k];
+        if (src <= MOT_OFF || src >= kNumMotionSrc) { mo.reset(); motionOut[(size_t) k] = 0.0f; patRate[(size_t) k] = -1; continue; }
         {
-            auto& e = motion[(size_t) k].envIn;
+            auto& e = mo.envIn;
             const size_t a0 = (size_t) (numModParams + SYS_ENV_ATTACK);
             e.struck = struck; e.held = heldCount > 0; e.a = cur[a0]; e.d = cur[a0 + 1]; e.s = cur[a0 + 2]; e.r = cur[a0 + 3]; e.from = restartFrom; e.before = restartBefore;
         }
-        const float m = motion[(size_t) k].tick (src, (int) std::lround (cur[base0 + 1]), c, ppqEnd, n, motionInput);
+        // (SF-000, the hundred and fifty-ninth build) PHASE; and a PATTERN's points (the newest handed over), EDGE and POLARITY.
+        // Its RATE, asked for anew while the clock runs, comes in at the next bar line, so that a turn is never cut.
+        int rate = (int) std::lround (cur[base0 + 1]);
+        mo.shapeIn.phase = (double) cur[x0];
+        if (src == MOT_PATTERN)
+        {
+            auto& bx = patterns[(size_t) k];
+            if ((bx.middle.load (std::memory_order_acquire) & 4) != 0) bx.front = bx.middle.exchange (bx.front, std::memory_order_acq_rel) & 3;
+            auto& now = patRate[(size_t) k];
+            if (now < 0 || ! c.playing) { now = rate; patRateWant[(size_t) k] = rate; }
+            else if (rate != now)
+            {
+                if (rate != patRateWant[(size_t) k])
+                {
+                    const double bar = std::max (1.0, (double) c.beatsPerBar);
+                    patRateWant[(size_t) k] = rate;
+                    patRateAt[(size_t) k] = std::ceil (c.ppq / bar - 1.0e-6) * bar;
+                }
+                if (ppqEnd >= patRateAt[(size_t) k] - 1.0e-9) now = rate;
+            }
+            else patRateWant[(size_t) k] = rate;
+            rate = now;
+            mo.shapeIn.pat = &bx.b[(size_t) bx.front];
+            mo.shapeIn.edgeMs = cur[x0 + 1];
+            mo.shapeIn.bipolar = cur[x0 + 2] >= 0.5f;
+        }
+        else { patRate[(size_t) k] = -1; mo.shapeIn.pat = nullptr; }
+        patRateOut[(size_t) k] = rate;
+        motionBiOut[(size_t) k] = src == MOT_PATTERN && mo.shapeIn.bipolar;
+        const float m = mo.tick (src, rate, c, ppqEnd, n, motionInput);
         motionOut[(size_t) k] = m;
-        const int tgt = (int) std::lround (cur[base0 + 2]);
-        if (tgt <= 0 || tgt > (int) motionTargets.size()) continue;
-        modAmt[(size_t) motionTargets[(size_t) tgt - 1]] += cur[base0 + 3] * m;
+        // each route: DEPTH (the whole MOTION's AMOUNT) times the route's own (route 1, its TARGET: +100 % unless set)
+        const float depth = cur[base0 + 3];
+        for (int r = 1; r <= kRoutes; ++r)
+        {
+            const int tgt = (int) std::lround (cur[(size_t) (numModParams + routeTarget (k, r))]);
+            if (tgt <= 0 || tgt > (int) motionTargets.size()) continue;
+            const float amt = cur[(size_t) (numModParams + routeAmount (k, r))];
+            if (amt == 0.0f) continue;
+            modAmt[(size_t) motionTargets[(size_t) tgt - 1]] += depth * amt * m;
+        }
     }
 
     for (size_t i = 0; i < specs.size(); ++i)
@@ -1199,6 +1269,18 @@ void SFProcessor::getStateInformation (juce::MemoryBlock& mb)
         songs.appendChild (t, nullptr);
     }
     root.appendChild (songs, nullptr);
+    // (SF-000, the hundred and fifty-ninth build) each MOTION's PATTERN: "t,v,seg" a point, ";" between
+    {
+        juce::ValueTree pt ("PATTERNS");
+        for (int k = 0; k < kMotions; ++k)
+        {
+            if (patternMsg[(size_t) k].empty()) continue;
+            juce::StringArray pts;
+            for (auto& q : patternMsg[(size_t) k]) pts.add (juce::String (q.t, 6) + "," + juce::String (q.v, 6) + "," + juce::String (q.seg));
+            pt.setProperty (juce::Identifier ("m" + juce::String (k + 1)), pts.joinIntoString (";"), nullptr);
+        }
+        root.appendChild (pt, nullptr);
+    }
     juce::ValueTree m ("MODULE");
     module->save (m);
     root.appendChild (m, nullptr);
@@ -1246,6 +1328,20 @@ void SFProcessor::setStateInformation (const void* data, int size)
         for (int i = 0; i < numModParams; ++i) setLocked (i, ids.contains (juce::String (specs[(size_t) i].id)));
     }
     else defaultLocks();
+    {
+        // (SF-000) each MOTION's PATTERN; none said: none
+        const auto pt = root.getChildWithName ("PATTERNS");
+        for (int k = 0; k < kMotions; ++k)
+        {
+            std::vector<MotionPoint> pts;
+            for (auto& one : juce::StringArray::fromTokens (pt.getProperty (juce::Identifier ("m" + juce::String (k + 1))).toString(), ";", ""))
+            {
+                const auto f = juce::StringArray::fromTokens (one, ",", "");
+                if (f.size() >= 3) pts.push_back ({ f[0].getFloatValue(), f[1].getFloatValue(), f[2].getIntValue() });
+            }
+            setMotionPattern (k, pts);
+        }
+    }
     auto songs = root.getChildWithName ("SONGS");
     lockSongs();
     for (auto& h : songHas) h = false;

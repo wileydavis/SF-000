@@ -5,6 +5,7 @@
 // Every screen control is a Control with a stable id and a value from 0 to 1; the engine glides
 // values on the audio thread and hands them to the suite's processors.
 #include "core/Module.h"     // (SF-000: sf::Reach)
+#include "core/Motion.h"     // (the hundred and fifty-ninth build: sf::MotionPoint)
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <atomic>
@@ -708,6 +709,14 @@ public:
     // MOTION: the two modulators every instrument has (the suite's own): a wave, a speed, one of
     // the instrument's knobs to move, and how far. Set in a lane's CONFIG, kept in snapshots.
     static bool isMotionId (const juce::String& id);
+    // (the hundred and fifty-ninth build) a MOTION's PATTERN in a setup (isPatternId, patternId: its points as named values),
+    // written from a processor and read into one; and set whole, from the editor
+    static bool isPatternId (const juce::String& id);
+    static juce::String patternId (int k, int point, char what);
+    static void patternWrite (const SFProcessor&, SetupState&);
+    static void patternRead (SFProcessor&, const SetupState&);
+    void setMotionPattern (Target t, int k, const std::vector<sf::MotionPoint>& pts);
+    std::vector<sf::MotionPoint> motionPattern (Target t, int k) const;
     // What MOTION's RANDOM, DRIFT and STEPS are drawn from, for a place in the rig: a lane, an
     // insert's slot, a return. Always the same there, so a snapshot's random wave is the same
     // wave when it is recalled, after a voice has crossed over, and after the app has been shut.

@@ -781,7 +781,7 @@ juce::String SFEditor::summary (const Group& gr) const
         juce::StringArray parts;
         for (int k = 0; k < SFProcessor::kMotions; ++k)
         {
-            const int src = firstSys + SFProcessor::SYS_M1_SRC + 4 * k;
+            const int src = firstSys + SFProcessor::motionField (k, 0);         // (SF-000: M3 and M4 are after NOTE ENV)
             const juce::String m = "M" + juce::String (k + 1) + " ";
             parts.add (proc.param (src)->getValue() < 0.001f ? m + "OFF" : m + text (src) + ">" + text (src + 2) + " " + text (src + 1));
         }

@@ -1756,6 +1756,7 @@ void Engine::forkVoice (int l, double fadeBeats)
         if (auto* from = was->proc->param (i))
             if (auto* to = v->proc->param (i))
                 if (std::abs (to->getValue() - from->getValue()) > 1.0e-7f) to->setValueNotifyingHost (from->getValue());
+    v->proc->copyMotionPatterns (*was->proc);      // (the hundred and fifty-ninth build: its PATTERNs, which are no parameters)
     bindVoice (l, *v);                      // (the copy has the model the one before it had, and so its knobs)
     // (made ready at the engine's rate before it asks for its file: a sample that is only held in memory is held at that rate,
     // and a voice still at the rate it was born with would ask for another and, the file gone, be given none)
@@ -2689,7 +2690,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
     else boxes ({ "MODEL", "LAYER", "SAMPLE", "EFFECT", "ENGINE", "POCKET", "ECHO", "LANES", "RIG" }, 1);
     // MOTION, on an instrument, an effect or a return: two rows of their own, after everything that is always there
     {
-        for (int k = 1; k <= SFProcessor::kMotions; ++k)
+        for (int k = 1; k <= 2; ++k)        // (M3, M4 and the routes have the MOTION editor: not on these grids)
         {
             static const char* const tail[4] = { "_src", "_rate", "_target", "_depth" };
             static const char* const names[4] = { "WAVE", "SPEED", "TARGET", "AMOUNT" };
@@ -2921,8 +2922,77 @@ bool Engine::isMotionId (const juce::String& id)
 {
     // (and, from the hundred and twenty-fifth build, the ENVELOPE NOTE ENV follows: ENV ATTACK, DECAY, SUSTAIN, RELEASE)
     if (id == "env_attack" || id == "env_decay" || id == "env_sustain" || id == "env_release") return true;
-    return id.length() >= 5 && id[0] == 'm' && (id[1] == '1' || id[1] == '2') && id[2] == '_'
-        && (id.endsWith ("_src") || id.endsWith ("_rate") || id.endsWith ("_target") || id.endsWith ("_depth"));
+    if (! (id.length() >= 5 && id[0] == 'm' && id[1] >= '1' && id[1] <= '0' + SFProcessor::kMotions && id[2] == '_')) return false;
+    // (the hundred and fifty-ninth build: M3 and M4; each MOTION's PHASE, EDGE, POLARITY and routes; its PATTERN's points)
+    if (isPatternId (id)) return true;
+    const juce::String tail = id.substring (3);
+    if (tail == "src" || tail == "rate" || tail == "target" || tail == "depth" || tail == "phase" || tail == "edge" || tail == "polar") return true;
+    if (tail.startsWith ("r"))
+    {
+        const int r = tail.substring (1).getIntValue();
+        const juce::String rest = tail.fromFirstOccurrenceOf ("_", false, false);
+        return r >= 1 && r <= SFProcessor::kRoutes && (rest == "amt" || (r >= 2 && rest == "target"));
+    }
+    return false;
+}
+
+void Engine::setMotionPattern (Target t, int k, const std::vector<sf::MotionPoint>& pts)  { if (auto* p = processorFor (t)) { p->setMotionPattern (k, pts); stateMoved(); } }
+std::vector<sf::MotionPoint> Engine::motionPattern (Target t, int k) const                { if (auto* p = processorFor (t)) return p->motionPattern (k); return {}; }
+
+// (the hundred and fifty-ninth build) a MOTION's PATTERN as a setup holds it: mK_pn its points' number (of 64), and each
+// point mK_pNNt, mK_pNNv, mK_pNNs (where along its turn, its value, how it goes on: HOLD 0, LINEAR 0.5, SMOOTH 1)
+bool Engine::isPatternId (const juce::String& id)
+{
+    if (! (id.length() >= 5 && id[0] == 'm' && id[1] >= '1' && id[1] <= '0' + SFProcessor::kMotions && id[2] == '_' && id[3] == 'p')) return false;
+    if (id.length() == 5) return id[4] == 'n';
+    return id.length() == 7 && juce::CharacterFunctions::isDigit (id[4]) && juce::CharacterFunctions::isDigit (id[5]) && (id[6] == 't' || id[6] == 'v' || id[6] == 's');
+}
+
+juce::String Engine::patternId (int k, int point, char what)
+{
+    if (point < 0) return "m" + juce::String (k + 1) + "_pn";
+    return "m" + juce::String (k + 1) + "_p" + juce::String (point).paddedLeft ('0', 2) + juce::String::charToString ((juce::juce_wchar) what);
+}
+
+void Engine::patternWrite (const SFProcessor& p, SetupState& st)
+{
+    for (int k = 0; k < SFProcessor::kMotions; ++k)
+    {
+        const auto& pts = p.motionPattern (k);
+        if (pts.empty()) continue;
+        st.push_back ({ patternId (k, -1, 'n'), (float) pts.size() / (float) SFProcessor::kPatternPoints });
+        for (size_t i = 0; i < pts.size(); ++i)
+        {
+            st.push_back ({ patternId (k, (int) i, 't'), pts[i].t });
+            st.push_back ({ patternId (k, (int) i, 'v'), pts[i].v });
+            st.push_back ({ patternId (k, (int) i, 's'), (float) pts[i].seg * 0.5f });
+        }
+    }
+}
+
+// Each MOTION whose number of points the state names: its PATTERN as the state has it (none named: none). Others as they are.
+void Engine::patternRead (SFProcessor& p, const SetupState& st)
+{
+    for (int k = 0; k < SFProcessor::kMotions; ++k)
+    {
+        const juce::String nId = patternId (k, -1, 'n');
+        int n = -1;
+        for (auto& kv : st) if (kv.first == nId) n = juce::jlimit (0, SFProcessor::kPatternPoints, (int) std::lround (kv.second * (float) SFProcessor::kPatternPoints));
+        if (n < 0) continue;
+        std::vector<sf::MotionPoint> pts ((size_t) n);
+        const juce::String head = "m" + juce::String (k + 1) + "_p";
+        for (auto& kv : st)
+        {
+            if (! kv.first.startsWith (head) || kv.first.length() != 7) continue;
+            const int i = kv.first.substring (4, 6).getIntValue();
+            if (i < 0 || i >= n || ! juce::CharacterFunctions::isDigit (kv.first[4])) continue;
+            const auto w = kv.first[6];
+            if (w == 't') pts[(size_t) i].t = kv.second;
+            else if (w == 'v') pts[(size_t) i].v = kv.second;
+            else if (w == 's') pts[(size_t) i].seg = (int) std::lround (kv.second * 2.0f);
+        }
+        p.setMotionPattern (k, pts);
+    }
 }
 
 std::vector<int> Engine::motionOrder (Target t, SFProcessor& p, const std::vector<int>& seen, int keep, juce::StringArray* names) const
@@ -3122,8 +3192,10 @@ void Engine::motionWrite (SetupState& st, const juce::String& module)
 {
     if (module.isEmpty()) return;
     for (int k = 1; k <= SFProcessor::kMotions; ++k)
+    for (int r = 1; r <= SFProcessor::kRoutes; ++r)         // (the hundred and fifty-ninth build: each route's TARGET)
     {
-        const juce::String id = "m" + juce::String (k) + "_target", to = "m" + juce::String (k) + "_to";
+        const juce::String head = "m" + juce::String (k) + (r == 1 ? juce::String() : "_r" + juce::String (r));
+        const juce::String id = head + "_target", to = head + "_to";
         float place = -1.0f; bool has = false;
         for (auto& kv : st) { if (kv.first == id) place = kv.second; has = has || kv.first == to; }
         if (place >= 0.0f && ! has) st.push_back ({ to, motionTo (module, place) });
@@ -3190,6 +3262,16 @@ void Engine::motionRead (SetupState& st, const juce::String& module, juce::int64
         for (auto& kv : st)
             if (kv.first == id) kv.second = said >= 0.0f ? motionPlaceOfTo (module, said) : motionPlaceFrom (module, kv.second, takenMs, lists);
     }
+    // (the hundred and fifty-ninth build) the routes after the first: none older than their `to`
+    for (int k = 1; k <= SFProcessor::kMotions; ++k)
+        for (int r = 2; r <= SFProcessor::kRoutes; ++r)
+        {
+            const juce::String head = "m" + juce::String (k) + "_r" + juce::String (r), id = head + "_target", to = head + "_to";
+            float said = -1.0f;
+            for (auto it = st.begin(); it != st.end(); ++it) if (it->first == to) { said = it->second; st.erase (it); break; }
+            for (auto& kv : st)
+                if (kv.first == id) kv.second = gone ? 0.0f : said >= 0.0f ? motionPlaceOfTo (module, said) : motionPlaceFrom (module, kv.second, takenMs, lists);
+        }
 }
 
 Engine::SetupState Engine::motionOff (Target t) const
@@ -3197,11 +3279,18 @@ Engine::SetupState Engine::motionOff (Target t) const
     SetupState st;
     if (auto* p = processorFor (t))
     {
-        for (int k = 1; k <= SFProcessor::kMotions; ++k)
-            for (const char* tail : { "_src", "_rate", "_target", "_depth" })
-                if (const int i = p->paramIndex ("m" + std::to_string (k) + tail); i >= 0) st.push_back ({ juce::String ("m" + std::to_string (k) + tail), p->param (i)->getDefaultValue() });
-        for (const char* id : { "env_attack", "env_decay", "env_sustain", "env_release" })
-            if (const int i = p->paramIndex (id); i >= 0) st.push_back ({ juce::String (id), p->param (i)->getDefaultValue() });
+        // every MOTION's control as it opens (M1 and M2's four first, as ever; then NOTE ENV's; then the rest), and no PATTERN
+        const auto& specs = p->allSpecs();
+        for (int pass = 0; pass < 3; ++pass)
+            for (int i = p->numModuleParams(); i < (int) specs.size(); ++i)
+            {
+                const juce::String id (specs[(size_t) i].id);
+                if (! isMotionId (id)) continue;
+                const bool old = (id.startsWith ("m1_") || id.startsWith ("m2_")) && (id.endsWith ("_src") || id.endsWith ("_rate") || id.endsWith ("_depth") || id.endsWith ("_target")) && ! id.contains ("_r");
+                const int which = old ? 0 : id.startsWith ("env_") ? 1 : 2;
+                if (which == pass) st.push_back ({ id, p->param (i)->getDefaultValue() });
+            }
+        for (int k = 0; k < SFProcessor::kMotions; ++k) st.push_back ({ patternId (k, -1, 'n'), 0.0f });
     }
     return st;
 }
@@ -3447,6 +3536,7 @@ void Engine::setSetup (Target t, const juce::String& id, float v)
         if (t.kind == 2 && t.slot == 1) setSpaceModel ((int) std::lround (juce::jlimit (0.0f, 1.0f, v) * (float) (kSpaceModels - 1)));
         return;
     }
+    if (isPatternId (id)) return;           // (a PATTERN is set whole: setMotionPattern)
     if (auto* p = processorFor (t))
     {
         const int i = p->paramIndex (id.toStdString());
@@ -3529,10 +3619,20 @@ Engine::SetupState Engine::getSetup (Target t) const
                 if (specs[(size_t) i].hidden && p->param (i)->getValue() == 0.0f && juce::String (specs[(size_t) i].id).startsWith ("smp_cut")) continue;
                 st.push_back ({ specs[(size_t) i].id, p->param (i)->getValue() });
             }
-        // its MOTION with it
+        // its MOTION with it (the hundred and fifty-ninth build: what came after M1, M2 and NOTE ENV only where it is not as it
+        // opens, so a snapshot is no bigger for it; withMotion puts back as it opens whatever a state does not name. And the
+        // PATTERNs' points.)
         {
             for (int i = p->numModuleParams(); i < (int) specs.size(); ++i)
-                if (isMotionId (specs[(size_t) i].id)) st.push_back ({ specs[(size_t) i].id, p->param (i)->getValue() });
+            {
+                const juce::String id (specs[(size_t) i].id);
+                if (! isMotionId (id)) continue;
+                const bool old = id.startsWith ("env_") || ((id.startsWith ("m1_") || id.startsWith ("m2_")) && ! id.contains ("_r")
+                                                            && (id.endsWith ("_src") || id.endsWith ("_rate") || id.endsWith ("_depth") || id.endsWith ("_target")));
+                const float v = p->param (i)->getValue();
+                if (old || std::abs (v - p->param (i)->getDefaultValue()) > 1.0e-6f) st.push_back ({ id, v });
+            }
+            patternWrite (*p, st);
         }
     }
     // a lane's EQ with it, where it is not as it starts (the LOW, MID and HIGH knobs' gains are controls of their own)
@@ -3581,6 +3681,7 @@ void Engine::applySetupTo (SFProcessor& p, const std::vector<std::string>& bound
         auto* prm = p.param (i);
         if (std::abs (prm->getValue() - kv.second) > 1e-6f) prm->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, kv.second));
     }
+    patternRead (p, st);        // (the hundred and fifty-ninth build: each PATTERN the state says how many points of)
 }
 
 void Engine::applySetup (Target t, const SetupState& st)

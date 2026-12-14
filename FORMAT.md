@@ -211,6 +211,22 @@ this build does not have is written back as it was read.
   RUMBLE 15, 16, 17; VOICE 16, 17; PERC 15, then 21; CONVOLUTION 9, then 20. Which, is told
   by the snapshot's `time` and `lists` and by which length its place falls on a whole step of.
   Builds 79 to 84 read every place on the list as it had become, which was wrong for these.
+- **Four MOTIONs, routes, PATTERN** (the hundred and fifty-ninth build), in any `setup`, every key new
+  and every old one as it was:
+  - `m3_src`, `m3_rate`, `m3_target`, `m3_depth`, the same for `m4_`: M3 and M4, as M1 and M2.
+  - For each MOTION K (1 to 4): `mK_phase` (0 to 1, a turn), `mK_edge` (a PATTERN's slew, 0 to
+    500 ms, 3 as it opens), `mK_polar` (UNIPOLAR or BIPOLAR), `mK_r1_amt` (its own TARGET's amount,
+    -100 % to +100 %, +100 % as it opens: as a MOTION always moved it), and routes 2 to 8:
+    `mK_rR_target` (written by name, as a TARGET is, with `mK_rR_to` beside it) and `mK_rR_amt`
+    (nothing as it opens).
+  - A PATTERN: `mK_pn`, how many points (over 64), and for each point NN (00 up) `mK_pNNt` (where
+    along its turn, 0 to under 1), `mK_pNNv` (its value, 0 to 1), `mK_pNNs` (how it goes on to the
+    next: 0 HOLD, 0.5 LINEAR, 1 SMOOTH).
+  - These are written only where they are not as they open (M1, M2 and NOTE ENV's are written
+    always, as before). **A setup that does not name one means it as it opens**, and one that does
+    not name `mK_pn` means no PATTERN: a snapshot from before has M3 and M4 off and nothing more
+    than its one TARGET, never what was playing before it came.
+  - SOURCE's list has PATTERN last, after FALL.
 - **The compressor** (ninetieth build). An insert named COMPRESSOR has, in its eight places: THRESHOLD
   (0 at rest, out; 1 is -60 dB), ATTACK (0.1 to 200 ms), RELEASE (10 ms to 3 s), RATIO (eight
   steps, 1:1 to 20:1), SC HPF, MIX, LEVEL, MAKEUP (0 to 18 dB); and in its `setup` `knee`, `auto`

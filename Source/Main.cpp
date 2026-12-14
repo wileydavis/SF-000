@@ -8789,6 +8789,167 @@ static void stoppedSoundsTest (int& bad)
     }
 }
 
+// (the hundred and fifty-ninth build) MOTION: four on each lane, each moving up to eight targets with an amount each, and a
+// PATTERN of drawn points (the handoff of Dec 13: "Independent editable MOTION patterns, multiple destinations per source").
+static void motionRoutesTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("MOTION: four, routes, PATTERN (the hundred and fifty-ninth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto f3 = [] (float v) { return juce::String (v, 3); };
+    // 1. the PATTERN's values, as the points say
+    {
+        sf::MotionPattern p;
+        auto put = [&p] (std::vector<sf::MotionPoint> pts) { pts = sf::patternClean (pts); p.n = (int) pts.size(); for (size_t i = 0; i < pts.size(); ++i) p.pts[i] = pts[i]; };
+        put ({});
+        const bool none = sf::patternAt (p, 0.3) == 0.0f;
+        put ({ { 0.4f, 0.7f, sf::SEG_LINEAR } });
+        const bool one = sf::patternAt (p, 0.1) == 0.7f && sf::patternAt (p, 0.9) == 0.7f;
+        put ({ { 0.0f, 0.0f, sf::SEG_LINEAR }, { 0.5f, 1.0f, sf::SEG_HOLD } });
+        const float lin = sf::patternAt (p, 0.25), hold = sf::patternAt (p, 0.75), seam = sf::patternAt (p, 0.999);
+        put ({ { 0.25f, 0.2f, sf::SEG_LINEAR }, { 0.75f, 0.6f, sf::SEG_LINEAR } });
+        const float before = sf::patternAt (p, 0.0), after = sf::patternAt (p, 0.9);       // (the seam: from 0.6 at 0.75 to 0.2 at 1.25)
+        put ({ { 0.0f, 0.0f, sf::SEG_SMOOTH }, { 0.5f, 1.0f, sf::SEG_SMOOTH } });
+        bool within = true; for (int i = 0; i < 100; ++i) { const float v = sf::patternAt (p, i / 100.0); within = within && v >= 0.0f && v <= 1.0f; }
+        const float eased = sf::patternAt (p, 0.125);
+        put ({ { 0.5f, 0.3f, sf::SEG_HOLD }, { 0.5f, 0.9f, sf::SEG_HOLD }, { NAN, 0.5f, sf::SEG_HOLD }, { 1.7f, 2.0f, 9 } });
+        const bool dup = p.n == 3 && sf::patternAt (p, 0.6) == 0.9f && p.pts[2].t < 1.0f && p.pts[2].v == 1.0f && p.pts[2].seg == sf::SEG_SMOOTH;
+        check (none && one && std::abs (lin - 0.5f) < 1e-4f && hold == 1.0f && seam == 1.0f && std::abs (before - 0.4f) < 1e-4f && std::abs (after - 0.48f) < 1e-4f && within && eased < 0.25f && dup,
+               "PATTERN: none is 0, one is its value throughout; LINEAR half way (" + f3 (lin) + "), HOLD to the seam (" + f3 (seam) + "); the seam is a segment as any other ("
+                   + f3 (before) + ", " + f3 (after) + "); SMOOTH eased and inside its ends (" + f3 (eased) + "); equal times: the later; a point out of range or not a number made fit or left out");
+    }
+    int lead = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "lead") lead = l;
+    struct Head : juce::AudioPlayHead
+    {
+        int64_t at = 0;
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo p; p.setIsPlaying (true); p.setBpm (120.0); p.setTimeInSamples (at); p.setPpqPosition ((double) at / 24000.0);
+            p.setPpqPositionOfLastBarStart (std::floor ((double) at / 24000.0 / 4.0) * 4.0); p.setTimeSignature (juce::AudioPlayHead::TimeSignature { 4, 4 });
+            return p;
+        }
+    };
+    auto srcOf = [] (const char* name) { const auto names = sf::motionSourceNames (true); for (size_t k = 0; k < names.size(); ++k) if (names[k] == name) return (float) k; return 0.0f; };
+    const auto& ln = lanes()[(size_t) lead];
+    // a lane's instrument on its own, played a while; what it does each 5 ms
+    struct Seen { std::vector<float> m3, a, b, m1; };
+    auto run = [&] (std::function<void (SFProcessor&)> set, double secs, std::function<void (SFProcessor&, double)> at = {})
+    {
+        SFProcessor q (sf::makeModule (ln.module));
+        set (q);
+        Head head; q.setPlayHead (&head);
+        q.setRateAndBufferSizeDetails (48000.0, 240); q.prepareToPlay (48000.0, 240);
+        juce::AudioBuffer<float> b (2, 240);
+        Seen s;
+        const int ta = q.motionTargetParams()[0], tb = q.motionTargetParams()[1];
+        for (int i = 0; i < (int) (secs * 200.0); ++i)
+        {
+            if (at) at (q, i / 200.0);
+            juce::MidiBuffer midi;
+            head.at = (int64_t) i * 240;
+            b.clear(); q.processBlock (b, midi);
+            auto off = [&q] (int pi) { auto* p = q.param (pi); return p->convertTo0to1 (q.currentValue (pi)) - p->convertTo0to1 (q.baseValue (pi)); };
+            s.m3.push_back (q.motionValue (2)); s.m1.push_back (q.motionValue (0)); s.a.push_back (off (ta)); s.b.push_back (off (tb));
+        }
+        q.setPlayHead (nullptr);
+        return s;
+    };
+    auto setPlain = [] (SFProcessor& q, const char* id, float v) { if (const int i = q.paramIndex (id); i >= 0) q.param (i)->setValueNotifyingHost (q.param (i)->convertTo0to1 (v)); };
+    auto setNorm = [] (SFProcessor& q, const char* id, float v) { if (const int i = q.paramIndex (id); i >= 0) q.param (i)->setValueNotifyingHost (v); };
+    // 2. M3, a PATTERN over 1 BAR (two seconds at 120): one turn up and back. Its own TARGET at +100 % and route 2 at -50 %: the
+    //    two move together, opposite ways, the second by half
+    {
+        const auto s = run ([&] (SFProcessor& q)
+        {
+            setPlain (q, "m3_src", srcOf ("PATTERN")); setPlain (q, "m3_rate", 4.0f); setPlain (q, "m3_depth", 0.4f); setPlain (q, "m3_edge", 0.0f);
+            const float one = 1.0f / (float) q.motionTargetParams().size();
+            setNorm (q, "m3_target", one); setNorm (q, "m3_r2_target", 2.0f * one); setPlain (q, "m3_r2_amt", -0.5f);
+            q.setMotionPattern (2, { { 0.0f, 0.0f, sf::SEG_LINEAR }, { 0.5f, 1.0f, sf::SEG_LINEAR } });
+        }, 4.2);
+        auto at = [&] (const std::vector<float>& v, double t) { return v[(size_t) std::lround (t * 200.0)]; };
+        const float top = at (s.m3, 1.0), low = at (s.m3, 2.0), q1 = at (s.m3, 0.5), again = at (s.m3, 3.0);
+        const float a = at (s.a, 1.0), b = at (s.b, 1.0);
+        check (top > 0.98f && low < 0.02f && std::abs (q1 - 0.5f) < 0.03f && again > 0.98f,
+               "M3 on a PATTERN over 1 BAR: up to the top at half a bar (" + f3 (top) + "), down by the bar line (" + f3 (low) + "), half way at a quarter (" + f3 (q1) + "), and round again (" + f3 (again) + ")");
+        check (std::abs (a - 0.4f) < 0.02f && std::abs (b + 0.2f) < 0.02f, "its two routes at once: its own TARGET +100 % of 40 % (" + f3 (a) + "), route 2 at -50 % the other way, half as far (" + f3 (b) + ")");
+        bool together = true;
+        for (size_t i = 10; i < s.a.size(); ++i) if (std::abs (s.a[i]) > 0.02f) together = together && std::abs (s.b[i] / s.a[i] + 0.5f) < 0.05f;
+        check (together, "the two routes move in step all the way: one source, one phase");
+        // its value is as the song says, AMOUNT at nought or not: nought, then 40 % again from one bar in, the same as before
+        const auto z = run ([&] (SFProcessor& q)
+        {
+            setPlain (q, "m3_src", srcOf ("PATTERN")); setPlain (q, "m3_rate", 4.0f); setPlain (q, "m3_depth", 0.0f); setPlain (q, "m3_edge", 0.0f);
+            setNorm (q, "m3_target", 1.0f / (float) q.motionTargetParams().size());
+            q.setMotionPattern (2, { { 0.0f, 0.0f, sf::SEG_LINEAR }, { 0.5f, 1.0f, sf::SEG_LINEAR } });
+        }, 3.2, [&] (SFProcessor& q, double t) { if (t >= 2.0) setPlain (q, "m3_depth", 0.4f); });
+        check (std::abs (at (z.a, 1.0)) < 1e-4f && std::abs (at (z.a, 3.0) - 0.4f) < 0.02f && std::abs (at (z.m3, 1.0) - top) < 0.02f,
+               "AMOUNT at nought moves nothing (" + f3 (at (z.a, 1.0)) + ") and stops nothing: given 40 % at the bar line, it is where the song has it (" + f3 (at (z.a, 3.0)) + ")");
+    }
+    // 3. PHASE: a quarter turn on is a quarter turn on; nought is as it always was (M1 SINE untouched by M3's)
+    {
+        auto sine = [&] (float ph) { return run ([&] (SFProcessor& q) { setPlain (q, "m1_src", srcOf ("SINE")); setPlain (q, "m1_rate", 4.0f); setPlain (q, "m1_phase", ph); }, 2.2); };
+        const auto s0 = sine (0.0f), s1 = sine (0.25f);
+        float worst = 0.0f;
+        for (size_t i = 10; i + 100 < s0.m1.size(); ++i) worst = std::max (worst, std::abs (s1.m1[i] - s0.m1[i + 100]));        // (half a second: a quarter of a bar)
+        check (worst < 0.01f && std::abs (s0.m1[200] - std::sin (6.2831853f * 1.0f / 2.0f + 0.0f)) < 0.05f, "PHASE a quarter: the SINE a quarter of its turn on, all the way (" + f3 (worst) + " apart at most)");
+    }
+    // 4. its RATE asked for anew while the clock runs: from the next bar line, so a turn is not cut
+    {
+        int seenAt = -1;
+        SFProcessor* qp = nullptr;
+        run ([&] (SFProcessor& q) { qp = &q; setPlain (q, "m3_src", srcOf ("PATTERN")); setPlain (q, "m3_rate", 4.0f); q.setMotionPattern (2, { { 0.0f, 0.0f, sf::SEG_LINEAR } }); }, 4.4,
+             [&] (SFProcessor& q, double t) { if (std::abs (t - 2.5) < 1e-6) setPlain (q, "m3_rate", 5.0f); if (seenAt < 0 && q.motionRateHeard (2) == 5) seenAt = (int) std::lround (t * 200.0); });
+        juce::ignoreUnused (qp);
+        check (seenAt >= 800 && seenAt <= 802, "PATTERN's RATE turned at a bar and a quarter: in force from the next bar line, two bars in (heard " + juce::String (seenAt / 200.0, 3) + " s in)");
+    }
+    // 5. a snapshot: taken with M3 on a PATTERN and two routes, all of it comes back; one without them (as every snapshot from
+    //    before) leaves M3 off and no PATTERN, never what was playing; through a set saved and opened, the same
+    {
+        Engine e; e.prepare (48000.0, 256);
+        Session ses (e, false);
+        const Engine::Target t { 0, lead, 0 };
+        // (a recall that cannot travel gives the lane a new voice: its processor asked for afresh each time)
+        auto pid = [&] (const char* id) { return e.processorFor (t)->paramIndex (id); };
+        auto val = [&] (const char* id) { return e.processorFor (t)->param (pid (id))->getValue(); };
+        auto def = [&] (const char* id) { return e.processorFor (t)->param (pid (id))->getDefaultValue(); };
+        const juce::int64 plain = ses.take();
+        e.setSetup (t, "m3_src", srcOf ("PATTERN") / (float) (sf::kNumMotionSrc - 1));
+        e.setSetup (t, "m3_depth", 0.8f);
+        e.setSetup (t, "m3_r2_amt", 0.25f);
+        const std::vector<sf::MotionPoint> pts { { 0.0f, 0.1f, sf::SEG_HOLD }, { 0.25f, 0.9f, sf::SEG_SMOOTH }, { 0.75f, 0.4f, sf::SEG_LINEAR } };
+        e.setMotionPattern (t, 2, pts);
+        const juce::int64 with = ses.take();
+        const float src = val ("m3_src"), r2 = val ("m3_r2_amt");
+        ses.recall (plain);
+        const bool off = val ("m3_src") == def ("m3_src") && e.motionPattern (t, 2).empty() && val ("m3_r2_amt") == def ("m3_r2_amt");
+        ses.recall (with);
+        auto same = [&] (const std::vector<sf::MotionPoint>& a)
+        {
+            if (a.size() != pts.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i].t - pts[i].t) > 1e-5f || std::abs (a[i].v - pts[i].v) > 1e-5f || a[i].seg != pts[i].seg) return false;
+            return true;
+        };
+        const bool back = val ("m3_src") == src && val ("m3_r2_amt") == r2 && same (e.motionPattern (t, 2));
+        // saved and opened (as text, as the file has it)
+        const auto text = juce::JSON::toString (ses.stateVar());
+        Engine e2; e2.prepare (48000.0, 256);
+        Session s2 (e2, false);
+        s2.takeState (juce::JSON::parse (text));
+        auto* p2 = e2.processorFor (t);
+        const bool opened = p2->param (p2->paramIndex ("m3_src"))->getValue() == src && same (e2.motionPattern (t, 2));
+        // M1 and M2 as they always were in the snapshot (named), M3's routes not written while as they open
+        juce::String names;
+        for (auto& kv : e.getSetup (t)) if (kv.first.startsWith ("m4_")) names << kv.first << " ";
+        if (! (off && back && opened)) std::printf ("    (off %d back %d opened %d; src %.4f now %.4f; points %d; r2 %.3f)\n", (int) off, (int) back, (int) opened, src, val ("m3_src"), (int) e.motionPattern (t, 2).size(), val ("m3_r2_amt"));
+        check (off && back && opened && names.isEmpty(),
+               "a snapshot with M3 on a PATTERN and a route comes back whole; one from before (none named) leaves M3 off and no PATTERN; a set saved and opened has it as it was; M4, as it opens, is not written ("
+                   + (names.isEmpty() ? juce::String ("nothing") : names) + ")");
+        // a fork (a model chosen, a recall that cannot travel) keeps the PATTERN
+        e.forkVoice (lead, 0.0);
+        check (same (e.motionPattern (t, 2)), "a lane's new voice (forked) has its PATTERN");
+    }
+}
+
 // (the hundred and twenty-fifth build) Wiley, Nov 29: "would it make sense to add envelopes as a motion type?", "I mean for the
 // lfos that can be assigned to targets, in that system having envelopes that can modulate any target in the lane." and "With
 // adjustable adsr": MOTION's NOTE ENV (an ADSR each note sets off, ENV ATTACK, DECAY, SUSTAIN, RELEASE), RISE and FALL (once
@@ -9631,7 +9792,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -12088,6 +12249,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     westCoastTest (bad);                // (the hundred and twenty-third build)
     namesTest (bad);                    // (the hundred and twenty-fourth)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
+    motionRoutesTest (bad);             // (the hundred and fifty-ninth: four MOTIONs, routes, PATTERN)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
     velocityTest (bad);                 // (the hundred and twenty-eighth)
@@ -21599,7 +21761,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 158)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 159)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

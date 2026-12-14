@@ -26,7 +26,18 @@ class SFProcessor : public juce::AudioProcessor, private juce::Timer, private ju
 public:
     static constexpr int kChunk = 64;
     static constexpr int kMaxParams = 128;
-    static constexpr int kMotions = 2;
+    // (SF-000, the hundred and fifty-ninth build) four MOTIONs, each moving up to eight targets: its own TARGET (route 1)
+    // as before, and seven more, each with an amount of its own. M1 and M2 keep their places; M3 and M4 come after NOTE ENV.
+    static constexpr int kMotions = 4;
+    static constexpr int kRoutes = 8;
+    static constexpr int kPatternPoints = 64;
+    // a MOTION's SOURCE, RATE, TARGET, DEPTH (field 0 to 3), wherever its four are among the system parameters
+    static int motionField (int k, int field) { return (k < 2 ? SYS_M1_SRC + k * 4 : SYS_M3_SRC + (k - 2) * 4) + field; }
+    // its PHASE, EDGE, POLARITY, route 1's AMOUNT (0 to 3), then route r's TARGET (4 + 2 (r - 2)) and AMOUNT (5 + 2 (r - 2))
+    static constexpr int kMotionExtras = 4 + (kRoutes - 1) * 2;
+    static int motionExtra (int k, int f) { return SYS_MX + k * kMotionExtras + f; }
+    static int routeTarget (int k, int r) { return r == 1 ? motionField (k, 2) : motionExtra (k, 4 + 2 * (r - 2)); }
+    static int routeAmount (int k, int r) { return r == 1 ? motionExtra (k, 3) : motionExtra (k, 5 + 2 * (r - 2)); }
 
     explicit SFProcessor (sf::ModulePtr);
     ~SFProcessor() override;
@@ -35,7 +46,11 @@ public:
     enum { SYS_GLIDE = 0, SYS_MACRO_SRC, SYS_MACRO_AMT,
            SYS_M1_SRC, SYS_M1_RATE, SYS_M1_TARGET, SYS_M1_DEPTH,
            SYS_M2_SRC, SYS_M2_RATE, SYS_M2_TARGET, SYS_M2_DEPTH,
-           SYS_ENV_ATTACK, SYS_ENV_DECAY, SYS_ENV_SUSTAIN, SYS_ENV_RELEASE, kNumSys };       // (SF-000, the hundred and twenty-fifth build: NOTE ENV's)
+           SYS_ENV_ATTACK, SYS_ENV_DECAY, SYS_ENV_SUSTAIN, SYS_ENV_RELEASE,       // (SF-000, the hundred and twenty-fifth build: NOTE ENV's)
+           SYS_M3_SRC, SYS_M3_RATE, SYS_M3_TARGET, SYS_M3_DEPTH,                // (SF-000, the hundred and fifty-ninth build: M3, M4)
+           SYS_M4_SRC, SYS_M4_RATE, SYS_M4_TARGET, SYS_M4_DEPTH,
+           SYS_MX,                                                              // (and each MOTION's extras: motionExtra)
+           kNumSys = SYS_MX + 4 * (4 + 7 * 2) };
     // SLOW: CONTROL (follow SF CONTROL's SLOW ALL; it was OFF before SLOW ALL, and sets saved then
     // keep their old sound while SLOW ALL is OFF), this plugin's own length, or OFF (appended, so
     // saved sets keep their lengths); 128 BAR after OFF [Nov 5], appended for the same reason.
@@ -98,10 +113,17 @@ public:
     float motionUnit (int k) const
     {
         const int src = motionSrcOut[(size_t) k].load();
-        const bool bi = src == sf::MOT_SINE || src == sf::MOT_TRI || src == sf::MOT_SQUARE || src == sf::MOT_RANDOM || src == sf::MOT_DRIFT || src == sf::MOT_STEPS;
+        const bool bi = src == sf::MOT_SINE || src == sf::MOT_TRI || src == sf::MOT_SQUARE || src == sf::MOT_RANDOM || src == sf::MOT_DRIFT || src == sf::MOT_STEPS
+                     || (src == sf::MOT_PATTERN && motionBiOut[(size_t) k].load());
         const float v = motionOut[(size_t) k].load();
         return bi ? 0.5f + 0.5f * v : v;
     }
+    // (SF-000, the hundred and fifty-ninth build) a MOTION's PATTERN: its points, in order along one turn of it (t from 0 to
+    // under 1, v from 0 to 1, each with how it goes on to the next). Message thread; the audio thread is handed a copy.
+    void setMotionPattern (int k, const std::vector<sf::MotionPoint>& pts);
+    const std::vector<sf::MotionPoint>& motionPattern (int k) const { return patternMsg[(size_t) juce::jlimit (0, kMotions - 1, k)]; }
+    void copyMotionPatterns (const SFProcessor& from) { for (int k = 0; k < kMotions; ++k) setMotionPattern (k, from.motionPattern (k)); }
+    int motionRateHeard (int k) const { return patRateOut[(size_t) juce::jlimit (0, kMotions - 1, k)].load(); }       // (PATTERN's RATE in force: a new one waits for the bar)
     // (SF-000, the hundred and twenty-fifth build) RISE and FALL set off again: from the next bar line (a snapshot come), or
     // from now (PLAY). Any thread.
     void motionRestart (bool now) { (now ? restartNow : restartBar).fetch_add (1); }
@@ -225,6 +247,21 @@ private:
     std::array<sf::Motion, kMotions> motion;
     std::array<std::atomic<float>, kMotions> motionOut {};
     std::array<std::atomic<int>, kMotions> motionSrcOut {};    // (SF-000, the hundred and twenty-seventh build: motionUnit)
+    std::array<std::atomic<bool>, kMotions> motionBiOut {};    // (a PATTERN either way: its POLARITY)
+    // (SF-000, the hundred and fifty-ninth build) each PATTERN: the message thread's, and three for the audio thread to be
+    // handed one by (a triple buffer: the writer never waits, the reader never sees one half written)
+    std::array<std::vector<sf::MotionPoint>, kMotions> patternMsg;
+    struct PatternBox
+    {
+        std::array<sf::MotionPattern, 3> b;
+        std::atomic<int> middle { 1 };          // (its index, and 4 while it is newer than the reader's)
+        int front = 0, back = 2;
+    };
+    std::array<PatternBox, kMotions> patterns;
+    // PATTERN's RATE: the one in force, and one asked for, from the next bar line
+    std::array<int, kMotions> patRate { { -1, -1, -1, -1 } }, patRateWant { { -1, -1, -1, -1 } };
+    std::array<double, kMotions> patRateAt {};
+    std::array<std::atomic<int>, kMotions> patRateOut {};
     std::atomic<int> restartNow { 0 }, restartBar { 0 };       // (SF-000: RISE and FALL, motionRestart)
     int restartNowSeen = 0, restartBarSeen = 0; double restartFrom = -1.0e18, restartBefore = -1.0e18;
     std::array<bool, 128> keysHeld {}; int heldCount = 0; bool struckNow = false;      // (NOTE ENV: the notes this one has been given)

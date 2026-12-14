@@ -295,6 +295,16 @@ back at the other. The sequencer stays where it is.
   its list while it moves it) and AMOUNT (either way, up to the whole
   range). It adds to where the knob stands and to what a snapshot knob does. It is kept in
   snapshots; one taken before MOTION could be set means it off.
+  **Four MOTIONs, each moving up to eight things, and PATTERN** (the hundred and fifty-ninth build;
+  the engine and what is kept: the editor for them comes next). M3 and M4 are as M1 and M2. Each
+  MOTION has, besides its TARGET, seven routes more, each a target and an AMOUNT of its own,
+  either way; its own AMOUNT scales them all, so one MOTION moves several knobs in step, some up,
+  some down. PATTERN is a WAVE of points drawn along one turn of SPEED, each going on to the next
+  HOLD, LINEAR or SMOOTH, UNIPOLAR or BIPOLAR, with an EDGE that takes the corners off a jump (none
+  to 500 ms). PHASE sets any repeating WAVE a fraction of its turn on against the bars (0, as
+  before). A PATTERN's SPEED changed while the clock runs comes in at the next bar line, so a turn
+  is never cut short. Every MOTION runs with the song whatever its AMOUNT, so one brought up from
+  nothing comes in where the bar is. Snapshots keep all of it; one from before has M3 and M4 off.
   **What a MOTION moves is kept by the parameter** (eighty-fifth build). It was kept as a place
   on the list of what the instrument's MOTION can move, and that list grows when an instrument
   gains a knob: from the seventy-ninth build to the eighty-fourth, a MOTION in a snapshot taken

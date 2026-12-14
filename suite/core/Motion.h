@@ -10,8 +10,13 @@
 //   ENVELOPE [Nov 10]                  unipolar: up in 2 % of RATE, falling over the rest, every RATE
 //   NOTE ENV (SF-000, Nov 29)          unipolar: an ADSR each note sets off, held while a note is (M1/M2 ATTACK, DECAY, SUSTAIN, RELEASE)
 //   RISE / FALL (SF-000, Nov 29)       unipolar: once over RATE from the bar line after a snapshot comes or PLAY, then held
+//   PATTERN (SF-000, Dec 13)           points drawn along one turn of RATE, HOLD, LINEAR or SMOOTH from each to the next;
+//                                      unipolar or bipolar (its POLARITY), with an EDGE of its own in place of the 3 ms slew
+// (SF-000, Dec 13) PHASE: a repeating source's place against the song, a turn's fraction on (0: as it always was).
 #include "Bus.h"
 #include "Module.h"
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -20,12 +25,62 @@ namespace sf
 {
 // STEPS and ENVELOPE are appended: a saved source keeps its number.
 enum MotionSrc { MOT_OFF = 0, MOT_SINE, MOT_TRI, MOT_SQUARE, MOT_RAMP_UP, MOT_RAMP_DOWN, MOT_RANDOM, MOT_DRIFT, MOT_KICK, MOT_INPUT,
-                 MOT_STEPS, MOT_ENV, MOT_NOTE_ENV, MOT_RISE, MOT_FALL, kNumMotionSrc };      // (SF-000: the last three; snapshots name a source)
+                 MOT_STEPS, MOT_ENV, MOT_NOTE_ENV, MOT_RISE, MOT_FALL, MOT_PATTERN, kNumMotionSrc };      // (SF-000: the last four; snapshots name a source)
 
 inline std::vector<std::string> motionSourceNames (bool instrument)
 {
     return { "OFF", "SINE", "TRIANGLE", "SQUARE", "RAMP UP", "RAMP DOWN", "RANDOM", "DRIFT", "KICK", instrument ? "NOTES" : "INPUT", "STEPS", "ENVELOPE",
-             "NOTE ENV", "RISE", "FALL" };
+             "NOTE ENV", "RISE", "FALL", "PATTERN" };
+}
+
+// (SF-000, the hundred and fifty-ninth build) a PATTERN's point: where along a turn (0 to under 1), its value (0 to 1), and
+// how it goes on to the next: HOLD (stays till the next), LINEAR, SMOOTH (eased, never past either end)
+enum PatternSeg { SEG_HOLD = 0, SEG_LINEAR = 1, SEG_SMOOTH = 2 };
+struct MotionPoint { float t = 0.0f, v = 0.0f; int seg = SEG_LINEAR; };
+struct MotionPattern
+{
+    static constexpr int kMost = 64;
+    std::array<MotionPoint, kMost> pts {};
+    int n = 0;
+};
+// Points made fit to be played: finite, inside their ranges, in order of t (equal t: in the order given), kMost at most.
+inline std::vector<MotionPoint> patternClean (std::vector<MotionPoint> in)
+{
+    std::vector<MotionPoint> out;
+    for (auto p : in)
+    {
+        if (! std::isfinite (p.t) || ! std::isfinite (p.v)) continue;
+        p.t = std::max (0.0f, std::min (0.999999f, p.t));
+        p.v = std::max (0.0f, std::min (1.0f, p.v));
+        p.seg = std::max ((int) SEG_HOLD, std::min ((int) SEG_SMOOTH, p.seg));
+        out.push_back (p);
+    }
+    std::stable_sort (out.begin(), out.end(), [] (const MotionPoint& a, const MotionPoint& b) { return a.t < b.t; });
+    if (out.size() > (size_t) MotionPattern::kMost) out.resize ((size_t) MotionPattern::kMost);
+    return out;
+}
+// Its value at x, a place along one turn (0 to under 1). None: 0. One: its value throughout. Before the first point it is
+// the last point's way on, from a turn earlier, to the first: the loop's seam is one more segment, as any other.
+inline float patternAt (const MotionPattern& p, double x)
+{
+    const int n = p.n;
+    if (n <= 0) return 0.0f;
+    if (n == 1) return p.pts[0].v;
+    const bool before = x < (double) p.pts[0].t;
+    int i = n - 1;
+    if (! before) for (int j = 0; j < n; ++j) { if ((double) p.pts[(size_t) j].t <= x) i = j; else break; }
+    const int j = (i + 1) % n;
+    const auto& a = p.pts[(size_t) i];
+    const auto& b = p.pts[(size_t) j];
+    const double ta = (double) a.t - (before ? 1.0 : 0.0), tb = (double) b.t + (j == 0 && ! before ? 1.0 : 0.0);
+    const double span = tb - ta;
+    const float u = span > 1.0e-9 ? (float) std::max (0.0, std::min (1.0, (x - ta) / span)) : 0.0f;
+    switch (a.seg)
+    {
+        case SEG_HOLD:   return a.v;
+        case SEG_SMOOTH: { const float e = u * u * (3.0f - 2.0f * u); return a.v + (b.v - a.v) * e; }
+        default:         return a.v + (b.v - a.v) * u;
+    }
 }
 // Rates 0-10 are straight; 11-20 (appended, so saved rates keep their place) run against the bar:
 // 3/16 5/16 7/16 cycle across the beat, 1/4D 1/2D (dotted) and 1/4T 1/2T (triplet) across the bar,
@@ -49,6 +104,8 @@ inline double motionRateBeats (int i, double beatsPerBar)
     if (i < 18) return odd[i - 11];
     return oddBars[i - 18] * beatsPerBar;
 }
+inline bool motionRepeats (int src) { return src == MOT_SINE || src == MOT_TRI || src == MOT_SQUARE || src == MOT_RAMP_UP || src == MOT_RAMP_DOWN || src == MOT_RANDOM
+                                                || src == MOT_DRIFT || src == MOT_STEPS || src == MOT_ENV || src == MOT_PATTERN; }
 inline bool motionBipolar (int src) { return src == MOT_SINE || src == MOT_TRI || src == MOT_SQUARE || src == MOT_RANDOM || src == MOT_DRIFT || src == MOT_STEPS; }
 inline constexpr int kMotionSteps = 8;
 
@@ -61,6 +118,9 @@ public:
     // whether one is held; the four times and the level (ms, ms, 0 to 1, ms); the bar line RISE and FALL set off from
     struct Envelope { bool struck = false, held = false; float a = 5.0f, d = 300.0f, s = 0.0f, r = 300.0f; double from = -1.0e18, before = -1.0e18; };    // (before: where it set off the time before, till from comes)
     Envelope envIn;
+    // (SF-000, the hundred and fifty-ninth build) what a PATTERN plays and how, and any repeating source's PHASE (turns)
+    struct Shape { const MotionPattern* pat = nullptr; float edgeMs = 3.0f; bool bipolar = false; double phase = 0.0; };
+    Shape shapeIn;
     void setSeed (uint32_t s) { seed = s; }
 
     // Value at ppqEnd (the end of the chunk being prepared). n = chunk length in samples.
@@ -70,6 +130,8 @@ public:
         const double period = motionRateBeats (rateIdx, c.beatsPerBar);
         const double secPerBeat = 60.0 / c.bpm;
         float target = 0.0f;
+        // (SF-000) PHASE: a repeating source a fraction of its turn on (none: exactly where it always was)
+        if (shapeIn.phase != 0.0 && motionRepeats (src)) ppqEnd += shapeIn.phase * period;
         switch (src)
         {
             case MOT_SINE:      target = std::sin (6.28318530718f * (float) phase (ppqEnd, period)); break;
@@ -157,6 +219,13 @@ public:
                 target = (float) (src == MOT_RISE ? x : 1.0 - x);
                 break;
             }
+            // PATTERN: the points drawn, over one turn of RATE (SF-000, the hundred and fifty-ninth build)
+            case MOT_PATTERN:
+            {
+                const float v = shapeIn.pat != nullptr ? patternAt (*shapeIn.pat, phase (ppqEnd, period)) : 0.0f;
+                target = shapeIn.bipolar ? 2.0f * v - 1.0f : v;
+                break;
+            }
             case MOT_INPUT:
             {
                 const float tau = (float) (period * secPerBeat * 0.25);
@@ -168,11 +237,13 @@ public:
             }
             default: target = 0.0f; env = 0.0f; break;
         }
-        // 3 ms slew: steps (SQUARE, RANDOM, ramp resets, loop jumps) never click.
-        if (! primed || src == MOT_KICK || src == MOT_INPUT) { out = target; primed = true; }
+        // 3 ms slew: steps (SQUARE, RANDOM, ramp resets, loop jumps) never click. (A PATTERN's own EDGE in its place: none, a
+        // jump as it is drawn.)
+        const float slewMs = src == MOT_PATTERN ? shapeIn.edgeMs : 3.0f;
+        if (! primed || src == MOT_KICK || src == MOT_INPUT || slewMs < 0.01f) { out = target; primed = true; }
         else
         {
-            const float a = std::exp (-(float) n / (float) (0.003 * sr));
+            const float a = std::exp (-(float) n / (float) (src == MOT_PATTERN ? slewMs * 0.001 * sr : 0.003 * sr));      // (as it always was, to the bit, but for a PATTERN)
             out = target + a * (out - target);
         }
         return out;
