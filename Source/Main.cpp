@@ -8872,6 +8872,7 @@ static void saysKeptTest (int& bad)
 // buffer it was opened with, longer, another each time (CoreAudio on a Bluetooth headset; JUCE 8.0.4 hid that, and with
 // patches/'s fix on it no longer does). Whatever they are, the music is in time and at pitch: sixteen bars at 132 BPM are
 // 29.09 s of frames, and the mix has the same pitch.
+static bool rateGuardChecks();
 static void callbackLengthsTest (int& bad)
 {
     using namespace sf0;
@@ -8915,6 +8916,16 @@ static void callbackLengthsTest (int& bad)
     check (timed, "sixteen bars at 132 BPM take 29.09 s of frames whatever lengths the device's callback hands over" + said);
     check (pitched, "and the mix is at the same pitch for each (its crossings of nought a second within 2 %)");
     check (sized, "the shortest and the longest buffer handed over are counted, for the audio log");
+    // (the hundred and sixty-third build) a device that runs at another rate than it reports: the engine is prepared at the one
+    // measured for it, for as long as that device reports that rate
+    {
+        Engine e;
+        e.followRate ("AirPods Max", 48000.0, 24000.0);
+        const bool follows = e.rateFor ("AirPods Max", 48000.0) == 24000.0 && e.rateFor ("AirPods Max", 44100.0) == 44100.0 && e.rateFor ("Babyface Pro", 48000.0) == 48000.0;
+        e.followRate ("AirPods Max", 48000.0, 0.0);
+        check (follows && e.rateFor ("AirPods Max", 48000.0) == 48000.0, "a device measured at 24,000 while it reports 48,000: the engine is prepared at 24,000 for it, at that reported rate only, and no other device's; set back, as reported");
+        check (rateGuardChecks(), "the measure: two seconds at 23,928 and 24,214 frames against 48,000 say 24,000; one such second, a second's stall, a rate that is no usual one, and 47,990 say nothing; 48,000 against 24,000 says 48,000");
+    }
 }
 
 static void macroCfgTest (int& bad)
@@ -21172,6 +21183,48 @@ static juce::String juceUsed()
     return s;
 }
 
+// (the hundred and sixty-third build) THE RATE A DEVICE REALLY RUNS AT. Wiley's audio.log, Dec 14, AirPods Max: "rendered 23928.2
+// frames a second over 1.0 s (49.9 % of 48000)", "16 bars took 58.16 s at 132.0 BPM (should be 29.09: 199.9 %)": the headset in
+// call mode, 24 kHz, reporting 48. Fed the frames rendered in each second that passed and the rate the engine is prepared
+// at: two seconds running more than 3 % off, both within 3 % of the same usual rate, and that rate is the one to follow.
+// Anything else (a second's stall, a rate that is no usual one) is left alone.
+struct RateGuard
+{
+    static double usual (double perSecond)
+    {
+        for (double r : { 8000.0, 11025.0, 16000.0, 22050.0, 24000.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+            if (std::abs (perSecond / r - 1.0) < 0.03) return r;
+        return 0.0;
+    }
+    // the rate to prepare the engine at instead, or 0
+    double feed (double perSecond, double engineRate)
+    {
+        const double u = engineRate > 0.0 && std::abs (perSecond / engineRate - 1.0) > 0.03 ? usual (perSecond) : 0.0;
+        const bool again = u > 0.0 && u == seen;
+        seen = u;
+        if (! again) return 0.0;
+        seen = 0.0;
+        return u;
+    }
+    void reset() { seen = 0.0; }
+    double seen = 0.0;
+};
+
+static bool rateGuardChecks()
+{
+    RateGuard g;
+    const bool twice = g.feed (23928.2, 48000.0) == 0.0 && g.feed (24214.7, 48000.0) == 24000.0;
+    g.reset();
+    const bool once = g.feed (23928.2, 48000.0) == 0.0 && g.feed (47990.0, 48000.0) == 0.0 && g.feed (24000.0, 48000.0) == 0.0;
+    g.reset();
+    const bool stall = g.feed (0.0, 48000.0) == 0.0 && g.feed (0.0, 48000.0) == 0.0 && g.feed (30000.0, 48000.0) == 0.0 && g.feed (30000.0, 48000.0) == 0.0;
+    g.reset();
+    const bool near = g.feed (47990.0, 48000.0) == 0.0 && g.feed (48010.0, 48000.0) == 0.0;
+    g.reset();
+    const bool back = g.feed (47950.0, 24000.0) == 0.0 && g.feed (48020.0, 24000.0) == 48000.0;
+    return twice && once && stall && near && back;
+}
+
 class AudioWatch : private juce::Timer
 {
 public:
@@ -21181,6 +21234,7 @@ public:
         startTimer (10);
     }
     ~AudioWatch() override { stopTimer(); }
+    std::function<void (const juce::String&)> onSay;       // (something the player should see)
 
 private:
     double now() const { return juce::Time::getMillisecondCounterHiRes() - t0; }
@@ -21218,6 +21272,10 @@ private:
           << juce::String ((juce::int64) n.chunked.load()) << " longer than allocated and given in parts)";
        #endif
         s << "; given to the engine " << z.cbMin << " to " << z.cbMax;
+        // (whose microphone, if any, SF-000 itself has open)
+        const auto setup = devices.getAudioDeviceSetup();
+        const int ins = d != nullptr ? d->getActiveInputChannels().countNumberOfSetBits() : 0;
+        s << "; inputs open " << ins << (ins > 0 ? " (on " + (setup.inputDeviceName.isNotEmpty() ? setup.inputDeviceName : juce::String ("the device itself")) + ")" : juce::String());
         return s;
     }
     void timerCallback() override
@@ -21233,9 +21291,35 @@ private:
            #endif
             add ("THE DEVICE STARTED (" + juce::String (st) + "): " + says (sizes()));
             last = sizes(); settleUntil = t + 5000.0; rateAt = t; rateFrames = eng.framesForDevice(); nextRate = t + 1000.0; barAt = -1.0; barIndex = -1;
+            guard.reset(); guardFrom = t + 400.0; guardAt = 0.0;
             return;
         }
         if (startsSeen == 0) return;
+        // the rate it really runs at, a second at a time: followed when it is not the one reported
+        if (t >= guardFrom && (guardAt <= 0.0 || t - guardAt >= 1000.0))
+        {
+            const auto frames = eng.framesForDevice();
+            if (guardAt > 0.0)
+            {
+                const double per = (double) (frames - guardFrames) / ((t - guardAt) / 1000.0);
+                if (const double real = guard.feed (per, eng.sampleRate()); real > 0.0)
+                    if (auto* d = devices.getCurrentAudioDevice())
+                    {
+                        const double reported = d->getCurrentSampleRate();
+                        const bool asReported = std::abs (real - reported) < 0.5;
+                        add (d->getName() + " REALLY RUNS AT " + juce::String (real, 0) + " (" + juce::String (per, 0) + " frames a second; it reports " + juce::String (reported, 0)
+                             + "): the engine is prepared again at " + juce::String (real, 0));
+                        eng.followRate (d->getName(), reported, asReported ? 0.0 : real);
+                        devices.removeAudioCallback (&eng);
+                        devices.addAudioCallback (&eng);         // (started again: prepared at the rate it runs at)
+                        if (onSay) onSay (asReported ? d->getName().toUpperCase() + " IS BACK AT " + juce::String (real, 0) + " HZ"
+                                                     : d->getName().toUpperCase() + " RUNS AT " + juce::String (real, 0) + " HZ, NOT THE " + juce::String (reported, 0) + " IT REPORTS"
+                                                           + (real <= 24000.0 ? " (A HEADSET IN CALL MODE: SOMETHING HAS ITS MICROPHONE)" : "") + ". SF-000 FOLLOWS IT.");
+                        return;
+                    }
+            }
+            guardAt = t; guardFrames = frames;
+        }
         // the frames rendered in the time that passed: each second while it settles, then every half minute
         if (t >= nextRate)
         {
@@ -21281,6 +21365,7 @@ private:
     Sizes last;
     double settleUntil = 0.0, rateAt = 0.0, nextRate = 0.0, nextRateSaid = 0.0, nextSizes = 0.0, barAt = -1.0, barBpm = 0.0;
     juce::int64 rateFrames = 0;
+    RateGuard guard; double guardFrom = 0.0, guardAt = 0.0; juce::int64 guardFrames = 0;
 };
 
 // (the hundred and sixtieth build) THE START WATCH. Wiley, Dec 13: "it's still doing the stutter laggy thing when it starts
@@ -22403,7 +22488,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 162)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 163)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -24776,7 +24861,10 @@ public:
                                 + juce::String (devices.getCurrentAudioDevice()->getCurrentSampleRate(), 0) : juce::String (" (no device)")));
         }
         if (juce::SystemStats::getEnvironmentVariable ("SF000_NO_WATCH", {}).isEmpty())
+        {
             audioWatch = std::make_unique<AudioWatch> (*engine, devices, sf0::Session::stateFile().getSiblingFile ("audio.log"));
+            audioWatch->onSay = [this] (const juce::String& s) { if (auto* sc = window != nullptr ? dynamic_cast<sf0::Screen*> (window->getContentComponent()) : nullptr) sc->sayOnBar (s); };
+        }
         midi = std::make_unique<sf0::Midi> (*engine, *session);
         session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
         session->applyLaneOuts();          // (LANE OUT: the devices the session names, now there is someone to send to them)

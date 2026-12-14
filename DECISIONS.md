@@ -7833,7 +7833,33 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        feeds the device's callback 512, 480, 1024, 2048, 64 and a mixture, and sixteen bars at 132 BPM are 29.09 to 29.11 s
        of frames each time, the mix at the same pitch.
 
+## A device that runs at another rate than it reports (Dec 14): the hundred and sixty-third build
+
+855. Wiley, with Build 162 on AirPods Max: "works on macbook speakers but not on airpods." His audio.log: "the native
+     callback's 480 to 480 (50 of 50 not the reported length...)", "rendered 23928.2 frames a second over 1.0 s (49.9 % of
+     48000)", "16 bars took 58.16 s at 132.0 BPM (should be 29.09: 199.9 %)". Then: "when the airpods are connected via usb,
+     the issue goes away, as does the mic input silence problem, and the snapshot no preview problem. so it's related to
+     aipods bluetooth", and "mic icon names sf-000". So 162's fix is in and does what it should (the native 480 is what is
+     rendered, and nothing is written past it); what is left is the headset itself: over Bluetooth with its microphone in use
+     it runs at 24,000 frames a second and reports 48,000, and the engine, prepared at 48,000, plays at half speed, an octave
+     down.
+     - *Mine*: **the rate a device really runs at is measured and followed.** A second at a time, the frames rendered against
+       the rate the engine is prepared at: two seconds running more than 3 % off, both within 3 % of the same usual rate
+       (8 to 192 kHz), and the engine is prepared again at that rate for that device at that reported rate; the bar says so
+       ("AIRPODS MAX RUNS AT 24000 HZ, NOT THE 48000 IT REPORTS (A HEADSET IN CALL MODE: SOMETHING HAS ITS MICROPHONE).
+       SF-000 FOLLOWS IT."), and audio.log has the line. When the device goes back to the rate it reports, the same measure
+       sees it and the engine goes back. A second's stall, or a rate that is no usual one, changes nothing. In time and at
+       pitch then, at the quality the headset gives in that mode.
+     - audio.log now says how many inputs SF-000 itself has open, and on which device: whether it is SF-000's own input
+       that puts the headset in call mode is read there.
+     - Not done here: why SF-000 has the microphone when SETUP's input is none (if it is none), and the silence with the
+       MacBook's microphone as the input and the headset as the output. Both wait on that line of the log.
+
 ## Not verified
+
+- **The rate followed (855)** is checked as a measure (the figures from his log say 24,000; a stall or an odd rate says
+  nothing; 48,000 again goes back) and on the engine's choice of rate for a device. **Not run on a Mac or with a
+  Bluetooth headset by me**: whether AirPods Max in call mode now play in time, and what the bar says, are his to see.
 
 - **The CoreAudio fix (854)** is upstream's code, backported, and **has not been compiled or run on a Mac by me**: this
   machine is Linux and builds none of it. What is checked here is the engine under it (any buffer lengths, his session,

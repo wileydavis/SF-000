@@ -885,6 +885,13 @@ public:
     std::atomic<int> devStarts { 0 }, cbMin { 0 }, cbMax { 0 }, cbLast { 0 };
     std::atomic<juce::int64> cbCalls { 0 };
     juce::int64 framesForDevice() const         { return devCount.load(); }       // every frame rendered for the device
+    // (the hundred and sixty-third build) A device that runs at another rate than it reports (AirPods Max with their microphone
+    // in use: 24,000 frames a second, reported as 48,000). The rate measured for it is kept beside its name and the rate it
+    // reported, and is the one the engine is prepared at whenever that device starts reporting that again.
+    void followRate (const juce::String& device, double reported, double real);      // (real 0: as reported again)
+    double rateFor (const juce::String& device, double reported) const;
+    double reportedRate() const                 { return devReported.load(); }
+    juce::String deviceName() const             { const juce::SpinLock::ScopedLockType g (realLock); return devName; }
     int latencySamples() const                  { return maxLat.load(); }
 
     // ---- the audio device
@@ -1304,6 +1311,9 @@ private:
     std::atomic<int> inOpen { 0 }, inLat { 0 };
     std::atomic<float> inPeak { 0.0f };
     std::atomic<juce::int64> devCount { 0 };    // samples rendered for the device (or a test) since it started
+    mutable juce::SpinLock realLock;
+    juce::String realDevice, devName; double realReported = 0.0, realRate = 0.0;
+    std::atomic<double> devReported { 0.0 };
     std::array<std::pair<float, int>, kLanes> grShapeOf { [] { std::array<std::pair<float, int>, kLanes> a; a.fill ({ -1.0f, -1 }); return a; }() };     // (audio thread, the hundred and thirty-third build: the groove shape each lane has, from where and whose)
     void takeIn (const float* l, const float* r, int n, int at);       // audio thread
     int64_t samplesDone = 0;

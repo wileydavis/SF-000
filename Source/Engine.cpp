@@ -5370,9 +5370,23 @@ void Engine::audioDeviceStopped()
     laneKeysClear = true;
 }
 
+void Engine::followRate (const juce::String& device, double reported, double real)
+{
+    const juce::SpinLock::ScopedLockType g (realLock);
+    realDevice = device; realReported = reported; realRate = real;
+}
+
+double Engine::rateFor (const juce::String& device, double reported) const
+{
+    const juce::SpinLock::ScopedLockType g (realLock);
+    return realRate > 0.0 && device == realDevice && std::abs (reported - realReported) < 0.5 ? realRate : reported;
+}
+
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* d)
 {
-    prepare (d->getCurrentSampleRate(), std::max (64, d->getCurrentBufferSizeSamples()));
+    { const juce::SpinLock::ScopedLockType g (realLock); devName = d->getName(); }
+    devReported = d->getCurrentSampleRate();
+    prepare (rateFor (d->getName(), d->getCurrentSampleRate()), std::max (64, d->getCurrentBufferSizeSamples()));
     overCount = 0; cpuMost = 0.0;
     cbMin = 0; cbMax = 0; cbLast = 0; cbCalls = 0;
     devStarts.fetch_add (1);

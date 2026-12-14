@@ -2977,3 +2977,10 @@ patched stops with a message.
 
 `SF-000 --blocktest [session.json]` runs a session with the clock going and the device's buffer changed under it, for a
 memory checker (`valgrind SF-000 --blocktest session.json`).
+
+**A device that runs at another rate than it reports** (hundred and sixty-third build). A Bluetooth headset whose
+microphone is in use runs at 24 kHz and may still report 48: everything would play at half speed, an octave down.
+SF-000 measures the frames it is really asked for each second; two seconds running at another usual rate than the one
+reported, and it prepares itself at that rate, says so on the bar, and writes the line in `audio.log`. It goes back by
+the same measure when the device does. `audio.log`'s device line also says how many inputs SF-000 has open and on which
+device: a headset is in call mode because something has its microphone, and that line says whether it is SF-000.
