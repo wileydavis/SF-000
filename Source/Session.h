@@ -66,9 +66,17 @@ constexpr juce::int64 kInitId = 1000;         // INIT, the rig as it first came 
 struct MacroKnob
 {
     struct Link { int ctl = -1; float amount = 0.0f; };
+    // (the hundred and sixty-first build) a tie to a CONFIG value: a lane's instrument, one of its inserts, a return, the drum
+    // bus or the master's compressor (kind as Engine::Target's), by the lane's name and the value's id, with what has to be
+    // there for it to reach (fx: an insert's effect, SPACE's model). Kept as it is told even where nothing here matches it:
+    // it waits, and reaches when that is there again.
+    struct CfgLink { int kind = 0; juce::String lane; int slot = 0; juce::String fx, id; float amount = 0.0f; };
     juce::String name;
     std::vector<juce::int64> snaps;
     std::vector<Link> links;
+    std::vector<CfgLink> cfg;
+    int ties() const                            { return (int) links.size() + (int) cfg.size(); }     // (the panel's knobs, then CONFIG's)
+    bool tied() const                           { return ties() > 0 || linksKept.size() > 0; }
     float depth = 1.0f;
     // A stack knob's snapshots each say which of the rig's parts they take (a bit each: the lanes
     // in order, then the returns, the drum bus, the master; all of them where this says nothing).
@@ -551,6 +559,17 @@ public:
     void learnBegin (int k);
     void learnKeep();
     void learnDrop();
+    // (the hundred and sixty-first build) a CONFIG value set by hand while a knob is being taught: where it stood is kept, the
+    // first time, and KEEP ties the knob to how far it has gone (setupByHand calls it)
+    void learnTouch (Engine::Target, const juce::String& id);
+    void timerCallbackForTests()        { timerCallback(); }
+    // the CONFIG ties of the macro knobs, as the engine adds them each block (from applyMorph, and the timer: an insert put in
+    // or taken out wakes a tie or puts it to sleep). Sent only when they have changed.
+    void cfgLaws();
+    // a CONFIG tie: where it reaches now (false: nothing here it can reach, it waits), and what it is called on the screen
+    bool cfgTarget (const MacroKnob::CfgLink&, Engine::Target&) const;
+    juce::String cfgName (const MacroKnob::CfgLink&) const;
+    MacroKnob::CfgLink cfgLinkOf (Engine::Target, const juce::String& id) const;
     bool learnMoved (int ctl) const;    // it has been moved since LEARN was pressed
     int learnMoves() const;             // how many have
     // Recall the nth (1 the first) of the snapshots a snapshot knob holds, as a recall from the
@@ -1176,6 +1195,10 @@ private:
 
     std::vector<float> base, offset;
     std::vector<float> learnBase;       // the scene under the knobs as it stood when LEARN was pressed
+    struct CfgTouched { Engine::Target t; juce::String id; float from = 0.0f; };
+    std::vector<CfgTouched> learnCfg;   // (the hundred and sixty-first build) the CONFIG values set by hand since LEARN, where each stood
+    std::vector<Engine::CfgRow> cfgRowsSent;
+    bool cfgSent = false;
     float learnWas = 0.0f;              // where the knob being taught stood
     bool dirty = false, useDisk = true;
     juce::ThreadPool clipWriter { 1 };

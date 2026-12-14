@@ -104,6 +104,11 @@ public:
     uint32_t motionSeedNow() const { return motionSeed; }
     juce::RangedAudioParameter* param (int i) { return params[(size_t) i]; }
     int paramIndex (const std::string& id) const;
+    // (SF-000, the hundred and sixty-first build) what the macro knobs taught to this place's CONFIG add to its values, by
+    // parameter index, normalised, as MOTION does: set by the engine before each block (audio thread). Null: nothing. The
+    // values themselves are never touched: a snapshot taken keeps them as they stand under the knobs.
+    static constexpr int kExtMax = 1536;
+    void setExternal (const float* offsets) noexcept { ext = offsets; }
     float currentValue (int i) const { return cur[(size_t) i]; }     // what the module hears (glide, macro, motion)
     float baseValue (int i) const { return base[(size_t) i]; }       // after SLOW, before MACRO / MOTION
     bool isModulated (int i) const { return std::abs (cur[(size_t) i] - base[(size_t) i]) > 1e-4f * (1.0f + std::abs (base[(size_t) i])); }
@@ -208,7 +213,8 @@ private:
 
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<std::atomic<float>*> raw;
-    std::vector<float> cur, prev, base, macroOff, glideFrom, glideTo, modAmt;
+    std::vector<float> cur, prev, base, macroOff, glideFrom, glideTo, modAmt, extSm;
+    const float* ext = nullptr;
     std::unique_ptr<std::atomic<float>[]> ovr;     // read by the message thread (host notification)
     // A recall's value holds until Live reports it back, unless Live's value is moved after the
     // recall (the performer, automation): extGen counts every change that isn't this plugin's own

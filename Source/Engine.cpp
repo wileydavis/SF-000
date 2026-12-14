@@ -584,6 +584,7 @@ Engine::~Engine()
 {
     collectRetired (true);
     delete knobLaws.exchange (nullptr);
+    delete cfgLaws.exchange (nullptr);
     for (auto* p : parked) delete p;
     for (auto& ln : lane)
     {
@@ -611,6 +612,85 @@ void Engine::set (int i, float v, double glideBeats)
     glideV[(size_t) i] = (float) glideBeats;
     seqV[(size_t) i].fetch_add (1);
     if (! prepared) { shownV[(size_t) i] = targetV[(size_t) i].load(); baseV[(size_t) i] = targetV[(size_t) i].load(); }
+}
+
+// ---- (the hundred and sixty-first build) macro knobs taught CONFIG
+static_assert (Engine::kExtMax == SFProcessor::kExtMax, "the engine's and the processors' table of CONFIG offsets are one size");
+
+void Engine::setCfgLaws (std::unique_ptr<CfgLaws> laws)
+{
+    if (auto* was = cfgLaws.exchange (laws.release())) retiredCfg.push_back ({ was, blockCount.load() });
+}
+
+int Engine::cfgPlace (Target t)
+{
+    if (t.kind == 0) return t.lane >= 0 && t.lane < kLanes ? t.lane : -1;
+    if (t.kind == 1) return t.lane >= 0 && t.lane < kLanes && t.slot >= 0 && t.slot < kSlots ? kLanes + t.lane * kSlots + t.slot : -1;
+    if (t.kind == 2) return t.slot == 0 || t.slot == 1 ? kLanes * (1 + kSlots) + t.slot : -1;
+    if (t.kind == 3) return kLanes * (1 + kSlots) + 2;
+    if (t.kind == 4) return kLanes * (1 + kSlots) + 3;
+    return -1;
+}
+
+int Engine::cfgParam (Target t, const juce::String& id, int& expect) const
+{
+    expect = -1;
+    if (cfgPlace (t) < 0 || id.isEmpty() || id == kModelId || id == kToSpaceId || isPatternId (id)) return -1;
+    if (int b = 0, w = 0; eqId (id, b, w)) return -1;            // (an EQ's band: the panel's knobs and its own graph)
+    auto* p = processorFor (t);
+    if (p == nullptr) return -1;
+    const int i = p->paramIndex (id.toStdString());
+    if (i < 0 || i >= kExtMax) return -1;
+    const bool motion = isMotionId (id);
+    if (i >= p->numModuleParams() && ! motion) return -1;
+    if (motion && (id.endsWith ("_target") || id.endsWith ("_to"))) return -1;          // (what a MOTION moves: a choice)
+    if (dynamic_cast<juce::AudioParameterFloat*> (p->param (i)) == nullptr) return -1;   // (a menu or a switch)
+    for (auto& b : boundIds (t)) if (id == juce::String (b)) return -1;                  // (a panel knob's own: the panel's knob is taught)
+    if (t.kind == 1) expect = insType[(size_t) t.lane][(size_t) t.slot];
+    else if (t.kind == 2 && t.slot == 1) expect = spaceWant.load();
+    return i;
+}
+
+float Engine::cfgGet (Target t, const juce::String& id) const
+{
+    auto* p = processorFor (t);
+    if (p == nullptr) return -1.0f;
+    const int i = p->paramIndex (id.toStdString());
+    return i >= 0 ? p->param (i)->getValue() : -1.0f;
+}
+
+float Engine::cfgPush (Target t, const juce::String& id) const
+{
+    auto* p = processorFor (t);
+    const int place = cfgPlace (t);
+    if (p == nullptr || place < 0) return 0.0f;
+    const int i = p->paramIndex (id.toStdString());
+    return i >= 0 && i < kExtMax ? extFor (place)[i] : 0.0f;
+}
+
+// (audio thread) every row's push, added up where it goes: a row whose place has something else in it adds nothing
+void Engine::cfgApply()
+{
+    auto* laws = cfgLaws.load (std::memory_order_acquire);
+    auto clear = [this] (const CfgLaws* l) { if (l != nullptr) for (const auto& r : l->rows) extArr[(size_t) r.place * (size_t) kExtMax + (size_t) r.param] = 0.0f; };
+    if (laws != cfgSeen) { clear (cfgSeen); cfgSeen = laws; }        // (the rows let go are kept two blocks: collectRetired)
+    if (laws == nullptr) return;
+    clear (laws);
+    for (const auto& r : laws->rows)
+    {
+        if (r.expect >= 0)
+        {
+            if (r.place >= kLanes && r.place < kLanes * (1 + kSlots))
+            {
+                const int l = (r.place - kLanes) / kSlots, sl = (r.place - kLanes) % kSlots;
+                const auto* in = lane[(size_t) l].ins[(size_t) sl].load();
+                if (in == nullptr || in->type != r.expect) continue;
+            }
+            else if (r.place == kLanes * (1 + kSlots) + 1 && spaceWant.load() != r.expect) continue;
+        }
+        const float v = r.knob >= 0 ? juce::jlimit (0.0f, 1.0f, cur[(size_t) (cx::kSnap + r.knob)] + mOff[(size_t) (cx::kSnap + r.knob)]) : r.fixed;
+        extArr[(size_t) r.place * (size_t) kExtMax + (size_t) r.param] += r.amt * v;
+    }
 }
 
 void Engine::setKnobLaws (std::unique_ptr<KnobLaws> laws)
@@ -1867,6 +1947,12 @@ void Engine::collectRetired (bool all)
             updateLatency();
         }
     }
+    for (size_t i = retiredCfg.size(); i-- > 0;)
+        if (all || now >= retiredCfg[i].second + 2 || ! prepared)
+        {
+            delete retiredCfg[i].first;
+            retiredCfg.erase (retiredCfg.begin() + (long) i);
+        }
     for (size_t i = retiredLaws.size(); i-- > 0;)
         if (all || now >= retiredLaws[i].second + 2 || ! prepared)
         {
@@ -4060,6 +4146,7 @@ void Engine::advanceControls (double beats, int n)
     advanceMix (beats);
     glidingNow = false;
     knobMotion (beats, n);
+    cfgApply();
     stepLocks (beats);
     for (int i = 0; i < cx::kCount; ++i)
     {
@@ -4717,7 +4804,9 @@ void Engine::render (juce::AudioBuffer<float>& out)
                 old.clear();
                 ghostMidi.clear();
                 ghostMidi.addEvents (ln.midi, 0, n, 0);
+                voiceOut->proc->setExternal (extFor (l));
                 voiceOut->proc->processBlock (old, ghostMidi);
+                voice->proc->setExternal (extFor (l));
                 voice->proc->processBlock (b2, ln.midi);
                 for (int ch = 0; ch < 2; ++ch)
                 {
@@ -4726,7 +4815,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
                     for (int i = 0; i < n; ++i) { const float g = f0 + (f1 - f0) * (float) i / (float) n; w[i] = o[i] + (w[i] - o[i]) * g; }
                 }
             }
-            else voice->proc->processBlock (b2, ln.midi);
+            else { voice->proc->setExternal (extFor (l)); voice->proc->processBlock (b2, ln.midi); }
         }
         {
             // LANE OUT, OUT ONLY: the lane's own instrument played and not heard (its effects and sends go on, given silence).
@@ -4804,6 +4893,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
                     if (in->mixCell >= 0) applyBind (in->bind[in->mixCell], solo ? 1.0f : snd[(size_t) cx::ins (l, sl, in->mixCell)]);
                     if (in->dryRaw != nullptr) in->dryRaw->store (solo ? 0.0f : in->dryWas);
                 }
+                in->proc->setExternal (extFor (cfgPlace ({ 1, l, sl })));
                 if (! fade && g0 == 1.0f && g1 == 1.0f) { in->proc->processBlock (b2, noMidi); continue; }
             }
             juce::AudioBuffer<float> dry (pre.getArrayOfWritePointers(), 2, n);
@@ -4818,6 +4908,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
                 if (og != nullptr)
                 {
                     for (int ch = 0; ch < 2; ++ch) old.copyFrom (ch, 0, dry, ch, 0, n);
+                    og->proc->setExternal (nullptr);
                     og->proc->processBlock (old, noMidi);
                     from = old.getArrayOfReadPointers();
                 }
@@ -5026,6 +5117,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
         juce::AudioBuffer<float> d2 (busBuf.getArrayOfWritePointers(), 2, n);
         for (int ch = 0; ch < 2; ++ch) busDry.copyFrom (ch, 0, d2, ch, 0, n);
         if (pan) busProc->panic();
+        busProc->setExternal (extFor (cfgPlace ({ 3, 0, 0 })));
         busProc->processBlock (d2, noMidi);
         // (its fader, as it goes into the mix: what the bus is recorded as doing has it too, so the stems still add up)
         {
@@ -5060,6 +5152,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     auto tr = clock();
     // (the hundred and forty-fifth build) the lanes thrown, into each return after its INPUT (GALAXY has none: added as a send)
     if (thrownAny[0]) { retA->heldIn[0] = heldBuf[0].getReadPointer (0); retA->heldIn[1] = heldBuf[0].getReadPointer (1); }
+    retA->setExternal (extFor (cfgPlace ({ 2, 0, 0 })));
     retA->processBlock (a2, noMidi);
     retA->heldIn[0] = retA->heldIn[1] = nullptr;
     {
@@ -5077,6 +5170,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
         if (spaceP->paramIndex ("freeze") >= 0) { spaceP->heldIn[0] = heldBuf[1].getReadPointer (0); spaceP->heldIn[1] = heldBuf[1].getReadPointer (1); }
         else for (int ch = 0; ch < 2; ++ch) bb2.addFrom (ch, 0, heldBuf[1], ch, 0, n);
     }
+    spaceP->setExternal (extFor (cfgPlace ({ 2, 0, 1 })));
     spaceP->processBlock (bb2, noMidi);
     spaceP->heldIn[0] = spaceP->heldIn[1] = nullptr;
     profRet += since (tr);
@@ -5160,6 +5254,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     for (size_t k = 0; k < master.size(); ++k)
     {
         if (k + 1 == master.size()) { inPk = m2.getMagnitude (0, n); if (recMore) rec->also (RecSink::kLimiterIn, m2.getReadPointer (0), m2.getReadPointer (1), n); }
+        master[k]->setExternal (master[k]->getName() == "SF GLUE" ? extFor (cfgPlace ({ 4, 0, 0 })) : nullptr);
         master[k]->processBlock (m2, noMidi);
     }
     profMaster += since (tr);

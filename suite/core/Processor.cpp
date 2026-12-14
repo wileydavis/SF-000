@@ -134,6 +134,7 @@ SFProcessor::SFProcessor (ModulePtr m)
     base.resize (specs.size());
     macroOff.assign (specs.size(), 0.0f);
     modAmt.assign (specs.size(), 0.0f);
+    extSm.assign (specs.size(), 0.0f);
     ovr = std::make_unique<std::atomic<float>[]> (specs.size());
     ovrFrom = std::make_unique<std::atomic<float>[]> (specs.size());
     extGen = std::make_unique<std::atomic<uint32_t>[]> (specs.size());
@@ -807,6 +808,13 @@ void SFProcessor::updateParams (const Ctx& c, int n, float motionInput)
         // MACRO and MOTION act on the knob's travel (normalised, skew included), after the glide,
         // so they stay immediate and move a frequency knob as evenly as the hand does.
         float off = modAmt[i];
+        // (SF-000, the hundred and sixty-first build) the macro knobs' ties to this CONFIG value, smoothed as MACRO is
+        if (const float tg = ext != nullptr && i < (size_t) kExtMax ? ext[i] : 0.0f; tg != 0.0f || extSm[i] != 0.0f)
+        {
+            extSm[i] = tg + smooth * (extSm[i] - tg);
+            if (tg == 0.0f && std::abs (extSm[i]) < 1.0e-6f) extSm[i] = 0.0f;
+            off += extSm[i];
+        }
         if (s.macroDir != 0 && (int) i < numModParams)
         {
             const float target = macro * mAmt * (float) s.macroDir;

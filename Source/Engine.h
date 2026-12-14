@@ -839,6 +839,21 @@ public:
     };
     struct KnobLaws { std::array<KnobLaw, 16> knob; };
     void setKnobLaws (std::unique_ptr<KnobLaws>);       // message thread. Nothing: no MOTION is on anything
+    // (the hundred and sixty-first build) MACRO KNOBS TAUGHT CONFIG. A row: a place's CONFIG value (by parameter index) moved by
+    // a macro knob's turn (knob 0..15: where it stands now, MOTION's swing on it included) or by a fixed amount (a macro
+    // parked in a bank, where it was left). expect: what must be at the place for it to reach (an insert's effect, SPACE's
+    // model; -1: anything). The audio thread adds them up each block and hands each place's to its processor.
+    struct CfgRow { int place = -1, param = -1, knob = -1, expect = -1; float amt = 0.0f, fixed = 0.0f; };
+    struct CfgLaws { std::vector<CfgRow> rows; };
+    void setCfgLaws (std::unique_ptr<CfgLaws>);         // message thread. Nothing: no macro reaches CONFIG
+    static constexpr int kCfgPlaces = kLanes * (1 + kSlots) + 4;
+    static constexpr int kExtMax = 1536;                // (SFProcessor::kExtMax: how many values of a place may be tied)
+    static int cfgPlace (Target);                       // -1: a place with no CONFIG values to tie
+    // The parameter a CONFIG value is at this place now, if a macro knob may be taught it: a value that turns (not a menu or a
+    // switch, not a panel knob's own, not a model, a file or a pattern). expect: what must be there for it to reach. -1: none.
+    int cfgParam (Target, const juce::String& id, int& expect) const;
+    float cfgGet (Target, const juce::String& id) const;            // where it stands (normalised), -1 if it is not there
+    float cfgPush (Target, const juce::String& id) const;           // what the macro knobs add to it now (the checks, the screen)
     static juce::StringArray motionWaves();             // WAVE's choices
     static juce::StringArray motionSpeeds();            // SPEED's: the suite's own rates
     float motionPush (int i) const              { return shownV[(size_t) i].load() - baseV[(size_t) i].load(); }      // how far MOTION has that control from where it stands, now
@@ -1014,6 +1029,12 @@ private:
     std::atomic<KnobLaws*> knobLaws { nullptr };
     std::vector<std::pair<KnobLaws*, uint64_t>> retiredLaws;
     void knobMotion (double beats, int n);
+    void cfgApply();                                    // (audio thread) the macro knobs' CONFIG rows, added up for this block
+    std::atomic<CfgLaws*> cfgLaws { nullptr };
+    std::vector<std::pair<CfgLaws*, uint64_t>> retiredCfg;
+    CfgLaws* cfgSeen = nullptr;                          // (audio thread) the rows last added up
+    std::vector<float> extArr = std::vector<float> ((size_t) kCfgPlaces * (size_t) kExtMax, 0.0f);
+    const float* extFor (int place) const               { return place >= 0 && place < kCfgPlaces ? extArr.data() + (size_t) place * (size_t) kExtMax : nullptr; }
     std::array<double, cx::kCount> gStart {}, gLen {};
     std::array<uint32_t, cx::kCount> seen {};
     std::array<bool, cx::kCount> gliding {};

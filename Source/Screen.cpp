@@ -803,8 +803,8 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                                      : "CUE IS OUT: A TURN MORPHS THE SET FROM WHEREVER IT IS TOWARD THE NEXT ONE THE WAY THE KNOB IS GOING, AND ON TO THE ONE AFTER. DOUBLE-CLICK: ALL THE WAY TO THE NEAREST.")
                      + " IT TURNS FINELY, A CLICK AT A TIME OF ITS 127 (SHIFT: FAST), AND ITS TAG SAYS WHERE IT IS AT: THE FIGURE TO COME BACK TO.";
             else
-                body = (kn.links.empty() ? String ("TIED TO NOTHING YET: LEARN, IN THE MACRO DESIGNER, TIES IT TO KNOBS. ")
-                                         : "TIED TO " + String ((int) kn.links.size()) + (kn.links.size() == 1 ? " KNOB" : " KNOBS") + " (LEARN, IN THE MACRO DESIGNER, WHICH LISTS THEM). TURN IT AND EACH GOES ITS OWN WAY, FROM WHERE IT STANDS. ")
+                body = (kn.ties() == 0 ? String ("TIED TO NOTHING YET: LEARN, IN THE MACRO DESIGNER, TIES IT TO KNOBS. ")
+                                         : "TIED TO " + String (kn.ties()) + (kn.ties() == 1 ? " KNOB" : " KNOBS") + " (LEARN, IN THE MACRO DESIGNER, WHICH LISTS THEM). TURN IT AND EACH GOES ITS OWN WAY, FROM WHERE IT STANDS. ")
                      + (h.a == Session::kCueKnob ? String ("DOUBLE-CLICK (ITS PRESS ON THE E16): CUE, ON OR OFF.")
                                                  : String ("DOUBLE-CLICK: PAST HALF WAY, WHAT IT HAS PUSHED IS KEPT AND THE KNOB GOES HOME; SHORT OF IT, THEY GO BACK."));
             midi = "MIDI: CHANNEL 16. CC " + String (e16::kKnobCc + h.a) + " TURNS IT. CC " + String (e16::kPressCc + h.a) + " (64 AND OVER) IS ITS PRESS."
@@ -5142,7 +5142,7 @@ void Screen::drawWell (G& g, R r, int kind, int index)
         const auto& kk = ses.keptKnobs[(size_t) index];
         name = kk.name().isEmpty() ? String ("UNNAMED") : kk.name(); macro = ! kk.stack;
         const MacroKnob kn = ses.knobFrom (kk.knob);
-        if (kk.stack) { ids = kn.snaps; count = String ((int) ids.size()); } else count = String ((int) kn.links.size());
+        if (kk.stack) { ids = kn.snaps; count = String ((int) ids.size()); } else count = String (kn.ties());
     }
     else if (kind == 3) { name = ses.modules[(size_t) index].name; count = inUse ? String ("IN") : String(); }
     else if (kind == 4) { name = ses.arrs[(size_t) index].name; int bars = 0; for (auto& pt : ses.arrsParts (index)) bars += pt.bars; count = String (bars); }
@@ -5487,7 +5487,7 @@ void Screen::drawKnobHolds (G& g, float top, const MacroKnob& kn, bool stack)
 {
     const int ac = bp.across;
     const float lineH = stack ? 74.0f : 32.0f, floor = bp.floor;
-    const int n = stack ? (int) kn.snaps.size() : (int) kn.links.size(), linesAll = (n + ac - 1) / ac;
+    const int n = stack ? (int) kn.snaps.size() : kn.ties(), linesAll = (n + ac - 1) / ac;
     int fit = std::max (1, (int) ((floor - top) / lineH));
     const bool more = linesAll > fit;
     if (more) fit = std::max (1, (int) ((floor - 18.0f - top) / lineH));         // (a line at the foot says which are out)
@@ -5503,18 +5503,21 @@ void Screen::drawKnobHolds (G& g, float top, const MacroKnob& kn, bool stack)
         const int i = benchScroll * ac + q;
         if (i >= n) break;
         if (stack) { drawSeenCard (g, R (bp.x + (float) (q % ac) * 282, top + (float) (q / ac) * 74, 272, 66), kn.snaps[(size_t) i], i + 1, kn.keysAt ((size_t) i), {}); continue; }
-        const auto& l = kn.links[(size_t) i];
+        // (the panel's knobs, then CONFIG's: the hundred and sixty-first build)
+        const bool cfgTie = i >= (int) kn.links.size();
+        const float amount = cfgTie ? kn.cfg[(size_t) i - kn.links.size()].amount : kn.links[(size_t) i].amount;
         const R r (bp.x + (float) (q % ac) * 282, top + (float) (q / ac) * 32, 272, 26);
         if (can) hit (r, hTie, i, 0);
         if (vis (g, r))
         {
             String where, label; const char* what = nullptr;
-            describe (l.ctl, where, label, what);
+            if (! cfgTie) describe (kn.links[(size_t) i].ctl, where, label, what);
+            else { const auto& c = kn.cfg[(size_t) i - kn.links.size()]; Engine::Target t; label = "CONFIG " + ses.cfgName (c) + (ses.cfgTarget (c, t) ? "" : " (WAITING)"); }
             const bool chosen = can && i == tieSel;
             window (g, r, chosen ? col::green : col::white);
             onGlass (g, (where.isNotEmpty() ? where + "  " : String()) + label, r.reduced (8.0f, 0.0f).withTrimmedRight (52.0f), fNote, chosen ? col::green : col::white, col::black, juce::Justification::centredLeft);
             // (how far the full turn takes it: a figure, light on dark, as every number that is dragged is)
-            tag (g, R (r.getRight() - 50.0f, r.getY() + 2.0f, 48.0f, r.getHeight() - 4.0f), (l.amount >= 0.0f ? "+" : "") + String (juce::roundToInt (l.amount * 100.0f)));
+            tag (g, R (r.getRight() - 50.0f, r.getY() + 2.0f, 48.0f, r.getHeight() - 4.0f), (amount >= 0.0f ? "+" : "") + String (juce::roundToInt (amount * 100.0f)));
         }
     }
     if (more && vis (g, R (bp.x, floor - 16.0f, bp.w, 16.0f)))
@@ -5739,7 +5742,7 @@ void Screen::drawInspector (G& g, R r)
         head (placeRole (k) + " / KNOB " + String (k + 1), kn.name, 2, 0, k, {}, col::white);
         newLine();
         const int from = ses.keptFrom (k);
-        String facts = stack ? String ((int) kn.snaps.size()) + (kn.snaps.size() == 1 ? " CHIP IN ITS PILE" : " CHIPS IN ITS PILE") : "TIED TO " + String ((int) kn.links.size()) + (kn.links.size() == 1 ? " KNOB" : " KNOBS");
+        String facts = stack ? String ((int) kn.snaps.size()) + (kn.snaps.size() == 1 ? " CHIP IN ITS PILE" : " CHIPS IN ITS PILE") : "TIED TO " + String (kn.ties()) + (kn.ties() == 1 ? " KNOB" : " KNOBS");
         facts << ".  " << (from >= 0 ? "PUT HERE FROM THE KNOB KEPT " + ses.keptKnobs[(size_t) from].name() + "." : String ("MADE HERE: NO KNOB KEPT IS ITS SOURCE."));
         line (facts, 2);
         newLine (0.0f);
@@ -5970,7 +5973,7 @@ float Screen::drawModOpen (G& g, float top)
             float x = bp.x, ly = hy;
             x += plate (g, x, ly, "KNOB " + String (openModKnob + 1) + (shown.name.isNotEmpty() ? ": " + shown.name : String()), fNote, 8, col::green, col::lit, 26) + 10.0f;
             headKey (g, x, ly, aRowOut, "TAKE OUT", col::white, tieSel >= 0);
-            const int n = (int) shown.links.size();
+            const int n = shown.ties();
             text (g, String (n) + (n == 1 ? " TIE" : " TIES") + (n == 0 ? ". LEARN, ON THE MODULE IN THE CHASSIS, TIES IT TO KNOBS." : ". DRAG A FIGURE UP OR DOWN TO CHANGE HOW FAR IT TAKES THAT KNOB; PRESS A TIE, THEN TAKE OUT, TO UNTIE IT."),
                   R (x + 6.0f, ly, bp.x + bp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
             drawKnobHolds (g, hy + 34.0f, shown, false);
@@ -6039,7 +6042,7 @@ float Screen::drawModCompact (G& g, float top)
             float x = bp.x, ly = hy;
             x += plate (g, x, ly, "KNOB " + String (openModKnob + 1) + (shown.name.isNotEmpty() ? ": " + shown.name : String()), fNote, 8, col::green, col::lit, 26) + 10.0f;
             headKey (g, x, ly, aRowOut, "TAKE OUT", col::white, tieSel >= 0);
-            const int n = (int) shown.links.size();
+            const int n = shown.ties();
             text (g, String (n) + (n == 1 ? " TIE" : " TIES") + (n == 0 ? ". LEARN, IN MACROS, TIES IT TO KNOBS." : ". DRAG A FIGURE UP OR DOWN TO CHANGE HOW FAR IT TAKES THAT KNOB; PRESS A TIE, THEN TAKE OUT, TO UNTIE IT."),
                   R (x + 6.0f, ly, bp.x + bp.w - x - 6.0f, 26), fLbl, col::black, juce::Justification::centredLeft);
             drawKnobHolds (g, hy + 34.0f, shown, false);
@@ -6594,7 +6597,7 @@ void Screen::drawKnobDetail (G& g, R r)
     }
     g.setColour (tone (col::black)); g.setFont (fLbl);
     // (a knob tied straight to knobs says so; one being taught says that)
-    const int tied = (int) kn.links.size();
+    const int tied = kn.ties();
     if (k == ses.learning) order = "BEING TAUGHT: " + String (ses.learnMoves()) + " MOVED. KEEP, OR DROP.";
     else if (! stack && tied > 0) order = "TIED TO " + String (tied) + (tied == 1 ? " KNOB." : " KNOBS.");
     g.drawFittedText (order.isNotEmpty() ? order : stack ? String ("NO CHIPS ON IT. CARRY ONE ONTO ITS PILE FROM THE RACK AT THE RIGHT, OR PRESS A CHIP'S ADD. A WHOLE PILE CARRIED ONTO ITS PLACE PUTS THAT STACK ON IT.") : String ("TIED TO NOTHING. PRESS LEARN."),
@@ -6611,6 +6614,14 @@ void Screen::drawKnobDetail (G& g, R r)
         for (const auto& l : kn.links)
             if (! stack && l.ctl == i) { const int far = (int) std::lround (l.amount * kn.depth * 100.0f); moves << (far >= 0 ? " +" : " -") << std::abs (far); }
     }
+    // (the hundred and sixty-first build) and what it moves in CONFIG
+    if (! stack)
+        for (const auto& c : kn.cfg)
+        {
+            const int far = (int) std::lround (c.amount * kn.depth * 100.0f);
+            Engine::Target t;
+            moves << (moves.isEmpty() ? "" : "   ") << "CONFIG " << ses.cfgName (c) << (far >= 0 ? " +" : " -") << std::abs (far) << (ses.cfgTarget (c, t) ? "" : " (WAITING)");
+        }
     const int room = (int) (r.getBottom() - 8 - (ky + 110));
     g.drawFittedText (moves, juce::Rectangle<int> ((int) x0, (int) (ky + 110), wide, room), juce::Justification::topLeft, std::max (2, room / 15), 0.8f);
 }
@@ -7545,7 +7556,8 @@ void Screen::act (int a)
                 const auto ties = ses.ties (at);
                 if (tieSel < 0 || tieSel >= (int) ties.size()) break;
                 String where, label; const char* what = nullptr;
-                describe (ties[(size_t) tieSel].ctl, where, label, what);
+                if (ties[(size_t) tieSel].ctl >= 0) describe (ties[(size_t) tieSel].ctl, where, label, what);
+                else label = "THAT CONFIG VALUE";
                 if (ses.tieDrop (at, tieSel)) { rackSay ((where.isNotEmpty() ? where + " " : String()) + label + " IS NO LONGER TIED TO IT"); tieSel = -1; }
                 else rackSay ("NOT WHILE THE KNOB IS BEING TAUGHT");
                 break;

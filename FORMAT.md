@@ -115,6 +115,15 @@ A knob's `links` are the knobs it is tied to (LEARN): `c` is the knob's id as `v
 -1 to 1 (the knob's `depth` multiplies it). Absent on a knob tied to nothing. A link to an id
 this build does not have is written back as it was read.
 
+(The hundred and sixty-first build) A macro knob's `cfg`: the CONFIG values it is tied to, each
+`{ "k": kind, "l"?: lane, "s": slot, "fx"?: what is there, "id": value's id, "d": amount }`. `k` is
+0 a lane's instrument, 1 one of its inserts, 2 a return (`s` 0 A, 1 SPACE), 3 the drum bus, 4 the
+master's compressor; `l` the lane's slug (`lead`); `fx` the insert's effect (`DELAY`) or SPACE's
+model, without which it waits; `id` the value's id as `setup` has it (`m3_depth`, `sy_slide`); `d`
+as a link's. Absent on a knob with none. A build from before carries it unread (a knob's unknown
+keys are kept), and in the web library it rides in a knob's `extra` beside `links`. A tie whose
+lane, effect or value this build does not have is kept as it was read and waits.
+
 `libraryId` is sixteen hex digits made once for this library. It is also kept in
 `library-id.txt` beside the session, so it outlives a build that drops it from the file.
 

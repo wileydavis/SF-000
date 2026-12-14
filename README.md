@@ -2295,6 +2295,15 @@ show it.
    at its full turn. Turn it back and those knobs go back to where they were, each by its own
    share. **DROP** puts them back and ties nothing.
 
+- **CONFIG too** (the hundred and sixty-first build): while LEARN is lit, a value turned in any
+  CONFIG panel is taught as a knob is: a lane's sound values, an insert's, the returns', the drum
+  bus's, and MOTION's own (a MOTION's AMOUNT, its PHASE and EDGE, each target's AMOUNT). A knob
+  tied only to CONFIG is a macro as any other: kept, put on a knob, in a bank, sent to the web
+  library. What it adds is added as MOTION adds, on top of the value, which is never changed: a
+  snapshot taken with the knob up keeps the value under it. MOTION on the knob swings these too.
+  An insert's value waits (`WAITING` in the designer) while another effect is in its place, and
+  reaches again when that one is back. Not taught: menus and switches (a RATE, a TARGET, a MODEL,
+  POLARITY), a panel knob's own value (the panel's knob is the one taught), an EQ's bands.
 - It pushes **from wherever those knobs stand**: an offset on top of the set, so the four add
   up, and they stay on top of whatever a recall or a stack knob does.
 - Up or down is whichever way you turned each knob: one knob can open the bass's filter while it

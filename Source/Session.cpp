@@ -56,6 +56,9 @@ void Session::timerCallback()
 {
     const watch::Doing doing ("the session's timer");
     if (printRig) return;
+    // (the hundred and sixty-first build) an insert put in or taken out, SPACE's model changed: a CONFIG tie waking or sleeping
+    if (cfgSent && ! cfgRowsSent.empty()) cfgLaws();
+    else for (int k = 0; k < kMacroKnobs; ++k) if (! knobs[(size_t) k].cfg.empty()) { cfgLaws(); break; }
     saveTaken();                                    // (a save on its own thread: what it came to)                           // (a print's own rig: the print does its looking)
     if (const int ll = lockLane.load(); ll >= 0 && ll != activeLane) lockDone();      // (another lane chosen: its step's LEARN is over)
     // The arrangement, while it plays: looked at often, for the part that is next. The rest of
@@ -622,6 +625,7 @@ void Session::setupByHand (Engine::Target t, const juce::String& id, float v)
     }
     // (the gain of an EQ band that is the panel's LOW, MID or HIGH is that knob)
     if (int b = 0, w = 0; t.kind == 0 && Engine::eqId (id, b, w) && w == 2 && Engine::eqKnobOf (b) >= 0) { userSet (cx::lane (t.lane, cx::kEqLow + Engine::eqKnobOf (b)), v); return; }
+    learnTouch (t, id);         // (the hundred and sixty-first build: a knob being taught is shown CONFIG too)
     const bool loopOn = t.kind == 0 && id == "smp_bars" && v > 0.0f;
     bool loopWas = false;
     if (loopOn) for (auto& sp : engine.setupParams (t)) if (sp.id == id) loopWas = sp.value > 0.0f;
@@ -815,7 +819,7 @@ bool Session::knobLive (int k) const
 {
     if (k < 0 || k >= 16 || isCorner (k)) return false;
     const auto& kn = knobs[(size_t) k];
-    if (! kn.links.empty() || k == learning) return true;
+    if (! kn.links.empty() || ! kn.cfg.empty() || k == learning) return true;
     if (! isStack (k)) return false;
     for (auto id : kn.snaps) if (findSnap (id) != nullptr) return true;           // (a stack of one is something to turn toward, and to press)
     return false;
@@ -1285,6 +1289,7 @@ void Session::applyMorph (double glide)
         if (std::abs (t - engine.target (i)) > 1e-5f) engine.set (i, t, glide);
     }
     motionLaws();
+    cfgLaws();
 }
 
 int Session::motionOn (int k) const
@@ -1380,10 +1385,16 @@ void Session::pressSnapKnob (int k)
         // A macro knob: there is no snapshot to land on, so it lands on the nearer end of its own
         // turn. Past half way what it would push at full is where those knobs stand from now on;
         // short of it they go back. Either way the knob goes home.
-        if (kn.links.empty()) return;
+        if (kn.links.empty() && kn.cfg.empty()) return;
         if (engine.target (cx::kSnap + k) >= 0.5f)
+        {
             for (const auto& l : kn.links)
                 if (reaches (engine, l.ctl)) base[(size_t) l.ctl] = juce::jlimit (0.0f, 1.0f, base[(size_t) l.ctl] + kn.depth * l.amount);
+            // (and its CONFIG ties: where it would push them at full is where they stand from now on)
+            for (const auto& c : kn.cfg)
+                if (Engine::Target t; cfgTarget (c, t))
+                    if (const float v = engine.cfgGet (t, c.id); v >= 0.0f) engine.setSetup (t, c.id, juce::jlimit (0.0f, 1.0f, v + kn.depth * c.amount));
+        }
         engine.set (cx::kSnap + k, 0.0f);
         applyMorph (glideBeats());
         touch();
@@ -1609,6 +1620,7 @@ void Session::learnBegin (int k)
     engine.set (cx::kSnap + k, 1.0f);
     applyMorph (glideBeats());
     learnBase = base;
+    learnCfg.clear();
     learning = k;
     touch();
     if (onChange) onChange();
@@ -1623,6 +1635,7 @@ int Session::learnMoves() const
 {
     int n = 0;
     for (int i = 0; i < kMorphEnd; ++i) if (learnMoved (i)) ++n;
+    for (auto& c : learnCfg) if (std::abs (engine.cfgGet (c.t, c.id) - c.from) > 0.002f) ++n;     // (and CONFIG's)
     return n;
 }
 
@@ -1644,6 +1657,23 @@ void Session::learnKeep()
     for (auto& l : kn.links) l.amount = juce::jlimit (-1.0f, 1.0f, l.amount);
     kn.links.erase (std::remove_if (kn.links.begin(), kn.links.end(), [] (const MacroKnob::Link& l) { return std::abs (l.amount) < 0.004f; }), kn.links.end());
     std::sort (kn.links.begin(), kn.links.end(), [] (const MacroKnob::Link& a, const MacroKnob::Link& b) { return a.ctl < b.ctl; });
+    // (the hundred and sixty-first build) the CONFIG values set by hand: tied by how far each went, and put back where it stood,
+    // so that with the knob at full the rig sounds as it does
+    for (auto& c : learnCfg)
+    {
+        const float now = engine.cfgGet (c.t, c.id);
+        if (now < 0.0f) continue;
+        engine.setSetup (c.t, c.id, c.from);
+        if (std::abs (now - c.from) <= 0.002f) continue;            // (back where it started: nothing taught)
+        const float d = (now - c.from) / kn.depth;
+        const auto made = cfgLinkOf (c.t, c.id);
+        auto it = std::find_if (kn.cfg.begin(), kn.cfg.end(), [&made] (const MacroKnob::CfgLink& x)
+                                { return x.kind == made.kind && x.lane == made.lane && x.slot == made.slot && x.fx == made.fx && x.id == made.id; });
+        if (it == kn.cfg.end()) { auto m = made; m.amount = d; kn.cfg.push_back (m); } else it->amount += d;
+    }
+    for (auto& c : kn.cfg) c.amount = juce::jlimit (-1.0f, 1.0f, c.amount);
+    kn.cfg.erase (std::remove_if (kn.cfg.begin(), kn.cfg.end(), [] (const MacroKnob::CfgLink& c) { return std::abs (c.amount) < 0.004f; }), kn.cfg.end());
+    learnCfg.clear();
     learning = -1;
     learnBase.clear();
     applyMorph (glideBeats());
@@ -1656,6 +1686,8 @@ void Session::learnDrop()
 {
     if (learning < 0) return;
     for (int i = 0; i < kMorphEnd; ++i) if (learnMoved (i)) base[(size_t) i] = learnBase[(size_t) i];
+    for (auto& c : learnCfg) if (engine.cfgGet (c.t, c.id) >= 0.0f) engine.setSetup (c.t, c.id, c.from);       // (and CONFIG's, where they stood)
+    learnCfg.clear();
     engine.set (cx::kSnap + learning, learnWas);
     learning = -1;
     learnBase.clear();
@@ -4003,7 +4035,7 @@ int Session::filesMissing (juce::int64 id) const
 }
 
 // ---- a knob as the web library keeps one
-bool Session::knobHolds (int k) const { const auto& kn = knobs[(size_t) k]; return isCorner (k) ? false : isStack (k) ? ! kn.snaps.empty() : ! kn.links.empty(); }
+bool Session::knobHolds (int k) const { const auto& kn = knobs[(size_t) k]; return isCorner (k) ? false : isStack (k) ? ! kn.snaps.empty() : (! kn.links.empty() || ! kn.cfg.empty()); }
 
 bool Session::knobStaysHere (int k) const
 {
@@ -4257,6 +4289,135 @@ void Session::stackForget (int index)
 }
 
 // ---- modules
+// ---- (the hundred and sixty-first build) a macro knob's CONFIG ties, as the files keep them: FORMAT.md
+static juce::var cfgVar (const std::vector<MacroKnob::CfgLink>& cfg)
+{
+    juce::Array<juce::var> a;
+    for (const auto& c : cfg)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("k", c.kind);
+        if (c.lane.isNotEmpty()) o->setProperty ("l", c.lane);
+        o->setProperty ("s", c.slot);
+        if (c.fx.isNotEmpty()) o->setProperty ("fx", c.fx);
+        o->setProperty ("id", c.id);
+        o->setProperty ("d", c.amount);
+        a.add (juce::var (o));
+    }
+    return a;
+}
+
+static std::vector<MacroKnob::CfgLink> cfgFrom (const juce::var& v)
+{
+    std::vector<MacroKnob::CfgLink> out;
+    if (auto* a = v.getArray())
+        for (auto& o : *a)
+        {
+            MacroKnob::CfgLink c;
+            c.kind = juce::jlimit (0, 4, (int) o.getProperty ("k", 0));
+            c.lane = o.getProperty ("l", "").toString();
+            c.slot = juce::jlimit (0, 15, (int) o.getProperty ("s", 0));
+            c.fx = o.getProperty ("fx", "").toString();
+            c.id = o.getProperty ("id", "").toString();
+            c.amount = juce::jlimit (-1.0f, 1.0f, (float) (double) o.getProperty ("d", 0.0));
+            if (c.id.isNotEmpty() && std::abs (c.amount) >= 0.004f) out.push_back (c);
+        }
+    return out;
+}
+
+MacroKnob::CfgLink Session::cfgLinkOf (Engine::Target t, const juce::String& id) const
+{
+    MacroKnob::CfgLink c;
+    c.kind = t.kind; c.id = id;
+    if (t.kind == 0 || t.kind == 1) c.lane = lanes()[(size_t) juce::jlimit (0, kLanes - 1, t.lane)].slug;
+    if (t.kind == 1 || t.kind == 2) c.slot = t.slot;
+    if (t.kind == 1) { const int ty = engine.insertType (t.lane, t.slot); c.fx = ty >= 0 ? juce::String (effects()[(size_t) ty].name) : juce::String(); }
+    if (t.kind == 2 && t.slot == 1) c.fx = spaceModelName (engine.spaceModel());
+    return c;
+}
+
+bool Session::cfgTarget (const MacroKnob::CfgLink& c, Engine::Target& t) const
+{
+    t = { c.kind, 0, c.kind == 1 || c.kind == 2 ? c.slot : 0 };
+    if (c.kind == 0 || c.kind == 1)
+    {
+        t.lane = -1;
+        for (int l = 0; l < kLanes; ++l) if (c.lane == lanes()[(size_t) l].slug) t.lane = l;
+        if (t.lane < 0) return false;
+    }
+    if (c.kind == 1)
+    {
+        if (t.slot < 0 || t.slot >= kSlots) return false;
+        const int ty = engine.insertType (t.lane, t.slot);
+        if (ty < 0 || c.fx != effects()[(size_t) ty].name) return false;          // (another effect there, or none: it waits)
+    }
+    if (c.kind == 2 && t.slot == 1 && c.fx.isNotEmpty() && c.fx != spaceModelName (engine.spaceModel())) return false;
+    int expect = -1;
+    return engine.cfgParam (t, c.id, expect) >= 0;
+}
+
+juce::String Session::cfgName (const MacroKnob::CfgLink& c) const
+{
+    Engine::Target t { c.kind, 0, c.slot };
+    juce::String where;
+    if (c.kind == 0 || c.kind == 1)
+    {
+        where = c.lane.toUpperCase();
+        for (int l = 0; l < kLanes; ++l) if (c.lane == lanes()[(size_t) l].slug) { where = lanes()[(size_t) l].name; t.lane = l; }
+        if (c.kind == 1) where << " " << (c.fx.isNotEmpty() ? c.fx : juce::String ("INSERT")) << " " << (c.slot + 1);
+    }
+    else if (c.kind == 2) where = c.slot == 0 ? "RETURN A" : (c.fx.isNotEmpty() ? c.fx : juce::String ("SPACE"));
+    else if (c.kind == 3) where = "DRUM BUS";
+    else where = "MASTER COMP";
+    juce::String label = c.id.toUpperCase();
+    if (Engine::Target here; cfgTarget (c, here))
+        for (auto& sp : engine.setupParams (here)) if (sp.id == c.id) { label = sp.name; break; }
+    return where + "  " + label;
+}
+
+void Session::cfgLaws()
+{
+    std::vector<Engine::CfgRow> rows;
+    auto add = [&] (const MacroKnob& kn, int knob, float fixed)
+    {
+        for (const auto& c : kn.cfg)
+        {
+            Engine::Target t;
+            if (! cfgTarget (c, t)) continue;
+            int expect = -1;
+            const int i = engine.cfgParam (t, c.id, expect);
+            if (i < 0) continue;
+            Engine::CfgRow r;
+            r.place = Engine::cfgPlace (t); r.param = i; r.knob = knob; r.expect = expect; r.amt = kn.depth * c.amount; r.fixed = fixed;
+            rows.push_back (r);
+        }
+    };
+    for (int k = 0; k < 16; ++k) if (! isStack (k) && ! isCorner (k)) add (knobs[(size_t) k], k, 0.0f);
+    // (the macros parked in the banks, each still adding where it was left)
+    for (int f = 0; f < kMacroKnobs; ++f)
+        for (int s = 0; s < kBankSlots; ++s)
+            if (s != bankUp[(size_t) f] && bank[(size_t) f][(size_t) s].at > 0.0f) add (bank[(size_t) f][(size_t) s].knob, -1, bank[(size_t) f][(size_t) s].at);
+    auto same = [] (const Engine::CfgRow& a, const Engine::CfgRow& b) { return a.place == b.place && a.param == b.param && a.knob == b.knob && a.expect == b.expect && a.amt == b.amt && a.fixed == b.fixed; };
+    bool changed = ! cfgSent || rows.size() != cfgRowsSent.size();
+    for (size_t i = 0; ! changed && i < rows.size(); ++i) changed = ! same (rows[i], cfgRowsSent[i]);
+    if (! changed) return;
+    cfgSent = true;
+    cfgRowsSent = rows;
+    if (rows.empty()) { engine.setCfgLaws (nullptr); return; }
+    auto laws = std::make_unique<Engine::CfgLaws>();
+    laws->rows = std::move (rows);
+    engine.setCfgLaws (std::move (laws));
+}
+
+void Session::learnTouch (Engine::Target t, const juce::String& id)
+{
+    if (learning < 0) return;
+    for (auto& c : learnCfg) if (c.t.kind == t.kind && c.t.lane == t.lane && c.t.slot == t.slot && c.id == id) return;
+    int expect = -1;
+    if (engine.cfgParam (t, id, expect) < 0) return;            // (not a value a knob may be taught: a menu, a switch, a panel knob's own)
+    learnCfg.push_back ({ t, id, engine.cfgGet (t, id) });
+}
+
 juce::var Session::knobVar (const MacroKnob& k) const
 {
     auto* o = new juce::DynamicObject();
@@ -4287,6 +4448,7 @@ juce::var Session::knobVar (const MacroKnob& k) const
         for (auto& v : k.linksKept) ls.add (v);
         o->setProperty ("links", ls);
     }
+    if (! k.cfg.empty()) o->setProperty ("cfg", cfgVar (k.cfg));        // (the hundred and sixty-first build: FORMAT.md)
     for (auto& m : k.more) o->setProperty (m.name, m.value);
     return var (o);
 }
@@ -4309,10 +4471,11 @@ MacroKnob Session::knobFrom (const var& o) const
             if (reaches (engine, i)) { if (std::abs (d) >= 0.004f) r.links.push_back ({ i, d }); }
             else r.linksKept.add (l);
         }
+    r.cfg = cfgFrom (o.getProperty ("cfg", var()));
     if (auto* ko = o.getDynamicObject())
         for (auto& p : ko->getProperties())
         {
-            static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at" };
+            static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at", "cfg" };
             bool is = false;
             for (auto* m : mine) is = is || p.name == juce::Identifier (m);
             if (! is) r.more.set (p.name, p.value);
@@ -4332,7 +4495,7 @@ bool Session::slotHolds (int f, int s) const
 {
     if (f < 0 || f >= kMacroKnobs || s < 0 || s >= kBankSlots) return false;
     const auto& kn = slotKnob (f, s);
-    return kn.name.isNotEmpty() || ! kn.links.empty() || kn.linksKept.size() > 0;
+    return kn.name.isNotEmpty() || kn.tied();
 }
 
 float Session::slotAt (int f, int s) const
@@ -4499,7 +4662,7 @@ Session::PutSays Session::knobPut (int index, int k)
     if (kk.stack != isStack (k)) return putWrongKind;
     if (knobHolds (k)) return putHolds;
     MacroKnob made = knobFrom (kk.knob);
-    if (kk.stack ? made.snaps.empty() : made.links.empty()) return putNothing;      // (its snapshots are gone from the library, or this rig has none of the knobs it was tied to)
+    if (kk.stack ? made.snaps.empty() : (made.links.empty() && made.cfg.empty())) return putNothing;      // (its snapshots are gone from the library, or this rig has none of the knobs it was tied to)
     if (learning == k) learnDrop();
     made.picked = 0; made.sweptAt = 0.0f;
     made.more.set ("from", kk.id);                      // (the hundred and forty-eighth build: where it came from, for USED BY and UPDATE)
@@ -4536,7 +4699,7 @@ juce::String Session::keptSays (int index) const
     }
     else
     {
-        const int n = kk.knob.getProperty ("links", var()).size();
+        const int n = kk.knob.getProperty ("links", var()).size() + kk.knob.getProperty ("cfg", var()).size();
         t << "MACRO KNOB, TIED TO " << n << (n == 1 ? " KNOB" : " KNOBS");
     }
     return t;
@@ -4786,8 +4949,11 @@ bool Session::tieIs (const PileAt& p) const
 std::vector<MacroKnob::Link> Session::ties (const PileAt& p) const
 {
     if (! tieIs (p)) return {};
-    if (p.what == 3 && p.index == moduleIndex()) return knobs[(size_t) p.knob].links;
-    return knobFrom (p.what == 2 ? keptKnobs[(size_t) p.index].knob : moduleKnob (p.index, p.knob)).links;
+    // (the panel's knobs, then CONFIG's, as ctl -1: the hundred and sixty-first build)
+    const MacroKnob kn = p.what == 3 && p.index == moduleIndex() ? knobs[(size_t) p.knob] : knobFrom (p.what == 2 ? keptKnobs[(size_t) p.index].knob : moduleKnob (p.index, p.knob));
+    auto out = kn.links;
+    for (const auto& c : kn.cfg) out.push_back ({ -1, c.amount });
+    return out;
 }
 
 bool Session::tieChange (const PileAt& p, const std::function<bool (MacroKnob&)>& change)
@@ -4808,13 +4974,14 @@ bool Session::tieSet (const PileAt& p, int i, int hundredths)
 {
     return tieChange (p, [&] (MacroKnob& kn)
     {
-        if (i < 0 || i >= (int) kn.links.size()) return false;
-        auto& l = kn.links[(size_t) i];
+        if (i < 0 || i >= kn.ties()) return false;
+        // (the panel's knobs first, then CONFIG's: the hundred and sixty-first build)
+        float& amount = i < (int) kn.links.size() ? kn.links[(size_t) i].amount : kn.cfg[(size_t) i - kn.links.size()].amount;
         int h = juce::jlimit (-100, 100, hundredths);
-        if (h == 0) h = l.amount < 0.0f ? -1 : 1;
+        if (h == 0) h = amount < 0.0f ? -1 : 1;
         const float a = (float) h / 100.0f;
-        if (std::abs (a - l.amount) < 0.0005f) return false;
-        l.amount = a;
+        if (std::abs (a - amount) < 0.0005f) return false;
+        amount = a;
         return true;
     });
 }
@@ -4823,8 +4990,9 @@ bool Session::tieDrop (const PileAt& p, int i)
 {
     return tieChange (p, [&] (MacroKnob& kn)
     {
-        if (i < 0 || i >= (int) kn.links.size()) return false;
-        kn.links.erase (kn.links.begin() + i);
+        if (i < 0 || i >= kn.ties()) return false;
+        if (i < (int) kn.links.size()) kn.links.erase (kn.links.begin() + i);
+        else kn.cfg.erase (kn.cfg.begin() + (i - (int) kn.links.size()));
         return true;
     });
 }
@@ -5019,7 +5187,7 @@ juce::String Session::moduleSays (int index) const
     {
         if (isCorner (k)) continue;
         const var o = kn[k];
-        const bool holds = isStack (k) ? o.getProperty ("snaps", var()).size() > 0 : o.getProperty ("links", var()).size() > 0;
+        const bool holds = isStack (k) ? o.getProperty ("snaps", var()).size() > 0 : (o.getProperty ("links", var()).size() > 0 || o.getProperty ("cfg", var()).size() > 0);
         if (! holds) continue;
         const auto nm = o.getProperty ("name", "").toString();
         (isStack (k) ? stack : macro).add (nm.isNotEmpty() ? nm : "KNOB " + juce::String (k + 1));
@@ -5335,6 +5503,8 @@ juce::String Session::knobPrint (int k) const
         }
     s << "|";
     if (! isStack (k)) for (const auto& l : kn.links) s << engine.control (l.ctl).id << ":" << juce::String (l.amount, 3) << ",";
+    if (! isStack (k) && ! kn.cfg.empty())          // (the hundred and sixty-first build: its CONFIG ties, after; a knob with none prints as before)
+        for (const auto& c : kn.cfg) s << "|" << c.kind << "/" << c.lane << "/" << c.slot << "/" << c.fx << "/" << c.id << ":" << juce::String (c.amount, 3);
     return s;
 }
 
@@ -5370,6 +5540,7 @@ juce::var Session::knobBody (int k, bool& whole) const
         }
         for (auto& v : kn.linksKept) ls.add (v);
         if (ls.size() > 0) ex->setProperty ("links", ls);
+        if (! kn.cfg.empty()) ex->setProperty ("cfg", cfgVar (kn.cfg));
     }
     ex->setProperty ("from", "sf000");
     o->setProperty ("extra", var (ex));
@@ -5379,7 +5550,7 @@ juce::var Session::knobBody (int k, bool& whole) const
 // A module of the chassis as the knob in that slot would hold it. A stack slot (5 to 12, 14, 15): its snapshots that are here,
 // each with the parts of the rig it takes. A macro slot (1 to 4): the knobs of this rig it is tied to. A module of the
 // other kind for its slot holds nothing a knob there could take (wrong: so the slot is left, and said).
-struct ModuleHere { bool stack = false, wrong = false; std::vector<juce::int64> sn; std::vector<juce::uint32> lanes; std::vector<MacroKnob::Link> ln; juce::Array<var> lnKept; juce::String name; float depth = -1.0f; };
+struct ModuleHere { bool stack = false, wrong = false; std::vector<juce::int64> sn; std::vector<juce::uint32> lanes; std::vector<MacroKnob::Link> ln; juce::Array<var> lnKept; std::vector<MacroKnob::CfgLink> cfg; juce::String name; float depth = -1.0f; };
 static ModuleHere moduleHere (const var& v, int slot, const Engine& engine, const std::map<juce::String, juce::int64>& here)
 {
     ModuleHere m;
@@ -5413,7 +5584,9 @@ static ModuleHere moduleHere (const var& v, int slot, const Engine& engine, cons
                 else m.lnKept.add (l);                                  // (a knob this rig does not have: carried, as a file's is)
             }
         std::sort (m.ln.begin(), m.ln.end(), [] (const MacroKnob::Link& x, const MacroKnob::Link& y) { return x.ctl < y.ctl; });
-        m.wrong = m.ln.empty() && m.lnKept.isEmpty();
+        // (the hundred and sixty-first build: its CONFIG ties, where the module has them, on the knob or with its extra)
+        m.cfg = cfgFrom (v.getProperty ("cfg", var()).isArray() ? v.getProperty ("cfg", var()) : v.getProperty ("extra", var()).getProperty ("cfg", var()));
+        m.wrong = m.ln.empty() && m.lnKept.isEmpty() && m.cfg.empty();
         if (const var d = v.getProperty ("depth", var()); d.isDouble() || d.isInt()) m.depth = juce::jlimit (0.0f, 2.0f, (float) d);
     }
     m.name = v.getProperty ("name", "").toString().trim().toUpperCase().substring (0, 16);
@@ -5427,8 +5600,11 @@ static bool holdsThat (const MacroKnob& knob, const ModuleHere& m)
         for (size_t i = 0; same && i < m.sn.size(); ++i) same = (knob.lanesAt (i) & Session::kAllLanes) == (i < m.lanes.size() ? m.lanes[i] : Session::kAllLanes);
         return same;
     }
-    bool same = knob.links.size() == m.ln.size();
+    bool same = knob.links.size() == m.ln.size() && knob.cfg.size() == m.cfg.size();
     for (size_t i = 0; same && i < m.ln.size(); ++i) same = knob.links[i].ctl == m.ln[i].ctl && std::abs (knob.links[i].amount - m.ln[i].amount) < 1.0e-4f;
+    for (size_t i = 0; same && i < m.cfg.size(); ++i)
+        same = knob.cfg[i].kind == m.cfg[i].kind && knob.cfg[i].lane == m.cfg[i].lane && knob.cfg[i].slot == m.cfg[i].slot && knob.cfg[i].fx == m.cfg[i].fx
+            && knob.cfg[i].id == m.cfg[i].id && std::abs (knob.cfg[i].amount - m.cfg[i].amount) < 1.0e-4f;
     return same;
 }
 
@@ -5437,7 +5613,8 @@ bool Session::moduleFits (int k, const var& module)
     const auto kind = module.getProperty ("kind", "stack").toString();
     if (isCorner (k)) return false;
     if (isStack (k)) return kind != "learn";
-    if (auto* ls = module.getProperty ("links", var()).getArray()) return ! ls->isEmpty();
+    if (auto* ls = module.getProperty ("links", var()).getArray()) if (! ls->isEmpty()) return true;
+    if (module.getProperty ("cfg", var()).size() > 0 || module.getProperty ("extra", var()).getProperty ("cfg", var()).size() > 0) return true;
     return false;
 }
 
@@ -5470,6 +5647,7 @@ juce::var Session::asideBody (int i, bool& whole) const
     {
         o->setProperty ("depth", a.getProperty ("depth", 1.0));
         ex->setProperty ("links", a.getProperty ("links", var()));
+        if (a.getProperty ("cfg", var()).size() > 0) ex->setProperty ("cfg", a.getProperty ("cfg", var()));
     }
     ex->setProperty ("from", "sf000");
     o->setProperty ("extra", var (ex));
@@ -5520,7 +5698,7 @@ juce::String Session::takeTray (const var& tray, const std::array<KnobPlan, 16>*
             if (k < 0 || k >= 16) continue;
             const auto m = moduleHere (v, k, engine, here);
             if (m.wrong) { wrongKind.add (juce::String (k + 1)); inPocket[(size_t) k] = true; continue; }       // (not a knob's to take: what the knob holds is left)
-            if (m.sn.empty() && m.ln.empty()) continue;
+            if (m.sn.empty() && m.ln.empty() && m.cfg.empty()) continue;
             inPocket[(size_t) k] = true;
             auto& knob = knobs[(size_t) k];
             const bool may = plan != nullptr && (*plan)[(size_t) k].what == KnobPlan::take;
@@ -5536,7 +5714,7 @@ std::vector<std::pair<juce::int64, juce::uint32>> lit;       // (and nothing of 
                 knob.snaps = m.sn; knob.lanes = m.lanes; knob.picked = 0;
                 for (size_t i = 0; i < knob.snaps.size(); ++i)
                     for (auto& was : lit) if (was.first == knob.snaps[i]) { knob.setLanes (i, (knob.keysAt (i) & kAllLanes) | was.second); break; }
-                knob.links = m.ln; knob.linksKept = m.lnKept;
+                knob.links = m.ln; knob.linksKept = m.lnKept; knob.cfg = m.cfg;
                 // (a stack knob that stood on a snapshot the new stack holds too goes to that one's place in it; else it stays where it is)
                 if (m.stack) { for (auto id : m.sn) if (id == on) knob.picked = on; }
             }
@@ -6240,12 +6418,13 @@ std::vector<float> Session::knobsBroughtOver (const std::array<MacroKnob, 16>& a
         for (const auto& l : kn.links) { auto* lo = new juce::DynamicObject(); lo->setProperty ("c", engine.control (l.ctl).id); lo->setProperty ("d", l.amount); ls.add (var (lo)); }
         for (auto& v : kn.linksKept) ls.add (v);
         o->setProperty ("links", ls);
+        if (! kn.cfg.empty()) o->setProperty ("cfg", cfgVar (kn.cfg));
         for (auto& m : kn.more) o->setProperty (m.name, m.value);
         knobsAside.add (var (o));
     };
-    auto stackOf = [] (MacroKnob kn) { kn.links.clear(); kn.linksKept.clear(); kn.depth = 1.0f; return kn; };
+    auto stackOf = [] (MacroKnob kn) { kn.links.clear(); kn.linksKept.clear(); kn.cfg.clear(); kn.depth = 1.0f; return kn; };
     auto macroOf = [] (MacroKnob kn, bool split) { kn.clearSnaps(); if (split) { kn.more.remove ("lib"); kn.more.remove ("libmark"); } return kn; };
-    auto tied = [] (const MacroKnob& kn) { return ! kn.links.empty() || kn.linksKept.size() > 0; };
+    auto tied = [] (const MacroKnob& kn) { return kn.tied(); };
     // those that stay
     for (int k = 0; k < 16; ++k)
     {
@@ -6378,10 +6557,11 @@ void Session::takeState (const var& root)
                     if (reaches (engine, i)) { if (std::abs (d) >= 0.004f) r.links.push_back ({ i, d }); }
                     else r.linksKept.add (l);       // (a knob this build does not have, or cannot push: carried)
                 }
+            r.cfg = cfgFrom (o.getProperty ("cfg", var()));
             if (auto* ko = o.getDynamicObject())
                 for (auto& p : ko->getProperties())
                 {
-                    static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at" };
+                    static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at", "cfg" };
                     bool is = false;
                     for (auto* m : mine) is = is || p.name == juce::Identifier (m);
                     if (! is) r.more.set (p.name, p.value);

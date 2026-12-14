@@ -8865,6 +8865,142 @@ static void saysKeptTest (int& bad)
     dir.deleteRecursively();
 }
 
+// (the hundred and sixty-first build) Macro LEARN of CONFIG and MOTION (the handoff of Dec 13, its 6 and 8.3): a macro knob is
+// taught a CONFIG value as it is taught a panel knob, by moving it while LEARN is lit; KEEP ties it by how far it went and puts
+// the value back; the knob's turn then adds that much, on the audio thread, never touching the value itself.
+static void macroCfgTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("Macro LEARN of CONFIG and MOTION (the hundred and sixty-first build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    juce::AudioBuffer<float> b (2, 256);
+    auto run = [&] (int blocks) { for (int i = 0; i < blocks; ++i) e.render (b); };
+    int lead = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "lead") lead = l;
+    const Engine::Target t { 0, lead, 0 };
+    // a value of the instrument a knob may be taught (not a panel knob's own), and M3's AMOUNT
+    juce::String snd;
+    for (auto& sp : e.setupParams (t)) { int ex = -1; if (snd.isEmpty() && ! Engine::isMotionId (sp.id) && e.cfgParam (t, sp.id, ex) >= 0 && sp.value > 0.2f && sp.value < 0.6f) snd = sp.id; }
+    const juce::String amt = "m3_depth";
+    int ex = -1;
+    check (snd.isNotEmpty() && e.cfgParam (t, amt, ex) >= 0 && e.cfgParam (t, "m3_rate", ex) < 0 && e.cfgParam (t, "m3_target", ex) < 0 && e.cfgParam (t, "model", ex) < 0,
+           "a sound value of LEAD's CONFIG (" + snd + ") and M3's AMOUNT may be taught; M3's RATE (a choice of lengths), its TARGET and MODEL may not");
+    auto* p = e.processorFor (t);
+    check (p != nullptr && (int) p->allSpecs().size() <= SFProcessor::kExtMax, "every value of the instrument has a place in the table of what the knobs add (" + juce::String (p != nullptr ? (int) p->allSpecs().size() : -1) + " of " + juce::String (SFProcessor::kExtMax) + ")");
+    const float sndFrom = e.cfgGet (t, snd), amtFrom = e.cfgGet (t, amt);
+    // LEARN on knob 1: the sound value up by 0.25, M3's AMOUNT down by 0.2
+    ses.learnBegin (0);
+    ses.setupByHand (t, snd, sndFrom + 0.25f);
+    ses.setupByHand (t, amt, amtFrom - 0.2f);
+    const int moved = ses.learnMoves();
+    run (4);
+    ses.learnKeep();
+    const auto& kn = ses.knobs[0];
+    auto tie = [&] (const juce::String& id) { for (auto& c : kn.cfg) if (c.id == id) return c.amount; return -9.0f; };
+    check (moved == 2 && kn.cfg.size() == 2 && std::abs (tie (snd) - 0.25f) < 0.002f && std::abs (tie (amt) + 0.2f) < 0.002f && kn.cfg[0].lane == "lead",
+           "LEARN: two CONFIG values moved (" + juce::String (moved) + "), KEEP ties the knob to them by how far each went (" + juce::String (tie (snd), 3) + ", " + juce::String (tie (amt), 3) + "), by LEAD's name");
+    check (std::abs (e.cfgGet (t, snd) - sndFrom) < 1.0e-4f && std::abs (e.cfgGet (t, amt) - amtFrom) < 1.0e-4f, "and the values themselves are back where they stood");
+    run (40);
+    const int si = p->paramIndex (snd.toStdString()), ai = p->paramIndex (amt.toStdString());
+    auto heard = [&] (int i) { return p->param (i)->convertTo0to1 (p->currentValue (i)); };
+    check (std::abs (e.cfgPush (t, snd) - 0.25f) < 0.002f && std::abs (heard (si) - (sndFrom + 0.25f)) < 0.01f && std::abs (heard (ai) - (amtFrom - 0.2f)) < 0.01f,
+           "with the knob at full the rig sounds as it did when KEEP was pressed (" + juce::String (heard (si), 3) + " of " + juce::String (sndFrom + 0.25f, 3) + "; AMOUNT " + juce::String (heard (ai), 3) + ")");
+    ses.turnSnapKnob (0, 0.5f); run (60);
+    const float half = heard (si);
+    ses.turnSnapKnob (0, 0.0f); run (60);
+    const float none = heard (si);
+    check (std::abs (half - (sndFrom + 0.125f)) < 0.01f && std::abs (none - sndFrom) < 0.005f && std::abs (heard (ai) - amtFrom) < 0.005f,
+           "half way, half as far (" + juce::String (half, 3) + "); all the way down, back to where the values stand (" + juce::String (none, 3) + " of " + juce::String (sndFrom, 3) + ")");
+    // a snapshot taken with the knob up keeps the values, not what the knob adds: recalled, it is added once
+    ses.turnSnapKnob (0, 1.0f); run (40);
+    const auto snap = ses.capture();
+    float kept = -1.0f;
+    for (auto& kv : snap.setup[(size_t) lead]) if (kv.first == snd) kept = kv.second;
+    check (std::abs (kept - sndFrom) < 1.0e-4f, "a snapshot taken with the knob up keeps the value under it (" + juce::String (kept, 3) + "), not the knob's push");
+    // DROP: what was moved goes back, and the ties are as they were
+    ses.learnBegin (0);
+    ses.setupByHand (t, snd, sndFrom + 0.4f);
+    ses.learnDrop();
+    check (std::abs (e.cfgGet (t, snd) - sndFrom) < 1.0e-4f && kn.cfg.size() == 2 && std::abs (tie (snd) - 0.25f) < 0.002f, "DROP: the value goes back, and the knob's ties are as they were");
+    // moved and put back: no tie
+    ses.learnBegin (0);
+    ses.setupByHand (t, "m3_phase", e.cfgGet (t, "m3_phase") + 0.3f);
+    ses.setupByHand (t, "m3_phase", e.cfgGet (t, "m3_phase") - 0.3f);
+    ses.learnKeep();
+    check (kn.cfg.size() == 2 && tie ("m3_phase") < -8.0f, "a value moved and put back where it was is not tied");
+    // relearn adds to what it had
+    ses.learnBegin (0);
+    ses.setupByHand (t, snd, e.cfgGet (t, snd) + 0.1f);
+    ses.learnKeep();
+    check (std::abs (tie (snd) - 0.35f) < 0.003f, "taught again, the tie grows by the new move (" + juce::String (tie (snd), 3) + ")");
+    // the knob kept with its ties, and back: what it holds is the same
+    const auto v = ses.knobVar (kn);
+    const auto back = ses.knobFrom (juce::JSON::parse (juce::JSON::toString (v)));
+    bool same = back.cfg.size() == kn.cfg.size();
+    for (size_t i = 0; same && i < back.cfg.size(); ++i) same = back.cfg[i].id == kn.cfg[i].id && back.cfg[i].lane == kn.cfg[i].lane && std::abs (back.cfg[i].amount - kn.cfg[i].amount) < 1.0e-5f;
+    check (same && ses.knobHolds (0) && ses.knobPrint (0).contains (amt), "written and read back, the knob has its CONFIG ties; it counts as holding something, and its print says them");
+    // a knob with only CONFIG ties, kept and put on another knob
+    const int kept1 = ses.knobKeep (0);
+    ses.knobClear (1, false);
+    const auto put = ses.knobPut (kept1, 1);
+    check (put == Session::putDone && ses.knobs[1].cfg.size() == kn.cfg.size() && ses.knobHolds (1), "a macro tied only to CONFIG, kept and put on knob 2: it holds its ties (" + juce::String ((int) ses.knobs[1].cfg.size()) + ")");
+    // knob 1 switched to its bank's next slot with the fader up: what the CONFIG ties added is gone at once; back, it is there
+    ses.turnSnapKnob (0, 1.0f); run (40);
+    const float upNow = e.cfgPush (t, snd);
+    ses.macroToSlot (0, 1); run (2);
+    const float outNow = e.cfgPush (t, snd);
+    ses.macroToSlot (0, 0); run (2);
+    const float inAgain = e.cfgPush (t, snd);
+    check (std::abs (upNow - 0.35f) < 0.003f && outNow == 0.0f && std::abs (inAgain - 0.35f) < 0.003f,
+           "knob 1 switched to another slot of its bank with the fader up: its CONFIG ties' push goes at once (" + juce::String (outNow, 3) + "); switched back it comes in at the fader (" + juce::String (inAgain, 3) + ")");
+    ses.knobClear (1, false);
+    // the whole session, saved and read again: the knob's ties, and the sound under it
+    const auto whole = ses.stateVar();
+    {
+        Engine e2; e2.prepare (48000.0, 256);
+        Session s2 (e2, false);
+        s2.takeState (juce::JSON::parse (juce::JSON::toString (whole)));
+        s2.turnSnapKnob (0, 1.0f);
+        juce::AudioBuffer<float> b2 (2, 256);
+        for (int i = 0; i < 40; ++i) e2.render (b2);
+        auto* p2 = e2.processorFor (t);
+        const float h2 = p2 != nullptr ? p2->param (si)->convertTo0to1 (p2->currentValue (si)) : -1.0f;
+        check (s2.knobs[0].cfg.size() == kn.cfg.size() && std::abs (e2.cfgGet (t, snd) - sndFrom) < 1.0e-3f && std::abs (h2 - (sndFrom + 0.35f)) < 0.01f,
+               "the session saved and read again with the knob up: the same ties, the value under it where it was, and heard as before (" + juce::String (h2, 3) + ")");
+    }
+    // an insert's value: it waits while another effect is in its place, and reaches again when that one is back
+    e.setInsertType (lead, 0, 0);
+    const Engine::Target it { 1, lead, 0 };
+    juce::String fxv;
+    for (auto& sp : e.setupParams (it)) { int x = -1; if (fxv.isEmpty() && e.cfgParam (it, sp.id, x) >= 0) fxv = sp.id; }
+    ses.learnBegin (2);
+    ses.setupByHand (it, fxv, e.cfgGet (it, fxv) + 0.2f);
+    ses.learnKeep();
+    ses.turnSnapKnob (2, 1.0f); run (8);
+    const float there = e.cfgPush (it, fxv);
+    e.setInsertType (lead, 0, 1); ses.timerCallbackForTests(); run (8);
+    const float away = e.cfgPush (it, fxv);
+    juce::String gone;
+    for (auto& c : ses.knobs[2].cfg) { Engine::Target w; if (! ses.cfgTarget (c, w)) gone = ses.cfgName (c); }
+    e.setInsertType (lead, 0, 0); ses.timerCallbackForTests(); run (8);
+    const float again = e.cfgPush (it, fxv);
+    check (fxv.isNotEmpty() && std::abs (there - 0.2f) < 0.002f && away == 0.0f && gone.isNotEmpty() && std::abs (again - 0.2f) < 0.002f,
+           "an insert's value (" + juce::String (effects()[0].name) + " " + fxv + "): reaches while it is there, waits while " + juce::String (effects()[1].name) + " is (" + gone + "), and reaches again when it is back");
+    ses.turnSnapKnob (2, 0.0f);
+    // MOTION on the knob: the CONFIG value swings with it
+    ses.turnSnapKnob (0, 0.5f);
+    e.set (cx::mot (0, 0), 1.0f / (float) (e.control (cx::mot (0, 0)).steps() - 1));     // (the first wave)
+    e.set (cx::mot (0, 1), 0.0f);           // (the fastest)
+    e.set (cx::mot (0, 2), 0.0f);           // (knob 1)
+    e.set (cx::mot (0, 3), 1.0f);           // (all of its turn)
+    e.setRunning (true);
+    float lo = 9.0f, hi = -9.0f;
+    for (int i = 0; i < 400; ++i) { run (1); const float q = e.cfgPush (t, snd); lo = std::min (lo, q); hi = std::max (hi, q); }
+    e.setRunning (false);
+    check (hi - lo > 0.1f, "MOTION on knob 1 swings what it adds to the CONFIG value (" + juce::String (lo, 3) + " to " + juce::String (hi, 3) + ")");
+}
+
 // (the hundred and fifty-ninth build) MOTION: four on each lane, each moving up to eight targets with an amount each, and a
 // PATTERN of drawn points (the handoff of Dec 13: "Independent editable MOTION patterns, multiple destinations per source").
 static void motionRoutesTest (int& bad)
@@ -9868,7 +10004,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -12327,6 +12463,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
     motionRoutesTest (bad);             // (the hundred and fifty-ninth: four MOTIONs, routes, PATTERN)
     saysKeptTest (bad);                 // (the hundred and sixtieth: a lane's sample read once, not at every draw)
+    macroCfgTest (bad);                 // (the hundred and sixty-first: macro LEARN of CONFIG and MOTION)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
     velocityTest (bad);                 // (the hundred and twenty-eighth)
@@ -22074,7 +22211,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 160)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 161)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

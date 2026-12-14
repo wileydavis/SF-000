@@ -7774,7 +7774,30 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        hundred kilobytes and more each). It gathers them with the thread held and makes the text after letting go.
      - The MOTION editor's new controls (PHASE, EDGE, POLARITY, the TARGETS) had no INFO lines; now they have.
 
+## Macro LEARN of CONFIG and MOTION (Dec 13): the hundred and sixty-first build
+
+853. The handoff of Dec 13, its 6 ("Macro LEARN to include MOTION and CONFIG parameters, rather than only the existing
+     front-panel control list") and 8.3. Then, of the MOTION page: "do the rest of the work first."
+     - One system, the one there was: LEARN, KEEP, DROP, a relearn adding, a value turned and turned back not tied, CLEAR,
+       the designer's ties (dragged, taken out), kept knobs, modules, banks, the web library. A knob's ties to CONFIG are
+       its `cfg` (FORMAT.md), beside its `links`; a knob tied only to CONFIG holds something everywhere a knob is asked.
+     - What a tie adds is added on the audio thread, as MOTION's push is: the session works out each tie's place and value
+       once (an insert's, SPACE's model, checked there each block), the engine adds them up from where each knob stands
+       (MOTION on the knob included) and each processor adds its own to its values, smoothed. The values themselves are not
+       touched, so a snapshot keeps what is under the knob, a recall is added to once, and a session saved and opened with
+       the knob up sounds the same, and the knob down gives back the value under it.
+     - *Mine:* a tie is to a value by its name (the lane's, the effect's, the value's), not to a place on a panel: it
+       follows the value and waits where it cannot reach (another effect in the slot), and does not move to another value.
+       Panel knobs' own values are taught as panel knobs, as before (one tie, not two).
+     - *Mine:* menus and switches are not taught in this build (a RATE, a TARGET, a MODEL, POLARITY, a value's on/off):
+       the handoff's switching at a midpoint, and who wins where two knobs reach one, wait for a build of their own. Turned
+       while LEARN is lit, they change as they always did and are not counted.
+     - A knob landing (pressed past half way) leaves its CONFIG ties' values where it took them, as it does its knobs'.
+
 ## Not verified
+
+- **Macro LEARN of CONFIG (853)** is checked on the engine and the session (taught, kept, dropped, a slot switched, saved and
+  opened, an insert away and back, MOTION on the knob); not on your Mac, and not by ear.
 
 - **CONFIG's sample summary (852)** is checked here on made-up files (both banks drawn after a rate change and a state set
   back, a replaced sample, a lane with none, a moved file); not on your Mac. If a lag is left, the START WATCH's start.log or
