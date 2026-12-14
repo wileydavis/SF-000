@@ -2956,3 +2956,24 @@ Delete `session.json` to start again from the factory rig.
   is a start on it, with nothing dimmed or enlarged for distance.
 - Menus, switches and inserts changing on a beat or bar line at a recall (they change at once; step patterns wait for the bar).
 - Crash recovery beyond the saved session; the 8-hour soak test.
+
+## The audio log, and the JUCE that is built (hundred and sixty-second build)
+
+`audio.log`, beside `session.json` and `start.log`, is written afresh each launch. Its first line names the JUCE in the
+binary and the CoreAudio fix on it. Then:
+
+- **when the device starts, and when any figure changes**: the buffer asked for in SETUP, the one the device reported,
+  the engine's, the one allocated, and the shortest and longest buffer the device's own callback really handed over
+  (they need not be the reported size: a Bluetooth headset's are not); the device's rate and the engine's;
+- **the frames rendered in each second that passed**, for five seconds after a start and every half minute after, and at
+  once (marked `NOT THE RATE`) if they are more than 2 % off the sample rate;
+- **while the clock runs, how long each sixteen bars took** by the wall clock, against what the tempo makes them
+  (132 BPM: 29.09 s), marked `NOT IN TIME` past 1 %.
+
+SF-000 builds JUCE 8.0.4 with one upstream change on it, in `patches/` (f6df3e3, "CoreAudio: Respect buffer size passed
+to audio callback"; in JUCE itself from 8.0.9). `./build.sh` checks the checkout is the tag it names, applies the patch
+if it is not already there, and says which revision it compiled. Building with CMake alone on a JUCE that has not been
+patched stops with a message.
+
+`SF-000 --blocktest [session.json]` runs a session with the clock going and the device's buffer changed under it, for a
+memory checker (`valgrind SF-000 --blocktest session.json`).

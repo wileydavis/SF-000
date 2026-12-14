@@ -9,6 +9,14 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # JUCE lives in ./JUCE (build.sh clones it on first run, pinned to the tag the suite uses).
+# SF-000 builds JUCE with its own patch on it (patches/, applied by build.sh): on the Mac, the CoreAudio buffer-length fix.
+if(APPLE)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/modules/juce_audio_devices/native/juce_CoreAudio_mac.cpp" SF000_COREAUDIO_SRC)
+    string(FIND "${SF000_COREAUDIO_SRC}" "sf000CoreAudioFix" SF000_COREAUDIO_AT)
+    if(SF000_COREAUDIO_AT EQUAL -1)
+        message(FATAL_ERROR "JUCE is not patched (patches/juce-8.0.4-coreaudio-buffer-length.patch). Run ./build.sh, which applies it.")
+    endif()
+endif()
 add_subdirectory(JUCE)
 
 # One app. It compiles the suite's sound code (./suite, copied from SF Live Suite) and SF-000's own

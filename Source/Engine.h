@@ -880,6 +880,11 @@ public:
     std::array<double, kLanes> profLane {}, profIns {};
     double profRet = 0.0, profMaster = 0.0, profAll = 0.0, profPockets = 0.0;
     double sampleRate() const                   { return sr; }
+    // (the hundred and sixty-second build) what the device's callback has asked for, for the audio log: how many times it has
+    // started, and the shortest, longest and last buffer it handed over since it last did
+    std::atomic<int> devStarts { 0 }, cbMin { 0 }, cbMax { 0 }, cbLast { 0 };
+    std::atomic<juce::int64> cbCalls { 0 };
+    juce::int64 framesForDevice() const         { return devCount.load(); }       // every frame rendered for the device
     int latencySamples() const                  { return maxLat.load(); }
 
     // ---- the audio device

@@ -22,6 +22,30 @@ if [ ! -f JUCE/CMakeLists.txt ]; then
   git clone --depth 1 --branch "$JUCE_TAG" https://github.com/juce-framework/JUCE.git JUCE
 fi
 
+# The JUCE that is built is the one named here, with SF-000's patch on it. (Changing JUCE_TAG alone used to change nothing: an
+# existing checkout was left as it was. Now a checkout at another tag is moved to this one.)
+JUCE_PATCH="$PWD/patches/juce-8.0.4-coreaudio-buffer-length.patch"
+JUCE_HAVE="$(git -C JUCE describe --tags --exact-match 2>/dev/null || git -C JUCE rev-parse --short HEAD)"
+if [ "$JUCE_HAVE" != "$JUCE_TAG" ]; then
+  echo "The JUCE checkout is $JUCE_HAVE, not $JUCE_TAG: fetching $JUCE_TAG..."
+  git -C JUCE checkout -q -- .
+  git -C JUCE fetch -q --depth 1 origin "refs/tags/$JUCE_TAG:refs/tags/$JUCE_TAG"
+  git -C JUCE checkout -q "$JUCE_TAG"
+fi
+# upstream f6df3e3 (and ff99341 before it), "CoreAudio: Respect buffer size passed to audio callback": 8.0.4 took every native
+# callback to be as long as the reported buffer and copied that many frames whatever it was handed. In JUCE from 8.0.9.
+if git -C JUCE apply --reverse --check "$JUCE_PATCH" >/dev/null 2>&1; then
+  :
+elif git -C JUCE apply --check "$JUCE_PATCH" >/dev/null 2>&1; then
+  git -C JUCE apply "$JUCE_PATCH"
+  echo "JUCE $JUCE_TAG: the CoreAudio buffer-length fix applied (patches/)."
+else
+  echo "JUCE $JUCE_TAG: the CoreAudio buffer-length fix in patches/ does not apply to this checkout, and is not already on it."
+  echo "Move the JUCE folder away and run ./build.sh again: it clones a clean $JUCE_TAG and patches it."
+  exit 1
+fi
+echo "JUCE: $(git -C JUCE describe --tags --always) ($(git -C JUCE rev-parse --short HEAD)), CoreAudio fix f6df3e3: $(grep -c sf000CoreAudioFix JUCE/modules/juce_audio_devices/native/juce_CoreAudio_mac.cpp) mark(s) in the file that is compiled"
+
 if [ "$(uname)" = "Darwin" ]; then
   cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
   JOBS="$(sysctl -n hw.ncpu)"

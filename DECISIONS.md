@@ -7794,7 +7794,53 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        while LEARN is lit, they change as they always did and are not counted.
      - A knob landing (pressed past half way) leaves its CONFIG ties' values where it took them, as it does its knobs'.
 
+## JUCE's CoreAudio and the lengths of the device's buffers (Dec 14): the hundred and sixty-second build
+
+854. Wiley, Dec 14, playing through AirPods Max with no Grid: "the current build is not playing in the correct time. seems
+     slow."; "pitch sounds lower too"; "it used to work just fine with the airpods"; "I don't have a 44100 option. Quitting
+     didn't fix it."; then "changing the buffer size caused the tempo to increas to something that sounded better but it
+     crashed the app" (an abort in the allocator, `free_list_checksum_botch`, on the OpenGL thread: where it was found, not
+     where it was done). His start.log: from the moment the clock ran, the interface "dropped" about 85 buffers a second of
+     the 94 it asked for. And his own finding, with the upstream change: "Priority: investigate and correct the JUCE CoreAudio
+     buffer-length defect before further audio tuning... Update the actual JUCE dependency to a verified release containing
+     this fix, or carefully backport the complete change."
+     - **The defect.** JUCE 8.0.4's CoreAudio callback took every native callback to be as long as the buffer the device
+       reported: it copied that many frames in and out whatever it had been handed, and counted its timestamps on by that
+       many. A device whose native buffers are another length (a Bluetooth headset's) is then fed too few frames or written
+       past the end of its buffers, and every callback looks like a break in time (the "dropped buffers").
+     - **The fix is the upstream one, backported whole** (*Mine*: the backport, not the upgrade). Between 8.0.4 and f6df3e3
+       two commits touch `juce_CoreAudio_mac.cpp` and nothing else does: ff99341 ("Replace HeapBlock with vector to retain
+       allocation size") and f6df3e3 ("Respect buffer size passed to audio callback"). The patch in `patches/` is exactly
+       those two, so the file is upstream's as of f6df3e3: the frames really handed over are read from the native buffers,
+       the callback is given them in parts no longer than what was allocated, and the timestamps go on by the frames really
+       there. Moving the whole of JUCE to 8.0.9 would change the drawing and the text of an instrument that is checked
+       picture by picture; the one file is what was wrong.
+     - **Which JUCE is built** (his point 2: "changing `JUCE_TAG` alone does not update an existing checkout"). build.sh now
+       moves a checkout at another tag to the tag it names, applies the patch if it is not already on (and stops if it can
+       do neither), and says which revision is compiled. CMake refuses, on the Mac, a JUCE without the patch. And the patched
+       file defines what the instrument's own log reads (below): an SF-000 built on an unpatched JUCE does not link.
+       start.log's and audio.log's first line name the JUCE version and the fix, from the binary itself.
+     - **The audio log** (his point 4), `audio.log` beside the session, new each launch: when the device starts and when any
+       of them changes, the buffer asked for, the one reported, the engine's, the one allocated, and the shortest and longest
+       the native callback really had, counted in the CoreAudio layer itself (*Mine*: 29 lines added to the patched file,
+       marked as SF-000's, and read through `juce::sf000CoreAudioSeen`); the device's rate and the engine's; the frames
+       rendered in each second that passed (marked when they are not the rate); and, while the clock runs, how long each
+       sixteen bars took by the wall clock against what the tempo makes them (132 BPM: 29.09 s). A line at a time from the
+       screen's thread, 800 at most; nothing is written from the audio thread.
+     - **The engine was not the one writing.** His session, the clock running and PHONES lit, the device prepared again at
+       1024, 2048, 256, 4096 and 512 and fed buffers of each, of 480, of twice the size and of 37: under valgrind's memcheck,
+       no invalid read or write (`--blocktest session.json`). And in time and at pitch whatever the lengths: the new check
+       feeds the device's callback 512, 480, 1024, 2048, 64 and a mixture, and sixteen bars at 132 BPM are 29.09 to 29.11 s
+       of frames each time, the mix at the same pitch.
+
 ## Not verified
+
+- **The CoreAudio fix (854)** is upstream's code, backported, and **has not been compiled or run on a Mac by me**: this
+  machine is Linux and builds none of it. What is checked here is the engine under it (any buffer lengths, his session,
+  a memory checker) and that the patch is exactly upstream's two commits. Whether AirPods Max now play in time, whether
+  changing the buffer no longer aborts, and whether a snapshot's preview is heard with PHONES lit (THE RIG and THE
+  CLIPS) are his to run: audio.log says what the native buffers were and how long sixteen bars took. Not run under
+  AddressSanitizer on the Mac either.
 
 - **Macro LEARN of CONFIG (853)** is checked on the engine and the session (taught, kept, dropped, a slot switched, saved and
   opened, an insert away and back, MOTION on the knob); not on your Mac, and not by ear.

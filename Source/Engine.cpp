@@ -5374,6 +5374,8 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* d)
 {
     prepare (d->getCurrentSampleRate(), std::max (64, d->getCurrentBufferSizeSamples()));
     overCount = 0; cpuMost = 0.0;
+    cbMin = 0; cbMax = 0; cbLast = 0; cbCalls = 0;
+    devStarts.fetch_add (1);
     // (on the Mac the device's own figure already holds one buffer)
     devBufMs = (double) d->getCurrentBufferSizeSamples() * 1000.0 / d->getCurrentSampleRate();
     devBlock = d->getCurrentBufferSizeSamples();
@@ -5392,6 +5394,14 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
         float m = 0.0f;
         for (int i = 0; i < numSamples; ++i) m = std::max (m, std::max (std::abs (inL[i]), std::abs (inR[i])));
         if (m > inPeak.load (std::memory_order_relaxed)) inPeak.store (m, std::memory_order_relaxed);
+    }
+    {
+        // (for the audio log: the buffers the device hands over need not be the size it was opened with)
+        const int mn = cbMin.load (std::memory_order_relaxed), mx = cbMax.load (std::memory_order_relaxed);
+        if (mn == 0 || numSamples < mn) cbMin.store (numSamples, std::memory_order_relaxed);
+        if (numSamples > mx) cbMax.store (numSamples, std::memory_order_relaxed);
+        cbLast.store (numSamples, std::memory_order_relaxed);
+        cbCalls.fetch_add (1, std::memory_order_relaxed);
     }
     const auto t0 = juce::Time::getHighResolutionTicks();
     const double calledMs = juce::Time::getMillisecondCounterHiRes();

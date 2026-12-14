@@ -8868,6 +8868,55 @@ static void saysKeptTest (int& bad)
 // (the hundred and sixty-first build) Macro LEARN of CONFIG and MOTION (the handoff of Dec 13, its 6 and 8.3): a macro knob is
 // taught a CONFIG value as it is taught a panel knob, by moving it while LEARN is lit; KEEP ties it by how far it went and puts
 // the value back; the knob's turn then adds that much, on the audio thread, never touching the value itself.
+// (the hundred and sixty-second build) The device's callback hands over buffers of whatever length it likes: shorter than the
+// buffer it was opened with, longer, another each time (CoreAudio on a Bluetooth headset; JUCE 8.0.4 hid that, and with
+// patches/'s fix on it no longer does). Whatever they are, the music is in time and at pitch: sixteen bars at 132 BPM are
+// 29.09 s of frames, and the mix has the same pitch.
+static void callbackLengthsTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("the device's callback, buffers of any length (the hundred and sixty-second build)\n");
+    auto check = [&] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    struct Way { const char* name; int prepared; std::vector<int> lengths; };
+    const std::vector<Way> ways { { "512, as opened", 512, { 512 } }, { "480 each (shorter than the 512 opened)", 512, { 480 } }, { "1024 each (twice the 512 opened)", 512, { 1024 } },
+                                  { "2048 each, opened at 2048", 2048, { 2048 } }, { "64 each, opened at 64", 64, { 64 } },
+                                  { "471, 512, 1024, 37, 2048 in turn (opened at 512)", 512, { 471, 512, 1024, 37, 2048 } } };
+    const double want = 64.0 * 60.0 / 132.0 * 48000.0;        // sixteen bars of 4/4 at 132 BPM, in frames at 48 kHz: 29.09 s
+    double firstCross = -1.0; juce::String said; bool timed = true, pitched = true, sized = true;
+    for (auto& w : ways)
+    {
+        Engine e; e.prepare (48000.0, w.prepared);
+        Session ses (e, false);
+        ses.userSet (cx::kTempo, tempoToValue (132.0));
+        e.setRunning (true);
+        std::vector<float> l (4096), r (4096);
+        float* outs[2] = { l.data(), r.data() };
+        juce::AudioIODeviceCallbackContext ctx;
+        juce::int64 frames = 0, at16 = -1; int k = 0; juce::int64 cross = 0, heard = 0; float was = 0.0f;
+        const double start = e.songPos();
+        while (frames < (juce::int64) (want * 1.2) && at16 < 0)
+        {
+            const int n = w.lengths[(size_t) (k++ % (int) w.lengths.size())];
+            e.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, n, ctx);
+            // (the mix's pitch, roughly: how often it crosses nought, over the first eight bars)
+            if (frames < (juce::int64) (want * 0.5)) for (int i = 0; i < n; ++i) { if ((l[(size_t) i] >= 0.0f) != (was >= 0.0f)) ++cross; was = l[(size_t) i]; ++heard; }
+            frames += n;
+            if (e.songPos() - start >= 64.0) at16 = frames;
+        }
+        const int most = *std::max_element (w.lengths.begin(), w.lengths.end());
+        const bool inTime = at16 > 0 && std::abs ((double) at16 - want) <= (double) (most + w.prepared + 64);
+        const double perSec = heard > 0 ? (double) cross * 48000.0 / (double) heard : 0.0;
+        if (firstCross < 0.0) firstCross = perSec;
+        const bool atPitch = firstCross > 0.0 && std::abs (perSec / firstCross - 1.0) < 0.02;
+        const bool sizes = e.cbMin.load() == *std::min_element (w.lengths.begin(), w.lengths.end()) && e.cbMax.load() == most;
+        timed = timed && inTime; pitched = pitched && atPitch; sized = sized && sizes;
+        said << "\n      " << w.name << ": 16 bars in " << juce::String ((double) at16 / 48000.0, 3) << " s; the mix crosses nought " << juce::String (perSec, 0) << " times a second";
+    }
+    check (timed, "sixteen bars at 132 BPM take 29.09 s of frames whatever lengths the device's callback hands over" + said);
+    check (pitched, "and the mix is at the same pitch for each (its crossings of nought a second within 2 %)");
+    check (sized, "the shortest and the longest buffer handed over are counted, for the audio log");
+}
+
 static void macroCfgTest (int& bad)
 {
     using namespace sf0;
@@ -10004,7 +10053,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -12464,6 +12513,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     motionRoutesTest (bad);             // (the hundred and fifty-ninth: four MOTIONs, routes, PATTERN)
     saysKeptTest (bad);                 // (the hundred and sixtieth: a lane's sample read once, not at every draw)
     macroCfgTest (bad);                 // (the hundred and sixty-first: macro LEARN of CONFIG and MOTION)
+    callbackLengthsTest (bad);          // (the hundred and sixty-second: the device's buffers, of any length)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
     velocityTest (bad);                 // (the hundred and twenty-eighth)
@@ -21091,6 +21141,148 @@ static int perf()
     return 0;
 }
 
+// (the hundred and sixty-second build) THE AUDIO LOG. Wiley, Dec 14, playing through AirPods Max: slow, stuttering and lower;
+// then, the buffer made larger, an abort in the allocator. JUCE 8.0.4's CoreAudio took every native callback to be as long as
+// the buffer the device reported, and copied that many frames whatever it was handed (upstream f6df3e3 puts that right; it is
+// in patches/, and build.sh applies it). So what is written down here is what was missing: the buffer asked for, the one the
+// device reported, the one allocated, and the lengths the native callback really had (counted in the CoreAudio layer itself:
+// juce::sf000CoreAudioSeen, in the patched file); the engine's rate and the device's; the frames rendered in each second that
+// passed; and, while the clock runs, how long each sixteen bars took by the wall clock (132 BPM: 29.09 s, whatever the buffer).
+// audio.log, beside the session, a new one each launch: a line when the device starts, a few as it settles, one when any of
+// those figures changes, one every sixteen bars. Nothing is written from the audio thread.
+#if JUCE_MAC
+namespace juce
+{
+struct SF000CoreAudioSeen
+{
+    std::atomic<uint64_t> callbacks { 0 }, frames { 0 }, differing { 0 }, chunked { 0 };
+    std::atomic<uint32_t> lastActual { 0 }, minActual { 0xffffffffu }, maxActual { 0 }, allocated { 0 }, reported { 0 };
+};
+SF000CoreAudioSeen& sf000CoreAudioSeen();
+const char* sf000CoreAudioFix();
+}
+#endif
+
+static juce::String juceUsed()
+{
+    juce::String s = juce::SystemStats::getJUCEVersion();
+   #if JUCE_MAC
+    s << ", its CoreAudio with upstream " << juce::sf000CoreAudioFix() << " (buffer lengths as handed over)";
+   #endif
+    return s;
+}
+
+class AudioWatch : private juce::Timer
+{
+public:
+    AudioWatch (sf0::Engine& e, juce::AudioDeviceManager& d, const juce::File& f) : eng (e), devices (d), file (f), t0 (juce::Time::getMillisecondCounterHiRes())
+    {
+        file.replaceWithText ("SF-000 " + sf0::Session::madeBy() + ", " + juceUsed() + ", started " + juce::Time::getCurrentTime().toString (true, true, true, true) + "\n");
+        startTimer (10);
+    }
+    ~AudioWatch() override { stopTimer(); }
+
+private:
+    double now() const { return juce::Time::getMillisecondCounterHiRes() - t0; }
+    void add (const juce::String& line)
+    {
+        if (++lines > 800) return;          // (a log, not a recording)
+        file.appendText (juce::String (now() / 1000.0, 2).paddedLeft (' ', 8) + " s  " + line + (lines == 800 ? "\n  (no more is written this launch)\n" : "\n"));
+    }
+    struct Sizes { int requested = 0, reported = 0, engineBlock = 0, cbMin = 0, cbMax = 0; juce::uint32 allocated = 0, natMin = 0, natMax = 0; double devRate = 0.0, engRate = 0.0;
+                   bool operator== (const Sizes& o) const { return requested == o.requested && reported == o.reported && engineBlock == o.engineBlock && cbMin == o.cbMin && cbMax == o.cbMax
+                                                                      && allocated == o.allocated && natMin == o.natMin && natMax == o.natMax && devRate == o.devRate && engRate == o.engRate; } };
+    Sizes sizes() const
+    {
+        Sizes z;
+        z.requested = devices.getAudioDeviceSetup().bufferSize;
+        if (auto* d = devices.getCurrentAudioDevice()) { z.reported = d->getCurrentBufferSizeSamples(); z.devRate = d->getCurrentSampleRate(); }
+        z.engineBlock = eng.blockSize(); z.engRate = eng.sampleRate();
+        z.cbMin = eng.cbMin.load(); z.cbMax = eng.cbMax.load();
+       #if JUCE_MAC
+        auto& n = juce::sf000CoreAudioSeen();
+        z.allocated = n.allocated.load(); z.natMin = n.minActual.load() == 0xffffffffu ? 0u : n.minActual.load(); z.natMax = n.maxActual.load();
+       #endif
+        return z;
+    }
+    juce::String says (const Sizes& z) const
+    {
+        juce::String s;
+        auto* d = devices.getCurrentAudioDevice();
+        s << (d != nullptr ? d->getName() : juce::String ("no device")) << ": rate " << juce::String (z.devRate, 0) << " (the engine's " << juce::String (z.engRate, 0) << "); buffer asked for " << z.requested
+          << ", reported " << z.reported << ", the engine's " << z.engineBlock;
+       #if JUCE_MAC
+        s << ", allocated " << (int) z.allocated << "; the native callback's " << (int) z.natMin << " to " << (int) z.natMax;
+        auto& n = juce::sf000CoreAudioSeen();
+        s << " (" << juce::String ((juce::int64) n.differing.load()) << " of " << juce::String ((juce::int64) n.callbacks.load()) << " not the reported length, "
+          << juce::String ((juce::int64) n.chunked.load()) << " longer than allocated and given in parts)";
+       #endif
+        s << "; given to the engine " << z.cbMin << " to " << z.cbMax;
+        return s;
+    }
+    void timerCallback() override
+    {
+        const double t = now();
+        // the device started (again)
+        if (const int st = eng.devStarts.load(); st != startsSeen)
+        {
+            startsSeen = st;
+           #if JUCE_MAC
+            auto& n = juce::sf000CoreAudioSeen();
+            n.callbacks = 0; n.frames = 0; n.differing = 0; n.chunked = 0; n.minActual = 0xffffffffu; n.maxActual = 0;
+           #endif
+            add ("THE DEVICE STARTED (" + juce::String (st) + "): " + says (sizes()));
+            last = sizes(); settleUntil = t + 5000.0; rateAt = t; rateFrames = eng.framesForDevice(); nextRate = t + 1000.0; barAt = -1.0; barIndex = -1;
+            return;
+        }
+        if (startsSeen == 0) return;
+        // the frames rendered in the time that passed: each second while it settles, then every half minute
+        if (t >= nextRate)
+        {
+            const auto frames = eng.framesForDevice();
+            const double secs = (t - rateAt) / 1000.0, per = secs > 0.0 ? (double) (frames - rateFrames) / secs : 0.0;
+            const double rate = eng.sampleRate();
+            const bool off = rate > 0.0 && std::abs (per / rate - 1.0) > 0.02;
+            if (t < settleUntil || off || t >= nextRateSaid)
+            {
+                add ("rendered " + juce::String (per, 0) + " frames a second over " + juce::String (secs, 1) + " s (" + juce::String (rate > 0.0 ? 100.0 * per / rate : 0.0, 1) + " % of " + juce::String (rate, 0) + ")"
+                     + (off ? "  <-- NOT THE RATE" : ""));
+                nextRateSaid = t + 30000.0;
+            }
+            rateAt = t; rateFrames = frames; nextRate = t + (t < settleUntil ? 1000.0 : 5000.0);
+        }
+        // the sizes, when any is another
+        if (t >= nextSizes)
+        {
+            nextSizes = t + 1000.0;
+            if (const auto z = sizes(); ! (z == last)) { last = z; add (says (z)); }
+        }
+        // the clock: sixteen bars by the wall clock
+        if (eng.isRunning())
+        {
+            const double ppq = eng.songPos(), bpm = eng.tempo();
+            const int idx = (int) std::floor (ppq / 64.0);
+            if (barIndex < 0 || idx < barIndex || bpm != barBpm) { barIndex = idx; barAt = -1.0; barBpm = bpm; }       // (started, gone back, or the tempo moved: begin again at the next boundary)
+            else if (idx > barIndex)
+            {
+                if (barAt >= 0.0 && idx == barIndex + 1)
+                {
+                    const double took = (t - barAt) / 1000.0, should = 64.0 * 60.0 / bpm;
+                    add ("16 bars took " + juce::String (took, 2) + " s at " + juce::String (bpm, 1) + " BPM (should be " + juce::String (should, 2) + ": " + juce::String (100.0 * took / should, 1) + " %)"
+                         + (std::abs (took / should - 1.0) > 0.01 ? "  <-- NOT IN TIME" : ""));
+                }
+                barIndex = idx; barAt = t;
+            }
+        }
+        else { barIndex = -1; barAt = -1.0; }
+    }
+    sf0::Engine& eng; juce::AudioDeviceManager& devices; juce::File file; const double t0;
+    int lines = 0, startsSeen = 0, barIndex = -1;
+    Sizes last;
+    double settleUntil = 0.0, rateAt = 0.0, nextRate = 0.0, nextRateSaid = 0.0, nextSizes = 0.0, barAt = -1.0, barBpm = 0.0;
+    juce::int64 rateFrames = 0;
+};
+
 // (the hundred and sixtieth build) THE START WATCH. Wiley, Dec 13: "it's still doing the stutter laggy thing when it starts
 // up sometimes. thought we'd fixed that." Then: "online off didn't fix it". For the first two minutes after the instrument
 // opens, a thread of its own asks the screen's thread, twenty times a second, to answer; an answer later than a tenth of a
@@ -21104,7 +21296,7 @@ public:
     {
         st = std::make_shared<Shared>();
         st->dev = &d;
-        file.replaceWithText ("SF-000 " + sf0::Session::madeBy() + ", started " + juce::Time::getCurrentTime().toString (true, true, true, true)
+        file.replaceWithText ("SF-000 " + sf0::Session::madeBy() + ", " + juceUsed() + ", started " + juce::Time::getCurrentTime().toString (true, true, true, true)
                               + " (times from the start; the screen's thread waited on for more than 100 ms, and every buffer of sound that ran late)\n");
         lateSeen = eng.overCount.load();
         startThread();
@@ -22211,7 +22403,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 161)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 162)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -24465,6 +24657,37 @@ public:
         if (args.contains ("--miditest")) { setApplicationReturnValue (midiTest()); quit(); return; }
         if (args.contains ("--profiles")) { setApplicationReturnValue (profiles()); quit(); return; }
         if (args.contains ("--perf")) { setApplicationReturnValue (perf()); quit(); return; }
+        if (args.contains ("--blocktest"))
+        {
+            // (the hundred and sixty-second build) A session (--blocktest session.json, or the rig as it starts), the clock running
+            // and PHONES lit, and the device's buffer changed under it as SETUP changes it: prepared again at each size and the
+            // callback fed buffers of it, then buffers of other lengths than it was prepared for. For a memory checker to watch.
+            using namespace sf0;
+            const int at = args.indexOf ("--blocktest");
+            const juce::File given = at + 1 < args.size() && ! args[at + 1].startsWith ("--") ? juce::File (args[at + 1].unquoted()) : juce::File();
+            const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000-blocktest-" + juce::String (juce::Random::getSystemRandom().nextInt (1 << 30)));
+            dir.createDirectory();
+            if (given.existsAsFile()) { given.copyFileTo (dir.getChildFile ("session.json")); Session::stateFileForTests = dir.getChildFile ("session.json"); }
+            Engine e; e.prepare (48000.0, 512);
+            Session ses (e, given.existsAsFile());
+            std::printf ("%s; %d snapshots\n", given.existsAsFile() ? "the session given" : "the rig as it starts", (int) ses.library.size());
+            e.setRunning (true);
+            e.setPhones (true);
+            std::vector<float> l (8192), r (8192);
+            float* outs[2] = { l.data(), r.data() };
+            juce::AudioIODeviceCallbackContext ctx;
+            auto run = [&] (int n, int blocks) { for (int i = 0; i < blocks; ++i) e.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, n, ctx); };
+            run (512, 200);
+            for (int size : { 1024, 2048, 256, 4096, 512 })
+            {
+                e.prepare (48000.0, size);
+                run (size, 60);
+                for (int other : { 480, size * 2, 37 }) run (other, 20);
+                std::printf ("opened at %d: buffers of %d, 480, %d and 37 rendered\n", size, size, size * 2);
+            }
+            dir.deleteRecursively();
+            setApplicationReturnValue (0); quit(); return;
+        }
         if (args.contains ("--compcost"))
         {
             // (--compcost: what thirty-three compressors cost, one in every insert of every lane, each at work: the inserts'
@@ -24552,6 +24775,8 @@ public:
                               ? " on " + devices.getCurrentAudioDevice()->getName() + ", " + juce::String (devices.getCurrentAudioDevice()->getCurrentBufferSizeSamples()) + " samples at "
                                 + juce::String (devices.getCurrentAudioDevice()->getCurrentSampleRate(), 0) : juce::String (" (no device)")));
         }
+        if (juce::SystemStats::getEnvironmentVariable ("SF000_NO_WATCH", {}).isEmpty())
+            audioWatch = std::make_unique<AudioWatch> (*engine, devices, sf0::Session::stateFile().getSiblingFile ("audio.log"));
         midi = std::make_unique<sf0::Midi> (*engine, *session);
         session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
         session->applyLaneOuts();          // (LANE OUT: the devices the session names, now there is someone to send to them)
@@ -24682,6 +24907,7 @@ public:
         if (cueWorker != nullptr) { cueWorker = nullptr; return; }      // (the cue's rig, if that is what this process is: it has nothing else to put away)
         stageGuard.settled();               // (leaving in good order, even with the stage still coming up, is not a start that died)
         startWatch = nullptr;
+        audioWatch = nullptr;
         if (midi != nullptr) midi->surface().recorder = nullptr;
         recorder = nullptr;                 // a take under way is finished and kept
         if (engine != nullptr)
@@ -24802,6 +25028,7 @@ private:
     std::unique_ptr<MainWindow> window;
     StageGuard stageGuard;
     std::unique_ptr<StartWatch> startWatch;     // (gone first, as the app goes)
+    std::unique_ptr<AudioWatch> audioWatch;
     juce::Component::SafePointer<juce::DialogWindow> setup;
 };
 
