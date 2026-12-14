@@ -176,6 +176,58 @@ inline int stepsToNext (const Pattern& p, int i)
     return len;
 }
 
+// ---- SEQ's ties and colours (the hundred and fifty-fifth build, in Grid.cpp; here since the hundred and sixty-second, the
+// screen's banks being SEQ too)
+namespace seqx
+{
+    constexpr int kMinor[7] = { 0, 2, 3, 5, 7, 8, 10 };                    // the key's notes: natural minor up from KEY
+    constexpr int kHueOfInterval[12] = { 0, 7, 1, 2, 8, 3, 9, 4, 5, 10, 6, 11 };     // the seven ROYGBIV, the five between them
+    constexpr int kWhite = 12;
+    // the steps past its own that a lit step's gate covers: up to the next lit step, never over it
+    inline int coveredBy (const Pattern& p, int i)
+    {
+        const auto& s = p.steps[(size_t) i];
+        if (! s.on || s.ratchet > 1) return 0;
+        return juce::jlimit (0, stepsToNext (p, i) - 1, (int) std::ceil (s.gate - 1.0e-3f) - 1);
+    }
+    // the lit step whose tie covers dark step i (-1: none)
+    inline int tieOver (const Pattern& p, int i)
+    {
+        const int len = juce::jlimit (1, kMaxSteps, p.length);
+        for (int d = 1; d < len; ++d)
+            if (const int j = (i - d + len) % len; p.steps[(size_t) j].on) return coveredBy (p, j) >= d ? j : -1;
+        return -1;
+    }
+    // the lit step that is tied into lit step i: the one before it, its gate reaching past i's edge (legato: the note runs on
+    // into i's, a slide on ACID, a glide on the synth). -1: none.
+    inline int tiedInto (const Pattern& p, int i)
+    {
+        const int len = juce::jlimit (1, kMaxSteps, p.length);
+        if (i < 0 || i >= len || ! p.steps[(size_t) i].on) return -1;
+        for (int d = 1; d < len; ++d)
+            if (const int j = (i - d + len) % len; p.steps[(size_t) j].on)
+                return p.steps[(size_t) j].ratchet == 1 && p.steps[(size_t) j].gate >= (float) d + kLegatoOver ? j : -1;
+        return -1;
+    }
+    // a step's colour: a place in ROYGBIV (twelve hues), its interval up from the key; 2 (yellow) on a lane that plays no notes
+    inline int hueOf (const Step& s, int keyRoot, bool follows, bool pitched)
+    {
+        if (! pitched) return 2;
+        const int n = juce::jlimit (0, 11, s.note);
+        return kHueOfInterval[(size_t) (follows || keyRoot < 0 ? n : (n - keyRoot + 12) % 12)];
+    }
+    // the key's notes (natural minor up from KEY; no KEY: all twelve): the next note up from n, wrapping
+    inline int nextNoteUp (int n, int keyRoot, bool follows)
+    {
+        n = juce::jlimit (0, 11, n);
+        if (keyRoot < 0) return (n + 1) % 12;
+        const int root = follows ? 0 : keyRoot;
+        const int i = (n - root + 12) % 12;
+        for (int d : kMinor) if (d > i) return (root + d) % 12;
+        return root;
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // One lane's player (audio thread). Events are kept by song position and sent on their sample.
 struct LanePlayer

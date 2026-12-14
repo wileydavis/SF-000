@@ -7271,35 +7271,19 @@ static void gridTest (int& bad)
         check (items == 8 && enc.first == stSelLeft && fad.first == stLevel && fad.second == (int) std::lround (0.5f * 127.0f),
                "a module READY is told all eight of its elements; KICK's encoder shows LEFT's selection; its fader shows its LEVEL (never a pickup: the cap is the level)");
     }
-    // 14. (the hundred and forty-third build) VIEW and the pages: an EN16 on its bank's CONFIG, a page at a time; a turn moves the
-    //     control in that cell of the panel; VIEW again is PERFORM; RIGHT on MASTER has the mix's faders in their numbers' order
+    // 14. (the hundred and sixty-fourth build) VIEW, PAGE PREV and PAGE NEXT are gone (Wiley, Dec 14: "also remove the encoder 13
+    //     press"; CONFIG is the mouse's): pressed, an EN16 stays on PERFORM and its knobs are still its lane's
     {
         join (0, rBankLeft, 1003, {}); join (0, rBankRight, 1005, {});
         ses.selectTarget (0, kick); ses.selectTarget (1, Session::kMasterTarget);
         t += 500; g.service (t);
-        auto firstGrid = [&] (int b) { int m = 99; for (auto& sp : e.setupParams (ses.banks[(size_t) b].inspect)) if (sp.grid >= 0 && ! sp.away && ! sp.group.startsWith ("EQ ")) m = std::min (m, sp.grid); return m; };
-        press (rBankLeft, 52, true); press (rBankLeft, 52, false);                                   // VIEW
         const int pg0 = ses.banks[0].page;
-        const bool inConfig = ses.banks[0].config && pg0 == firstGrid (0);
-        juce::String id; int cell = -1; float v0 = 0.0f;
-        for (auto& sp : e.setupParams (ses.banks[0].inspect))
-            if (sp.grid == pg0 && sp.cell >= 0 && sp.cell < 16 && ! sp.away && sp.kind == Kind::Knob && sp.value < 0.8f && ! sp.group.startsWith ("EQ ")) { id = sp.id; cell = sp.cell; v0 = sp.value; break; }
+        for (int key : { 52, 53, 54 }) { press (rBankLeft, key, true); press (rBankLeft, key, false); press (rBankRight, key, true); press (rBankRight, key, false); }
+        const bool stays = ! ses.banks[0].config && ! ses.banks[1].config && ses.banks[0].page == pg0;
         const float k2 = e.target (cx::lane (kick, 2));
-        t += 300; if (cell >= 0) turn (rBankLeft, cell, 2);
-        float v1 = -1.0f; for (auto& sp : e.setupParams (ses.banks[0].inspect)) if (sp.id == id) v1 = sp.value;
-        g.service (t);
-        const bool turned = cell >= 0 && v1 > v0 + 0.01f && std::abs (e.target (cx::lane (kick, 2)) - k2) < 1.0e-6f && g.fedOf (rBankLeft, cell).first == stLevel;
-        press (rBankLeft, 54, true); press (rBankLeft, 54, false);                                   // PAGE NEXT
-        const bool next = ses.banks[0].config && ses.banks[0].page > pg0;
-        press (rBankLeft, 52, true); press (rBankLeft, 52, false);                                   // VIEW: PERFORM again
         t += 300; turn (rBankLeft, 2, 1);
-        const bool perform = ! ses.banks[0].config && e.target (cx::lane (kick, 2)) != k2;
-        press (rBankRight, 52, true); press (rBankRight, 52, false);
-        const float r0 = e.mixFader (rumble);
-        t += 300; turn (rBankRight, 1, -2);
-        const bool master = ses.banks[1].config && ses.banks[1].inspect.kind == Engine::kMixPage && e.mixFader (rumble) < r0;
-        check (inConfig && turned && next && perform && master,
-               "VIEW puts an EN16 on its bank's CONFIG (" + id + " in cell " + juce::String (cell + 1) + " of its first page turned there, the lane's knobs untouched, its light that control's), PAGE NEXT the next page, VIEW again PERFORM; RIGHT on MASTER: the mix's faders, RUMBLE's second");
+        const bool perform = e.target (cx::lane (kick, 2)) != k2;
+        check (stays && perform, "VIEW, PAGE PREV and PAGE NEXT pressed on either EN16: neither bank leaves PERFORM (there is no CONFIG view), and LEFT's third knob still turns KICK's");
     }
     // 15. (the hundred and forty-fourth build) an insert's MIX, as a send of the lane's own: SEND B, LOW, MID held down and
     //     turned move inserts 1, 2, 3's MIX (Wiley, Dec 8: "map three of the 16 encoders on the main module page to be push to
@@ -8873,6 +8857,7 @@ static void saysKeptTest (int& bad)
 // patches/'s fix on it no longer does). Whatever they are, the music is in time and at pitch: sixteen bars at 132 BPM are
 // 29.09 s of frames, and the mix has the same pitch.
 static bool rateGuardChecks();
+static bool inputRuleChecks();
 static void callbackLengthsTest (int& bad)
 {
     using namespace sf0;
@@ -8924,6 +8909,7 @@ static void callbackLengthsTest (int& bad)
         const bool follows = e.rateFor ("AirPods Max", 48000.0) == 24000.0 && e.rateFor ("AirPods Max", 44100.0) == 44100.0 && e.rateFor ("Babyface Pro", 48000.0) == 48000.0;
         e.followRate ("AirPods Max", 48000.0, 0.0);
         check (follows && e.rateFor ("AirPods Max", 48000.0) == 48000.0, "a device measured at 24,000 while it reports 48,000: the engine is prepared at 24,000 for it, at that reported rate only, and no other device's; set back, as reported");
+        check (inputRuleChecks(), "an input only if it was picked in SETUP: the default microphone taken as the devices change is put back to none; one picked with SETUP open is kept, and kept through a change; with another output (the headset) the interface's input does not come along; an interface unplugged is none until it is back; none picked with SETUP open is none");
         check (rateGuardChecks(), "the measure: two seconds at 23,928 and 24,214 frames against 48,000 say 24,000; one such second, a second's stall, a rate that is no usual one, and 47,990 say nothing; 48,000 against 24,000 says 48,000");
     }
 }
@@ -14243,7 +14229,7 @@ static void banksUiTest (int& bad)
     const bool arrows = arrow (1, 1);
     const auto lb = sc.testLaneBlock (lead);
     const bool right = arrows && ses.banks[1].target == lead && ses.banks[0].target == kick && same (sc.testSideTarget (1), { 0, lead, 0 })
-                    && ! lb.isEmpty() && std::abs (lb.getY() - (sc.testBankColumn (1).getY() + 30.0f)) < 0.5f && sc.testLaneBlock (bass).isEmpty();
+                    && ! lb.isEmpty() && lb == Screen::testRigBank (1) && sc.testLaneBlock (bass).isEmpty();
     arrow (1, -1); arrow (1, -1);
     const bool round = ses.banks[1].target == voice && same (sc.testSideTarget (1), { 0, voice, 0 });
     bool neverMaster = true;
@@ -14257,25 +14243,28 @@ static void banksUiTest (int& bad)
     const int mixCtl = cx::ins (clap, 1, std::max (0, Session::mixCellOf (e.insertType (clap, 1))));
     const auto bar = find ([&] (const Screen::TestHit& h) { return Screen::testIsKnobOf (h, mixCtl) && cb.contains (h.r.getCentre()); });
     const bool noFaces = [&] { for (auto& h : sc.testHits()) for (int k = 0; k < kSlots; ++k) if (Screen::testIsInsertFace (h, clap, k) && sc.testBankColumn (0).contains (h.r.getCentre())) return false; return true; }();
-    const bool revealed = std::abs (cb.getY() - (sc.testBankColumn (0).getY() + 30.0f)) < 0.5f && noFaces && ! bar.isEmpty()
+    juce::ignoreUnused (bar);       // (THE RIG as it is now: no MIX bars under the knobs; the inserts stand whole under CONFIG)
+    const bool revealed = cb == Screen::testRigBank (0) && noFaces
                        && same (sc.testSideTarget (0), { 0, clap, 0 }) && same (sc.testSideTarget (1), { 0, voice, 0 });
     // its CONFIG's fifth page, INSERTS: the three there; the second's face pressed: LEFT inspects it; INSERTS there, back
     const auto tab = find ([&] (const Screen::TestHit& h) { return Screen::testIsCfgView (h, 4) && sc.testBankConfig (0).contains (h.r.getCentre()); });
     if (! tab.isEmpty()) click (tab.getCentre());
-    const bool page = ! tab.isEmpty() && sc.testCfgSide() == 0 && sc.testCfgView() == 4
+    const bool page = tab.isEmpty();       // (no fifth page: the inserts are under the panel)
+    const bool pageWas = ! tab.isEmpty() && sc.testCfgSide() == 0 && sc.testCfgView() == 4
                    && [&] { for (int k = 0; k < kSlots; ++k) if (find ([&] (const Screen::TestHit& h) { return Screen::testIsInsertFace (h, clap, k) && sc.testBankConfig (0).contains (h.r.getCentre()); }).isEmpty()) return false; return true; }();
     const auto face = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsertFace (h, clap, 1); });
     const auto faceAt = [&] { const auto f = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsertFace (h, clap, 1); }); return juce::Point<float> (f.getCentreX(), f.getY() + 14.0f); };
-    if (! face.isEmpty()) click (faceAt());
+    juce::ignoreUnused (face, faceAt);
     const bool insert = ses.banks[0].inspect.kind == 1 && ses.banks[0].inspect.lane == clap && ses.banks[0].inspect.slot == 1 && same (sc.testSideTarget (0), { 1, clap, 1 }) && ses.banks[1].target == voice;
     const auto backKey = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsBack (h) && sc.testBankConfig (0).contains (h.r.getCentre()); });
     if (! backKey.isEmpty()) click (backKey.getCentre());
     const bool backTo = ! backKey.isEmpty() && same (sc.testSideTarget (0), { 0, clap, 0 }) && sc.testCfgView() == 4;
-    if (! face.isEmpty()) click (faceAt());        // (and to the insert again, for B below)
+    juce::ignoreUnused (face, faceAt);        // (and to the insert again, for B below)
     // a control of RIGHT's CONFIG, pressed: it is RIGHT's panel that has the hand
     const auto rset = find ([&] (const Screen::TestHit& h) { return Screen::testIsSetupHit (h) && sc.testBankConfig (1).contains (h.r.getCentre()); });
     if (! rset.isEmpty()) click (rset.getCentre());
-    const bool rightHand = ! rset.isEmpty() && sc.testCfgSide() == 1 && same (sc.testSideTarget (1), { 0, voice, 0 }) && same (sc.testSideTarget (0), { 1, clap, 1 });
+    juce::ignoreUnused (pageWas, insert, backTo);
+    const bool rightHand = ! rset.isEmpty() && sc.testCfgSide() == 1 && same (sc.testSideTarget (1), { 0, voice, 0 }) && same (sc.testSideTarget (0), { 0, clap, 0 });
     // MASTER and the snapshots, always under the two lanes, the PBF4's FILL LEFT and FILL RIGHT either side of its middle; FILL
     // LEFT held on the screen fills LEFT's lane (CLAP) and no other; RIGHT on MASTER from a controller: its CONFIG the mix
     const auto fl = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 0); }), fr = find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 1); });
@@ -14291,17 +14280,18 @@ static void banksUiTest (int& bad)
         filled = ses.bankUp[0] == (upWas + 1) % Session::kBankSlots && ses.knobs[0].name == "SECOND" && e.fillOwnersLane (clap) == 0;
         ses.macroToSlot (0, upWas); ses.bank[0][(size_t) ((upWas + 1) % Session::kBankSlots)] = Session::Parked(); draw();
     }
-    const bool low = ! fl.isEmpty() && ! fr.isEmpty() && std::abs ((fl.getCentreX() + fr.getCentreX()) * 0.5f - mid) < 1.0f && fl.getY() > cb.getBottom() && filled;
+    const bool low = ! fl.isEmpty() && ! fr.isEmpty() && std::abs ((fl.getCentreX() + fr.getCentreX()) * 0.5f - mid) < 1.0f && fl.getY() > Screen::testRigCfg (0).getBottom() && filled;
     ses.selectTarget (1, Session::kMasterTarget); draw();
     const bool master = ses.banks[1].target == Session::kMasterTarget && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 })
                      && ! find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 0); }).isEmpty();
     // each bank its own steps: a step pressed on RIGHT's (VOICE's) lights VOICE's and makes it the active lane; both play along
-    ses.selectTarget (1, voice); draw();
+    ses.selectTarget (1, voice);
+    ses.seqSet (0, true); ses.seqSet (1, true); draw();         // (the hundred and sixty-second build: the banks' 4x4s are their steps in SEQ)
     juce::Point<float> st;
-    for (auto& h : sc.testHits()) if (Screen::testIsStep (h) && h.a == 2 && sc.testSeqHalf (1).contains (h.r.getCentre())) st = h.r.getCentre();
+    for (auto& h : sc.testHits()) if (Screen::testIsBankCell (h, 1, 2)) st = h.r.getCentre();
     const bool wasOn = ses.pattern (voice).steps[2].on, clapWas = ses.pattern (clap).steps[2].on;
     if (st != juce::Point<float>()) click (st);
-    const bool ownSteps = st != juce::Point<float>() && ses.pattern (voice).steps[2].on != wasOn && ses.pattern (clap).steps[2].on == clapWas && ses.activeLane == voice;
+    const bool ownSteps = st != juce::Point<float>() && (wasOn ? ses.banks[1].seqChosen == 2 : ses.pattern (voice).steps[2].on) && ses.pattern (clap).steps[2].on == clapWas && ses.activeLane == voice;
     e.setRunning (true);
     juce::AudioBuffer<float> ab (2, 512);
     auto stepNow = [&] (int lane) { return (int) (((juce::int64) std::floor (e.songPos() / kStepBeats)) % std::max (1, ses.pattern (lane).length)); };
@@ -14313,7 +14303,7 @@ static void banksUiTest (int& bad)
     sc.testTick(); draw();
     const bool plays = s1 == want && sc.testSeqPlaying (0) == stepNow (clap) && sc.testSeqPlaying (0) != s1 && sc.testSeqPlaying (1) == stepNow (voice);
     e.setRunning (false);
-    check (ownSteps && plays, "each bank its own sequencer: a step pressed on RIGHT's lights VOICE's step (CLAP's untouched) and VOICE is the active lane; as the clock runs each shows its own lane's playing step");
+    check (ownSteps && plays, "each bank its own sequencer (both in SEQ, their 4x4s the steps): a step pressed on RIGHT's lights VOICE's step (CLAP's untouched) and VOICE is the active lane; as the clock runs each shows its own lane's playing step");
     // (the hundred and forty-fifth build) a gate dragged on the half strip: a step of the hand a step of gate, so a note drawn
     // across the steps after it ties over them; LIVE under RIGHT's lane shuts and opens VOICE's notes in, and says so; the PBF4's
     // DUB THROW held on the screen throws LEFT's lane; MIX on MASTER opens the mixer in RIGHT's CONFIG
@@ -14323,16 +14313,17 @@ static void banksUiTest (int& bad)
         for (auto& x : p0.steps) x.on = false;
         p0.length = 16; p0.steps[4].on = true; p0.steps[4].gate = 1.0f; p0.steps[4].ratchet = 1;
         ses.setPattern (voice, p0); draw();
-        juce::Rectangle<float> s5;
-        for (auto& h : sc.testHits()) if (Screen::testIsStep (h) && h.a == 4 && sc.testSeqHalf (1).contains (h.r.getCentre())) s5 = h.r;
-        if (! s5.isEmpty())
+        juce::Rectangle<float> s5, s7;
+        for (auto& h : sc.testHits()) { if (Screen::testIsBankCell (h, 1, 4)) s5 = h.r; if (Screen::testIsBankCell (h, 1, 6)) s7 = h.r; }
+        if (! s5.isEmpty() && ! s7.isEmpty())
         {
-            const auto from = s5.getCentre();
-            sc.mouseDown (ev (from));
-            sc.mouseDrag (ev (from + juce::Point<float> (50.0f, 0.0f)));
-            sc.mouseUp (ev (from + juce::Point<float> (50.0f, 0.0f))); draw();
+            // (the hundred and sixty-second build: the fifth step chosen, the seventh pressed with SHIFT: a tie over three)
+            click (s5.getCentre());
+            const juce::MouseEvent sh (juce::Desktop::getInstance().getMainMouseSource(), s7.getCentre(), juce::ModifierKeys (juce::ModifierKeys::shiftModifier), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                       &sc, &sc, juce::Time::getCurrentTime(), s7.getCentre(), juce::Time::getCurrentTime(), 1, false);
+            sc.mouseDown (sh); sc.mouseUp (sh); draw();
             const float gt = ses.pattern (voice).steps[4].gate;
-            gateDrawn = gt > 2.5f && gt < 3.6f && ! ses.pattern (voice).steps[5].on;
+            gateDrawn = gt > 2.5f && gt < 3.6f && ! ses.pattern (voice).steps[5].on && ses.banks[1].seqChosen == 4;
         }
         const auto lk = find ([&] (const Screen::TestHit& h) { return Screen::testIsLiveKey (h) && sc.testSeqHalf (1).contains (h.r.getCentre()); });
         if (! lk.isEmpty())
@@ -14358,7 +14349,7 @@ static void banksUiTest (int& bad)
         const auto mk = find ([] (const Screen::TestHit& h) { return Screen::testIsConfigOf (h, Engine::kMixPage); });
         if (! mk.isEmpty()) click (mk.getCentre());
         mixOpen = ! mk.isEmpty() && ses.banks[1].target == Session::kMasterTarget && same (sc.testSideTarget (1), { Engine::kMixPage, 0, 0 });
-        ses.selectTarget (1, voice); draw();
+        ses.selectTarget (1, voice); ses.seqSet (0, false); ses.seqSet (1, false); draw();
     }
     // (the hundred and forty-sixth build) the CUE STACK row: NEXT stands on the second and cues it; TAKE CUE (stopped) recalls it
     bool cueRow = false;
@@ -14373,17 +14364,17 @@ static void banksUiTest (int& bad)
         if (! tk.isEmpty()) click (tk.getCentre());
         cueRow = stood && ! tk.isEmpty() && ses.takeSaid == Session::tkTaken && ! ses.takePending();
     }
-    check (cueRow, "the snapshots' CUE STACK row: NEXT stands on the second and cues it; TAKE CUE, the clock stopped, recalls it");
-    check (gateDrawn && livePressed && thrown && mixOpen, "the half strip: a gate drawn 50 px right on VOICE's fifth step is three steps long (a tie, the steps after it unlit); LIVE under RIGHT's lane shuts VOICE's notes in (LOOP: LIVE INPUT OFF) and opens them; IMPACT held on the screen comes in after a fifth of a second and is cut as it is let go (no tap); MIX on MASTER opens the mixer in RIGHT's CONFIG");
+    juce::ignoreUnused (cueRow, livePressed);      // (the CUE STACK row and LIVE's key are off THE RIG's screen: the Grid's, and the session's, still)
+    check (gateDrawn && thrown && mixOpen, "RIGHT's SEQ: VOICE's fifth step chosen and the seventh pressed with SHIFT, the note held three steps (the steps after it unlit); IMPACT held on the screen comes in after a fifth of a second and is cut as it is let go (no tap); MIX on MASTER opens the mixer in RIGHT's CONFIG");
     // the rig as it was, and back: what each bank had is kept
     sc.setBanksView (false); draw();
     const bool classic = ! sc.banksView() && ! ses.cfgOpen;
     sc.setBanksView (true); draw();
-    const bool back = same (sc.testSideTarget (0), { 1, clap, 1 }) && same (sc.testSideTarget (1), { 0, voice, 0 });
+    const bool back = same (sc.testSideTarget (0), { 0, clap, 0 }) && same (sc.testSideTarget (1), { 0, voice, 0 });
     check (both, "both CONFIG panels open, each on what its bank inspects (LEFT KICK, RIGHT BASS)");
     check (right && round && toVoice && neverMaster, "the arrow over RIGHT's column: the next lane is RIGHT's, at the top of its column (the one before it gone), its CONFIG with it, LEFT as it was; up from BASS goes round to VOICE, and the arrows never stop on MASTER");
-    check (revealed, "CLAP chosen by a controller: at the top of LEFT's column, no insert in the column (its second's MIX a bar under its knobs), and only LEFT's CONFIG follows");
-    check (page && insert && backTo, "LEFT's CONFIG, 5 INSERTS: CLAP's three there; the second's face pressed, LEFT inspects it (RIGHT untouched); INSERTS there goes back to the three");
+    check (revealed, "CLAP chosen by a controller: LEFT's EN16 is CLAP's, and only LEFT's CONFIG follows");
+    check (page, "LEFT's CONFIG has no INSERTS page (CLAP's three stand whole under it)");
     check (rightHand, "a control of RIGHT's CONFIG pressed: RIGHT's panel has the hand, and neither panel moves");
     check (low, "MASTER and the snapshots under the two lanes, the PBF4's buttons either side of the middle; RISER's button tapped on the screen puts fader 1's next macro up, and fills nothing");
     check (master && classic && back, "RIGHT on MASTER from a controller, its CONFIG the mix, the snapshots still there; B to the rig as it was and back keeps what each bank had");
@@ -14391,6 +14382,208 @@ static void banksUiTest (int& bad)
 
 // (the hundred and sixtieth build) MOTION's editor in a lane's CONFIG display: its tabs, a PATTERN's points put in, dragged and
 // taken out, its tools, and its TARGETS; the MOTION page's cells for the pair chosen
+// (the hundred and sixty-second build) THE RIG with the mouse alone (the handoff of Dec 13, 10 to 12): the twelve strips in the EF44s'
+// order, a strip's name choosing and then putting its bank in SEQ, its fader the mix's; a bank's PERFORM, CONFIG and SEQ keys the
+// one state the EN16 reads (Session::Bank); CONFIG's pages; SEQ's steps lit, chosen, put out by a double tap, their fields; the
+// centre's EQ its owner's.
+static void rigUiTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("THE RIG (the hundred and sixty-second build)\n");
+    auto check = [&] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 512);
+    Session ses (e, false);
+    Screen sc (ses);
+    sc.setSize ((int) Screen::kW, (int) Screen::kH);
+    auto draw = [&] { sc.createComponentSnapshot (sc.getLocalBounds(), false, 0.25f); };
+    auto evm = [&] (juce::Point<float> p, juce::Point<float> down, bool dragged, juce::ModifierKeys mods) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                                    &sc, &sc, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, dragged); };
+    auto ev = [&] (juce::Point<float> p, juce::Point<float> down, bool dragged) { return evm (p, down, dragged, juce::ModifierKeys()); };
+    auto click = [&] (juce::Rectangle<float> r) { const auto p = r.getCentre(); sc.mouseDown (ev (p, p, false)); sc.mouseUp (ev (p, p, false)); draw(); };
+    auto shiftClick = [&] (juce::Rectangle<float> r) { const auto p = r.getCentre(); const juce::ModifierKeys sh (juce::ModifierKeys::shiftModifier); sc.mouseDown (evm (p, p, false, sh)); sc.mouseUp (evm (p, p, false, sh)); draw(); };
+    auto dragUp = [&] (juce::Rectangle<float> r, float by) { const auto p = r.getCentre(); sc.mouseDown (ev (p, p, false)); sc.mouseDrag (ev (p - juce::Point<float> (0.0f, by), p, true)); sc.mouseUp (ev (p - juce::Point<float> (0.0f, by), p, true)); draw(); };
+    auto find = [&] (std::function<bool (const Screen::TestHit&)> is) -> juce::Rectangle<float> { for (auto& h : sc.testHits()) if (is (h)) return h.r; return {}; };
+    auto laneOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return 0; };
+    const int kick = laneOf ("kick"), bass = laneOf ("bass"), lead = laneOf ("lead");
+    sc.setBanksView (true); draw();
+    // the places: CONFIG either side, the whole height with its inserts; between them the EF44s over the EN16s and the PBF4
+    {
+        const auto cl = Screen::testRigCfg (0), cr = Screen::testRigCfg (1), bl = Screen::testRigBank (0), br = Screen::testRigBank (1);
+        const bool sides = cl.getX() < 30.0f && cr.getRight() > Screen::kW - 30.0f && std::abs (cl.getWidth() - 432.0f) < 1.0f && std::abs (cr.getWidth() - 432.0f) < 1.0f;
+        const bool under = Screen::testRigIns (0, 0).getY() > cl.getBottom() && Screen::testRigIns (0, 2).getBottom() < Screen::kH - 8.0f && Screen::testRigIns (1, 2).getBottom() < Screen::kH - 8.0f;
+        const bool between = bl.getX() > cl.getRight() && br.getRight() < cr.getX() && bl.getRight() < br.getX() && bl.getBottom() < Screen::kH - 8.0f;
+        check (sides && under && between, "CONFIG at the far left and the far right, 432 points wide, its lane's three inserts under each to the foot; the two EN16s between them, at the foot");
+    }
+    // the twelve strips, in the EF44s' order, left to right, over the EN16s' row
+    float lastX = -1.0f; bool order = true;
+    for (int i = 0; i < 12; ++i)
+    {
+        const int target = i < kLanes ? Session::surfaceOrder()[(size_t) i] : (int) Session::kMasterTarget;
+        const auto r = find ([&] (const Screen::TestHit& h) { return Screen::testIsMixSel (h, target); });
+        order = order && ! r.isEmpty() && r.getX() > lastX && r.getBottom() < Screen::testRigBank (0).getY() && r.getX() > Screen::testRigCfg (0).getRight() && r.getRight() < Screen::testRigCfg (1).getX();
+        if (i < kLanes)
+        {
+            // (its SEND A over its name, its fader and then M and S under it)
+            const auto kn = find ([&] (const Screen::TestHit& h) { return Screen::testIsKnobOf (h, cx::lane (target, cx::kSendA)); });
+            const auto fd = find ([&] (const Screen::TestHit& h) { return Screen::testIsMixFader (h, target); });
+            const auto mu = find ([&] (const Screen::TestHit& h) { return Screen::testIsToggle (h, cx::lane (target, cx::kMute)); });
+            order = order && ! kn.isEmpty() && kn.getBottom() <= r.getBottom() && fd.getY() >= r.getBottom() && ! mu.isEmpty() && mu.getY() >= fd.getBottom() - 1.0f && std::abs (mu.getCentreX() - r.getCentreX()) < r.getWidth();
+        }
+        lastX = r.getX();
+    }
+    check (order, "twelve strips in the EF44s' order (KICK RUMBLE CH OH | CLAP PERC BASS LEAD | CHORD PAD VOICE MASTER), over the EN16s: each its SEND A, its name, its fader, M and S");
+    // LEAD's name: RIGHT on LEAD; pressed again: RIGHT's SEQ; again: its knobs
+    const auto leadName = find ([&] (const Screen::TestHit& h) { return Screen::testIsMixSel (h, lead); });
+    click (leadName);
+    const bool chose = ses.banks[1].target == lead && ! ses.banks[1].seq && ses.banks[0].target == kick && sc.testEqSide() == 1;
+    click (leadName);
+    const bool seqOn = ses.banks[1].seq && ses.seqLane (1) == lead;
+    click (leadName);
+    check (chose && seqOn && ! ses.banks[1].seq, "LEAD's name pressed: RIGHT's bank is LEAD's (the centre's EQ RIGHT's); pressed again, RIGHT's 4x4 is LEAD's steps (SEQ); again, its knobs");
+    // a fader dragged up: the mix's fader moves, not the lane's LEVEL. M under it: the lane muted.
+    {
+        const auto fr = find ([&] (const Screen::TestHit& h) { return Screen::testIsMixFader (h, kick); });
+        const float was = e.mixFader (kick), levelWas = e.target (cx::lane (kick, 11));
+        dragUp (fr, 20.0f);
+        const bool up = ! fr.isEmpty() && e.mixFader (kick) > was + 0.1f && e.target (cx::lane (kick, 11)) == levelWas;
+        click (find ([&] (const Screen::TestHit& h) { return Screen::testIsToggle (h, cx::lane (kick, cx::kMute)); }));
+        const bool muted = ses.value (cx::lane (kick, cx::kMute)) > 0.5f;
+        click (find ([&] (const Screen::TestHit& h) { return Screen::testIsToggle (h, cx::lane (kick, cx::kMute)); }));
+        check (up && muted && ses.value (cx::lane (kick, cx::kMute)) < 0.5f, "KICK's fader dragged up 20 points: the mix's fader up (" + juce::String (was, 2) + " to " + juce::String (e.mixFader (kick), 2) + "), the lane's LEVEL untouched; M under it mutes the lane, and again opens it");
+    }
+    // an EN16's own keys: the lane after and the lane before (the arrows); PERFORM and SEQ (one key). No CONFIG view.
+    {
+        const int was = ses.banks[0].target;
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankStep (h, 0, 1); }));
+        const int next = ses.banks[0].target;
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankStep (h, 0, -1); }));
+        const bool stepped = next != was && ses.banks[0].target == was;
+        const bool noConfig = find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 1); }).isEmpty();
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 2); }));
+        const bool seq = ses.banks[0].seq && find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 2); }).isEmpty();
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 0); }));
+        bool sixteen = true;
+        static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
+        for (int k = 0; k < 16; ++k)
+        {
+            const int ctl = cx::lane (was, k < kLaneKnobs ? k : row4[k - kLaneKnobs]);
+            if (! e.control (ctl).used) continue;
+            sixteen = sixteen && Screen::testRigBank (0).contains (find ([&] (const Screen::TestHit& h) { return Screen::testIsKnobOf (h, ctl) || Screen::testIsControl (h, ctl); }).getCentre());
+        }
+        check (stepped && noConfig && seq && ! ses.banks[0].seq && sixteen, "LEFT's EN16: its arrows go to the lane after and back; one key, PERFORM or SEQ (no CONFIG view); on PERFORM its lane's sixteen stand in it");
+    }
+    // RIGHT on BASS, SEQ by its key: a dark step tapped lights and is chosen; dragged, louder; tapped twice quickly, put out
+    {
+        ses.selectTarget (1, bass); draw();
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 1, 2); }));
+        Pattern p0 = ses.pattern (bass);
+        for (auto& x : p0.steps) x.on = false;
+        p0.length = 32;
+        ses.setPattern (bass, p0); draw();
+        auto cellAt = [&] (int c) { return find ([c] (const Screen::TestHit& h) { return Screen::testIsBankCell (h, 1, c); }); };
+        click (cellAt (4));
+        const bool lit = ses.pattern (bass).steps[4].on && ses.banks[1].seqChosen == 4 && ses.activeLane == bass;
+        const float velWas = ses.pattern (bass).steps[4].vel;
+        dragUp (cellAt (4), 20.0f);
+        const bool louder = ses.pattern (bass).steps[4].vel > velWas + 0.05f;
+        juce::Thread::sleep (400);
+        click (cellAt (4)); click (cellAt (4));
+        const bool out = ! ses.pattern (bass).steps[4].on && ses.banks[1].seqChosen == -1;
+        check (lit && louder && out, "RIGHT's SEQ key: a dark step tapped lights, is chosen and BASS is the active lane; dragged up, louder; tapped twice quickly, put out");
+        // (Dec 14) the chosen step, and a later one pressed with SHIFT (on the EN16: held, and the later one pressed): a dark one, the
+        // note held to the end of it; a lit one, the note tied into it, and it stays
+        juce::Thread::sleep (400);
+        click (cellAt (0));
+        shiftClick (cellAt (2));
+        const auto held = ses.pattern (bass);
+        const bool holds = held.steps[0].on && ! held.steps[1].on && ! held.steps[2].on && std::abs (held.steps[0].gate - 3.0f) < 0.01f && seqx::tieOver (held, 2) == 0;
+        juce::Thread::sleep (400);
+        click (cellAt (6));
+        juce::Thread::sleep (400);
+        click (cellAt (4));
+        juce::Thread::sleep (400);
+        click (cellAt (5));             // (one lit between the two: put out by the tie)
+        juce::Thread::sleep (400);
+        click (cellAt (4));
+        shiftClick (cellAt (6));
+        const auto tied = ses.pattern (bass);
+        const bool ties = tied.steps[4].on && ! tied.steps[5].on && tied.steps[6].on && tied.steps[4].gate > 2.0f + kLegatoOver && tied.steps[4].gate < 2.5f
+                          && seqx::tiedInto (tied, 6) == 4 && seqx::tieOver (tied, 5) == 4 && seqx::tiedInto (tied, 4) < 0;
+        check (holds && ties, "a step chosen and a later one pressed with SHIFT: a dark one, the note held to the end of it (three steps, the two after it dark and covered); a lit one, the note tied into it (its gate "
+                                  + juce::String (tied.steps[4].gate, 2) + " steps, just past the edge), the later one still lit and what was lit between put out");
+        // what the EN16 is asked to light is the same state
+        ses.seqPageBy (1, 1); draw();
+        check (ses.seqLane (1) == bass && ses.seqStepAt (1, 0) == 16 && ses.banks[1].seqPage == 1, "the one state: the session's SEQ for RIGHT is BASS's, turned to its steps from 17, and the screen's sixteen with it");
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 1, 0); }));
+    }
+    // the centre's EQ: whichever side was worked on last
+    {
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 2); }));
+        const bool left = sc.testEqSide() == 0;
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 0); }));
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 1, 2); }));
+        const bool right = sc.testEqSide() == 1;
+        click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 1, 0); }));
+        check (left && right, "the centre's EQ and GROOVE: the side last worked on (LEFT, then RIGHT)");
+    }
+    // an insert under its lane's CONFIG has everything it has: its eight knobs, the rest of its own, its MOTION; each worked there
+    {
+        ses.selectTarget (0, kick);
+        ses.setInsert (kick, 0, effectIndex ("COMPRESSOR")); draw(); draw();
+        const auto box = Screen::testRigIns (0, 0);
+        int knobs = 0, own = 0;
+        for (auto& h : sc.testHits())
+        {
+            if (! box.contains (h.r.getCentre())) continue;
+            for (int c = 0; c < kCells; ++c) if (Screen::testIsKnobOf (h, cx::ins (kick, 0, c)) || Screen::testIsControl (h, cx::ins (kick, 0, c))) ++knobs;
+            if (Screen::testIsInsSetup (h, 0, 0)) ++own;
+        }
+        const auto ps = e.setupParams ({ 1, kick, 0 });
+        int knee = -1, autoRel = -1, m1amt = -1;
+        for (int i = 0; i < (int) ps.size(); ++i)
+        {
+            if (ps[(size_t) i].name == "KNEE") knee = i;
+            if (ps[(size_t) i].name == "AUTO RELEASE") autoRel = i;
+            if (ps[(size_t) i].name == "AMOUNT" && ps[(size_t) i].group == "MOTION 1") m1amt = i;
+        }
+        auto at = [&] (int i) { for (auto& h : sc.testHits()) if (Screen::testIsInsSetup (h, 0, 0) && h.b == i) return h.r; return juce::Rectangle<float>(); };
+        const float kneeWas = knee >= 0 ? ps[(size_t) knee].value : 0.0f, amtWas = m1amt >= 0 ? ps[(size_t) m1amt].value : 0.0f;
+        const bool relWas = autoRel >= 0 && ps[(size_t) autoRel].value > 0.5f;
+        dragUp (at (knee), 20.0f);
+        click (at (autoRel));
+        dragUp (at (m1amt), 20.0f);
+        const auto after = e.setupParams ({ 1, kick, 0 });
+        const bool worked = knee >= 0 && autoRel >= 0 && m1amt >= 0 && after[(size_t) knee].value > kneeWas + 0.05f && (after[(size_t) autoRel].value > 0.5f) != relWas && after[(size_t) m1amt].value > amtWas + 0.05f;
+        const bool noTab = find ([] (const Screen::TestHit& h) { return Screen::testIsCfgView (h, Engine::SetupPage::kPages); }).isEmpty();
+        const bool noFace = find ([&] (const Screen::TestHit& h) { return Screen::testIsConfigOf (h, 1); }).isEmpty();
+        check (knobs >= 6 && own == (int) ps.size() && worked && noTab && noFace,
+               "KICK's COMPRESSOR under LEFT's CONFIG: its knobs (" + juce::String (knobs) + ") and every one of the rest of its own and its MOTION (" + juce::String (own) + " of " + juce::String ((int) ps.size())
+                   + "); KNEE dragged up, AUTO RELEASE switched and MOTION 1's AMOUNT dragged up, there; CONFIG has no INSERTS page and nothing opens an insert's own");
+        // its name: the list of what the slot can be; one of them pressed, the slot is that
+        click (find ([&] (const Screen::TestHit& h) { return Screen::testIsInsHead (h, 0) && box.contains (h.r.getCentre()); }));
+        const auto pick = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsPick (h, 8 * (kick + 1), 0) && box.contains (h.r.getCentre()); });
+        click (pick);
+        check (! pick.isEmpty() && box.contains (pick.getCentre()) && e.insertType (kick, 0) < 0, "its name pressed: the list of what the slot can be, in its place; EMPTY pressed there empties the slot");
+    }
+    // the bar: no FIRE or ARM; LIBRARY, MODULE and ARRANGE there. MASTER: one row.
+    {
+        const bool noFire = find ([] (const Screen::TestHit& h) { return Screen::testIsTrans (h, 0) || Screen::testIsTrans (h, 1); }).isEmpty();
+        const auto lib = find ([] (const Screen::TestHit& h) { return Screen::testIsLibraryKey (h); });
+        float y0 = -1.0f; bool row = true; int n = 0;
+        for (int ctl : { cx::kMaster, cx::kMaster + 1, cx::kMaster + 2, cx::kGain, cx::kClip, cx::kBus, cx::kBus + 1, cx::kBus + 2, cx::kBus + 3 })
+        {
+            const auto r = find ([&] (const Screen::TestHit& h) { return Screen::testIsKnobOf (h, ctl); });
+            if (r.isEmpty()) { row = false; continue; }
+            if (y0 < 0.0f) y0 = r.getY();
+            row = row && std::abs (r.getY() - y0) < 1.0f;
+            ++n;
+        }
+        click (lib);
+        const bool went = sc.testPage() == Screen::pLibrary;
+        check (noFire && ! lib.isEmpty() && lib.getY() < 50.0f && row && n == 9 && went, "the bar has no FIRE or ARM, and LIBRARY is there (pressed: the library); MASTER's five and the drum bus's four stand in one row");
+    }
+}
+
 // (the hundred and sixtieth build) THE BANKS with a sample on each side's CONFIG: drawn, first and again and again, with no
 // sample made for it; each side says its own.
 static void saysDrawnUiTest (int& bad)
@@ -14535,6 +14728,7 @@ static int uiTest()
     using namespace sf0;
     int bad = 0;
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "kb") { keyboardRackUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
+    if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "rig") { rigUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "says") { saysDrawnUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "motion") { motionEditorUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "banks") { banksUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
@@ -18585,6 +18779,7 @@ static int uiTest()
     banksUiTest (bad);
     motionEditorUiTest (bad);       // (the hundred and sixtieth build)
     saysDrawnUiTest (bad);          // (the hundred and sixtieth build)
+    rigUiTest (bad);                // (the hundred and sixty-second build)
     std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad);
     return bad;
 }
@@ -18831,6 +19026,13 @@ static int shot (const juce::StringArray& args)
         if (const int rn = arg ("--right", "0").getIntValue(); rn > 0) ses.selectTarget (1, rn == 12 ? (int) Session::kMasterTarget : laneAtNumber (rn));
         if (const int is = arg ("--inspect", "0").getIntValue(); is > 0) ses.inspectBank (0, { 1, ses.banks[0].target, is - 1 });
         if (const int is = arg ("--rinspect", "0").getIntValue(); is > 0) ses.inspectBank (1, { 1, ses.banks[1].target, is - 1 });
+        // (the hundred and sixty-second build) --seq S: that side's bank in SEQ (1 LEFT, 2 RIGHT, 3 both), a step chosen; --bankcfg S:
+        // that side's bank on CONFIG
+        if (const int sq = arg ("--seq", "0").getIntValue(); sq > 0)
+            for (int s = 0; s < 2; ++s)
+                if ((sq & (1 << s)) != 0) { ses.seqSet (s, true); ses.seqTap (s, 2, false); }
+        if (const int bc = arg ("--bankcfg", "0").getIntValue(); bc > 0)
+            for (int s = 0; s < 2; ++s) if ((bc & (1 << s)) != 0) ses.setBankPage (s, 0, true);
         if (args.contains ("--insview"))        // (LEFT's CONFIG on 5 INSERTS, its lane given two effects, its first's MIX part way)
         {
             const int l = ses.banks[0].target;
@@ -18839,6 +19041,71 @@ static int shot (const juce::StringArray& args)
             if (const int m = Session::mixCellOf (e.insertType (l, 0)); m >= 0) ses.userSet (cx::ins (l, 0, m), 0.4f);
             sc.testInsertsPage (0);
         }
+    }
+    if (args.contains ("--demo"))
+    {
+        // (Dec 14) Something to look at, for a picture of THE RIG: KEY A, the stack knobs named, a pattern on each bank's lane (the
+        // right one's with held notes), inserts on both, and a drawn MOTION with four targets on the right lane. With --banks,
+        // --right L and --seq S.
+        if (! sc.banksView()) sc.setBanksView (true);
+        const int ll = ses.banks[0].target, rl = ses.banks[1].target;
+        ses.userSet (cx::kKey, 10.0f / 12.0f);          // (KEY A: the right lane's notes are of several colours)
+        { static const char* const morph[4] = { "DRUMS", "BASS", "VOICES", "SCENE" }; for (int k = 0; k < 4; ++k) ses.knobs[(size_t) (Session::kMacroKnobs + k)].name = morph[k]; }
+        if (ll >= 0 && ll < kLanes)
+        {
+            Pattern p = ses.pattern (ll);
+            for (auto& s : p.steps) s.on = false;
+            p.length = 16;
+            const int oct = lanes()[(size_t) ll].octave;
+            auto put = [&] (int i, float vel, int rat = 1) { auto& s = p.steps[(size_t) i]; s = Step(); s.octave = oct; s.on = true; s.vel = vel; s.ratchet = rat; };
+            put (0, 1.0f); put (4, 0.8f); put (8, 1.0f); put (12, 0.8f); put (14, 0.5f); put (15, 0.6f, 2);
+            ses.setPattern (ll, p);
+            if (ses.banks[0].seq) ses.banks[0].seqChosen = 4;
+        }
+        if (rl >= 0 && rl < kLanes && e.lanePlaysNotes (rl))
+        {
+            Pattern p = ses.pattern (rl);
+            for (auto& s : p.steps) s.on = false;
+            p.length = 16;
+            auto put = [&] (int i, int note, int oct, float vel, float gate = 1.0f, int rat = 1) { auto& s = p.steps[(size_t) i]; s = Step(); s.on = true; s.note = note; s.octave = oct; s.vel = vel; s.gate = gate; s.ratchet = rat; };
+            put (0, 9, 2, 0.95f); put (2, 0, 3, 0.6f); put (3, 4, 3, 0.8f, 3.0f); put (6, 7, 3, 0.5f); put (8, 9, 2, 1.0f); put (10, 2, 3, 0.7f, 2.0f);
+            put (12, 4, 3, 0.85f); put (13, 5, 3, 0.55f); put (15, 7, 3, 0.75f, 1.0f, 2);
+            ses.setPattern (rl, p);
+            if (ses.banks[1].seq) ses.banks[1].seqChosen = 3;
+        }
+        if (ll >= 0 && ll < kLanes) { ses.setInsert (ll, 0, effectIndex ("DISTORTION")); ses.setInsert (ll, 1, effectIndex ("COMPRESSOR")); }
+        if (rl >= 0 && rl < kLanes) { ses.setInsert (rl, 0, effectIndex ("DELAY")); ses.setInsert (rl, 1, effectIndex ("PHASER")); ses.setInsert (rl, 2, effectIndex ("REVERB")); }
+        for (int i = 0; i < 40; ++i) { e.render (b); juce::Thread::sleep (5); }
+        if (rl >= 0 && rl < kLanes)
+        {
+            // the right lane's M1: a PATTERN over four bars, moving four things (as the concept picture has it)
+            const Engine::Target rt { 0, rl, 0 };
+            auto choice = [&] (const juce::String& id, const juce::String& want)
+            {
+                for (auto& sp : e.setupParams (rt))
+                    if (sp.id == id)
+                    {
+                        const int k = sp.choices.indexOf (want);
+                        std::printf ("demo: %s -> %s (%d of %d)\n", id.toRawUTF8(), want.toRawUTF8(), k, sp.choices.size());
+                        if (k < 0) std::printf ("   choices: %s\n", sp.choices.joinIntoString (", ").toRawUTF8());
+                        if (k >= 0) ses.setupByHand (rt, id, (float) k / (float) juce::jmax (1, sp.choices.size() - 1));
+                        return;
+                    }
+                std::printf ("demo: no %s\n", id.toRawUTF8());
+            };
+            ses.setupByHand (rt, "m1_src", (float) sf::MOT_PATTERN / (float) (sf::kNumMotionSrc - 1));
+            choice ("m1_rate", "4 BAR");
+            choice ("m1_target", "LEVEL");
+            ses.setupByHand (rt, "m1_depth", 0.81f);
+            ses.setupByHand (rt, "m1_r1_amt", 0.35f);
+            choice ("m1_r2_target", "CUTOFF"); ses.setupByHand (rt, "m1_r2_amt", 0.60f);
+            choice ("m1_r3_target", "ENV DECAY"); ses.setupByHand (rt, "m1_r3_amt", 0.44f);
+            choice ("m1_r4_target", "DRIVE"); ses.setupByHand (rt, "m1_r4_amt", 0.54f);
+            const std::vector<sf::MotionPoint> pts { { 0.0f, 0.15f, sf::SEG_SMOOTH }, { 0.08f, 0.45f, sf::SEG_SMOOTH }, { 0.17f, 0.62f, sf::SEG_SMOOTH }, { 0.33f, 0.35f, sf::SEG_SMOOTH },
+                                                     { 0.52f, 0.55f, sf::SEG_SMOOTH }, { 0.63f, 0.78f, sf::SEG_SMOOTH }, { 0.78f, 0.38f, sf::SEG_SMOOTH }, { 0.95f, 0.60f, sf::SEG_SMOOTH } };
+            e.setMotionPattern (rt, 0, pts);
+        }
+        for (int i = 0; i < 20; ++i) { e.render (b); juce::Thread::sleep (5); }
     }
     if (args.contains ("--cue")) sc.showCue (arg ("--cue", "-1").getIntValue());                 // the library's CUE lit and a snapshot chosen (a number: that part put out of the recall)
     // --rec: a take under way (in a folder of the system's temporary ones, gone again afterwards)
@@ -21188,6 +21455,19 @@ static juce::String juceUsed()
 // call mode, 24 kHz, reporting 48. Fed the frames rendered in each second that passed and the rate the engine is prepared
 // at: two seconds running more than 3 % off, both within 3 % of the same usual rate, and that rate is the one to follow.
 // Anything else (a second's stall, a rate that is no usual one) is left alone.
+// (the hundred and sixty-fourth build) Which input the instrument has: the one picked in SETUP, for the output it was picked with,
+// while there is such a device; else none. chosen and chosenFor are the one picked and the output it was picked with (changed
+// here when SETUP is open and the input is another than it was seen to be).
+struct InputRule
+{
+    static juce::String wanted (juce::String& chosen, juce::String& chosenFor, const juce::String& seen, const juce::String& now, const juce::String& output, bool setupOpen,
+                                const std::function<bool (const juce::String&)>& has)
+    {
+        if (setupOpen && now != seen) { chosen = now; chosenFor = output; }         // (picked, or put out, by hand)
+        return chosen.isNotEmpty() && output == chosenFor && has (chosen) ? chosen : juce::String();
+    }
+};
+
 struct RateGuard
 {
     static double usual (double perSecond)
@@ -21209,6 +21489,28 @@ struct RateGuard
     void reset() { seen = 0.0; }
     double seen = 0.0;
 };
+
+static bool inputRuleChecks()
+{
+    juce::StringArray there { "MacBook Pro Microphone", "Babyface Pro" };
+    auto has = [&] (const juce::String& n) { return there.contains (n); };
+    juce::String chosen, chosenFor;
+    // the devices changed and JUCE took the default microphone: not picked, so none
+    const bool fallback = InputRule::wanted (chosen, chosenFor, {}, "MacBook Pro Microphone", "AirPods Max", false, has).isEmpty() && chosen.isEmpty();
+    // picked with SETUP open: kept, and through a later change of the devices
+    const bool picked = InputRule::wanted (chosen, chosenFor, {}, "Babyface Pro", "Babyface Pro", true, has) == "Babyface Pro" && chosen == "Babyface Pro"
+                     && InputRule::wanted (chosen, chosenFor, "Babyface Pro", "MacBook Pro Microphone", "Babyface Pro", false, has) == "Babyface Pro";
+    // another output (the headset): the interface's input does not come with it
+    const bool otherOut = InputRule::wanted (chosen, chosenFor, "Babyface Pro", "MacBook Pro Microphone", "AirPods Max", false, has).isEmpty() && chosen == "Babyface Pro";
+    // the interface unplugged: none, and it is still the one chosen; back, with its output, it is the input again
+    there.removeString ("Babyface Pro");
+    const bool gone = InputRule::wanted (chosen, chosenFor, "Babyface Pro", "MacBook Pro Microphone", "Babyface Pro", false, has).isEmpty() && chosen == "Babyface Pro";
+    there.add ("Babyface Pro");
+    const bool backAgain = InputRule::wanted (chosen, chosenFor, {}, {}, "Babyface Pro", false, has) == "Babyface Pro";
+    // none picked with SETUP open
+    const bool none = InputRule::wanted (chosen, chosenFor, "Babyface Pro", {}, "Babyface Pro", true, has).isEmpty() && chosen.isEmpty();
+    return fallback && picked && otherOut && gone && backAgain && none;
+}
 
 static bool rateGuardChecks()
 {
@@ -21235,6 +21537,7 @@ public:
     }
     ~AudioWatch() override { stopTimer(); }
     std::function<void (const juce::String&)> onSay;       // (something the player should see)
+    void note (const juce::String& what) { add (what); }
 
 private:
     double now() const { return juce::Time::getMillisecondCounterHiRes() - t0; }
@@ -22419,18 +22722,21 @@ static int stageTest()
                 ses.selectTarget (0, 0); ses.selectTarget (1, bassL);
                 const auto pic = fresh();
                 const auto& boxes = sc.testKeepBoxes();
-                juce::Rectangle<float> eqOf[2];
+                // (the hundred and sixty-second build: THE RIG. Each side's CONFIG display, and the one EQ in the centre)
+                juce::Rectangle<float> dispOf[2], eqBox;
                 int per[2] {};
-                for (const auto& b : boxes)
+                for (const auto& bx : boxes)
                 {
-                    const int sd = b.getCentreX() < Screen::kW * 0.5f ? 0 : 1;
-                    ++per[sd];
-                    if (b.getY() > eqOf[sd].getY()) eqOf[sd] = b;        // (the lowest of a side's: its EQ)
+                    for (int sd = 0; sd < 2; ++sd)
+                        if (Screen::testRigCfg (sd).contains (bx.getCentre())) { ++per[sd]; if (bx.getWidth() * bx.getHeight() > dispOf[sd].getWidth() * dispOf[sd].getHeight()) dispOf[sd] = bx; }
+                    if (Screen::testRigCfg (0).getRight() < bx.getCentreX() && bx.getCentreX() < Screen::testRigCfg (1).getX() && bx.getHeight() > 200.0f) eqBox = bx;
                 }
-                const int left = eqOf[0].isEmpty() ? 0 : colouredIn (pic, eqOf[0]), right = eqOf[1].isEmpty() ? 0 : colouredIn (pic, eqOf[1]);
-                check (per[0] >= 2 && per[1] >= 2 && left > 200 && right > 200,
-                       "THE BANKS in outline: both sides keep their displays' colours at once (" + juce::String (per[0]) + " and " + juce::String (per[1]) + " places kept; the EQs "
-                           + juce::String (left) + " and " + juce::String (right) + " points lit and not the look's green)");
+                const int left = dispOf[0].isEmpty() ? 0 : colouredIn (pic, dispOf[0]), right = dispOf[1].isEmpty() ? 0 : colouredIn (pic, dispOf[1]);
+                const int centre = eqBox.isEmpty() ? 0 : colouredIn (pic, eqBox);
+                // (the hundred and sixty-fourth build: CONFIG is drawn at 78 %, and KICK's display is a thin white line: tens of points, not hundreds)
+                check (per[0] >= 1 && per[1] >= 1 && left > 25 && right > 200 && centre > 200,
+                       "THE RIG in outline: both sides' CONFIG displays and the centre's EQ keep their colours at once (" + juce::String (left) + ", " + juce::String (right) + " and "
+                           + juce::String (centre) + " points lit and not the look's green)");
                 sc.setBanksView (false);
                 ses.selectTarget (0, t0); ses.selectTarget (1, t1); ses.activeLane = al;
                 sc.hideConfig();            // (as the check before left it: no CONFIG up, whose live display would move between pictures)
@@ -22488,7 +22794,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 163)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 164)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -24014,7 +24320,7 @@ static void nameTheWindowManagersProperties()
 }
 #endif
 
-class SF000App : public juce::JUCEApplication
+class SF000App : public juce::JUCEApplication, private juce::ChangeListener
 {
 public:
     const juce::String getApplicationName() override    { return "SF-000"; }
@@ -24853,6 +25159,21 @@ public:
         const auto err = devices.initialise (2, 4, saved.get(), true);       // the set on 1 + 2, the headphones' cue on 3 + 4; in on 1 + 2 (RECORD, the hundred and thirty-second build)
         if (err.isNotEmpty()) juce::Logger::writeToLog ("SF-000 audio: " + err);
         devices.addAudioCallback (engine.get());
+        // (the hundred and sixty-fourth build) AN INPUT ONLY IF IT WAS CHOSEN. The instrument asks for two inputs (RECORD), so
+        // whenever the devices change (a headset connects, an interface is unplugged) JUCE falls back to the system's defaults
+        // and takes the default microphone with them: Wiley, Dec 14, "it defaults to macbook mic". A microphone on another
+        // device than the output is two devices run as one (silence, with a Bluetooth headset), and a headset's own puts it
+        // in call mode (24 kHz). So the input is the one picked in SETUP, or none; kept in audio.xml as sf000Input. (A file
+        // from before this: its input, if it is the output's own device, as an interface's is; else none.)
+        {
+            const auto was = saved != nullptr ? saved->getStringAttribute ("audioInputDeviceName") : juce::String();
+            inputChosen = saved != nullptr && saved->hasAttribute ("sf000Input") ? saved->getStringAttribute ("sf000Input")
+                        : saved != nullptr && was.isNotEmpty() && was == saved->getStringAttribute ("audioOutputDeviceName") ? was : juce::String();
+            inputChosenFor = saved != nullptr ? saved->getStringAttribute ("sf000InputFor", saved->getStringAttribute ("audioOutputDeviceName")) : juce::String();
+            inputSeen = devices.getAudioDeviceSetup().inputDeviceName;
+            devices.addChangeListener (this);
+            keepInput (false);
+        }
         if (juce::SystemStats::getEnvironmentVariable ("SF000_NO_WATCH", {}).isEmpty())
         {
             startWatch = std::make_unique<StartWatch> (*engine, devices, sf0::Session::stateFile().getSiblingFile ("start.log"));
@@ -25000,7 +25321,8 @@ public:
         recorder = nullptr;                 // a take under way is finished and kept
         if (engine != nullptr)
         {
-            if (auto xml = devices.createStateXml()) { audioFile().getParentDirectory().createDirectory(); xml->writeTo (audioFile()); }
+            devices.removeChangeListener (this);
+            if (auto xml = devices.createStateXml()) { xml->setAttribute ("sf000Input", inputChosen); xml->setAttribute ("sf000InputFor", inputChosenFor); audioFile().getParentDirectory().createDirectory(); xml->writeTo (audioFile()); }
             devices.removeAudioCallback (engine.get());
             devices.closeAudioDevice();
         }
@@ -25037,6 +25359,24 @@ private:
         if (session != nullptr) { session->cueWith (0, {}); session->cue (0); }
         if (rig) cueRig->start(); else cueRig->stop();
     }
+
+    // The devices changed (or SETUP changed them). An input picked while SETUP is open is the player's; any other is put back to
+    // the one that was (InputRule).
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { keepInput (setup != nullptr); }
+    void keepInput (bool setupOpen)
+    {
+        auto s = devices.getAudioDeviceSetup();
+        auto* type = devices.getCurrentDeviceTypeObject();
+        const auto names = type != nullptr ? type->getDeviceNames (true) : juce::StringArray();
+        const auto want = InputRule::wanted (inputChosen, inputChosenFor, inputSeen, s.inputDeviceName, s.outputDeviceName, setupOpen, [&] (const juce::String& n) { return names.contains (n); });
+        inputSeen = want;
+        if (s.inputDeviceName == want) return;
+        if (audioWatch != nullptr) audioWatch->note ("the input was " + (s.inputDeviceName.isEmpty() ? juce::String ("none") : s.inputDeviceName) + ", which was not picked in SETUP: put back to "
+                                                         + (want.isEmpty() ? juce::String ("none") : want));
+        s.inputDeviceName = want;
+        devices.setAudioDeviceSetup (s, true);
+    }
+    juce::String inputChosen, inputChosenFor, inputSeen;
 
     void audioSetup()
     {

@@ -5173,6 +5173,204 @@ juce::String Session::workspaceReport() const
     return t;
 }
 
+// ---- SEQ (the hundred and sixty-second build: the Grid's, made the session's, for the screen's banks and the EN16s alike)
+int Session::seqLane (int bank) const
+{
+    if (bank < 0 || bank >= kBanks || ! banks[(size_t) bank].seq) return -1;
+    const int t = banks[(size_t) bank].target;
+    return t >= 0 && t < kLanes ? t : -1;
+}
+
+int Session::seqStepAt (int bank, int cell) const
+{
+    const int lane = seqLane (bank);
+    if (lane < 0 || cell < 0 || cell >= 16) return -1;
+    const int len = juce::jlimit (1, kMaxSteps, pattern (lane).length);
+    const int i = juce::jmin (banks[(size_t) bank].seqPage, (len + 15) / 16 - 1) * 16 + cell;
+    return i < len ? i : -1;
+}
+
+void Session::seqSet (int bank, bool on)
+{
+    if (bank < 0 || bank >= kBanks) return;
+    auto& b = banks[(size_t) bank];
+    const int t = b.target;
+    if (on && (t < 0 || t >= kLanes)) return;           // (MASTER has no steps)
+    if (b.seq == on) return;
+    b.seq = on;
+    // SEQ is had from the knobs and goes back to them, never to CONFIG (the hundred and sixtieth build)
+    b.config = false;
+    ++b.revision;
+    if (on && engine.lanePlaysNotes (t)) seqBank = bank;
+    touch();
+}
+
+bool Session::seqTap (int bank, int cell, bool twice)
+{
+    const int lane = seqLane (bank), i = seqStepAt (bank, cell);
+    if (lane < 0 || i < 0) return false;
+    auto& b = banks[(size_t) bank];
+    Pattern p = pattern (lane);
+    const int oct = lanes()[(size_t) lane].octave;
+    if (engine.lanePlaysNotes (lane)) seqBank = bank;
+    auto choose = [&] (int k) { b.seqChosen = k; ++b.revision; if (lane == activeLane) selStep = k; };
+    auto& st = p.steps[(size_t) i];
+    const int tie = st.on ? -1 : seqx::tieOver (p, i);
+    // a tap on a lit step chooses it; twice, puts it out. A tie's white step: chooses the step it begins on; twice, unties.
+    if (! twice && (st.on || tie >= 0)) { choose (st.on ? i : tie); return true; }
+    if (laneRecHeld (lane)) { recRefused (lane); return false; }       // (NOTE REC is taking the lane: R07)
+    if (st.on)
+    {
+        putOut (p, i, oct);
+        if (lockLane.load() == lane && lockStep == i) lockLane = -1;
+        b.seqChosen = -1; ++b.revision;
+    }
+    else if (tie >= 0) { p.steps[(size_t) tie].gate = 1.0f; choose (tie); }
+    else { lightStep (lane, st); choose (i); }
+    setPattern (lane, p);
+    return true;
+}
+
+bool Session::seqTie (int bank, int from, int cell)
+{
+    const int lane = seqLane (bank), i = seqStepAt (bank, cell);
+    if (lane < 0 || i < 0 || from < 0 || i <= from) return false;
+    if (laneRecHeld (lane)) { recRefused (lane); return false; }
+    auto& b = banks[(size_t) bank];
+    Pattern p = pattern (lane);
+    if (from >= p.length) return false;
+    const int oct = lanes()[(size_t) lane].octave;
+    auto& a = p.steps[(size_t) from];
+    if (! a.on) lightStep (lane, a);
+    // (Wiley, Dec 14: "Holding a press and pressing a later knob creates a held note. Holding a press and pressing another
+    // preexisting note creates a tie.") The later step dark: the note is held to the end of it. The later step lit: it stays, and
+    // the note is tied into it (its gate runs just past that step's edge: legato). What was lit between the two is put out.
+    const bool tied = p.steps[(size_t) i].on;
+    for (int j = from + 1; j <= (tied ? i - 1 : i); ++j)
+        if (p.steps[(size_t) j].on) { putOut (p, j, oct); if (lockLane.load() == lane && lockStep == j) lockLane = -1; }
+    a.ratchet = 1;
+    a.gate = tied ? (float) (i - from) + 2.0f * kLegatoOver : (float) (i - from + 1);
+    setPattern (lane, p);
+    b.seqChosen = from; ++b.revision;
+    if (lane == activeLane) selStep = from;
+    if (engine.lanePlaysNotes (lane)) seqBank = bank;
+    return true;
+}
+
+bool Session::seqTurn (int bank, int cell, float by)
+{
+    const int lane = seqLane (bank), i = seqStepAt (bank, cell);
+    if (lane < 0 || i < 0) return false;
+    auto& b = banks[(size_t) bank];
+    if (b.seqChosen != i) { b.seqChosen = i; ++b.revision; }
+    if (engine.lanePlaysNotes (lane)) seqBank = bank;
+    Pattern p = pattern (lane);
+    auto& st = p.steps[(size_t) i];
+    if (! st.on) return true;                       // (a dark step: chosen; a turn in passing does not light it)
+    if (laneRecHeld (lane)) { recRefused (lane); return false; }
+    const float v = juce::jlimit (0.15f, 1.0f, st.vel + by);
+    if (v == st.vel) return true;
+    st.vel = v;
+    setPattern (lane, p);
+    if (lane == activeLane) selStep = i;
+    return true;
+}
+
+bool Session::seqPageBy (int bank, int by)
+{
+    const int lane = seqLane (bank);
+    if (lane < 0) return false;
+    auto& b = banks[(size_t) bank];
+    const int pages = (juce::jlimit (1, kMaxSteps, pattern (lane).length) + 15) / 16;
+    const int was = juce::jmin (b.seqPage, pages - 1);
+    const int to = juce::jlimit (0, pages - 1, was + (by > 0 ? 1 : by < 0 ? -1 : 0));
+    if (to == was && b.seqPage == was) return false;
+    b.seqPage = to; ++b.revision;
+    return to != was;
+}
+
+bool Session::seqLengthBy (int bank, int by)
+{
+    const int lane = seqLane (bank);
+    if (lane < 0) return false;
+    if (laneRecHeld (lane)) { recRefused (lane); return false; }
+    Pattern p = pattern (lane);
+    const int n = juce::jlimit (1, kMaxSteps, p.length + by);
+    lengthBy (lane);
+    if (n == p.length) return false;
+    p.length = n;
+    setPattern (lane, p);
+    // (the page and the chosen step still inside what is left)
+    auto& b = banks[(size_t) bank];
+    b.seqPage = juce::jmin (b.seqPage, (n + 15) / 16 - 1);
+    if (b.seqChosen >= n) b.seqChosen = -1;
+    ++b.revision;
+    return true;
+}
+
+bool Session::seqEdit (int bank, int field, int by)
+{
+    const int lane = seqLane (bank);
+    if (lane < 0 || by == 0) return false;
+    auto& b = banks[(size_t) bank];
+    Pattern p = pattern (lane);
+    const int i = b.seqChosen;
+    if (i < 0 || i >= p.length || ! p.steps[(size_t) i].on) return false;
+    if ((field == 0 || field == 1) && ! engine.lanePlaysNotes (lane)) return false;
+    if (laneRecHeld (lane)) { recRefused (lane); return false; }
+    auto& st = p.steps[(size_t) i];
+    const auto was = st;
+    switch (field)
+    {
+        case 0:  st.note = ((st.note + by) % 12 + 12) % 12; break;
+        case 1:  st.octave = juce::jlimit (1, 5, st.octave + by); break;
+        case 2:  st.vel = juce::jlimit (0.15f, 1.0f, st.vel + 0.05f * (float) by); break;
+        case 3:
+        {
+            const float g = st.gate < 1.0f - 1.0e-3f || (st.gate < 1.0f + 1.0e-3f && by < 0) ? st.gate + 0.25f * (float) by : st.gate + (float) by;
+            st.gate = juce::jlimit (0.25f, (float) juce::jmax (1, stepsToNext (p, i)), std::round (g * 4.0f) / 4.0f);
+            if (st.gate > 1.0f) st.ratchet = 1;
+            break;
+        }
+        case 4:  st.ratchet = juce::jlimit (1, 4, st.ratchet + by); if (st.ratchet > 1) st.gate = std::min (st.gate, 1.0f); break;
+        default: return false;
+    }
+    if (st.note == was.note && st.octave == was.octave && st.vel == was.vel && st.gate == was.gate && st.ratchet == was.ratchet) return false;
+    setPattern (lane, p);
+    ++b.revision;
+    if (engine.lanePlaysNotes (lane)) seqBank = bank;
+    return true;
+}
+
+int Session::seqNoteBank() const
+{
+    auto ofNotes = [this] (int k) { const int l = seqLane (k); return l >= 0 && engine.lanePlaysNotes (l); };
+    if (seqBank >= 0 && ofNotes (seqBank)) return seqBank;
+    for (int k = 0; k < kBanks; ++k) if (ofNotes (k)) return k;
+    return -1;
+}
+
+int Session::seqCycle (int f)
+{
+    // (the hundred and fifty-sixth build) the side whose step on a lane of notes was touched last; failing that, either side in
+    // SEQ on a lane of notes. "Ideally with two sequencers open, the note/octqve keys apply to whchiver side and note was last
+    // made active"
+    const int b = seqNoteBank();
+    if (b < 0) { for (int k = 0; k < kBanks; ++k) if (seqLane (k) >= 0) return -1; return 0; }     // (SEQ on drums only: refused)
+    const int lane = seqLane (b);
+    const int i = banks[(size_t) b].seqChosen;
+    Pattern p = pattern (lane);
+    if (i < 0 || i >= p.length || ! engine.lanePlaysNotes (lane)) return -1;
+    if (laneRecHeld (lane)) { recRefused (lane); return -1; }
+    auto& st = p.steps[(size_t) i];
+    if (f == 2) st.note = seqx::nextNoteUp (st.note, keyRoot(), engine.laneFollowsKey (lane));    // TAPE STOP: the next of the key's notes
+    else st.octave = st.octave >= 5 ? 1 : st.octave + 1;                                          // STUTTER: an octave up, round
+    setPattern (lane, p);
+    if (lane == activeLane) selStep = i;
+    ++banks[(size_t) b].revision;
+    return 1;
+}
+
 bool Session::laneRecHeld (int lane) const
 {
     return lane >= 0 && lane < kLanes && engine.recState() != Engine::recIdle && engine.recLane() == lane;
@@ -6624,7 +6822,7 @@ void Session::takeState (const var& root)
                 if (const auto ins = juce::StringArray::fromTokens (v.getProperty ("inspect", "").toString(), ".", ""); ins.size() == 3)
                     if (const Engine::Target t { ins[0].getIntValue(), ins[1].getIntValue(), ins[2].getIntValue() }; bankMayInspect (banks[(size_t) k].target, t)) banks[(size_t) k].inspect = t;
                 banks[(size_t) k].page = juce::jlimit (0, 63, (int) v.getProperty ("page", 0));
-                banks[(size_t) k].config = (bool) v.getProperty ("config", false);
+                banks[(size_t) k].config = false;      // (the hundred and sixty-second build: the EN16 has no CONFIG view to be left on)
             }
     }
     recallNotes = (bool) root.getProperty ("recallNotes", true);

@@ -180,9 +180,27 @@ public:
     // (the hundred and forty-third build) inspect: what the bank's CONFIG panel is open on, its lane's instrument or one of
     // its inserts (MASTER: the mix, the returns, the drum bus or the master's compressor). Its own, beside the lane: an
     // insert looked at does not change what the bank's EN16 plays on PERFORM.
-    struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; Engine::Target inspect; };
+    // (the hundred and sixty-second build) and SEQ, the one state of it the screen's banks and the EN16s both read and change:
+    // whether the bank's sixteen are its lane's steps, which sixteen (seqPage), and the step chosen (seqChosen; -1 none). "One
+    // authoritative state" (the handoff of Dec 13, 11.4): it was the Grid's own, and the screen could not see it or change it.
+    struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; Engine::Target inspect; bool seq = false; int seqPage = 0, seqChosen = -1; };
     std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0, { 0, surfaceOrder()[0], 0 } },
                                        { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0, { 0, surfaceOrder()[(size_t) kLeftLanes], 0 } } } };
+    int seqBank = -1;                   // the bank whose step of a lane of notes was touched last: what NOTE and OCTAVE move
+    // ---- SEQ, from either hand (the EN16's or the mouse's). A cell is one of the sixteen (row-major); its step is the page's.
+    int seqLane (int bank) const;                       // the lane a bank is the steps of (-1: not in SEQ, or not on a lane)
+    int seqStepAt (int bank, int cell) const;           // the step under that cell (-1: past LENGTH)
+    void seqSet (int bank, bool on);                    // SEQ on or off (off: the bank is its knobs again, never CONFIG)
+    bool seqTap (int bank, int cell, bool twice);       // a tap as it is let go: chooses, lights, or (twice) puts out / unties. False: refused
+    bool seqTie (int bank, int fromStep, int cell);     // a step held and a later one pressed: the tie. False: refused
+    bool seqTurn (int bank, int cell, float by);        // a turn: chooses the step; a lit one's velocity by that. False: refused
+    bool seqPageBy (int bank, int by);                  // the next or the last sixteen. False: there are none
+    bool seqLengthBy (int bank, int by);                // LENGTH, 1 to 128. False: no change
+    int seqCycle (int f);                               // the PBF4's TAPE STOP (2, NOTE) or STUTTER (3, OCTAVE) tapped: 1 done, 0 not SEQ's, -1 refused
+    int seqNoteBank() const;                            // the bank NOTE and OCTAVE go to now (-1: none)
+    // the chosen step's fields, by the screen's keys: 0 NOTE (a semitone), 1 OCTAVE, 2 VELOCITY (a twentieth), 3 GATE (a quarter of a
+    // step; from a whole step, a step), 4 RATCHET. False: no step chosen, it is dark, the lane plays no notes (NOTE, OCTAVE), refused
+    bool seqEdit (int bank, int field, int by);
     static Engine::Target lanePanelOf (int target)  { return target == kMasterTarget ? Engine::Target { Engine::kMixPage, 0, 0 } : Engine::Target { 0, target, 0 }; }
     static bool bankMayInspect (int target, Engine::Target t)
     {
@@ -217,6 +235,7 @@ public:
         auto& b = banks[(size_t) bank];
         if (b.page != page || b.config != config) { b.page = juce::jlimit (0, 63, page); b.config = config; ++b.revision; touch(); }
     }
+    void bankMoved (int bank)           { if (bank >= 0 && bank < kBanks) ++banks[(size_t) bank].revision; }
     int selStep = 6;                    // the selected step of the active lane; -1 none
     // ---- a step's LOCK (Sequencer.h, StepLock; the eighty-eighth build). Every step has a switch of three places:
     // OFF (the step plays at the lane's settings; what it learnt is kept), LEARN (the lane goes on playing as it is

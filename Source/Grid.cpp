@@ -523,22 +523,8 @@ void Grid::mixTurn (int r, int e, int delta)
     if (target >= 0 && target < kLanes)
         if (const int b = Session::bankOf (target); b >= 0 && seqLane (b) == target)
         {
-            if (c.down)
-            {
-                if (ses.laneRecHeld (target)) { ses.recRefused (target); refused (r, e); return; }
-                Pattern p = ses.pattern (target);
-                const int n = juce::jlimit (1, kMaxSteps, p.length + stepAcc (c, delta));
-                ses.lengthBy (target);
-                if (n == p.length) { refused (r, e); return; }
-                p.length = n;
-                ses.setPattern (target, p);
-                return;
-            }
-            const int pages = (juce::jlimit (1, kMaxSteps, ses.pattern (target).length) + 15) / 16;
-            auto& h = hands[(size_t) b];
-            const int was = juce::jmin (h.page, pages - 1);
-            h.page = juce::jlimit (0, pages - 1, was + (delta > 0 ? 1 : -1));
-            if (h.page == was) refused (r, e);
+            if (c.down) { if (! ses.seqLengthBy (b, stepAcc (c, delta))) refused (r, e); return; }
+            if (! ses.seqPageBy (b, delta)) refused (r, e);
             return;
         }
     if (target == Session::kMasterTarget) nudgeMix (c.down ? Engine::kMixSpace : Engine::kMixDub, delta, r, e);
@@ -565,13 +551,12 @@ void Grid::mixPress (int r, int e, bool down)
     if (target < 0 || target >= kLanes) { refused (r, e); return; }      // (MASTER has no steps)
     auto& h = hands[(size_t) b];
     letGoHolds (b == 0 ? rBankLeft : rBankRight);       // (what its EN16 held, FILL, NOTE REC going round, FINE: let go)
-    h.seq = ! h.seq;
     // (the hundred and sixtieth build) SEQ is had from the knobs and goes back to them, never to CONFIG: "toggles between regular
     // mode (where the en216 controls the knobs) to sequencer mode". Wiley, Dec 13: "the left side sequencer mode works, but not
-    // the normal control mode" (a bank left on CONFIG came out of SEQ onto it, and its knobs moved CONFIG's cells)
-    ses.setBankPage (b, ses.banks[(size_t) b].page, false);
+    // the normal control mode" (a bank left on CONFIG came out of SEQ onto it, and its knobs moved CONFIG's cells). The hundred
+    // and sixty-second: the session's SEQ, the screen's too
+    ses.seqSet (b, ! ses.banks[(size_t) b].seq);
     h.holding = h.holdingE = -1;
-    if (h.seq && engine.lanePlaysNotes (target)) seqBank = b;
 }
 
 float Grid::absValue (int r, int e) const
@@ -725,16 +710,11 @@ void Grid::bankPress (int r, int e, bool down)
                 default: break;
             }
             break;
-        case 12:                                // VIEW: PERFORM, or the bank's CONFIG page as it was left (neither panel shuts)
-        {
-            const auto pages = pagesOf (b);
-            if (pages.empty()) { refused (r, e); break; }
-            const auto& bk = ses.banks[(size_t) b];
-            const int pg = std::find (pages.begin(), pages.end(), bk.page) != pages.end() ? bk.page : pages.front();
-            ses.setBankPage (b, pg, ! bk.config);
-            break;
-        }
-        case 13: case 14: turnPage (b, e == 13 ? -1 : 1); break;
+        // (the hundred and sixty-second build) VIEW, PAGE PREV and PAGE NEXT are gone: the EN16 is PERFORM or SEQ and nothing else.
+        // Wiley, Dec 14: "we can assume that the config parameters will mostly be adjusted using a mouse, so those don't have to
+        // match the grid controllers", and "also remove the encoder 13 press" (VIEW, which put the bank on its CONFIG page: a
+        // bank left there turned CONFIG's cells and not its lane's knobs). The three presses do nothing.
+        case 12: case 13: case 14: break;
         case 11:                                // LIVE INPUT (the hundred and forty-fifth build): the lane's notes in from outside, on or off
             if (master) { refused (r, e); break; }
             if (! engine.liveInputPress (c.target)) { c.flash = stBusy; c.flashUntil = now + kFlashMs; }
@@ -907,71 +887,21 @@ void Grid::perfHeld (int r, int e)
 // the playhead is a dim red over empty steps and the full light over lit ones.
 namespace
 {
-    constexpr int kMinor[7] = { 0, 2, 3, 5, 7, 8, 10 };                    // the key's notes: natural minor up from KEY (*Mine*)
-    constexpr int kHueOfInterval[12] = { 0, 7, 1, 2, 8, 3, 9, 4, 5, 10, 6, 11 };     // the seven ROYGBIV, the five between them
-    constexpr int kWhite = 12;
-
-    // the steps past its own that a lit step's gate covers: up to the next lit step, never over it
-    int coveredBy (const Pattern& p, int i)
-    {
-        const auto& s = p.steps[(size_t) i];
-        if (! s.on || s.ratchet > 1) return 0;
-        return juce::jlimit (0, stepsToNext (p, i) - 1, (int) std::ceil (s.gate - 1.0e-3f) - 1);
-    }
-    // the lit step whose tie covers dark step i (-1: none)
-    int tieOver (const Pattern& p, int i)
-    {
-        const int len = juce::jlimit (1, kMaxSteps, p.length);
-        for (int d = 1; d < len; ++d)
-            if (const int j = (i - d + len) % len; p.steps[(size_t) j].on) return coveredBy (p, j) >= d ? j : -1;
-        return -1;
-    }
+    using seqx::kWhite; using seqx::tieOver;
 }
 
-int Grid::seqLane (int bank) const
-{
-    if (bank < 0 || bank >= Session::kBanks || ! hands[(size_t) bank].seq) return -1;
-    const int t = ses.banks[(size_t) bank].target;
-    return t >= 0 && t < kLanes ? t : -1;
-}
-
-int Grid::hueOfStep (const Step& s, int keyRoot, bool follows, bool pitched)
-{
-    if (! pitched) return 2;                        // (no notes: yellow)
-    const int n = juce::jlimit (0, 11, s.note);
-    return kHueOfInterval[(size_t) (follows || keyRoot < 0 ? n : (n - keyRoot + 12) % 12)];      // (a lane that follows is written in C)
-}
-
-int Grid::nextNoteUp (int n, int keyRoot, bool follows)
-{
-    n = juce::jlimit (0, 11, n);
-    if (keyRoot < 0) return (n + 1) % 12;
-    const int root = follows ? 0 : keyRoot;
-    const int i = (n - root + 12) % 12;
-    for (int d : kMinor) if (d > i) return (root + d) % 12;
-    return root;
-}
+int Grid::seqLane (int bank) const { return ses.seqLane (bank); }
+int Grid::hueOfStep (const Step& s, int keyRoot, bool follows, bool pitched) { return seqx::hueOf (s, keyRoot, follows, pitched); }
+int Grid::nextNoteUp (int n, int keyRoot, bool follows) { return seqx::nextNoteUp (n, keyRoot, follows); }
 
 void Grid::seqTurn (int r, int e, int delta, int lane)
 {
     const int b = bankOfRole (r);
     auto& c = leases[(size_t) r].ctl[(size_t) e];
-    auto& h = hands[(size_t) b];
     if (c.down) c.turned = true;
-    Pattern p = ses.pattern (lane);
-    const int len = juce::jlimit (1, kMaxSteps, p.length);
-    const int i = juce::jmin (h.page, (len + 15) / 16 - 1) * 16 + e;
-    if (i >= len) { refused (r, e); return; }
-    h.chosen = i;
-    if (engine.lanePlaysNotes (lane)) seqBank = b;          // (the PBF4's note and octave: the side a note was last touched on)
-    auto& s = p.steps[(size_t) i];
-    if (! s.on) return;                             // (a dark step: chosen; a turn in passing does not light it)
-    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }
-    const float v = juce::jlimit (0.15f, 1.0f, s.vel + (float) stepAcc (c, delta) * 0.02f);
-    if (v == s.vel) return;
-    s.vel = v;
-    ses.setPattern (lane, p);
-    if (lane == ses.activeLane) ses.selStep = i;
+    juce::ignoreUnused (lane);
+    if (ses.seqStepAt (b, e) < 0) { refused (r, e); return; }
+    if (! ses.seqTurn (b, e, (float) stepAcc (c, delta) * 0.02f)) refused (r, e);
 }
 
 void Grid::seqPress (int r, int e, bool down, int lane)
@@ -979,101 +909,53 @@ void Grid::seqPress (int r, int e, bool down, int lane)
     const int b = bankOfRole (r);
     auto& c = leases[(size_t) r].ctl[(size_t) e];
     auto& h = hands[(size_t) b];
-    Pattern p = ses.pattern (lane);
-    const int len = juce::jlimit (1, kMaxSteps, p.length);
-    const int i = juce::jmin (h.page, (len + 15) / 16 - 1) * 16 + e;
-    const int oct = lanes()[(size_t) lane].octave;
+    const int i = ses.seqStepAt (b, e);
     if (down)
     {
-        if (engine.lanePlaysNotes (lane)) seqBank = b;      // (the PBF4's note and octave: the side a note was last touched on)
-        if (i >= len) { refused (r, e); c.fired = true; return; }
+        if (engine.lanePlaysNotes (lane)) ses.seqBank = b;      // (the PBF4's note and octave: the side a note was last touched on)
+        if (i < 0) { refused (r, e); c.fired = true; return; }
         if (h.holding >= 0 && h.holding != i)
         {
-            // a step held and a later one pressed: a tie, the held step's note over every step to this one (the lit ones between put
-            // out: they are covered)
+            // a step held and a later one pressed: a tie, the held step's note over every step to this one
             c.fired = true;
             if (h.holdingE >= 0) leases[(size_t) r].ctl[(size_t) h.holdingE].fired = true;     // (the held one's let-go is no tap)
-            if (i < h.holding) { refused (r, e); return; }
-            if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }
-            auto& a = p.steps[(size_t) h.holding];
-            if (! a.on) ses.lightStep (lane, a);
-            for (int j = h.holding + 1; j <= i; ++j)
-                if (p.steps[(size_t) j].on) { putOut (p, j, oct); if (ses.lockLane.load() == lane && ses.lockStep == j) ses.lockLane = -1; }
-            a.ratchet = 1;
-            a.gate = (float) (i - h.holding + 1);
-            ses.setPattern (lane, p);
-            h.chosen = h.holding;
-            if (lane == ses.activeLane) ses.selStep = h.holding;
+            if (! ses.seqTie (b, h.holding, e)) refused (r, e);
             return;
         }
-        h.holding = i; h.holdingE = e; h.chosen = i;
+        h.holding = i; h.holdingE = e;
+        if (ses.banks[(size_t) b].seqChosen != i) { ses.banks[(size_t) b].seqChosen = i; ses.bankMoved (b); }
         return;
     }
     if (h.holding == i) h.holding = h.holdingE = -1;
-    if (c.turned || c.fired || i >= len) return;
-    // (the hundred and fifty-seventh build) a tap on a lit step chooses it; two taps of it within kDoubleTapMs, the second puts it
-    // out (dark, and not chosen: nothing pulses where it was). A tap on a tie's white step chooses the step it begins on; two, the
-    // tie undone. A dark step tapped lights. "can we require a douple press to delete a step? right now, when you need to select a
-    // step to edit it, it deletes it. but because its flashing selected, you can't tell its deleted"
+    if (c.turned || c.fired || i < 0) return;
+    // (the hundred and fifty-seventh build) two taps of a step within kDoubleTapMs: the second puts it out
     const bool twice = h.lastTap == i && now - h.lastTapAt <= kDoubleTapMs;
     h.lastTap = i; h.lastTapAt = now;
-    auto choose = [&] (int k) { h.chosen = k; if (lane == ses.activeLane) ses.selStep = k; };
-    auto& s = p.steps[(size_t) i];
-    const int tie = s.on ? -1 : tieOver (p, i);
-    if (! twice && (s.on || tie >= 0)) { choose (s.on ? i : tie); return; }
-    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); refused (r, e); return; }     // (NOTE REC is taking the lane: R07)
-    if (s.on)
-    {
-        putOut (p, i, oct);
-        if (ses.lockLane.load() == lane && ses.lockStep == i) ses.lockLane = -1;
-        h.chosen = -1; h.lastTap = -1;
-    }
-    else if (tie >= 0) { p.steps[(size_t) tie].gate = 1.0f; h.chosen = tie; h.lastTap = -1; }     // (the tie undone; its first step stays chosen)
-    else { ses.lightStep (lane, s); choose (i); }
-    ses.setPattern (lane, p);
+    if (! ses.seqTap (b, e, twice)) { refused (r, e); return; }
+    if (twice) h.lastTap = -1;
 }
 
 std::pair<int, int> Grid::seqWant (int r, int e, int lane) const
 {
-    const auto& h = hands[(size_t) bankOfRole (r)];
+    const auto& h = ses.banks[(size_t) bankOfRole (r)];
     const Pattern p = ses.pattern (lane);
     const int len = juce::jlimit (1, kMaxSteps, p.length);
-    const int i = juce::jmin (h.page, (len + 15) / 16 - 1) * 16 + e;
+    const int i = juce::jmin (h.seqPage, (len + 15) / 16 - 1) * 16 + e;
     if (i >= len) return { stOff, 0 };
     const int playing = engine.isRunning() ? (int) (((juce::int64) std::floor (engine.songPos() / kStepBeats)) % len) : -1;
     const auto& s = p.steps[(size_t) i];
     int hue = 0;
     float vel = s.vel;
-    if (s.on) hue = hueOfStep (s, ses.keyRoot(), engine.laneFollowsKey (lane), engine.lanePlaysNotes (lane));
+    if (s.on) hue = seqx::hueOf (s, ses.keyRoot(), engine.laneFollowsKey (lane), engine.lanePlaysNotes (lane));
     else if (const int j = tieOver (p, i); j >= 0) { hue = kWhite; vel = p.steps[(size_t) j].vel; }
     else if (i == playing) return { stLevel, 12 };          // (the playhead over an empty step: a dim red)
-    else return { i == h.chosen ? stArmed : stOff, 0 };     // (chosen and dark: ARMED's red pulse)
+    else return { i == h.seqChosen ? stArmed : stOff, 0 };     // (chosen and dark: ARMED's red pulse)
     // brightness 0 to 5 by velocity; 7 as the playhead passes
     const int bright = i == playing ? 7 : juce::jlimit (0, 5, (int) std::lround ((vel - 0.15f) / 0.85f * 5.0f));
-    return { i == h.chosen ? stHuePulsing : stHue, hue * 8 + bright };
+    return { i == h.seqChosen ? stHuePulsing : stHue, hue * 8 + bright };
 }
 
-int Grid::seqCycle (int f)
-{
-    // (the hundred and fifty-sixth build) the side whose step on a lane of notes was touched last; failing that, either side in SEQ
-    // on a lane of notes. "Sometimes the note and octave keys don't work ... Ideally with two sequencers open, the note/octqve keys
-    // apply to whchiver side and note was last made active"
-    auto ofNotes = [this] (int k) { const int l = seqLane (k); return l >= 0 && engine.lanePlaysNotes (l); };
-    int b = seqBank >= 0 && ofNotes (seqBank) ? seqBank : -1;
-    for (int k = 0; b < 0 && k < Session::kBanks; ++k) if (ofNotes (k)) b = k;
-    if (b < 0) { for (int k = 0; k < Session::kBanks; ++k) if (seqLane (k) >= 0) return -1; return 0; }     // (SEQ on drums only: refused)
-    const int lane = seqLane (b);
-    const int i = hands[(size_t) b].chosen;
-    Pattern p = ses.pattern (lane);
-    if (i < 0 || i >= p.length || ! engine.lanePlaysNotes (lane)) return -1;
-    if (ses.laneRecHeld (lane)) { ses.recRefused (lane); return -1; }
-    auto& s = p.steps[(size_t) i];
-    if (f == 2) s.note = nextNoteUp (s.note, ses.keyRoot(), engine.laneFollowsKey (lane));      // TAPE STOP: the next of the key's notes
-    else s.octave = s.octave >= 5 ? 1 : s.octave + 1;                                          // STUTTER: an octave up, round
-    ses.setPattern (lane, p);
-    if (lane == ses.activeLane) ses.selStep = i;
-    return 1;
-}
+int Grid::seqCycle (int f) { return ses.seqCycle (f); }
 
 // --------------------------------------------------------------------------------------- feedback
 std::pair<int, int> Grid::want (int r, int e) const
@@ -1110,7 +992,7 @@ std::pair<int, int> Grid::want (int r, int e) const
             if (const int b = Session::bankOf (target); b >= 0 && seqLane (b) == target)
             {
                 const int pages = (juce::jlimit (1, kMaxSteps, ses.pattern (target).length) + 15) / 16;
-                const int pg = juce::jmin (hands[(size_t) b].page, pages - 1);
+                const int pg = juce::jmin (ses.banks[(size_t) b].seqPage, pages - 1);
                 return { stHue, (pg < 7 ? pg : 12) * 8 + 7 };
             }
         if (ses.banks[0].target == target) return { stSelLeft, 0 };

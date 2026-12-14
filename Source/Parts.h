@@ -57,6 +57,20 @@ struct Parts
     std::vector<Badge> badges;
     bool body = false, dark = false;
 
+    // Everything z times as far from the top left corner (the screen drawn smaller than its units: Screen::zoom()). Knobs and
+    // keys keep their own heights and caps.
+    void scale (float z)
+    {
+        auto clip = [z] (Clip& c) { c.x0 *= z; c.y0 *= z; c.x1 *= z; c.y1 *= z; };
+        for (auto& p : plates) { p.r = p.r * z; clip (p.clip); }
+        for (auto& k : knobs) { k.cx *= z; k.cy *= z; clip (k.clip); }
+        for (auto& k : keys) { k.r = k.r * z; clip (k.clip); }
+        for (auto& l : lamps) { l.cx *= z; l.cy *= z; l.d *= z; clip (l.clip); }
+        for (auto& h : hollows) { h.cx *= z; h.cy *= z; h.d *= z; h.w *= z; h.h *= z; clip (h.clip); }
+        for (auto& p : panes) { p.r = p.r * z; clip (p.clip); }
+        for (auto& b : badges) b.r = b.r * z;
+    }
+
     void clear() { plates.clear(); knobs.clear(); keys.clear(); lamps.clear(); hollows.clear(); panes.clear(); badges.clear(); body = false; }
 
     // What each thing stands on: the case (0), or the top of the plate it is over. A plate wholly

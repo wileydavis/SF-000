@@ -7855,7 +7855,68 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - Not done here: why SF-000 has the microphone when SETUP's input is none (if it is none), and the silence with the
        MacBook's microphone as the input and the headset as the output. Both wait on that line of the log.
 
+## The simpler page: what is seen is what is felt; an input only if it was picked (Dec 14): the hundred and sixty-fourth build
+
+856. Wiley, Dec 14, with his concept picture and then his own mock-up of mine: "the scale of everything n=can change to fit
+     the aspect ratio, but that layout needs to remain. the goal pof the new layout is to make the physical hardware and the
+     ui match so that hwat I see is what I feel"; "we can assume that the config parameters will mostly be adjusted using a
+     mouse, so those don't have to match the grid controllers or be designed to work wirth them."; "draw the sequencer like
+     it is, a serios of 16 knobs, with visual connectors between them... keep the config psges as they already are... the
+     design of the 3d and the overall aesthetic stays the same. only the layouts are changing."; then "I want to eliminate a
+     lot of the controls we have that i don't use. We can keep them in the code for now but I want to start by simplifying
+     the interface and seeing what controls I can do without."; "we can get rid if the fire and arm top buttons since I now
+     use the Riser/impact buttons on the pbf4. Also, we can move the library, module, arrange buttons into the top bar as
+     those are system wide modes."; "Put up/down arrows above each EN16 (or small in the top right corner of the box) to
+     navigate lane selection with a mouse. Andd solo/mute buttons just melow each lane inside the EF44 faders."; "make master
+     a single knob row. For the extra config space, what if we used that for the inserts, but made it so that every insert
+     contained all it's parameters in each slot, so no jump to a separate config screen for inserts"; "I don't really use
+     the take system anymore. Not for now anyway. The insert label size is fine."; "also remove the encoder 13 press. Build
+     it."; and "let's continue on the ui build then."
+     - **The page** (README, THE BANKS): CONFIG either side, the whole height; between them EQ / GROOVE, MASTER in one row,
+       and the six modules as they sit: three EF44s over EN16, PBF4, EN16. Off the page, and still in the code: FIRE, ARM
+       and the transition's settings; the banks' PERFORM / CONFIG / SEQ keys but one (PERFORM or SEQ), and the EN16's CONFIG
+       view; the sequencer's own keys (pages, LENGTH, M REC FILL LIVE, the step's fields, the generator); the cue stack's
+       row and TAKE CUE; the E16's six stack knobs; the inserts' MIX bars; CONFIG's X and its fifth page.
+     - *Mine*: **the page is laid out in larger units and drawn smaller** (Screen::zoom: 432 / 554). CONFIG's panels are made
+       554 wide and are to be a quarter of 1728; drawn at that scale they are as they were made, every control and every
+       press, and the modules beside them are drawn with the same kit at the same scale. Everything on the main page is in
+       those units: the drawing, the presses (logical), what is drawn again (dirty), a name typed (its box), and the 3D
+       stage's parts (scaled as they are recorded; a knob's cap is the size it always is). The other pages are as they were.
+     - *Mine*: **an insert's own settings are worked where they stand** (a new kind of press, with the side, the slot and
+       the place in the insert's own list): a knob or a number dragged, a switch pressed, a menu pressed for its list (the
+       system's own menu) or dragged. They are kept, learnt by macros and recalled as CONFIG's are (the same call).
+     - *Mine*: the bar keeps LOAD off it (he named LIBRARY, MODULE, ARRANGE); MASTER keeps its two C keys and MIX (they open
+       what has no other door); NOTES stays on the PBF4.
+     - **SEQ as sixteen knobs with a line through them** (his "A": one line through all sixteen; he did not choose between
+       the two, and a held note that runs past the end of a row stays one line).
+     - **Held and tied** (his: "Holding a press and pressing a later knob creates a held note. Holding a press and pressing
+       another preexisting note creates a tie."). The later step dark: as before, the note is held to the end of it. The
+       later step lit: it stays, and the first note's gate runs just past its edge (0.1 of a step: the engine's legato),
+       so it is tied into it; what was lit between is put out. On the screen SHIFT and a press is the same.
+     - **VIEW is gone, and PAGE PREV and PAGE NEXT with it** (*Mine*, the two more: either of them also put a bank on its
+       CONFIG page, and with VIEW gone nothing would bring it back). The three presses do nothing; a session kept with a
+       bank on CONFIG opens on PERFORM. The labels and LABELS.md say so; the modules' profile is unchanged (revision 7).
+857. Wiley, Dec 14, on AirPods Max over Bluetooth: "it defaults to macbook mic."; "if i set input to none, the audio nsounds
+     bad. if i setn it to macbook it plays no audio, if i set it to airpods it gives me the lower sample rate option but
+     doesnt sound great"; "mic icon names sf-000"; and, over USB, all of it gone. Since the hundred and thirty-second build
+     the instrument asks for two inputs; JUCE, whenever the device it has goes (or cannot be opened), falls back to the
+     system's defaults, and because inputs are wanted takes the default microphone too.
+     - *Mine*: **an input only if it was picked in SETUP**, for the output it was picked with, while that device is there;
+       otherwise none. Whenever the devices change, an input that was not picked is put out again (audio.log says so). The
+       pick is kept in audio.xml (sf000Input, sf000InputFor); a file from before: its input if it is the output's own
+       device (an interface's), else none.
+
 ## Not verified
+
+- **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,
+  names, faders, M; the EN16s' key and arrows; SEQ's taps, drags, held and tied notes; an insert's own settings worked
+  where they stand, and its list; the bar and MASTER's row), on the 3D stage's outline, and on the Grid's presses. **Not
+  seen on his display, and not played on the Grid.** Whether 78 % reads well, whether anything taken off the page is
+  missed, and how the caps look on the 3D stage are his to say. The system's menu for an insert's list is not pressed by
+  any check.
+- **The input rule (857)** is checked as a rule (the default microphone put back; a pick kept; another output; an
+  interface gone and back). **Not run on a Mac**: that a headset connecting no longer brings a microphone with it is his
+  to see (audio.log: "inputs open").
 
 - **The rate followed (855)** is checked as a measure (the figures from his log say 24,000; a stall or an odd rate says
   nothing; 48,000 again goes back) and on the engine's choice of rate for a device. **Not run on a Mac or with a

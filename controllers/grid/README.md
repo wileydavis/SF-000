@@ -185,5 +185,6 @@ them.
   changing its receive settings, what `potmeter_state` reads at power-up, USB power with every
   light on.
 - **Still to come on SF-000's side:** CUE STACK and TAKE, LIVE INPUT, the per-lane DUB and SPACE
-  throws. Their buttons light dim red and flash when pressed. (VIEW, PAGE PREV and PAGE NEXT work
-  from the hundred and forty-third build: the EN16 on its bank's CONFIG panel.)
+  throws. Their buttons light dim red and flash when pressed. (VIEW, PAGE PREV and PAGE NEXT did
+  something from the hundred and forty-third build to the hundred and sixty-third; from the hundred and sixty-fourth
+  the three presses do nothing: an EN16 is PERFORM or SEQ, and CONFIG is the mouse's.)

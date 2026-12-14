@@ -2375,63 +2375,77 @@ and no inserts. INIT is the rig as it first comes up, patterns and all. The othe
 macro knobs of a new session push toward (ENERGY, BUILD, ACID, DIST) and, all five in a row,
 the stack on knob 5 (TOUR).
 
-### THE BANKS: the main page for two hands (hundred and forty-third and forty-fourth builds)
+### THE BANKS: the main page for two hands (hundred and forty-third build; laid out as the table is in the hundred and sixty-fourth)
 
 **B** switches between it and the rig as it was. It is what SF-000 opens on, and it is drawn on the
-3D stage like the rig (**3** puts the stage up or away on either).
+3D stage like the rig (**3** puts the stage up or away on either). Since the hundred and
+sixty-fourth build it is the simpler page: what is seen is what is felt. The six Grid modules stand
+on the screen as they sit on the table, each control where the hand finds it; CONFIG, which is
+the mouse's, stands either side of them.
 
-| LEFT CONFIG | LEFT'S LANE | RIGHT'S LANE | RIGHT CONFIG |
-|---|---|---|---|
-| always open, on what LEFT inspects | one of 1 KICK to 6 PERC | one of 7 BASS to 11 VOICE | always open, on what RIGHT inspects |
-| | MASTER, both columns wide | | |
-| | SNAPSHOTS, as the PBF4 has them | | |
-| LEFT's sequencer, half the width | | RIGHT's sequencer, half the width | |
+| | | |
+|---|---|---|
+| LEFT CONFIG | EQ / GROOVE | RIGHT CONFIG |
+| (its four pages) | MASTER, one row | (its four pages) |
+| LEFT's three inserts, whole | EF44 MIX LEFT · EF44 MIX CENTER · EF44 MIX RIGHT | RIGHT's three inserts, whole |
+| | EN16 LEFT · PBF4 · EN16 RIGHT | |
 
-- **Each column holds its bank's lane alone, at the top.** Its position is its selection: nothing
-  is framed. ▲ and ▼ over a column go round that bank's lanes (MASTER is never one of their
-  stops). A lane chosen from the Grid takes its column the same way, and its side's CONFIG goes to it.
-- **Under a lane's knobs, its three inserts' MIX**, a bar each, dragged like a knob (an empty slot's
-  is hollow). On the EN16 they are **SEND B, LOW and MID held down and turned**: inserts 1, 2 and 3's
-  MIX, as sends of the lane's own. Turned while held, the press does nothing as it is let go. An
-  empty slot's is refused.
-- **The inserts themselves are the lane's CONFIG, 5 INSERTS**: the three, one above the other, each
-  with its eight knobs and its list of effects (its name). A press on one's face is that insert's
-  own CONFIG; **INSERTS** in its title row comes back.
-- **MASTER** is always under the two lanes: TAPE, COMP (C: the rest of the compressor), LIMIT, GAIN,
-  CLIP, TRIM, POCKETS, FINISH, FAULT and the loudness; the drum bus's four (C: its CONFIG).
-- **Gliding is shown.** A morph pot or macro fader whose sound is still gliding to where a recall,
-  TAKE CUE or a press sent it is drawn green, and its PBF4 light pulses GLIDE (green). Moving it
-  by hand stops that glide on what it moves (the hundred and forty-seventh build).
-- **SNAPSHOTS** is under MASTER, centred between the two banks as the PBF4 sits between the two
-  EN16s, laid out like it: pots at the top (stack knobs 1 to 4), faders in the middle (the four
-  macros), buttons at the bottom, as the PBF4's (RISER, IMPACT, TAPE STOP, STUTTER: a tap, that
-  fader's next macro; held, the effect; each key shows its fader's macro in its colour). The six stack knobs the PBF4 has
-  not (the E16's) stand three each side. Under them CUE, LOAD, LIBRARY, MACROS and ARRANGE.
-- **THE CUE STACK** (the hundred and forty-sixth build): the row under SNAPSHOTS' title.
-  - **STACK** is a copy of one stack knob's snapshots, taken when it is prepared, so rearranging
-    the knob later never moves a set that is running. Pressing STACK prepares the next stack knob
-    that holds anything.
-  - **<** and **>** (PREVIOUS CUE, NEXT CUE on the EN16s) step through it, clamped at the ends,
-    and play the one stood on in the headphones. The plate says where it stands and on what.
-  - The cue that's **ready** is the snapshot last played in the headphones from anywhere: the
-    stack, a stack knob turned with CUE lit, or the library. It keeps the lanes and notes its
-    recall would take.
-  - **TAKE CUE** recalls the ready cue, over the GLIDE as it was when pressed. With the clock
-    running it waits for the next bar line, and the plate says TAKE AT BAR n. Pressing again
-    before then (GIVE UP) cancels it, and so do STOP, loading a module and loading a set. With
-    the clock stopped it happens at once.
-  - A waiting TAKE keeps the snapshot it was given, whatever is cued after. While NOTE REC holds
-    a lane, a TAKE that would bring notes to it is refused: FINISH OR CANCEL FIRST.
-- **Each bank has its own sequencer**, half the strip: its lane, its keys, its sixteen steps and the
-  generator. A press in one makes its lane the active one; each shows its own lane's playing step.
-  A step dragged right draws its gate a step of gate per step of the hand, over the steps after it
-  as a tie.
-- **Both sides are live at once**: each CONFIG's EQ graph, its display and what its EQ costs move
-  as the lanes play, whichever side was touched last. (GROOVE's view is one side's at a time.)
-- **MIX** on the MASTER strip opens the mixer in RIGHT's CONFIG.
-- **RIGHT on MASTER** (from an EF44's MASTER press) shows the returns in its column, and its CONFIG
-  is the mix.
-- Over each panel a tag says whose it is and what its EN16 is playing (PERFORM, or CONFIG 2A).
+The page is laid out in larger units than the case has (2216 by 1432) and drawn at 78 %, so that a
+CONFIG panel, made 554 wide, is a quarter of the width.
+
+- **The bar**: NEW, LIBRARY, MODULE and ARRANGE (the pages, the whole instrument's), how loud it is
+  (LUFS, LIMIT, CLIP), SNAPSHOT, REC, SETUP and PHONES, RUN and FILL, PANIC, TEMPO, KEY, GLIDE.
+  FIRE, ARM and the transition's settings are not on it: RISER and IMPACT are the PBF4's.
+- **An EF44** (three of them: KICK RUMBLE CLOSED HAT OPEN HAT · CLAP PERC BASS LEAD · CHORD PAD
+  VOICE MASTER): each strip its encoder over its fader, as the module has them. The encoder is
+  **SEND A** (MASTER's: the DUB return). Under it **its name**: pressed, the lane is its bank's
+  (lit in the bank's colour, the strip outlined); pressed again on the lane chosen, the bank is
+  **SEQ**, and again, its knobs: as the EF44's press. Then **its fader** (the mix's, not the
+  lane's LEVEL; MASTER's, the output) with its meter beside it, and under the fader **M** and
+  **S**.
+- **An EN16** (LEFT's and RIGHT's): sixteen knobs, four by four. Over them, small: whose it is
+  and its lane; one key, **PERFORM** or **SEQ**; and **▲ ▼**, the lane before and the lane after
+  (round the bank's own lanes; MASTER is never one of their stops). There is no CONFIG view:
+  CONFIG is turned with the mouse.
+  - **PERFORM**: what the EN16 turns. The engine's eight, DECAY (or GATE), DENSITY, FILTER, LEVEL;
+    then SEND B, LOW, MID, HIGH. MASTER: each lane's FILTER, DUB, SPACE and BUS, GLIDE and TEMPO.
+  - **SEQ**: sixteen of the lane's steps, **a knob a step**, with a line running from each to the
+    next through all sixteen. A step's ring is the note's colour (ROYGBIV by its place in the
+    key; yellow on a lane with no notes), as far round as it is loud; dark, a step not lit;
+    white, a step a held note covers. The line is thin where nothing holds, thick and in the
+    note's colour where a note is held over, and where one note is tied into the next. The
+    playhead is a green ring; the chosen step has a black ring and its number on black; under
+    each knob its number and its note (or how loud). **A press** lights a dark step or chooses a
+    lit one; **two presses** within 350 ms put it out (a white step: choose the step its note
+    begins on; twice, let go). **Dragged up or down**: its velocity. **SHIFT and a later step**
+    (on the EN16: the step held and the later one pressed): if the later one is dark, the note
+    is **held** to the end of it; if it is lit, the note is **tied** into it and it stays (what
+    was lit between the two is put out). The pages of a pattern longer than sixteen, its LENGTH,
+    its notes and the generator are the Grid's and the keyboard's; they are not on this page.
+- **The PBF4**, between the EN16s: four pots (the stack knobs, each with the snapshot it is on or
+  its name), four faders (the macros; beside each its bank of four, the one up lit), four buttons
+  (RISER, IMPACT, TAPE STOP, STUTTER: a tap, that fader's next macro; held, the effect). NOTES at
+  its top. The cue stack's row and TAKE CUE are not on the page (they are the EN16s' presses
+  still).
+- **EQ / GROOVE**, over MASTER, is one side's at a time, said over it (EQ / GROOVE: LEFT · KICK):
+  the side last worked on by hand or last given a lane. MASTER's (RIGHT on MASTER, or on a
+  return, the bus or the compressor): the master EQ.
+- **MASTER**, one row: TAPE, COMP (C: the rest of the compressor), LIMIT, GAIN, CLIP; the drum
+  bus's four (C: its CONFIG); TRIM and POCKETS; FINISH and FAULT under its name. **MIX** there
+  opens the mixer in RIGHT's CONFIG.
+- **CONFIG**, either side, is as it was made, with four pages (SETUP, SOURCE, SHAPE, MOTION), and
+  always open. **Under it, its lane's three inserts, each with everything it has**: its name
+  (pressed: the list of what the slot can be, in its place; one press makes the slot that) and M
+  and S; its eight knobs; the rest of its own settings (knobs, menus, switches); and its MOTION,
+  1 and 2 a line each (WAVE, SPEED, TARGET, AMOUNT) with the envelope's four. A menu is pressed
+  for its list or dragged; a number is dragged; SHIFT, finely. Nothing opens an insert's own
+  CONFIG from here: there is nothing more in it.
+- **Gliding is shown.** A morph pot or macro fader whose sound is still gliding is drawn green; a
+  mix fader gliding has a green cap.
+- **Both sides are live at once**: each CONFIG's display moves as the lanes play, whichever side
+  was touched last.
+- On the 3D stage the page is the same; its knobs and keys stand where they are drawn (their caps
+  the size they always are).
 
 ### The Grid: six modules (hundred and forty-first build)
 
@@ -2504,7 +2518,7 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   pressed again, as the E16's knob 1; held down and turned, GLIDE too), 2 SNAPSHOT, 3 and 4
   PREVIOUS and NEXT CUE, 5 MORPHS CUE/LIVE, **6 RUN/STOP** (the hundred and forty-ninth build;
   before it, encoder 1's), 7 TAKE CUE, 8 FINE (held: a tenth), 9 MUTE, 10 FILL (held), 11 SET REC
-  (held 0.7 s), 12 LIVE INPUT, 13 VIEW, 14 and 15 PAGE PREV and NEXT, 16 NOTE REC (tap: arm, give up, finish; **held: a take that goes round** for as long
+  (held 0.7 s), 12 LIVE INPUT, 13, 14 and 15 nothing (VIEW, PAGE PREV and PAGE NEXT, to the hundred and sixty-third build), 16 NOTE REC (tap: arm, give up, finish; **held: a take that goes round** for as long
   as it is held, each turn you play into replacing the last, a turn left empty changing nothing;
   let go, it ends at the end of the turn you are playing into, or at once if you have played
   nothing in it yet; FINE held and a tap: give up the take, or undo the last one kept). FINE held
@@ -2512,9 +2526,7 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   green on the EN16. An encoder whose press has nothing going on shows its knob's level, as the
   rest do: PREVIOUS and NEXT CUE always, TAKE CUE but while a take waits (pulsing), LIVE INPUT but
   while it is open, MORPHS CUE/LIVE but while CUE is lit (amber). On MASTER, MUTE, FILL and NOTE REC do nothing and say
-  so. **VIEW** puts the EN16 on its bank's CONFIG panel, four by four, a group at a time (the panel
-  turns to it, and its label says which: CONFIG 2A); **PAGE PREV** and **PAGE NEXT** go through the
-  groups; VIEW again is PERFORM. Neither panel ever shuts for it. **LIVE INPUT** (the hundred and
+  so. (**VIEW** and the PAGE presses put the EN16 on its bank's CONFIG panel, to the hundred and sixty-third build. They do nothing now: an EN16 is PERFORM or SEQ, and CONFIG is turned with the mouse.) **LIVE INPUT** (the hundred and
   forty-fifth build) turns the lane's notes in from outside on or off; lit while they come through.
   **PREVIOUS CUE** and **NEXT CUE** (presses 3 and 4) step through the snapshots' CUE STACK and
   play the one stood on in the headphones; nothing is recalled. **TAKE CUE** (press 7) recalls
@@ -2984,3 +2996,11 @@ SF-000 measures the frames it is really asked for each second; two seconds runni
 reported, and it prepares itself at that rate, says so on the bar, and writes the line in `audio.log`. It goes back by
 the same measure when the device does. `audio.log`'s device line also says how many inputs SF-000 has open and on which
 device: a headset is in call mode because something has its microphone, and that line says whether it is SF-000.
+
+**An input only if it was picked** (hundred and sixty-fourth build). SF-000 asks for inputs (RECORD, LANE IN), and the
+audio library, whenever the devices change (a headset connects, an interface is unplugged), falls back to the
+system's defaults and takes the default microphone with them. A microphone on another device than the output is two
+devices run as one (silence, with a Bluetooth headset); a headset's own microphone puts it in call mode. So the input
+is the one picked in SETUP, for the output it was picked with, while that device is there; otherwise none, and
+`audio.log` says when one was put back. (`audio.xml` keeps the pick as `sf000Input` and `sf000InputFor`. A file from
+before this build: its input, if it is the output's own device, as an interface's is; else none.)

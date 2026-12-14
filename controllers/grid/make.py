@@ -523,7 +523,7 @@ def labels():
             for i in range(16):
                 o.append("| %d | %s | %s | %s | %s |" % (i, M["perform"]["cells"][i], M["perform"].get("heldTurn", [""] * 16)[i] or "-", M["perform"]["master"][i].replace("_", " ").upper(), M["perform"]["presses"][i] or "(none)"))
             o.append("")
-            o.append("In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights or puts it out, a turn is its velocity, a step held and a later one pressed is a tie, a white (tied) step tapped undoes it.")
+            o.append("In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights a dark step or chooses a lit one, two taps within 350 ms put it out, a turn is its velocity (a dark step turned is chosen, not lit), a step held and a later one pressed is a tie, a white (tied) step tapped chooses the step its tie begins on and two taps undo the tie. The screen's 4x4 below that side's CONFIG shows the same steps (SEQ there is the same state).")
         else:
             o.append("| Element | Control |")
             o.append("|---|---|")

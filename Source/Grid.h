@@ -122,16 +122,15 @@ private:
     // (seq, the hundred and fifty-fifth build: the bank's EN16 is its lane's sixteen steps; page: which sixteen; chosen: the step
     // last touched, which the PBF4's third and fourth buttons move; holding: a step held down, which a later step pressed ties to)
     struct BankHand { int fineBy = 0; juce::uint32 lastTurn = 0; int pending = -1; bool glide = false;
-                      bool seq = false; int page = 0, chosen = -1, holding = -1, holdingE = -1;
+                      int holding = -1, holdingE = -1;           // (SEQ's own state is the session's: Session::Bank, the hundred and sixty-second build)
                       int lastTap = -1; juce::uint32 lastTapAt = 0; };      // (SEQ: the step tapped last and when, for a double tap)
     static constexpr juce::uint32 kDoubleTapMs = 350;   // (the hundred and fifty-seventh build) SEQ: two taps of a step within it, the second deletes     // (glide: encoder 1 is GLIDE, the hundred and forty-ninth build)
     std::array<BankHand, Session::kBanks> hands;
-    int seqBank = -1;                               // the bank whose SEQ step was last touched: what the PBF4's buttons move
 public:
     // SEQ (the hundred and fifty-fifth build): the lane a bank's EN16 is the steps of (-1: it is not in SEQ, or not on a lane)
     int seqLane (int bank) const;
-    int seqPage (int bank) const                    { return hands[(size_t) bank].page; }
-    int seqChosen (int bank) const                  { return hands[(size_t) bank].chosen; }
+    int seqPage (int bank) const                    { return ses.banks[(size_t) bank].seqPage; }
+    int seqChosen (int bank) const                  { return ses.banks[(size_t) bank].seqChosen; }
     // a step's colour: a place in ROYGBIV (twelve hues, the protocol's HUE), its interval up from the key (natural minor's seven
     // notes the seven colours); 2 (yellow) on a lane that plays no notes
     static int hueOfStep (const Step&, int keyRoot, bool follows, bool pitched);

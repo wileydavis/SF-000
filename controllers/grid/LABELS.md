@@ -63,12 +63,12 @@ Revision 7: an encoder's light is on its fader's LED, and a fader's on its encod
 | 9 | DENSITY | - | PAD FILTER | FILL |
 | 10 | FILTER | - | VOICE FILTER | SET REC |
 | 11 | LEVEL | - | DUB LEVEL | LIVE INPUT |
-| 12 | SEND B | INSERT 1 MIX | SPACE LEVEL | VIEW |
-| 13 | LOW | INSERT 2 MIX | DRUM BUS LEVEL | PAGE PREV |
-| 14 | MID | INSERT 3 MIX | GLIDE | PAGE NEXT |
+| 12 | SEND B | INSERT 1 MIX | SPACE LEVEL | (none) |
+| 13 | LOW | INSERT 2 MIX | DRUM BUS LEVEL | (none) |
+| 14 | MID | INSERT 3 MIX | GLIDE | (none) |
 | 15 | HIGH | - | TEMPO | NOTE REC |
 
-In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights or puts it out, a turn is its velocity, a step held and a later one pressed is a tie, a white (tied) step tapped undoes it.
+In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights a dark step or chooses a lit one, two taps within 350 ms put it out, a turn is its velocity (a dark step turned is chosen, not lit), a step held and a later one pressed is a tie, a white (tied) step tapped chooses the step its tie begins on and two taps undo the tie. The screen's 4x4 below that side's CONFIG shows the same steps (SEQ there is the same state).
 
 ## PERFORMANCE (PBF4, channel 5)
 
@@ -103,9 +103,9 @@ In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the pag
 | 9 | DENSITY | - | PAD FILTER | FILL |
 | 10 | FILTER | - | VOICE FILTER | SET REC |
 | 11 | LEVEL | - | DUB LEVEL | LIVE INPUT |
-| 12 | SEND B | INSERT 1 MIX | SPACE LEVEL | VIEW |
-| 13 | LOW | INSERT 2 MIX | DRUM BUS LEVEL | PAGE PREV |
-| 14 | MID | INSERT 3 MIX | GLIDE | PAGE NEXT |
+| 12 | SEND B | INSERT 1 MIX | SPACE LEVEL | (none) |
+| 13 | LOW | INSERT 2 MIX | DRUM BUS LEVEL | (none) |
+| 14 | MID | INSERT 3 MIX | GLIDE | (none) |
 | 15 | HIGH | - | TEMPO | NOTE REC |
 
-In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights or puts it out, a turn is its velocity, a step held and a later one pressed is a tie, a white (tied) step tapped undoes it.
+In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the page: a tap lights a dark step or chooses a lit one, two taps within 350 ms put it out, a turn is its velocity (a dark step turned is chosen, not lit), a step held and a later one pressed is a tie, a white (tied) step tapped chooses the step its tie begins on and two taps undo the tie. The screen's 4x4 below that side's CONFIG shows the same steps (SEQ there is the same state).

@@ -4,6 +4,7 @@
 #include "Recorder.h"
 #include "Online.h"
 #include "Midi.h"
+#include "Grid.h"
 #include "Help.h"
 #include "BinaryData.h"
 #include "core/Processor.h"
@@ -148,6 +149,7 @@ void Screen::resized()
 
 void Screen::dirty (R r)
 {
+    r = r * zoom();         // (THE RIG is drawn smaller than its units: see zoom())
     if (three && stage != nullptr)
     {
         // in 3D: that much of the sheet is printed again, and the parts recorded again, before the next frame
@@ -492,7 +494,7 @@ Screen::R Screen::frontBox() const
 {
     R box = stopRects[(size_t) Session::placeOf (ses.stopNow())];
     if (cfgOpen && ! cfgRect.isEmpty()) box = box.isEmpty() ? cfgRect : box.getUnion (cfgRect);
-    return box.isEmpty() ? box : box.expanded (10.0f).getIntersection (R (0, 0, kW, kH));
+    return box.isEmpty() ? box : box.expanded (10.0f).getIntersection (R (0, 0, vw(), vh()));
 }
 
 void Screen::card (G& g, R r, bool selected)
@@ -812,6 +814,21 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             below = true;
             break;
         }
+        case hInsSetup:
+        {
+            // one of an insert's own, under its lane's CONFIG
+            Engine::Target it; int ii = 0;
+            if (! insSetupOf (h.a, h.b, it, ii)) return t;
+            const auto ips = eng.setupParams (it);
+            const auto& sp = ips[(size_t) ii];
+            const auto& fx = effects()[(size_t) eng.insertType (it.lane, it.slot)];
+            t.title = String (fx.name) + ": " + (sp.group.startsWith ("MOTION") ? sp.group + " " : String()) + sp.name;
+            if (const char* what = help::param (fx.module, sp.id.toRawUTF8())) body = what;
+            body << (body.isEmpty() ? "" : " ") << (sp.kind == Kind::Toggle ? "CLICK TO SWITCH IT." : sp.kind == Kind::List ? "CLICK FOR ITS LIST, OR DRAG UP AND DOWN." : "DRAG UP AND DOWN (SHIFT: FINELY).");
+            midi = "KEPT IN SNAPSHOTS.";
+            below = true;
+            break;
+        }
         case hSetup:
         {
             // a CONFIG control: what it is, in the box it is in
@@ -1119,8 +1136,8 @@ Screen::Tip Screen::tipFor (const Hit& h) const
     if (midi.isNotEmpty()) t.midi = wrap (midi, fLbl, inner);
     const float H = 12.0f + 22.0f + (float) t.body.size() * 16.0f + (t.midi.isEmpty() ? 0.0f : 5.0f + (float) t.midi.size() * 16.0f) + 8.0f;
     float y = h.r.getBottom() + (below ? 34.0f : 8.0f);
-    if (y + H > kH - 16.0f) y = h.r.getY() - H - 8.0f;
-    t.box = R (juce::jlimit (14.0f, kW - W - 14.0f, h.r.getCentreX() - W * 0.5f), std::max (14.0f, y), W, H);
+    if (y + H > vh() - 16.0f) y = h.r.getY() - H - 8.0f;
+    t.box = R (juce::jlimit (14.0f, vw() - W - 14.0f, h.r.getCentreX() - W * 0.5f), std::max (14.0f, y), W, H);
     t.any = true;
     return t;
 }
@@ -1152,7 +1169,7 @@ void Screen::mouseMove (const juce::MouseEvent& e)
     // the list of keys steps aside: to the right while the pointer is where it stands on the left
     // (on the 3D stage it is a tag at the foot of the window, so the window's own points are what count there)
     const auto kb = keysBox();
-    const R left (16.0f, (three ? (float) getHeight() : kH) - 16.0f - kb.getHeight(), kb.getWidth(), kb.getHeight());
+    const R left (16.0f, (three ? (float) getHeight() : vh()) - 16.0f - kb.getHeight(), kb.getWidth(), kb.getHeight());
     if (const bool right = left.expanded (12.0f).contains (three ? e.position : at); right != keysRight) { keysRight = right; repaint(); }
     point (at);
 }
@@ -1192,7 +1209,7 @@ constexpr int kKeyCount = (int) (sizeof (kKeys) / sizeof (kKeys[0]));
 juce::Rectangle<float> Screen::keysBox() const
 {
     const float w = 500.0f, h = 40.0f + 17.0f * (float) kKeyCount + 8.0f;
-    return { keysRight ? kW - 16.0f - w : 16.0f, kH - 16.0f - h, w, h };
+    return { keysRight ? vw() - 16.0f - w : 16.0f, vh() - 16.0f - h, w, h };
 }
 
 void Screen::drawKeys (G& g, juce::Rectangle<float> b, bool onStage)
@@ -1253,6 +1270,9 @@ void Screen::drawAll (G& g)
         g.setColour (col::sea);
         g.fillRoundedRectangle (R (8, 12, 1712, 1092), 8.0f);
     }
+    // (THE RIG: the case is as big as ever; what stands on it is drawn at zoom(), in its own larger units)
+    const juce::Graphics::ScopedSaveState zoomed (g);
+    if (zoom() != 1.0f) g.addTransform (juce::AffineTransform::scale (zoom()));
     // (a snapshot something else put in the headphones, a stack knob or a card of the column, is the one in hand, with the parts it plays with)
     if (const auto c = ses.cueing(); c != 0 && c != handId && ses.findSnap (c) != nullptr)
     {
@@ -1273,7 +1293,10 @@ void Screen::drawAll (G& g)
 
 void Screen::drawBar (G& g)
 {
-    const R bar (8, 12, 1712, 52);
+    // (THE RIG: its bar is in the rig's units, wider: what stood at the right stands dx further over, and between the two the
+    // pages' keys and how loud it is)
+    const float dx = rig() ? vw() - kW : 0.0f;
+    const R bar (8, 12, 1712 + dx, 52);
     if (vis (g, bar))
     {
         const float w = std::ceil (tw (fFlag, "SF-000")) + 28.0f;
@@ -1283,7 +1306,7 @@ void Screen::drawBar (G& g)
             juce::Path p;
             p.addRoundedRectangle (bar.getX(), bar.getY(), bar.getWidth(), bar.getHeight(), 8.0f, 8.0f, true, true, false, false);
             g.setColour (col::bluegrey); g.fillPath (p);
-            g.setColour (col::black); g.fillRect (R (8, 63, 1712, 1));
+            g.setColour (col::black); g.fillRect (R (8, 63, 1712 + dx, 1));
             g.fillRect (R (23, 17.5f, w, 40));
             text (g, "SF-000", R (23, 17.5f, w, 40), fFlag, col::lit);
         }
@@ -1339,17 +1362,39 @@ void Screen::drawBar (G& g)
             text (g, "NEW", R (23 + w + 16 + 46, 17.5f, 110, 40), fLegend, col::black, juce::Justification::centredLeft);
         }
         if (transShown()) drawTrans (g, transX());
+        if (rig())
+        {
+            // the pages, the whole instrument's (Wiley, Dec 14: "move the library, module, arrange buttons into the top bar as
+            // those are system wide modes"), and how loud it is
+            struct K { int act; const char* label; float w; juce::Colour fill; bool on; };
+            const K keys[3] = { { aLibrary, "LIBRARY", 92, col::white, false }, { aMacros, "MODULE", 86, col::white, false },
+                                { aArrange, "ARRANGE", 96, ses.arrPlaying() ? col::green : col::white, ses.arrPlaying() } };
+            float kx = 812.0f;
+            for (const auto& k : keys)
+            {
+                const R kr (kx, 17.5f, k.w, 40);
+                key (g, kr, k.fill, pressed (k.act) ? 6.0f : 2.0f, k.on);
+                text (g, k.label, kr, fLbl, col::black);
+                kx += k.w + 6.0f;
+            }
+            auto db = [] (float d) { if (std::abs (d) < 0.05f) d = 0.0f; return ((d > 0.0f ? "+" : "") + String (d, 1)).replaceCharacter ('-', (juce::juce_wchar) 0x2212); };
+            const float lu = eng.lufs.load();
+            const R lr (kx + 6.0f, 26.5f, 808.0f + dx - 10.0f - (kx + 6.0f), 22);
+            loudBarRect = lr.expanded (2.0f);
+            window (g, lr, col::black);
+            textRaw (g, "LUFS " + (lu < -60.0f ? String ("--") : db (lu)) + "   LIMIT " + db (-eng.limGr.load()) + "   CLIP " + db (-eng.clipGr.load()), lr, fNote, col::lit);
+        }
         // SNAPSHOT: everything on the main screen, kept (beside REC and RUN: the three keys of a set)
-        key (g, R (808, 17.5f, 40, 40), col::yellow, pressed (aSnapshot) ? 6.0f : 2.0f);
-        text (g, "SNAPSHOT", R (854, 17.5f, 92, 40), fLegend, col::black, juce::Justification::centredLeft);
+        key (g, R (808 + dx, 17.5f, 40, 40), col::yellow, pressed (aSnapshot) ? 6.0f : 2.0f);
+        text (g, "SNAPSHOT", R (854 + dx, 17.5f, 92, 40), fLegend, col::black, juce::Justification::centredLeft);
         // REC: press to start a take, hold to end it. The time it has run stands in for its name.
         {
             const bool on = recorder != nullptr && recorder->recording();
-            key (g, R (950, 17.5f, 40, 40), on ? (recorder->lostSeconds() > 0.0 ? col::amber : col::red) : col::putty,
+            key (g, R (950 + dx, 17.5f, 40, 40), on ? (recorder->lostSeconds() > 0.0 ? col::amber : col::red) : col::putty,
                  pressed (aRec) ? 6.0f : 2.0f, on);
             String t ("REC");
             if (on) { const auto s = (juce::int64) recorder->seconds(); t = String (s / 3600) + ":" + String ((s / 60) % 60).paddedLeft ('0', 2) + ":" + String (s % 60).paddedLeft ('0', 2); }
-            text (g, t, R (996, 17.5f, 70, 40), fLegend, col::black, juce::Justification::centredLeft);
+            text (g, t, R (996 + dx, 17.5f, 70, 40), fLegend, col::black, juce::Justification::centredLeft);
             if ((page == pMain || page == pMacros) && recNote.isNotEmpty() && juce::Time::getMillisecondCounter() - recNoteAt < recNoteMs())
             {
                 // (a note goes left from SNAPSHOT as far as TRANSITION's FIRE and ARM, over what it plays; a longer one is cut short)
@@ -1362,24 +1407,24 @@ void Screen::drawBar (G& g)
         }
         // SETUP is SETUP whatever is lit. Under its name, on every page, PHONES: a small plate, green while it is lit (this output
         // is then split while a snapshot plays in the headphones); pressed, it is lit or put out, as H does.
-        text (g, "SETUP", R (1116, 16.5f, 60, 22), fLegend, col::black, juce::Justification::centredLeft);
-        plate (g, 1116.0f, 39.5f, "PHONES", fLbl, 4, eng.phones() ? col::green : col::putty, col::black, 18);
-        text (g, "RUN", R (1222, 16.5f, 40, 22), fLegend, col::black, juce::Justification::centredLeft);
+        text (g, "SETUP", R (1116 + dx, 16.5f, 60, 22), fLegend, col::black, juce::Justification::centredLeft);
+        plate (g, 1116.0f + dx, 39.5f, "PHONES", fLbl, 4, eng.phones() ? col::green : col::putty, col::black, 18);
+        text (g, "RUN", R (1222 + dx, 16.5f, 40, 22), fLegend, col::black, juce::Justification::centredLeft);
         // (the hundred and thirty-sixth build) FILL, under RUN's name: held, the whole rig fills
-        plate (g, 1220.0f, 39.5f, "FILL", fLbl, 4, eng.fillHeldRig() ? col::yellow : col::putty, col::black, 18);
-        text (g, "PANIC", R (1314, 17.5f, 56, 40), fLegend, col::black, juce::Justification::centredLeft);
-        key (g, R (1070, 17.5f, 40, 40), col::white, pressed (aAudio) ? 6.0f : 2.0f);
-        key (g, R (1176, 17.5f, 40, 40), eng.isRunning() ? col::green : col::putty, pressed (aRun) ? 6.0f : 2.0f, eng.isRunning());      // (RUN latches: down while it runs)
-        key (g, R (1268, 17.5f, 40, 40), col::red, pressed (aPanic) ? 6.0f : 2.0f);
+        plate (g, 1220.0f + dx, 39.5f, "FILL", fLbl, 4, eng.fillHeldRig() ? col::yellow : col::putty, col::black, 18);
+        text (g, "PANIC", R (1314 + dx, 17.5f, 56, 40), fLegend, col::black, juce::Justification::centredLeft);
+        key (g, R (1070 + dx, 17.5f, 40, 40), col::white, pressed (aAudio) ? 6.0f : 2.0f);
+        key (g, R (1176 + dx, 17.5f, 40, 40), eng.isRunning() ? col::green : col::putty, pressed (aRun) ? 6.0f : 2.0f, eng.isRunning());      // (RUN latches: down while it runs)
+        key (g, R (1268 + dx, 17.5f, 40, 40), col::red, pressed (aPanic) ? 6.0f : 2.0f);
         // following an outside clock, the tempo is that clock's and says so
-        readout (g, R (1373, 17.5f, 96, 40), eng.following() ? "CLOCK IN" : "TEMPO", eng.valueText (cx::kTempo));
+        readout (g, R (1373 + dx, 17.5f, 96, 40), eng.following() ? "CLOCK IN" : "TEMPO", eng.valueText (cx::kTempo));
         barSig = barNow();
-        readout (g, R (1487, 17.5f, 72, 40), "KEY", eng.valueText (cx::kKey));
+        readout (g, R (1487 + dx, 17.5f, 72, 40), "KEY", eng.valueText (cx::kKey));
         knobCtl = cx::kGlide; knobLight = col::lit;
-        knob (g, 1597, 37.5f, 40, eng.shown (cx::kGlide), Kind::List, 12, col::lit);
+        knob (g, 1597 + dx, 37.5f, 40, eng.shown (cx::kGlide), Kind::List, 12, col::lit);
         knobCtl = -1;
-        if (info) number (g, cx::kGlide, R (1597 - 14, 37.5f - 10 - (lit ? 3.0f : 0.0f), 28, 20), col::lit);
-        readout (g, R (1621, 17.5f, 84, 40), "GLIDE", eng.valueText (cx::kGlide));
+        if (info) number (g, cx::kGlide, R (1597 + dx - 14, 37.5f - 10 - (lit ? 3.0f : 0.0f), 28, 20), col::lit);
+        readout (g, R (1621 + dx, 17.5f, 84, 40), "GLIDE", eng.valueText (cx::kGlide));
         if (seen (g, bar)) lastShown[(size_t) cx::kGlide] = eng.shown (cx::kGlide);
     }
     if (! collect) return;
@@ -1402,16 +1447,22 @@ void Screen::drawBar (G& g)
         const float cols[3] = { x + 112, x + 178, x + 292 }, ws[3] = { 62, 110, 76 };
         for (int c = 0; c < 3; ++c) { hit (R (cols[c] - 2, 16.5f, ws[c], 20), hAct, aTransBars + c * 2, 0); hit (R (cols[c] - 2, 38.5f, ws[c], 20), hAct, aTransLevel + c * 2, 0); }
     }
-    hit (R (808, 17.5f, 40, 40), hAct, aSnapshot, 0);
-    hit (R (950, 17.5f, 40, 40), hAct, aRec, 0);
-    hit (R (1070, 17.5f, 40, 40), hAct, aAudio, 0);
-    hit (R (1114, 38.5f, 56, 20), hAct, aPhones, 0);         // (PHONES, under SETUP's name: on every page)
-    hit (R (1176, 17.5f, 40, 40), hAct, aRun, 0);
-    hit (R (1218, 38.5f, 42, 20), hAct, aFillRig, 0);
-    hit (R (1268, 17.5f, 40, 40), hAct, aPanic, 0);
-    hit (R (1373, 17.5f, 96, 40), hRead, cx::kTempo, 0);
-    hit (R (1487, 17.5f, 72, 40), hRead, cx::kKey, 0);
-    hit (R (1573, 15.5f, 132, 44), hKnob, cx::kGlide, 0);
+    if (rig())
+    {
+        hit (R (812, 17.5f, 92, 40), hAct, aLibrary, 0);
+        hit (R (910, 17.5f, 86, 40), hAct, aMacros, 0);
+        hit (R (1002, 17.5f, 96, 40), hAct, aArrange, 0);
+    }
+    hit (R (808 + dx, 17.5f, 40, 40), hAct, aSnapshot, 0);
+    hit (R (950 + dx, 17.5f, 40, 40), hAct, aRec, 0);
+    hit (R (1070 + dx, 17.5f, 40, 40), hAct, aAudio, 0);
+    hit (R (1114 + dx, 38.5f, 56, 20), hAct, aPhones, 0);         // (PHONES, under SETUP's name: on every page)
+    hit (R (1176 + dx, 17.5f, 40, 40), hAct, aRun, 0);
+    hit (R (1218 + dx, 38.5f, 42, 20), hAct, aFillRig, 0);
+    hit (R (1268 + dx, 17.5f, 40, 40), hAct, aPanic, 0);
+    hit (R (1373 + dx, 17.5f, 96, 40), hRead, cx::kTempo, 0);
+    hit (R (1487 + dx, 17.5f, 72, 40), hRead, cx::kKey, 0);
+    hit (R (1573 + dx, 15.5f, 132, 44), hKnob, cx::kGlide, 0);
 }
 
 float Screen::slideGoal() const
@@ -1511,6 +1562,7 @@ Engine::Target Screen::testSideTarget (int side) { return side == cfgSide ? cfg 
 
 int Screen::sideAt (juce::Point<float> p) const
 {
+    if (rig() && rigEq().contains (p)) return juce::jlimit (0, 1, eqSide);      // (the centre's EQ / GROOVE: its owner's)
     for (int s = 0; s < 2; ++s) if (bankCfgRect[(size_t) s].contains (p) || colRect[(size_t) s].contains (p)) return s;
     return -1;
 }
@@ -1551,6 +1603,8 @@ void Screen::syncBanks()
             cfg = t; cfgOpen = true; cfgStale = true; cfgName = {}; cfgNote = {}; loadOpen = false;
             cfgSeen = cfg; cfgOpenSeen = true;
         }
+        // (THE RIG: a bank put on another lane, by either hand, has the centre's EQ)
+        if (const int tg = ses.banks[(size_t) s].target; tg != bankTargetSeen[(size_t) s]) { if (bankTargetSeen[(size_t) s] != -1) eqSide = s; bankTargetSeen[(size_t) s] = tg; }
         if (const auto& bk = ses.banks[(size_t) s]; (bk.config ? bk.page : -1) != bankPageSeen[(size_t) s])
         {
             // (an EN16 put on a page of CONFIG: its panel shows the view that page is in)
@@ -1590,6 +1644,7 @@ juce::Rectangle<float> Screen::testLaneBlock (int lane) const
 {
     const int side = Session::bankOf (lane);
     if (side < 0 || ses.banks[(size_t) side].target != lane) return {};
+    if (rig()) return ses.banks[(size_t) side].seq ? R() : rigBank (side) * zoom();       // (THE RIG: the bank's 4x4, on PERFORM; in the window's points, as the checks press)
     return R (colRect[(size_t) side].getX(), kColTop + 30.0f, 272, kLaneBankH);
 }
 
@@ -1949,58 +2004,9 @@ void Screen::drawSeqHalf (G& g, R r, int side)
 
 void Screen::drawBanks (G& g)
 {
-    bankCfgRect = { { R (23, kColTop, 554, 894), R (1151, kColTop, 554, 894) } };
-    colRect = { { R (587, kColTop, 272, kColH), R (869, kColTop, 272, kColH) } };
-    syncBanks();
-    if (collect) { masterRect = {}; for (auto& lr : laneLuRect) lr = {}; }
-    rowsClip = R (9, 64, 1710, 912);
-    drawColumn (g, 0);
-    drawColumn (g, 1);
-    {
-        // MASTER and the snapshots: always here, centred under both lanes (as the PBF4 sits between the two EN16s)
-        const R low (587, kLowTop, 554, kColTop + kColH - kLowTop);
-        const R clipWas = rowsClip;
-        rowsClip = low;
-        skin.setClip (&rowsClip);
-        drawMasterWide (g, R (587, kLowTop, 554, 186));
-        drawSnapPbf4 (g, R (587, kLowTop + 192, 554, low.getBottom() - kLowTop - 192));
-        rowsClip = clipWas;
-        skin.setClip (nullptr);
-    }
-    const int was = cfgSide;
-    for (int s : { 1 - was, was })
-    {
-        sideTo (s);
-        const R r = bankCfgRect[(size_t) s];
-        if (! collect && ! vis (g, r)) continue;
-        {
-            const juce::Graphics::ScopedSaveState state (g);
-            g.reduceClipRegion (r.expanded (6.0f).getSmallestIntegerContainer());
-            skin.setClip (&r);
-            drawConfig (g, r);
-            skin.setClip (nullptr);
-        }
-        // whose it is, and what its EN16 plays
-        const auto& b = ses.banks[(size_t) s];
-        const auto hue = s == 0 ? kLeftHue : kRightHue;
-        const String says = String (s == 0 ? "LEFT" : "RIGHT") + "   EN16: " + (b.config ? "CONFIG " + String (b.page / 2 + 1) + (b.page % 2 == 0 ? "A" : "B") : String ("PERFORM"));
-        const R lab (r.getX() + r.getWidth() - 200, r.getY() - 14, 200, 14);
-        g.setColour (hue); g.fillRect (lab);
-        textRaw (g, says, lab, fNote, col::black);
-    }
-    sideTo (was);
-    // each bank's own sequencer, the session's step state lent to the side that is not the active lane's while it is drawn
-    for (int s = 0; s < 2; ++s)
-    {
-        const R sr (s == 0 ? 23.0f : 869.0f, 980.0f, 836.0f, 110.0f);
-        const int lane = ses.banks[(size_t) s].target;
-        const int al = ses.activeLane, sel = ses.selStep, pg = ses.page;
-        const bool lent = lane >= 0 && lane < kLanes && lane != al;
-        if (lent) { ses.activeLane = lane; ses.selStep = seqSel[(size_t) s]; ses.page = seqPage[(size_t) s]; }
-        drawSeqHalf (g, sr, s);
-        if (lent) { seqSel[(size_t) s] = ses.selStep; seqPage[(size_t) s] = ses.page; ses.activeLane = al; ses.selStep = sel; ses.page = pg; }
-    }
-    if (collect) seqRect = R (23, 980, 1682, 110);
+    // (the hundred and sixty-second build: THE RIG. Its columns of lanes and its two sequencer strips are gone: a bank's lane is
+    // its 4x4 below its CONFIG, its steps that 4x4 in SEQ)
+    drawRig (g);
 }
 
 void Screen::openConfig (Engine::Target t)
@@ -2041,9 +2047,12 @@ void Screen::drawConfig (G& g, R r)
     const float headLeft = x;               // (the title row from here: the three views' keys, below)
     const R cr (r.getRight() - 27, y0 + 2, 22, 22);
     float headRight = cr.getX() - 8;
-    key (g, cr, col::white);
-    text (g, "X", cr, fLbl, col::black);
-    hit (cr.expanded (2), hAct, aCfgClose, 0);
+    if (! rig())                            // (THE RIG: its CONFIG is always open, so there is nothing to close)
+    {
+        key (g, cr, col::white);
+        text (g, "X", cr, fLbl, col::black);
+        hit (cr.expanded (2), hAct, aCfgClose, 0);
+    }
 
     if (cfgStale || ++cfgAge > 12) { cfgPage = p != nullptr || mixPage ? eng.setupPage (cfg) : Engine::SetupPage(); cfgParams = cfgPage.list; cfgStale = false; cfgAge = 0; }
     if (paged)
@@ -2058,7 +2067,7 @@ void Screen::drawConfig (G& g, R r)
         static const char* const tabs[Engine::SetupPage::kPages + 1] = { "1 SETUP", "2 SOURCE", "3 SHAPE", "4 MOTION", "5 INSERTS" };
         float kx = headLeft;
         const float tabW = banksOn ? 70.0f : 74.0f;
-        for (int v = 0; v < Engine::SetupPage::kPages + (banksOn ? 1 : 0); ++v)
+        for (int v = 0; v < Engine::SetupPage::kPages + (banksOn && ! rig() ? 1 : 0); ++v)       // (THE RIG: the inserts are under the page, whole, not a page of it)
         {
             const bool up = v == cfgViewShown;
             const R kr (kx, y0 + 1, tabW + (v == Engine::SetupPage::kPages ? 10.0f : 0.0f), 24);
@@ -2105,9 +2114,10 @@ void Screen::drawConfig (G& g, R r)
         // (the hundred and nineteenth build: SYNTH's grew to 230 for its table. Over a lane's EQ that leaves its four rows of
         // knobs too little, so a display is given no more than leaves them 75 each, under the line the module says of
         // itself. SYNTH's gives up the room from its table's row; SAMPLE's 156 never needs to.)
-        const float roomFor = r.getBottom() - 6 - (eqPage() ? 286.0f : 0.0f) - y - 6.0f - 28.0f - 20.0f - 4.0f * 75.0f;
+        const float roomFor = r.getBottom() - 6 - (eqPage() && ! rig() ? 286.0f : 0.0f) - y - 6.0f - 28.0f - 20.0f - 4.0f * 75.0f;
         // (the hundred and thirty-ninth build: a lane's is 544 by 200 whatever its model, so that nothing under it moves)
-        if (const int dh = paged ? 200 : juce::jmin (230, m.displayHeight(), std::max (sf::SampleEngine::kDisplayHeight, (int) std::floor (roomFor))); dh > 0)
+        // (the hundred and sixty-second build: THE RIG's CONFIG is 566 high, its EQ in the centre: a lane's display is 172)
+        if (const int dh = paged ? lanePageDisplayH() : juce::jmin (230, m.displayHeight(), std::max (sf::SampleEngine::kDisplayHeight, (int) std::floor (roomFor))); dh > 0)
         {
             // the module's own display: waveform, in and out points, cue points. It takes the mouse.
             cfgDisplay = R (x0, y, 544, (float) dh);
@@ -2196,7 +2206,7 @@ void Screen::drawConfig (G& g, R r)
                     if (line.isNotEmpty()) rest.add (line);
                     // (as many as leave the grids' four rows their height above the lane's EQ: none at all, under a
                     // sample's display, and the bar says it whole. Hundredth build: they ran on into the EQ)
-                    const float floorAt = r.getBottom() - 6 - (eqPage() ? 286.0f : 0.0f);
+                    const float floorAt = r.getBottom() - 6 - (eqPage() && ! rig() ? 286.0f : 0.0f);
                     const int fits = paged ? 0 : juce::jlimit (0, 3, (int) std::floor ((floorAt - (y + 28) - 20.0f - 4.0f * 83.0f - 6.0f) / 15.0f));      // (a lane's: one line, its page under it in its place)
                     while (rest.size() > fits) { rest.remove (rest.size() - 1); if (! rest.isEmpty()) rest.set (rest.size() - 1, rest[rest.size() - 1] + " ..."); else head = head + " ..."; }
                 }
@@ -2267,14 +2277,14 @@ void Screen::drawConfig (G& g, R r)
     // (The E16 holds them in the list's order, twelve to a page of its CONFIG: while it is on one, its twelve are numbered here.)
     // (a lane's EQ is listed last, for the E16: here it is its graph, at the foot of the panel, and not knobs)
     int total = (int) cfgParams.size();
-    const float eqH = eqPage() ? 286.0f : 0.0f;
+    const float eqH = eqPage() && ! rig() ? 286.0f : 0.0f;
     if (eqPage()) while (total > 0 && cfgParams[(size_t) total - 1].group.startsWith ("EQ ")) --total;
     const float floorY = r.getBottom() - 6 - eqH;
-    if (eqPage()) drawEq (g, R (x0, floorY + 4, 544, eqH - 4)); else { eqRect = {}; eqGraph = {}; }
+    if (eqH > 0.0f) drawEq (g, R (x0, floorY + 4, 544, eqH - 4)); else { eqRect = {}; eqGraph = {}; }
     layoutConfig (total);
     if (paged)
     {
-        drawLanePage (g, x0, r.getY() + 277.0f, total);
+        drawLanePage (g, x0, r.getY() + 77.0f + (float) lanePageDisplayH(), total);
         return;
     }
     if (cfgSeek >= 0) { if (cfgSeek < total && cfgParams[(size_t) cfgSeek].grid >= 0) cfgView = cfgParams[(size_t) cfgSeek].grid / 2; cfgSeek = -1; }
@@ -7788,10 +7798,18 @@ void Screen::mouseDown (const juce::MouseEvent& e)
     if (editor != nullptr) endEdit (true);
     grabKeyboardFocus();
     const auto p = where (e);
+    downShift = e.mods.isShiftDown();
     if (banksOn && page == pMain)
     {
         if (const int sd = sideAt (p); sd >= 0) sideTo (sd);       // (THE BANKS: the hand is on that side's)
         for (int sd = 0; sd < 2; ++sd) if (seqRects[(size_t) sd].contains (p)) seqSideTo (sd);      // (and on that bank's steps: its lane is the active one)
+        // (THE RIG: a side's CONFIG or bank worked on by hand: the centre's EQ is its; a bank in SEQ: its lane is the active one)
+        for (int sd = 0; sd < 2; ++sd)
+            if (rig() && (rigCfg (sd).contains (p) || rigBank (sd).contains (p)))
+            {
+                if (eqSide != sd) { eqSide = sd; repaint(); }
+                if (ses.banks[(size_t) sd].seq && rigBank (sd).contains (p)) rigSeqTo (sd);
+            }
     }
     const auto* h = hitAt (p);
     drag = {};
@@ -7838,6 +7856,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         case hArrPart: case hArrKey: case hArrBars: case hArrMorph: case hArrTrans: case hArrFill: inspPick = 4; break;
         default: break;
     }
+    if (h->kind >= hMixSel && h->kind <= hInsSetup) { rigDown (*h, p, downShift); return; }
     switch (h->kind)
     {
         case hKnob: case hRead: drag.v0 = ses.handValue (h->a); break;        // (a step at LEARN: from where the step has the knob)
@@ -8243,6 +8262,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
     // low graph or one of its settings (a controller chose it): what the hand was doing is given up, not done to the other
     if ((drag.kind == hEq || drag.kind == hLow || drag.kind == hSetup || drag.kind == hCfgGraph || drag.kind == hCfgDisp || drag.kind == hMotEdit || drag.kind == hMotRoute)
         && (drag.cfgAt.kind != cfg.kind || drag.cfgAt.lane != cfg.lane || drag.cfgAt.slot != cfg.slot)) { drag.kind = 0; return; }
+    if (drag.kind >= hMixSel && drag.kind <= hInsSetup) { rigDrag (dy); return; }
     switch (drag.kind)
     {
         case hLock: lockAt (drag.lane, drag.a, p.x, R (drag.v0, 0.0f, drag.g0, 1.0f)); break;
@@ -8508,6 +8528,7 @@ void Screen::mouseUp (const juce::MouseEvent& e)
 void Screen::release (const juce::MouseEvent* e)
 {
     mouseIsDown = false;
+    if (drag.kind >= hMixSel && drag.kind <= hInsSetup) { rigUp(); drag.kind = 0; return; }
     if (drag.kind == hHold) ses.userSet (drag.a, 0.0f);
     // (FILL let go: the screen's hold on the lane it was pressed on, and only that; a controller's holds are its own)
     if (pbfDown >= 0)
@@ -8587,6 +8608,7 @@ void Screen::mouseDoubleClick (const juce::MouseEvent& e)
     if (banksOn && page == pMain && ! mouseIsDown) if (const int sd = sideAt (where (e)); sd >= 0) sideTo (sd);
     if (const auto* h = hitAt (where (e)))
     {
+        if (h->kind >= hMixSel && h->kind <= hSeqField) return;      // (THE RIG's: a step's double tap is counted as it is let go)
         // (a display's own: a sample's slice markers, put in and taken out)
         if (h->kind == hDisplay) { if (auto* pr = eng.processorFor (cfg)) pr->mod().displayDouble (where (e), cfgDisplay); ses.touch(); cfgStale = true; repaint(); return; }
         if (h->kind == hMotEdit)
@@ -9142,7 +9164,7 @@ void Screen::filesDropped (const juce::StringArray& files, int x, int y)
         repaint();
         return;
     }
-    const auto p = three && stage != nullptr ? stage->unitsAt ({ (float) x, (float) y }) : logical ({ (float) x, (float) y });
+    const auto p = three && stage != nullptr ? stage->unitsAt ({ (float) x, (float) y }) / zoom() : logical ({ (float) x, (float) y });
     // TRANSITION: a file dropped on its lead-in or its hit is what that plays
     if (transShown())
         for (int slot = 0; slot < 2; ++slot)
@@ -9202,7 +9224,7 @@ void Screen::beginEdit (R where, const String& initial, std::function<void (Stri
 {
     editor = std::make_unique<juce::TextEditor>();
     editDone = std::move (done);
-    const auto b = where.transformedBy (xf).getSmallestIntegerContainer();
+    const auto b = (where * zoom()).transformedBy (xf).getSmallestIntegerContainer();
     editor->setBounds (b);
     editor->setFont (fLegend.withHeight ((float) b.getHeight() * 0.8f));
     editor->setColour (juce::TextEditor::backgroundColourId, col::white);
@@ -9389,7 +9411,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     // the eye is. Anything else is wherever the pointer is on the instrument.
     if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie))
         return drag.start + (e.position - pressAt) / std::max (0.05f, pointsPerUnit());
-    return stage->unitsAt (e.position);
+    return stage->unitsAt (e.position) / zoom();
 }
 
 void Screen::handleAsyncUpdate() { const watch::Doing doing ("the 3D stage's pictures made again"); refreshStage(); }
@@ -9399,8 +9421,8 @@ Screen::R Screen::panelOf (juce::Point<float> p) const
     R found;
     for (const auto& pl : recorded.plates)
         if (pl.r.contains (p) && pl.clip.has (p.x, p.y))
-            found = pl.r.getIntersection (R::leftTopRightBottom (std::max (pl.clip.x0, 0.0f), std::max (pl.clip.y0, 0.0f), std::min (pl.clip.x1, kW), std::min (pl.clip.y1, kH)));
-    return found.isEmpty() ? R (p.x - 150.0f, p.y - 50.0f, 300.0f, 110.0f).getIntersection (R (0, 0, kW, kH)) : found;
+            found = pl.r.getIntersection (R::leftTopRightBottom (std::max (pl.clip.x0, 0.0f), std::max (pl.clip.y0, 0.0f), std::min (pl.clip.x1, vw()), std::min (pl.clip.y1, vh())));
+    return found.isEmpty() ? R (p.x - 150.0f, p.y - 50.0f, 300.0f, 110.0f).getIntersection (R (0, 0, vw(), vh())) : found;
 }
 
 void Screen::followMoves()
@@ -9446,9 +9468,9 @@ void Screen::followMoves()
     {
         R box;
         for (const auto& r : use) { const R p = panelOf (r.getCentre()); box = box.isEmpty() ? p : box.getUnion (p); }
-        box = box.expanded (10.0f).getIntersection (R (0, 0, kW, kH));
+        box = box.expanded (10.0f).getIntersection (R (0, 0, vw(), vh()));
         // (nearly all of it, and home is a view of all of it: home)
-        knobHas = ! (box.getWidth() * box.getHeight() > 0.7f * kW * kH && stage->home().view >= 0);
+        knobHas = ! (box.getWidth() * box.getHeight() > 0.7f * vw() * vh() && stage->home().view >= 0);
         knobAt = now; followAt = now;
         if (knobHas) want = box;
         // (a knob of what the eye already holds: it stays as it is, CONFIG and all)
@@ -9725,6 +9747,12 @@ void Screen::refreshStage()
         drawAll (g);
         skin.setMode (Skin::Mode::pictures);
         recording = false;
+        if (zoom() != 1.0f)
+        {
+            recorded.scale (zoom());
+            for (auto& r : legendRects) r = r * zoom();
+            for (auto& r : keepBoxes) r = r * zoom();
+        }
         recorded.settle();
         stage->setParts (recorded);
         // (the outline look keeps the colours of every display that shows colour, as the record pass drew them: the hundred and
@@ -10031,7 +10059,19 @@ void Screen::timerCallback()
         if (cfgOpen)
             if (auto* pr = eng.processorFor (cfg))
                 if (const String st = pr->mod().statusLine(); st != cfgStatus) { cfgStatus = st; cfgStale = true; dirty (cfgRect); }     // an import finishing says so
-        if (metersNow() != meterSig) dirty (masterRect);       // the meters, when a bar has moved by a pixel or a number has changed
+        if (metersNow() != meterSig) { dirty (masterRect); if (rig() && ! loudBarRect.isEmpty()) dirty (loudBarRect); }       // the meters, when a bar has moved by a pixel or a number has changed
+        if (rig())
+        {
+            // (THE RIG: each strip's meter, when it has moved by a unit)
+            for (int i = 0; i < 12; ++i)
+            {
+                if (mixMeterRect[(size_t) i].isEmpty()) continue;
+                const int f = i < kLanes ? Session::surfaceOrder()[(size_t) i] : -1;
+                const float db = f < 0 ? juce::jmax (eng.peakL.load(), eng.peakR.load()) : eng.mixDb[(size_t) f].load();
+                const int px = (int) std::round (juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f) * (mixMeterRect[(size_t) i].getHeight() - 2.0f));
+                if (px != mixMeterPx[(size_t) i]) dirty (mixMeterRect[(size_t) i]);
+            }
+        }
         // (each lane's loudness, in its title: a whole number, drawn again when it is another)
         for (int l = 0; l < kLanes; ++l)
         {
@@ -10174,4 +10214,981 @@ void Screen::timerCallback()
         repaint();
     }
 }
+
+// THE RIG (the hundred and sixty-second build): THE BANKS laid out as the hands have them. The handoff of Dec 13, its 10 to 12:
+// "Twelve mixer faders at the top, in the same order as the three EF44 controllers", "A shared EQ/GROOVE area in the upper
+// center", "The two 4x4 lane control banks on the left and right of the central performance module", "SEQ mode to turn the
+// corresponding lane's 4x4 bank into its sequencer ... Remove the permanent sequencer strips", "Two always-visible CONFIG
+// panels, one for each bank, with a fixed rectangle across pages". In the chassis's own units (1728 by 1117):
+//
+//      the bar                                     (as it was: 12 to 64)
+//      MIX: twelve strips, KICK ... VOICE, MASTER  (16, 70, 1696, 124)
+//      LEFT CONFIG  | MASTER, then EQ / GROOVE | RIGHT CONFIG        (y 206, 566 high; 554, 564, 554 wide)
+//      LEFT 4x4     | THE PBF4                 | RIGHT 4x4           (y 784, 317 high)
+//
+// A bank is PERFORM (its lane's sixteen: the engine's eight, DECAY or GATE, DENSITY, FILTER, LEVEL, then SEND B, LOW, MID, HIGH;
+// SEND A is the strip's), CONFIG (the sixteen of its EN16's CONFIG page) or SEQ (sixteen steps of its lane). One state, the
+// session's, for the screen's hand and the EN16's (Session::Bank).
+
+namespace
+{
+    // a HUE of the Grid's protocol as the screen draws it (sf000.lua's HUE: ROYGBIV, the five between, white)
+    Colour hueColour (int h)
+    {
+        static const juce::uint32 c[13] = { 0xffff3030, 0xffff7a18, 0xffffd400, 0xff28d84a, 0xff2f74ff, 0xff6a3cff, 0xffb040ff,
+                                            0xffff5a20, 0xff9be32a, 0xff1fd8a0, 0xff8a40ff, 0xffff3c8a, 0xffffffff };
+        return Colour (c[juce::jlimit (0, 12, h)]);
+    }
+}
+
+namespace
+{
+    // THE RIG's places, in its own units (Screen::zoom(): 2216 by 1432). CONFIG either side, as it was made; between them EQ /
+    // GROOVE, MASTER, and the six modules as they sit on the table: three EF44s over EN16, PBF4, EN16.
+    constexpr float kRgL = 20.0f, kRgR = 2196.0f, kRgTop = 69.0f, kRgBottom = 1412.0f;
+    constexpr float kRgCfgW = 554.0f, kRgCfgH = 608.0f, kRgGap = 12.0f;
+    constexpr float kRgX0 = kRgL + kRgCfgW + 16.0f, kRgX1 = kRgR - kRgCfgW - 16.0f;
+    constexpr float kRgColW = (kRgX1 - kRgX0 - 2.0f * kRgGap) / 3.0f;
+    constexpr float kRgBankH = 377.0f, kRgMixH = 336.0f, kRgMasterH = 105.0f;
+    constexpr float kRgBankY = kRgBottom - kRgBankH, kRgMixY = kRgBankY - kRgGap - kRgMixH, kRgMasterY = kRgMixY - kRgGap - kRgMasterH;
+}
+
+Screen::R Screen::rigMix()                  { return R (kRgX0, kRgMixY, kRgX1 - kRgX0, kRgMixH); }
+Screen::R Screen::rigMixGroup (int g)       { return R (kRgX0 + (float) g * (kRgColW + kRgGap), kRgMixY, kRgColW, kRgMixH); }
+Screen::R Screen::rigCfg (int side)         { return R (side == 0 ? kRgL : kRgR - kRgCfgW, kRgTop, kRgCfgW, kRgCfgH); }
+Screen::R Screen::rigIns (int side, int slot)
+{
+    const float y0 = kRgTop + kRgCfgH + 6.0f, h = std::floor ((kRgBottom - y0 - 12.0f) / 3.0f);
+    return R (side == 0 ? kRgL : kRgR - kRgCfgW, y0 + (float) slot * (h + 6.0f), kRgCfgW, h);
+}
+Screen::R Screen::rigBank (int side)        { return R (kRgX0 + (side == 0 ? 0.0f : 2.0f * (kRgColW + kRgGap)), kRgBankY, kRgColW, kRgBankH); }
+Screen::R Screen::rigMaster()               { return R (kRgX0, kRgMasterY, kRgX1 - kRgX0, kRgMasterH); }
+Screen::R Screen::rigEq()                   { return R (kRgX0, kRgTop, kRgX1 - kRgX0, kRgMasterY - kRgGap - kRgTop); }
+Screen::R Screen::rigPbf()                  { return R (kRgX0 + kRgColW + kRgGap, kRgBankY, kRgColW, kRgBankH); }
+
+void Screen::drawRig (G& g)
+{
+    bankCfgRect = { { rigCfg (0), rigCfg (1) } };
+    colRect = { { rigBank (0), rigBank (1) } };
+    // (a bank in SEQ: its steps are its 4x4, drawn again as they change or the clock moves on)
+    for (int s = 0; s < 2; ++s) seqRects[(size_t) s] = ses.seqLane (s) >= 0 ? rigBank (s) : R();
+    syncBanks();
+    if (collect) { masterRect = {}; for (auto& lr : laneLuRect) lr = {}; }
+    rowsClip = R (8, 60, vw() - 16, vh() - 68);
+    drawMixer (g, rigMix());
+    {
+        const R clipWas = rowsClip;
+        rowsClip = rigMaster();
+        skin.setClip (&rowsClip);
+        drawRigMaster (g, rigMaster());
+        rowsClip = rigPbf();
+        skin.setClip (&rowsClip);
+        drawRigPbf (g, rigPbf());
+        rowsClip = clipWas;
+        skin.setClip (nullptr);
+    }
+    const int was = cfgSide;
+    for (int s : { 1 - was, was })
+    {
+        sideTo (s);
+        const R r = rigCfg (s);
+        if (collect || vis (g, r))
+        {
+            const juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (r.expanded (6.0f).getSmallestIntegerContainer());
+            skin.setClip (&r);
+            drawConfig (g, r);
+            skin.setClip (nullptr);
+        }
+        // its lane's three inserts, each with all it has
+        for (int sl = 0; sl < kSlots; ++sl)
+        {
+            const R ir = rigIns (s, sl);
+            if (! collect && ! vis (g, ir.expanded (4.0f))) continue;
+            const juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (ir.expanded (4.0f).getSmallestIntegerContainer());
+            const R clipWas = rowsClip;
+            rowsClip = ir;
+            skin.setClip (&rowsClip);
+            drawRigInsert (g, s, sl, ir);
+            rowsClip = clipWas;
+            skin.setClip (nullptr);
+        }
+        const R br = rigBank (s);
+        if (collect || vis (g, br.expanded (4.0f)))
+        {
+            const juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (br.expanded (4.0f).getSmallestIntegerContainer());
+            const R clipWas = rowsClip;
+            rowsClip = br;
+            skin.setClip (&rowsClip);
+            drawBank (g, s, br);
+            rowsClip = clipWas;
+            skin.setClip (nullptr);
+        }
+    }
+    // EQ / GROOVE in the centre, its owner's (the side last chosen on, or worked on by hand), drawn as that side's
+    sideTo (juce::jlimit (0, 1, eqSide));
+    drawRigEq (g, rigEq());
+    sideTo (was);
+    if (collect) seqRect = {};
+}
+
+// ------------------------------------------------------------------------------------------------------------- MIX
+// Three EF44s, as they sit: KICK RUMBLE CH OH | CLAP PERC BASS LEAD | CHORD PAD VOICE MASTER. A strip is what the module has for
+// it, where the hand finds it: its encoder (SEND A; MASTER's, the DUB return) over its fader (the mix's; MASTER's, the output)
+// and its meter. Its name, between them: pressed, its lane for its bank (again: SEQ). Under the fader M and S, for the mouse.
+void Screen::drawMixer (G& g, R r)
+{
+    if (off (g, r)) return;
+    static const char* const groups[3] = { "EF44  MIX LEFT", "EF44  MIX CENTER", "EF44  MIX RIGHT" };
+    for (int gi = 0; gi < 3; ++gi)
+    {
+        const R mr = rigMixGroup (gi);
+        panel (g, mr, col::putty);
+        hit (mr, hBlock);
+        if (vis (g, R (mr.getX() + 10, mr.getY() + 5, 200, 16))) textRaw (g, groups[gi], R (mr.getX() + 10, mr.getY() + 5, 200, 16), fNote, tone (col::black).withAlpha (0.75f), juce::Justification::centredLeft);
+        const float sw = (mr.getWidth() - 14.0f) / 4.0f;
+        for (int k = 0; k < 4; ++k)
+        {
+            const int i = gi * 4 + k;
+            const int target = i < kLanes ? Session::surfaceOrder()[(size_t) i] : (int) Session::kMasterTarget;
+            drawMixStrip (g, target, R (mr.getX() + 8.0f + (float) k * sw, mr.getY() + 26.0f, sw - 2.0f, mr.getHeight() - 33.0f));
+        }
+    }
+}
+
+void Screen::drawMixStrip (G& g, int target, R r)
+{
+    if (! vis (g, r.expanded (4.0f)) && ! collect) return;
+    const bool master = target == Session::kMasterTarget;
+    const int bank = Session::bankOf (target);
+    const auto& b = ses.banks[(size_t) juce::jmax (0, bank)];
+    const bool chosen = bank >= 0 && b.target == target;
+    const Colour hue = bank == 0 ? kLeftHue : kRightHue;
+    // the encoder
+    if (! master) control (g, cx::lane (target, cx::kSendA), r.getX(), r.getY(), r.getWidth(), col::blue, 40, 28.0f);
+    else
+    {
+        const float cxm = r.getCentreX(), cym = r.getY() + 20;
+        if (vis (g, R (r.getX(), r.getY(), r.getWidth(), 64)))
+        {
+            knobCtl = -1;
+            knob (g, cxm, cym, 40, eng.mixFader (Engine::kMixDub), Kind::Knob, 0, col::blue);
+            legend (g, cxm, r.getY() + 45, "DUB");
+        }
+        hit (R (cxm - 22, cym - 22, 44, 44), hMixFader, Engine::kMixDub, 1);
+    }
+    // its name: chosen, in its bank's colour
+    const R nr (r.getX(), r.getY() + 68, r.getWidth(), 24);
+    if (vis (g, nr))
+    {
+        if (chosen) { g.setColour (hue); g.fillRoundedRectangle (nr, 3.0f); }
+        else window (g, nr, col::black);
+        String t = master ? String ("MASTER") : String (lanes()[(size_t) target].name);
+        auto f = fLbl;
+        while (f.getHeight() > 10.0f && tw (f, t) > nr.getWidth() - 6.0f) f = f.withHeight (f.getHeight() - 0.5f);
+        textRaw (g, t, nr, f, chosen ? col::black : col::lit);
+    }
+    hit (nr, hMixSel, target, 0);
+    // the fader (the mix's own; MASTER: the output's), and its meter beside it
+    const int f = master ? Engine::kMixFaders : target;
+    const float v = master ? eng.outputMaster() : eng.mixFader (f);
+    const R tr (r.getX() + 10, nr.getBottom() + 8, 34, r.getBottom() - nr.getBottom() - (master ? 12.0f : 42.0f));
+    if (vis (g, tr))
+    {
+        const R slotR (tr.getCentreX() - 3.0f, tr.getY() + 8, 6, tr.getHeight() - 16);
+        g.setColour (tone (col::black).withAlpha (0.75f)); g.fillRoundedRectangle (slotR, 2.5f);
+        if (! master)
+        {
+            const float uy = slotR.getBottom() - Engine::kMixUnity * slotR.getHeight();
+            g.setColour (tone (col::black)); g.fillRect (R (tr.getX() + 1, uy - 0.5f, tr.getWidth() - 2, 1.0f));
+        }
+        const float cy = slotR.getBottom() - juce::jlimit (0.0f, 1.0f, v) * slotR.getHeight();
+        const R capR (tr.getX(), cy - 8, tr.getWidth(), 16);
+        key (g, capR, eng.mixGliding (f) ? col::green : col::white, 2.0f);
+        g.setColour (tone (col::black)); g.fillRect (R (capR.getX() + 4, capR.getCentreY() - 0.5f, capR.getWidth() - 8, 1.0f));
+    }
+    hit (tr, hMixFader, f, 0);
+    {
+        const R mr (tr.getRight() + 8, tr.getY() + 8, 8, tr.getHeight() - 16);
+        const int mi = master ? 11 : juce::jlimit (0, 10, (int) (std::find (Session::surfaceOrder().begin(), Session::surfaceOrder().end(), target) - Session::surfaceOrder().begin()));
+        const float db = master ? juce::jmax (eng.peakL.load(), eng.peakR.load()) : eng.mixDb[(size_t) f].load();
+        const float h = std::round (juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f) * mr.getHeight());
+        if (collect) mixMeterRect[(size_t) mi] = mr.expanded (1.0f);
+        if (vis (g, mr))
+        {
+            mixMeterPx[(size_t) mi] = (int) h;
+            g.setColour (glass (col::black)); g.fillRect (mr);
+            g.setColour (db > -1.0f ? col::red : db > -9.0f ? col::amber : col::green);
+            g.fillRect (R (mr.getX(), mr.getBottom() - h, mr.getWidth(), h));
+        }
+    }
+    // M and S
+    if (! master)
+    {
+        const float kw = (r.getWidth() - 4.0f) * 0.5f;
+        const int ctls[2] = { cx::lane (target, cx::kMute), cx::lane (target, cx::kSolo) };
+        for (int k = 0; k < 2; ++k)
+        {
+            const R kr (r.getX() + 1 + (float) k * (kw + 2), r.getBottom() - 26, kw, 26);
+            const bool on = eng.shown (ctls[k]) > 0.5f;
+            const Colour fill = on ? (k == 0 ? col::amber : col::green) : col::putty;
+            if (vis (g, kr))
+            {
+                String letter (k == 0 ? "M" : "S");
+                if (int ch = 0, num = 0; info && ccx::addressOf (ctls[k], ch, num)) letter = String (num);
+                key (g, kr, fill, 2.0f, on);
+                textRaw (g, letter, kr, fLbl, inkOn (cap (fill), col::black));
+                if (seen (g, kr)) lastShown[(size_t) ctls[k]] = eng.shown (ctls[k]);
+            }
+            hit (kr.expanded (1), hToggle, ctls[k]);
+        }
+    }
+    if (chosen && vis (g, r.expanded (4.0f))) { g.setColour (hue); g.drawRoundedRectangle (r.expanded (3.0f, 3.5f), 5.0f, 2.5f); }
+}
+
+// -------------------------------------------------------------------------------------------------------- A BANK
+// An EN16, as it sits: sixteen knobs, four by four. Over them, small: whose it is and its lane; PERFORM or SEQ (a key); and for
+// the mouse the lane before and the lane after.
+void Screen::drawBank (G& g, int side, R r)
+{
+    if (off (g, r)) return;
+    panel (g, r, col::putty);
+    hit (r, hBlock);
+    const auto& b = ses.banks[(size_t) side];
+    const bool master = b.target == Session::kMasterTarget;
+    const Colour hue = side == 0 ? kLeftHue : kRightHue;
+    const float x0 = r.getX() + 7, y0 = r.getY() + 6, w = r.getWidth() - 14;
+    if (vis (g, R (x0, y0, w, 5))) { g.setColour (hue); g.fillRoundedRectangle (R (x0, y0, w, 5), 2.5f); }
+    {
+        const float hy = y0 + 9;
+        const String name = master ? String ("MASTER") : String (laneNumber (b.target)) + " " + lanes()[(size_t) b.target].name;
+        const R nm (x0 + 2, hy, w - 140, 22);
+        if (vis (g, nm)) textRaw (g, String (side == 0 ? "LEFT   " : "RIGHT   ") + name, nm, fLbl, tone (col::black), juce::Justification::centredLeft);
+        if (! master) hit (nm, hLane, b.target, 0);
+        for (int k = 0; k < 2; ++k)
+        {
+            const R kr (x0 + w - 52.0f + (float) k * 27.0f, hy, 25, 22);
+            if (vis (g, kr))
+            {
+                key (g, kr, col::white, 2.0f);
+                juce::Path tri;
+                const float cxm = kr.getCentreX(), cym = kr.getCentreY();
+                if (k == 0) tri.addTriangle (cxm - 6, cym + 4, cxm + 6, cym + 4, cxm, cym - 5);
+                else tri.addTriangle (cxm - 6, cym - 4, cxm + 6, cym - 4, cxm, cym + 5);
+                g.setColour (inkOn (cap (col::white), col::black)); g.fillPath (tri);
+            }
+            hit (kr.expanded (1), hBankStep, side, k == 0 ? -1 : 1);
+        }
+        if (! master)
+        {
+            const String md = b.seq ? String ("SEQ") : String ("PERFORM");
+            const float mw = std::ceil (tw (fNote, md)) + 14.0f;
+            const R mk (x0 + w - 58.0f - mw, hy, mw, 22);
+            if (vis (g, mk)) { key (g, mk, b.seq ? col::yellow : col::white, 2.0f, b.seq); textRaw (g, md, mk, fNote, inkOn (cap (b.seq ? col::yellow : col::white), col::black)); }
+            hit (mk.expanded (1), hBankMode, side, b.seq ? 0 : 2);
+        }
+    }
+    const R body (x0, y0 + 38, w, r.getBottom() - 6 - (y0 + 38));
+    if (b.seq && ! master) drawBankSeq (g, side, body);
+    else drawBankPerform (g, side, body);
+}
+
+// PERFORM: what the EN16 turns on its lane (Grid::bankTurn): the engine's eight, DECAY or GATE, DENSITY, FILTER, LEVEL; then SEND B,
+// LOW, MID, HIGH. MASTER: each lane's FILTER, the DUB, SPACE and BUS returns, GLIDE and TEMPO.
+void Screen::drawBankPerform (G& g, int side, R r)
+{
+    const auto& b = ses.banks[(size_t) side];
+    const float cw = r.getWidth() / 4.0f, rp = std::floor (r.getHeight() / 4.0f);
+    if (b.target == Session::kMasterTarget)
+    {
+        for (int e = 0; e < 16; ++e)
+        {
+            const float cxl = r.getX() + (float) (e % 4) * cw, y = r.getY() + (float) (e / 4) * rp;
+            if (e < kLanes) { control (g, cx::lane (Session::surfaceOrder()[(size_t) e], 10), cxl, y, cw, col::red, 40, 28.0f); continue; }
+            if (e == 14) { control (g, cx::kGlide, cxl, y, cw, col::lit, 40, 28.0f); continue; }
+            if (e == 15) { control (g, cx::kTempo, cxl, y, cw, col::lit, 40, 28.0f); continue; }
+            const int mf = e == 11 ? Engine::kMixDub : e == 12 ? Engine::kMixSpace : Engine::kMixBus;
+            const float cxm = cxl + cw * 0.5f, cym = y + 20.0f;
+            if (vis (g, R (cxl, y, cw, 64)))
+            {
+                knobCtl = -1;
+                knob (g, cxm, cym, 40, eng.mixFader (mf), Kind::Knob, 0, col::blue);
+                textRaw (g, Engine::mixName (mf), R (cxl, cym + 24, cw, 16), fLbl, tone (col::black));
+            }
+            hit (R (cxm - 22, cym - 22, 44, 44), hMixFader, mf, 1);
+        }
+        // (the lanes' FILTERs are named by their lanes)
+        for (int e = 0; e < kLanes; ++e)
+        {
+            const float cxl = r.getX() + (float) (e % 4) * cw, y = r.getY() + (float) (e / 4) * rp;
+            const R lr (cxl, y + 62, cw, 12);
+            if (vis (g, lr)) textRaw (g, lanes()[(size_t) Session::surfaceOrder()[(size_t) e]].name, lr, fNote.withHeight (12.0f), tone (col::black).withAlpha (0.7f));
+        }
+        return;
+    }
+    const int l = b.target;
+    static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
+    for (int e = 0; e < 16; ++e)
+    {
+        const int ctl = cx::lane (l, e < kLaneKnobs ? e : row4[e - kLaneKnobs]);
+        const auto light = e < 8 ? col::lit : e < 11 ? col::red : col::blue;
+        control (g, ctl, r.getX() + (float) (e % 4) * cw, r.getY() + (float) (e / 4) * rp, cw, light, 40, 28.0f);
+    }
+}
+
+// SEQ: sixteen steps of its lane, a knob a step, as the EN16 shows them. A step's ring: its colour, the note's place in the key
+// (a lane with no notes: yellow); as far round as it is loud; dark, a step not lit; white, a step a held note covers. A line
+// runs from each step to the next, through all sixteen: thin where nothing holds, thick and in the note's colour where a note is
+// held over (and where one runs into the next, tied). The playhead: a green ring. The chosen step: a black ring, its number on
+// black. Pressed: lit, or chosen; twice quickly: put out. Dragged: its velocity. SHIFT and a later step: held to there (a lit
+// one: tied into it).
+void Screen::drawBankSeq (G& g, int side, R r)
+{
+    const auto& b = ses.banks[(size_t) side];
+    const int l = b.target;
+    const Pattern pat = ses.pattern (l);
+    const int len = juce::jlimit (1, kMaxSteps, pat.length);
+    const int pages = (len + 15) / 16, pg = juce::jmin (b.seqPage, pages - 1);
+    const bool notes = eng.lanePlaysNotes (l), follows = eng.laneFollowsKey (l);
+    const int keyRoot = ses.keyRoot(), moves = ses.keyMoves (l);
+    const int playing = eng.isRunning() ? (int) (((juce::int64) std::floor (eng.songPos() / kStepBeats)) % len) : -1;
+    seqLast[(size_t) side] = playing;
+    const bool seqOff = eng.shown (cx::lane (l, cx::kSeqMute)) > 0.5f;
+    const float cw = r.getWidth() / 4.0f, rp = std::floor (r.getHeight() / 4.0f), kr2 = 20.0f;
+    auto cxAt = [&] (int e) { return r.getX() + ((float) (e % 4) + 0.5f) * cw; };
+    auto cyAt = [&] (int e) { return r.getY() + (float) (e / 4) * rp + kr2 + 4.0f; };
+    const float xl = r.getX() + 5.0f, xr = r.getRight() - 5.0f;
+    if (vis (g, r))
+    {
+        for (int e = 0; e < 15; ++e)
+        {
+            const int i = pg * 16 + e;
+            if (i + 1 >= len) break;
+            const auto& nx = pat.steps[(size_t) (i + 1)];
+            const int tie = nx.on ? seqx::tiedInto (pat, i + 1) : seqx::tieOver (pat, i + 1);
+            juce::Path p;
+            const float ax = cxAt (e), ay = cyAt (e), bx = cxAt (e + 1), by = cyAt (e + 1);
+            if (e % 4 != 3) { p.startNewSubPath (ax, ay); p.lineTo (bx, by); }
+            else
+            {
+                const float yl = ay + rp - kr2 - 12.0f;
+                p.startNewSubPath (ax, ay); p.lineTo (xr, ay); p.lineTo (xr, yl); p.lineTo (xl, yl); p.lineTo (xl, by); p.lineTo (bx, by);
+            }
+            if (tie >= 0)
+            {
+                const Colour c = hueColour (seqx::hueOf (pat.steps[(size_t) tie], keyRoot, follows, notes));
+                g.setColour (tone (col::black)); g.strokePath (p, juce::PathStrokeType (9.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.setColour (seqOff ? c.withMultipliedBrightness (0.4f) : c); g.strokePath (p, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            else
+            {
+                g.setColour (tone (col::black).withAlpha (0.55f));
+                g.strokePath (p, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+        }
+    }
+    const auto fSmall = fNote.withHeight (13.0f);
+    for (int e = 0; e < 16; ++e)
+    {
+        const int i = pg * 16 + e;
+        const float cxm = cxAt (e), cym = cyAt (e);
+        const R cell (cxm - 30, cym - kr2 - 4, 60, kr2 * 2.0f + 26.0f);
+        hit (cell, hBankCell, side, e);
+        if (! vis (g, cell.expanded (8.0f))) continue;
+        if (i >= len) { hollow (g, cxm, cym, 40, true); continue; }
+        const auto& s = pat.steps[(size_t) i];
+        const int tie = s.on ? -1 : seqx::tieOver (pat, i);
+        const bool sounds = s.on || tie >= 0;
+        const float vel = s.on ? s.vel : tie >= 0 ? pat.steps[(size_t) tie].vel : 0.0f;
+        Colour light = s.on ? hueColour (seqx::hueOf (s, keyRoot, follows, notes)) : juce::Colours::white;
+        if (seqOff) light = light.withMultipliedBrightness (0.4f);
+        knobCtl = -1;
+        knob (g, cxm, cym, 40, sounds ? juce::jlimit (0.08f, 1.0f, vel) : 0.0f, Kind::Knob, 0, light);
+        if (i == playing) { g.setColour (col::green); g.drawEllipse (cxm - kr2 - 5.0f, cym - kr2 - 5.0f, kr2 * 2.0f + 10.0f, kr2 * 2.0f + 10.0f, 3.5f); }
+        const bool chosen = i == b.seqChosen;
+        if (chosen) { g.setColour (tone (col::black)); g.drawEllipse (cxm - kr2 - 7.0f, cym - kr2 - 7.0f, kr2 * 2.0f + 14.0f, kr2 * 2.0f + 14.0f, 2.5f); }
+        String says = String (i + 1);
+        if (s.on && notes) says << " " << Session::noteSays (s, moves);
+        else if (s.on) says << " \xc2\xb7 " << String (juce::roundToInt (s.vel * 100.0f));
+        if (s.on && s.ratchet > 1) says << " x" << String (s.ratchet);
+        const float sw2 = std::ceil (tw (fSmall, says)) + 10.0f;
+        const R nb (cxm - sw2 * 0.5f, cym + kr2 + 7.0f, sw2, 16);
+        g.setColour (chosen ? tone (col::black) : cap (col::putty)); g.fillRoundedRectangle (nb, 2.5f);
+        textRaw (g, says, nb, fSmall, chosen ? col::lit : tone (col::black));
+    }
+}
+
+// The PBF4, as it sits between the EN16s: four pots (the stack knobs), four faders (the macros; beside each its bank of four, the
+// one up lit), four buttons (tapped: the fader's next macro; held: RISER, IMPACT, TAPE STOP, STUTTER).
+void Screen::drawRigPbf (G& g, R r)
+{
+    if (off (g, r)) return;
+    panel (g, r, col::putty);
+    hit (r, hFront, Session::fSnap, 0);
+    if (vis (g, R (r.getX() + 10, r.getY() + 5, 200, 16))) textRaw (g, "PBF4  PERFORMANCE", R (r.getX() + 10, r.getY() + 5, 200, 16), fNote, tone (col::black).withAlpha (0.75f), juce::Justification::centredLeft);
+    {
+        const R kr (r.getRight() - 68, r.getY() + 4, 60, 20);
+        if (vis (g, kr)) { key (g, kr, ses.recallNotes ? col::white : col::putty, pressed (aNotes) ? 6.0f : 2.0f, ses.recallNotes); textRaw (g, "NOTES", kr, fNote, inkOn (cap (ses.recallNotes ? col::white : col::putty), col::black)); }
+        hit (kr.expanded (1), hAct, aNotes, 0);
+    }
+    const float sw = (r.getWidth() - 14.0f) / 4.0f, fx0 = r.getX() + 7;
+    const float py = r.getY() + 30, fy = py + 66, by = r.getBottom() - 40, fh = by - fy - 26;
+    static const char* const btn[4] = { "RISER", "IMPACT", "TAPE STOP", "STUTTER" };
+    for (int i = 0; i < 4; ++i)
+    {
+        const float cxm = fx0 + ((float) i + 0.5f) * sw;
+        // the pot: a stack knob
+        {
+            const int k = Session::kMacroKnobs + i;
+            const R kr (cxm - 20, py, 40, 40), all (cxm - sw * 0.5f + 1, py, sw - 2, 58);
+            if (! ses.knobLive (k)) { if (vis (g, kr)) hollow (g, cxm, py + 20, 40, true); }
+            else
+            {
+                const float v = eng.shown (cx::kSnap + k);
+                if (vis (g, all))
+                {
+                    if (seen (g, all)) lastShown[(size_t) (cx::kSnap + k)] = v;
+                    const auto& kn = ses.knobs[(size_t) k];
+                    const auto light = ses.knobGliding (k) ? col::green : ses.stackCue ? col::amber : col::teal;
+                    knobCtl = cx::kSnap + k; knobLight = light;
+                    knob (g, cxm, py + 20, 40, v, Kind::Knob, 0, light);
+                    knobCtl = -1;
+                    const Snapshot* on = kn.picked != 0 && (! ses.stackCue || ses.cueing() == kn.picked) ? ses.findSnap (kn.picked) : nullptr;
+                    String says = on != nullptr ? on->name : kn.name;
+                    while (says.length() > 1 && tw (fNote, says) > sw - 4.0f) says = says.dropLastCharacters (1);
+                    textRaw (g, says, R (cxm - sw * 0.5f, py + 43, sw, 15), fNote, tone (col::black));
+                }
+                hit (kr.expanded (4, 2), hSnapKnob, k, 0);
+            }
+        }
+        // the fader: a macro, and its bank of four
+        {
+            const int k = i;
+            const R tr (cxm - 16, fy + 8, 6, fh - 16);
+            const R all (cxm - sw * 0.5f + 1, fy, sw - 2, fh + 20);
+            if (ses.knobLive (k))
+            {
+                const float v = eng.shown (cx::kSnap + k);
+                if (vis (g, all))
+                {
+                    if (seen (g, all)) lastShown[(size_t) (cx::kSnap + k)] = v;
+                    g.setColour (tone (col::black).withAlpha (0.75f)); g.fillRoundedRectangle (tr, 2.5f);
+                    const float cy = tr.getBottom() - tr.getHeight() * juce::jlimit (0.0f, 1.0f, v);
+                    const R capR (tr.getCentreX() - 17, cy - 8, 34, 16);
+                    key (g, capR, ses.knobGliding (k) ? col::green : col::white, 2.0f);
+                    g.setColour (tone (col::black)); g.fillRect (R (capR.getX() + 4, capR.getCentreY() - 0.5f, capR.getWidth() - 8, 1.0f));
+                    for (int sl = 0; sl < Session::kBankSlots; ++sl)
+                    {
+                        const bool up = sl == ses.bankUp[(size_t) i];
+                        const float ly = fy + 24 + (float) sl * 28.0f;
+                        g.setColour (tone (col::black)); g.fillEllipse (cxm + 12, ly - 6, 12, 12);
+                        g.setColour (up ? slotColour (sl) : slotColour (sl).withMultipliedBrightness (0.35f).withMultipliedSaturation (0.7f)); g.fillEllipse (cxm + 14, ly - 4, 8, 8);
+                    }
+                    String says = ses.knobs[(size_t) k].name;
+                    while (says.length() > 1 && tw (fNote, says) > sw - 4.0f) says = says.dropLastCharacters (1);
+                    textRaw (g, says, R (cxm - sw * 0.5f, fy + fh + 3, sw, 15), fNote, tone (col::black));
+                }
+                hit (all, hSnapKnob, k, 0);
+            }
+            else if (vis (g, tr)) { g.setColour (tone (col::black).withAlpha (0.25f)); g.drawRoundedRectangle (tr, 3.0f, 1.0f); }
+        }
+        // the button
+        {
+            const R kr (cxm - sw * 0.5f + 1, by, sw - 2, 32);
+            const bool on = eng.punchOn (i);
+            if (vis (g, kr))
+            {
+                key (g, kr, on ? col::yellow : col::white, on ? 6.0f : 2.0f, on);
+                auto f = fNote;
+                while (f.getHeight() > 10.0f && tw (f, btn[i]) > kr.getWidth() - 6.0f) f = f.withHeight (f.getHeight() - 0.5f);
+                textRaw (g, btn[i], kr, f, inkOn (cap (on ? col::yellow : col::white), col::black));
+            }
+            hit (kr.expanded (1), hAct, i == 0 ? aPbfFill : i == 1 ? aPbfDub : i == 2 ? aPbfSpace : aPbfFillR, 0);
+        }
+    }
+}
+
+// MASTER, one row (Wiley, Dec 14: "make master a single knob row"): TAPE COMP LIMIT GAIN CLIP, the drum bus's four, the limiter's
+// TRIM and POCKETS; FINISH and FAULT under its name. (How loud it is: the bar.)
+void Screen::drawRigMaster (G& g, R r)
+{
+    if (off (g, r)) return;
+    const float x0 = r.getX() + 6, y0 = r.getY() + 6, body = y0 + 10;
+    stopAt (16, r.translated (shift, shiftY).getIntersection (rowsClip));
+    hit (r, hFront, Session::fMaster, 0);
+    panel (g, r, col::grey);
+    const float wTitle = title (g, x0, y0, "MASTER", false);
+    auto db = [] (float d) { if (std::abs (d) < 0.05f) d = 0.0f; return ((d > 0.0f ? "+" : "") + String (d, 1)).replaceCharacter ('-', (juce::juce_wchar) 0x2212); };
+    {
+        const float ly = y0 + 40;
+        if (vis (g, R (x0, ly, 120, 22)))
+        {
+            g.setColour (tone (col::black)); g.fillRect (R (x0, ly + 1, 9, 18));
+            g.setColour (ses.faultLit() || eng.overLately() ? col::amber : tone (col::grey)); g.fillRect (R (x0 + 2, ly + 3, 5, 14));
+        }
+        const String says = ses.finishAt > 0 ? "FIN " + String (ses.finishPct()) : String ("FIN OFF");
+        const float fw = std::ceil (tw (fLbl, says)) + 8.0f, fx = x0 + 16;
+        plate (g, fx, ly, says, fLbl, 4, ses.finishAt > 0 ? col::amber : col::putty, col::black, 20);
+        hit (R (fx - 2, ly - 1, fw + 4, 22), hAct, aFinish, 0);
+    }
+    float x = x0 + std::max (wTitle, 100.0f) + 24;
+    const float kx0 = x;
+    for (int k = 0; k < 3; ++k) { control (g, cx::kMaster + k, x, body, 70, col::lit); x += 70; }
+    control (g, cx::kGain, x, body, 70, col::lit); x += 70;
+    control (g, cx::kClip, x, body, 70, col::lit); x += 70;
+    {
+        const R kr (kx0 + 70 + 52, body - 6, 18, 18);        // COMP's C: the rest of the master's compressor, in RIGHT's CONFIG
+        const bool open = cfgOpen && cfg.kind == 4;
+        if (vis (g, kr)) { key (g, kr, open ? col::black : col::white, 2.0f, open); textRaw (g, "C", kr, fLbl, inkOn (cap (open ? col::black : col::white), open ? col::lit : col::black)); }
+        hit (kr.expanded (1), hConfig, 4, 0);
+    }
+    x += 18;
+    if (vis (g, R (x - 10, y0, 2, r.getHeight() - 12))) { g.setColour (tone (col::black).withAlpha (0.3f)); g.fillRect (R (x - 9, y0 + 4, 1, r.getHeight() - 22)); }
+    text (g, "DRUM", R (x, body + 4, 50, 18), fLegend, col::black, juce::Justification::centredLeft);
+    text (g, "BUS", R (x, body + 22, 34, 18), fLegend, col::black, juce::Justification::centredLeft);
+    {
+        const R kr (x + 32, body + 22, 18, 18);
+        const bool open = cfgOpen && cfg.kind == 3;
+        if (vis (g, kr)) { key (g, kr, open ? col::black : col::white, 2.0f, open); textRaw (g, "C", kr, fLbl, inkOn (cap (open ? col::black : col::white), open ? col::lit : col::black)); }
+        hit (kr.expanded (1), hConfig, 3, 0);
+    }
+    x += 58;
+    for (int k = 0; k < kBusKnobs; ++k) { control (g, cx::kBus + k, x, body, 70, col::lit); x += 70; }
+    x += 18;
+    if (vis (g, R (x - 10, y0, 2, r.getHeight() - 12))) { g.setColour (tone (col::black).withAlpha (0.3f)); g.fillRect (R (x - 9, y0 + 4, 1, r.getHeight() - 22)); }
+    {
+        const bool held = eng.hold();
+        const String says = (held ? "HELD " : "TRIM ") + db (held ? eng.heldDb() : eng.autoTrim.load());
+        const R pr (x, body + 2, 96, 24);
+        if (vis (g, pr)) { window (g, pr, held ? col::amber : col::putty); textRaw (g, says, pr, fLbl, inkOn (glass (held ? col::amber : col::putty), col::black)); }
+        hit (pr.expanded (1, 2), hAct, aTrimHold, 0);
+        const R kr (x, body + 36, 24, 24);
+        const bool on = eng.target (cx::kPkG) > 0.0f;
+        key (g, kr, on ? col::green : col::white, pressed (aPockets) ? 6.0f : 2.0f);
+        if (on && vis (g, kr)) textRaw (g, eng.valueText (cx::kPkG).retainCharacters ("0123456789"), kr, fNote, inkOn (cap (col::green), col::black));
+        text (g, "POCKETS", R (x + 30, body + 36, 70, 24), fLbl, col::black, juce::Justification::centredLeft);
+        hit (R (x - 2, body + 34, 104, 28), hAct, aPockets, 0);
+    }
+    // MIX: the mixer's page (the returns, the drum bus, the master's EQ) in RIGHT's CONFIG
+    {
+        const R kr (r.getRight() - 62, y0 + 2, 54, 24);
+        const bool open = ses.banks[1].target == Session::kMasterTarget && ses.banks[1].inspect.kind == Engine::kMixPage;
+        if (vis (g, kr)) { key (g, kr, open ? col::yellow : col::white, 2.0f, open); text (g, "MIX", kr, fLbl, col::black); }
+        hit (kr.expanded (1), hConfig, Engine::kMixPage, 0);
+    }
+    if (collect) if (const R mr = r.translated (shift, 0.0f).getIntersection (rowsClip); ! mr.isEmpty()) masterRect = masterRect.isEmpty() ? mr : masterRect.getUnion (mr);
+}
+
+// AN INSERT, under its lane's CONFIG, with everything it has (Wiley, Dec 14: "every insert contained all it's parameters in each
+// slot, so no jump to a separate config screen for inserts... for confog things we can use more streamlined screen-based ui
+// design"): its name (pressed: the list of what the slot can be), M and S; its eight knobs; the rest of its own; and its MOTION
+// (1 and 2, a line each: WAVE, SPEED, TARGET, AMOUNT; and the envelope's four). Made for the mouse: a menu is pressed for its
+// list or dragged, a number is dragged.
+void Screen::drawRigInsert (G& g, int side, int slot, R r)
+{
+    const auto& bk = ses.banks[(size_t) side];
+    if (bk.target == Session::kMasterTarget) return;
+    if (off (g, r)) return;
+    const int l = bk.target, t = eng.insertType (l, slot);
+    hit (r, hDropFx, 1, slot + 8 * (l + 1));
+    panel (g, r, col::putty);
+    const float x0 = r.getX() + 8, y0 = r.getY() + 6, w = r.getWidth() - 16;
+    // its name
+    const String name = String (slot + 1) + "  " + (t >= 0 ? String (effects()[(size_t) t].name) : String ("EMPTY"));
+    const float nw = std::ceil (tw (fLegend, name)) + 34.0f;
+    const R nr (x0, y0, nw, 26);
+    if (vis (g, nr))
+    {
+        window (g, nr, col::black);
+        textRaw (g, name, nr.withTrimmedRight (18).withTrimmedLeft (4), fLegend, col::lit);
+        juce::Path tri; tri.addTriangle (nr.getRight() - 18, nr.getCentreY() - 3, nr.getRight() - 8, nr.getCentreY() - 3, nr.getRight() - 13, nr.getCentreY() + 4);
+        g.setColour (col::lit); g.fillPath (tri);
+    }
+    hit (nr, hInsHead, slot, l + 1);
+    if (insPick == slot && insPickLane != l) insPick = -1;
+    if (insPick == slot)
+    {
+        // the list of what the slot can be, in place of what it has: EMPTY, then every effect; one press makes the slot that
+        const int count = (int) effects().size() + 1, cols = 4, rows = (count + cols - 1) / cols;
+        const float kw = (w - 3.0f * 3.0f) / 4.0f, kh = std::min (36.0f, std::floor ((r.getBottom() - (y0 + 34) - 4.0f) / (float) rows) - 3.0f);
+        for (int i = 0; i < count; ++i)
+        {
+            const R kr (x0 + (float) (i % cols) * (kw + 3.0f), y0 + 34 + (float) (i / cols) * (kh + 3.0f), kw, kh);
+            const bool is = i - 1 == t;
+            if (vis (g, kr)) { key (g, kr, is ? col::green : col::white, 2.0f, is); text (g, i == 0 ? String ("EMPTY") : String (effects()[(size_t) (i - 1)].name), kr, fNote, col::black); }
+            hit (kr, hInsPick, slot + 8 * (l + 1), i);
+        }
+        return;
+    }
+    if (t < 0)
+    {
+        if (vis (g, R (x0, y0 + 40, w, 18))) textRaw (g, "CHOOSE AN EFFECT FROM ITS NAME, OR DROP ONE HERE", R (x0, y0 + 40, w, 18), fNote, tone (col::black).withAlpha (0.55f), juce::Justification::centredLeft);
+        return;
+    }
+    // M and S; and which of the lane's knobs its MIX is held under on the EN16
+    {
+        const int ctls[2] = { cx::insMute (l, slot), cx::insSolo (l, slot) };
+        for (int k = 0; k < 2; ++k)
+        {
+            const R kr (x0 + w - 54.0f + (float) k * 28.0f, y0, 26, 26);
+            const bool on = eng.shown (ctls[k]) > 0.5f;
+            const Colour fill = on ? (k == 0 ? col::amber : col::green) : col::white;
+            if (vis (g, kr))
+            {
+                key (g, kr, fill, 2.0f, on);
+                textRaw (g, k == 0 ? "M" : "S", kr, fLbl, inkOn (cap (fill), col::black));
+                if (seen (g, kr)) lastShown[(size_t) ctls[k]] = eng.shown (ctls[k]);
+            }
+            hit (kr.expanded (1), hToggle, ctls[k]);
+        }
+        static const char* const enc[kSlots] = { "SEND B", "LOW", "MID" };
+        const R hr (x0 + nw + 10, y0, w - nw - 74, 26);
+        if (vis (g, hr)) textRaw (g, String ("MIX ON THE EN16: HOLD ") + enc[slot], hr, fNote, tone (col::black).withAlpha (0.6f), juce::Justification::centredRight);
+    }
+    // its eight knobs
+    float y = y0 + 32;
+    const float cw8 = w / 8.0f;
+    for (int c = 0; c < kCells; ++c) control (g, cx::ins (l, slot, c), x0 + (float) c * cw8, y, cw8, col::lit, 34, 24.0f);
+    y += 58;
+    // the rest of its own, and its MOTION
+    const auto ps = eng.setupParams ({ 1, l, slot });
+    std::vector<int> own, mot;
+    for (int i = 0; i < (int) ps.size(); ++i) (ps[(size_t) i].group.startsWith ("MOTION") ? mot : own).push_back (i);
+    const int tag = side * 4 + slot;
+    auto fitText = [&] (const String& s, R tr, Colour c, juce::Justification j = juce::Justification::centred)
+    {
+        auto f = fNote;
+        while (f.getHeight() > 10.5f && tw (f, s) > tr.getWidth()) f = f.withHeight (f.getHeight() - 0.5f);
+        textRaw (g, s, tr, f, c, j);
+    };
+    auto menu = [&] (R mr, int i)
+    {
+        if (vis (g, mr))
+        {
+            window (g, mr, col::white);
+            String v = ps[(size_t) i].text.toUpperCase();
+            while (v.length() > 2 && tw (fNote, v) > mr.getWidth() - 18.0f) v = v.dropLastCharacters (1);
+            textRaw (g, v, mr.withTrimmedRight (13).withTrimmedLeft (4), fNote, inkOn (glass (col::white), col::black), juce::Justification::centredLeft);
+            juce::Path tri; tri.addTriangle (mr.getRight() - 13, mr.getCentreY() - 2.5f, mr.getRight() - 5, mr.getCentreY() - 2.5f, mr.getRight() - 9, mr.getCentreY() + 3);
+            g.setColour (inkOn (glass (col::white), col::black)); g.fillPath (tri);
+        }
+        hit (mr.expanded (1), hInsSetup, tag, i);
+    };
+    auto cell = [&] (int i, float cxm, float cy, float cwn)
+    {
+        const auto& q = ps[(size_t) i];
+        if (q.kind == Kind::List) menu (R (cxm - cwn * 0.5f + 2, cy + 6, cwn - 4, 24), i);
+        else if (q.kind == Kind::Toggle || q.kind == Kind::Hold)
+        {
+            const bool on = q.value > 0.5f;
+            const R kr (cxm - 17, cy + 4, 34, 28);
+            if (vis (g, kr)) key (g, kr, on ? col::green : col::white, 2.0f, on);
+            hit (kr.expanded (2), hInsSetup, tag, i);
+        }
+        else
+        {
+            if (vis (g, R (cxm - 20, cy, 40, 40))) { knobCtl = -1; knob (g, cxm, cy + 18, 34, q.value, q.kind, 0, col::lit); }
+            hit (R (cxm - 20, cy, 40, 38), hInsSetup, tag, i);
+        }
+        const R lr (cxm - cwn * 0.5f + 1, cy + 38, cwn - 2, 15);
+        if (vis (g, lr)) fitText (q.name, lr, tone (col::black));
+    };
+    if (vis (g, R (x0, y - 3, w, 2))) { g.setColour (tone (col::black).withAlpha (0.25f)); g.fillRect (R (x0, y - 2, w, 1)); }
+    if (! own.empty())
+    {
+        const float cwn = w / (float) std::max (8, (int) own.size());
+        for (size_t k = 0; k < own.size(); ++k) cell (own[k], x0 + ((float) k + 0.5f) * cwn, y, cwn);
+    }
+    else if (vis (g, R (x0, y + 16, w, 16))) textRaw (g, "NOTHING MORE OF ITS OWN", R (x0, y + 16, w, 16), fNote, tone (col::black).withAlpha (0.4f), juce::Justification::centredLeft);
+    y += 58;
+    if (vis (g, R (x0, y - 3, w, 2))) { g.setColour (tone (col::black).withAlpha (0.25f)); g.fillRect (R (x0, y - 2, w, 1)); }
+    if (mot.size() >= 12)
+    {
+        const float envW = 184.0f, lw = w - envW - 8.0f;
+        static const char* const hd[4] = { "WAVE", "SPEED", "TARGET", "AMOUNT" };
+        for (int m = 0; m < 2; ++m)
+        {
+            const float ly = y + 2 + (float) m * 28.0f;
+            if (vis (g, R (x0, ly, 22, 24))) textRaw (g, String ("M") + String (m + 1), R (x0, ly, 22, 24), fNote, tone (col::black), juce::Justification::centredLeft);
+            const float mx = x0 + 24, mwid = (lw - 24 - 58) / 3.0f;
+            for (int k = 0; k < 3; ++k) menu (R (mx + (float) k * mwid, ly, mwid - 4, 24), mot[(size_t) (m * 4 + k)]);
+            // AMOUNT: a number, dragged
+            const int ai = mot[(size_t) (m * 4 + 3)];
+            const R ar (mx + 3 * mwid, ly, 56, 24);
+            if (vis (g, ar))
+            {
+                window (g, ar, col::black);
+                const int pc = juce::roundToInt ((ps[(size_t) ai].value * 2.0f - 1.0f) * 100.0f);
+                textRaw (g, String (pc > 0 ? "+" : "") + String (pc) + " %", ar, fNote, col::lit);
+            }
+            hit (ar.expanded (1), hInsSetup, tag, ai);
+            if (m == 1) for (int k = 0; k < 4; ++k)
+            {
+                const R hr (mx + (float) k * mwid, y + 59, k == 3 ? 56.0f : mwid - 4, 13);
+                if (vis (g, hr)) textRaw (g, hd[k], hr, fNote.withHeight (12.0f), tone (col::black).withAlpha (0.55f));
+            }
+        }
+        static const char* const en[4] = { "A", "D", "S", "R" };
+        const float ex = x0 + lw + 8;
+        for (int k = 0; k < 4; ++k)
+        {
+            const int ei = mot[(size_t) (8 + k)];
+            const float cxm = ex + ((float) k + 0.5f) * (envW / 4.0f);
+            if (vis (g, R (cxm - 20, y, 40, 58)))
+            {
+                knobCtl = -1;
+                knob (g, cxm, y + 20, 34, ps[(size_t) ei].value, Kind::Knob, 0, col::lit);
+                textRaw (g, en[k], R (cxm - 14, y + 39, 28, 14), fNote, tone (col::black));
+            }
+            hit (R (cxm - 20, y, 40, 40), hInsSetup, tag, ei);
+        }
+        if (vis (g, R (ex, y + 59, envW, 13))) textRaw (g, "ENVELOPE", R (ex, y + 59, envW, 13), fNote.withHeight (12.0f), tone (col::black).withAlpha (0.55f));
+    }
+}
+
+void Screen::actKeyAt (G& g, R kr, int act, const String& label) { actKeyAt (g, kr, act, label, col::white, false); }
+
+void Screen::actKeyAt (G& g, R kr, int act, const String& label, Colour fill, bool on)
+{
+    if (vis (g, kr)) { key (g, kr, fill, pressed (act) || on ? 6.0f : 2.0f, on); textRaw (g, label, kr, fNote, inkOn (cap (fill), on && fill == col::red ? col::white : col::black)); }
+    hit (kr.expanded (1), hAct, act, 0);
+}
+
+// EQ / GROOVE in the centre: the owner's (LEFT or RIGHT, and its lane), said over it
+void Screen::drawRigEq (G& g, R r)
+{
+    if (off (g, r)) return;
+    panel (g, r, col::grey);
+    const auto& b = ses.banks[(size_t) cfgSide];
+    const String owner = String (cfgSide == 0 ? "LEFT" : "RIGHT") + " · " + (b.target == Session::kMasterTarget ? String ("MASTER") : String (lanes()[(size_t) b.target].name));
+    const R lab (r.getRight() - 200, r.getY() - 12, 200, 12);
+    if (vis (g, lab)) { g.setColour (cfgSide == 0 ? kLeftHue : kRightHue); g.fillRect (lab); textRaw (g, "EQ / GROOVE: " + owner, lab, fNote, col::black); }
+    const juce::Graphics::ScopedSaveState state (g);
+    g.reduceClipRegion (r.getSmallestIntegerContainer());
+    drawEq (g, r.reduced (5.0f));
+}
+
+
+// ---- THE RIG's hand
+void Screen::rigSeqTo (int side)
+{
+    const auto& b = ses.banks[(size_t) side];
+    const int lane = b.target;
+    if (lane < 0 || lane >= kLanes) return;
+    if (ses.activeLane != lane) { ses.activeLane = lane; ses.touch(); }
+    ses.selStep = b.seqChosen; ses.page = b.seqPage;
+}
+
+void Screen::rigDown (const Hit& h, juce::Point<float> p, bool shift)
+{
+    juce::ignoreUnused (p);
+    drag.fired = false; drag.moved = false;
+    rigDragDone = 0.0f;
+    if (h.kind != hBankCell) rigCellTap = -1;          // (a double tap is two of the same step, nothing between)
+    switch (h.kind)
+    {
+        case hMixSel:
+        {
+            // a strip's name: its lane for its bank; pressed again on the lane chosen, SEQ (as the EF44's press is)
+            const int b = Session::bankOf (h.a);
+            if (b < 0) break;
+            if (ses.banks[(size_t) b].target == h.a) { if (h.a >= 0 && h.a < kLanes) ses.seqSet (b, ! ses.banks[(size_t) b].seq); }
+            else ses.selectTarget (b, h.a);
+            eqSide = b;
+            drag.fired = true;
+            repaint();
+            break;
+        }
+        case hMixFader:
+            drag.v0 = h.a == Engine::kMixFaders ? eng.outputMaster() : eng.mixFader (h.a);
+            break;
+        case hInsSetup:
+        {
+            // one of an insert's own, under its lane's CONFIG: a switch is switched; a knob or a number waits to be dragged; a menu
+            // waits too (let go where it was pressed: its list)
+            Engine::Target t; int i = 0;
+            if (! insSetupOf (h.a, h.b, t, i)) break;
+            const auto ps = eng.setupParams (t);
+            const auto& sp = ps[(size_t) i];
+            drag.v0 = sp.value;
+            if (sp.kind == Kind::Toggle) { ses.setupByHand (t, sp.id, sp.value > 0.5f ? 0.0f : 1.0f); drag.fired = true; ses.touch(); repaint(); }
+            else if (sp.kind == Kind::List && sp.choices.size() == 2) { ses.setupByHand (t, sp.id, sp.value > 0.5f ? 0.0f : 1.0f); drag.fired = true; ses.touch(); repaint(); }
+            break;
+        }
+        case hBankMode:
+        {
+            const int side = h.a;
+            auto& b = ses.banks[(size_t) side];
+            if (h.b == 2) ses.seqSet (side, true);
+            else
+            {
+                ses.seqSet (side, false);
+                int pg = b.page;
+                if (h.b == 1)
+                {
+                    // (CONFIG: the page it was on, if the panel has it; else the panel's first)
+                    sideTo (side);
+                    std::vector<int> pages;
+                    for (auto& sp : cfgParams) if (sp.grid >= 0 && ! sp.away && ! sp.group.startsWith ("EQ ") && std::find (pages.begin(), pages.end(), sp.grid) == pages.end()) pages.push_back (sp.grid);
+                    std::sort (pages.begin(), pages.end());
+                    if (! pages.empty() && std::find (pages.begin(), pages.end(), pg) == pages.end()) pg = pages.front();
+                }
+                ses.setBankPage (side, pg, h.b == 1);
+            }
+            eqSide = side;
+            drag.fired = true;
+            repaint();
+            break;
+        }
+        case hBankCell:
+        {
+            const int side = h.a;
+            if (ses.seqLane (side) < 0) break;
+            rigSeqTo (side);
+            const auto& b = ses.banks[(size_t) side];
+            if (shift && b.seqChosen >= 0)
+            {
+                // SHIFT: a tie from the chosen step to this one (on the EN16: the chosen step held, this one pressed)
+                if (! ses.seqTie (side, b.seqChosen, h.b)) say ("A TIE GOES FROM THE CHOSEN STEP TO A LATER ONE");
+                drag.fired = true;
+            }
+            repaint();
+            break;
+        }
+        case hBankNav:
+        {
+            const int side = h.a;
+            drag.fired = true;
+            if (ses.seqLane (side) >= 0)
+            {
+                if (h.b < 2) ses.seqPageBy (side, h.b == 0 ? -1 : 1);
+                else ses.seqLengthBy (side, h.b == 2 ? -1 : 1);
+                rigSeqTo (side);
+            }
+            else
+            {
+                // CONFIG's pages, as the EN16's PAGE presses turn them
+                sideTo (side);
+                std::vector<int> pages;
+                for (auto& sp : cfgParams) if (sp.grid >= 0 && ! sp.away && ! sp.group.startsWith ("EQ ") && std::find (pages.begin(), pages.end(), sp.grid) == pages.end()) pages.push_back (sp.grid);
+                std::sort (pages.begin(), pages.end());
+                if (! pages.empty())
+                {
+                    auto at = std::find (pages.begin(), pages.end(), ses.banks[(size_t) side].page);
+                    int i = at == pages.end() ? 0 : (int) (at - pages.begin());
+                    i = juce::jlimit (0, (int) pages.size() - 1, i + (h.b == 0 ? -1 : 1));
+                    ses.setBankPage (side, pages[(size_t) i], true);
+                }
+            }
+            repaint();
+            break;
+        }
+        case hSeqField:
+            if (! ses.seqEdit (h.a, h.b / 2, (h.b % 2) == 1 ? 1 : -1)) say (ses.banks[(size_t) h.a].seqChosen < 0 ? "CHOOSE A STEP FIRST" : "NOTHING TO CHANGE THERE");
+            drag.fired = true;
+            repaint();
+            break;
+        default: break;
+    }
+}
+
+void Screen::rigDrag (float dy)
+{
+    switch (drag.kind)
+    {
+        case hMixFader:
+        {
+            const float v = juce::jlimit (0.0f, 1.0f, drag.v0 + dy / (drag.b == 1 ? 160.0f : 80.0f));
+            if (drag.a == Engine::kMixFaders) ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::kOutputMasterId, v);
+            else ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::mixId (drag.a), v);
+            repaint();
+            break;
+        }
+        case hInsSetup:
+        {
+            if (drag.fired) break;
+            Engine::Target t; int i = 0;
+            if (! insSetupOf (drag.a, drag.b, t, i)) break;
+            const auto ps = eng.setupParams (t);
+            const auto& sp = ps[(size_t) i];
+            if (sp.kind == Kind::Toggle || sp.kind == Kind::Hold) break;
+            if (std::abs (dy) > 3.0f) drag.moved = true;
+            if (! drag.moved) break;
+            const int nc = sp.choices.size();
+            const float v = sp.kind == Kind::List && nc > 1 ? drag.v0 + std::round (dy / (nc > 24 ? 4.0f : 14.0f)) / (float) (nc - 1)
+                                                           : drag.v0 + dy / (downShift ? 800.0f : 160.0f);
+            ses.setupByHand (t, sp.id, juce::jlimit (0.0f, 1.0f, v));
+            ses.touch();
+            repaint();
+            break;
+        }
+        case hBankCell:
+        {
+            // dragged up or down: the step's velocity, a twentieth every six points (and it is chosen)
+            if (drag.fired) break;
+            const float want = std::trunc (dy / 6.0f);
+            if (want != rigDragDone)
+            {
+                ses.seqTurn (drag.a, drag.b, (want - rigDragDone) * 0.05f);
+                rigDragDone = want;
+                drag.moved = true;
+                repaint();
+            }
+            break;
+        }
+        default: break;
+    }
+}
+
+// One of an insert's own (hInsSetup: a, the side and its slot; b, which of the insert's setup list): its insert, and the place in
+// the list, if it is still there.
+bool Screen::insSetupOf (int tag, int index, Engine::Target& t, int& i) const
+{
+    const int side = tag / 4, slot = tag % 4;
+    if (side < 0 || side > 1 || slot < 0 || slot >= kSlots) return false;
+    const int l = ses.banks[(size_t) side].target;
+    if (l < 0 || l >= kLanes || eng.insertType (l, slot) < 0) return false;
+    t = { 1, l, slot };
+    i = index;
+    return index >= 0 && index < (int) eng.setupParams (t).size();
+}
+
+void Screen::rigUp()
+{
+    if (drag.kind == hInsSetup && ! drag.fired && ! drag.moved)
+    {
+        // a menu, let go where it was pressed: its list
+        Engine::Target t; int i = 0;
+        if (! insSetupOf (drag.a, drag.b, t, i)) return;
+        const auto ps = eng.setupParams (t);
+        const auto sp = ps[(size_t) i];
+        if (sp.kind != Kind::List || sp.choices.size() < 2 || recording || printing) return;
+        juce::PopupMenu m;
+        const int now = juce::jlimit (0, sp.choices.size() - 1, juce::roundToInt (sp.value * (float) (sp.choices.size() - 1)));
+        for (int k = 0; k < sp.choices.size(); ++k) m.addItem (k + 1, sp.choices[k].toUpperCase(), true, k == now);
+        juce::Component::SafePointer<Screen> me (this);
+        const int n = sp.choices.size();
+        const String id = sp.id;
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [me, t, id, n] (int picked)
+        {
+            if (me == nullptr || picked <= 0) return;
+            me->ses.setupByHand (t, id, (float) (picked - 1) / (float) (n - 1));
+            me->ses.touch();
+            me->repaint();
+        });
+        return;
+    }
+    if (drag.kind != hBankCell || drag.fired || drag.moved) return;
+    // a tap: chooses, lights; twice within 350 ms, puts out (a tie's step: unties)
+    const auto now = juce::Time::getMillisecondCounter();
+    const bool twice = rigCellSide == drag.a && rigCellTap == drag.b && now - rigCellAt <= 350u;
+    rigCellSide = drag.a; rigCellTap = drag.b; rigCellAt = now;
+    if (! ses.seqTap (drag.a, drag.b, twice)) say (ses.laneRecHeld (ses.seqLane (drag.a)) ? "RECORDING: THE LANE'S STEPS ARE THE TAKE'S" : "PAST LENGTH");
+    if (twice) rigCellTap = -1;
+    rigSeqTo (drag.a);
+    repaint();
+}
+
 } // namespace sf0

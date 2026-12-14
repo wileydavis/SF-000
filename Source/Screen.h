@@ -60,11 +60,11 @@ public:
     void setBanksView (bool on);
     bool threeWanted() const { return wantThree || threeBeforeBanks; }       // (the stage, asked for, whether or not the banks have it put by)
     void threeAfterBanks (bool on) { if (banksOn) threeBeforeBanks = on; }    // (as the app opens on THE BANKS: the stage the rig has when B leaves them)
-    juce::Rectangle<float> testBankConfig (int side) const { return bankCfgRect[(size_t) side]; }
-    juce::Rectangle<float> testBankColumn (int side) const { return colRect[(size_t) side]; }
+    juce::Rectangle<float> testBankConfig (int side) const { return bankCfgRect[(size_t) side] * zoom(); }     // (the checks press and measure in the window's points: THE RIG's units times zoom())
+    juce::Rectangle<float> testBankColumn (int side) const { return colRect[(size_t) side] * zoom(); }
     void testStepBank (int side, int by) { stepBank (side, by); }
     int testSeqPlaying (int side) const { return seqLast[(size_t) side]; }
-    juce::Rectangle<float> testSeqHalf (int side) const { return seqRects[(size_t) side]; }
+    juce::Rectangle<float> testSeqHalf (int side) const { return seqRects[(size_t) side] * zoom(); }
     int testCfgSide() const { return cfgSide; }
     Engine::Target testSideTarget (int side);
     Session::SampleSays testSaysOf (int side) const { return side == cfgSide ? saysOf : stash.says; }        // (the hundred and sixtieth build)
@@ -120,7 +120,7 @@ public:
 
     // For the offline screen test: every control's place (screen units), kind and index, as last drawn.
     struct TestHit { juce::Rectangle<float> r; int kind, a, b; };
-    std::vector<TestHit> testHits() const { std::vector<TestHit> v; for (auto& h : hits) v.push_back ({ h.r, h.kind, h.a, h.b }); return v; }
+    std::vector<TestHit> testHits() const { std::vector<TestHit> v; for (auto& h : hits) v.push_back ({ h.r * zoom(), h.kind, h.a, h.b }); return v; }
     static bool testSkips (const TestHit& h) { return h.kind == hAct && (h.a == aAudio || h.a == aFull || h.a == aRec || h.a == aOnline || h.a == aOnlineSetup || h.a == aArrPrint || h.a == aFetch); }
     static int testKnobKind()                   { return hKnob; }
     juce::Rectangle<float> testLowGraph() const { return lowGraph; }      // (GROOVE's graph, as last drawn)
@@ -324,7 +324,7 @@ public:
     std::vector<juce::Rectangle<int>> testMovingRects() const { std::vector<juce::Rectangle<int>> v; for (auto r : { masterRect, seqRect, cfgDisplay }) if (! r.isEmpty()) v.push_back (r.getSmallestIntegerContainer().expanded (2)); return v; }
     // for the tests: what the eye is following (empty: nothing), and the tags that are up (a control's index, or -1 INFO's box, -2 the line of words)
     juce::Rectangle<float> testFollowing() const { return followOn ? followBox : juce::Rectangle<float>(); }
-    juce::Rectangle<float> testStopRect (Session::Stop s) const { return stopRects[(size_t) Session::placeOf (s)]; }
+    juce::Rectangle<float> testStopRect (Session::Stop s) const { return stopRects[(size_t) Session::placeOf (s)] * zoom(); }
     bool testEyeHeld() const { return eyeHeld; }
     static bool testIsFront (const TestHit& h, int kind, int slot) { return (h.kind == hFront && h.a == kind && h.b == slot) || (kind == Session::fInsert && h.kind == hDropFx && h.a == 1 && h.b == slot) || (kind == Session::fReturns && h.kind == hDropFx && h.a == 2); }
     static bool testIsLanePanel (const TestHit& h, int lane) { return h.kind == hLanePanel && h.a == lane; }
@@ -444,7 +444,12 @@ private:
                    hCfgDisp,
                    hMotTab, hMotEdit, hMotTool, hMotRoute,      // (the hundred and sixtieth build: MOTION's editor; a: a MOTION, a tool, a route; b: a route's part)
                    hBankStep,
-                   hMacroSlot }; // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hMacroSlot,
+                   // (the hundred and sixty-second build) THE RIG: a strip's name (a: its target), its fader (a: the mix's fader, or
+                   // kMixFaders the output; b 1: drawn as a knob), a bank's PERFORM / CONFIG / SEQ (a: the side, b: which), one of its
+                   // sixteen in SEQ (b: the cell), its ways through (b: 0 / 1 the page, 2 / 3 LENGTH), a field of its chosen step
+                   // (b: field * 2 + up)
+                   hMixSel, hMixFader, hBankMode, hBankCell, hBankNav, hSeqField, hInsSetup }; // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn, aCuePrev, aCueNext, aTakeCue, aCueFrom,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -475,7 +480,14 @@ private:
     void refreshStage();                // the parts recorded and the sheet printed, as the screen now stands
     void drawAll (G&);                  // the whole screen, to whatever is being drawn on
     juce::Point<float> where (const juce::MouseEvent&) const;      // the place on the screen (units) under the pointer
-    float pointsPerUnit() const { return std::min ((float) getWidth() / kW, (float) getHeight() / kH); }
+    float pointsPerUnit() const { return std::min ((float) getWidth() / kW, (float) getHeight() / kH) * zoom(); }
+    // THE RIG (Dec 14) is laid out in larger units than the case has, and drawn smaller to fit it: CONFIG's panels are as they
+    // were made, and with a column a quarter of the width they are 432 wide on a case of 1728. Everything on the main page is in
+    // those units: what is drawn, what is pressed (logical()), what is drawn again (dirty()), and the 3D parts (refreshStage()).
+    static constexpr float kRigZoom = 432.0f / 554.0f;
+    float zoom() const { return rig() ? kRigZoom : 1.0f; }
+    float vw() const { return kW / zoom(); }
+    float vh() const { return kH / zoom(); }
     std::unique_ptr<Stage> stage;
     bool three = false, wantThree = false, recording = false, printing = false;
     Parts recorded;
@@ -521,7 +533,7 @@ private:
     void drawKeys (G&, juce::Rectangle<float> box, bool onStage);
     std::vector<int> tagsUp;
     double printMs = 0.0, sendMs = 0.0;         // the last printing of the sheet: drawing it, and handing it to the stage
-    juce::Point<float> logical (juce::Point<float> p) const { return p.transformedBy (xf.inverted()); }
+    juce::Point<float> logical (juce::Point<float> p) const { return p.transformedBy (xf.inverted()) / zoom(); }
     const Hit* hitAt (juce::Point<float>) const;
     bool vis (G&, R) const;         // is it in what is being painted (lit: or near enough for its shade to be)
     bool seen (G&, R) const;        // is it itself in what is being painted
@@ -822,7 +834,7 @@ private:
     R findRect;
     // TRANSITION, in the bar on the main and the macro pages: FIRE, ARM under its name, and what it plays in three columns
     float transX() const;
-    bool transShown() const { return (page == pMain || page == pMacros) && ses.learning < 0 && ! info && ! (page == pMain && ses.arrEdit >= 0); }
+    bool transShown() const { return ! rig() && (page == pMain || page == pMacros) && ses.learning < 0 && ! info && ! (page == pMain && ses.arrEdit >= 0); }
     bool editShown() const { return page == pMain && ses.learning < 0 && ses.arrEdit >= 0; }         // EDIT's line and its two keys, in the bar
     juce::String editTitle() const;
     float editKeysX() const;
@@ -896,8 +908,8 @@ private:
     static constexpr float kCfgCell = 64.0f;
     struct CfgCell { int row = 0, col = 0, span = 1, view = 0; };
     std::vector<CfgCell> cfgAt;                 // where each of CONFIG's controls stands (layoutConfig)
-    bool eqPage() const { return cfg.kind == 0 || cfg.kind == Engine::kMixPage; }       // a page with an EQ at its foot: a lane's, and the mix's (the master's EQ)
-    int eqLane() const { return cfg.kind == Engine::kMixPage ? kLanes : cfg.lane; }      // whose EQ that is: the lane's, or the master's (kLanes, to Engine's eqBand and the rest)
+    bool eqPage() const { return cfg.kind == 0 || cfg.kind == Engine::kMixPage || (rig() && cfgOpen); }       // (THE RIG: the centre's, for any panel: its lane's, or the master's)       // a page with an EQ at its foot: a lane's, and the mix's (the master's EQ)
+    int eqLane() const { return cfg.kind == Engine::kMixPage || (rig() && cfg.kind >= 2) ? kLanes : cfg.lane; }      // whose EQ that is: the lane's, or the master's (kLanes, to Engine's eqBand and the rest)
     juce::Rectangle<float> loudRect;            // the mix page's loudness readout (pressed: the integrated figure starts again)
     Engine::SetupPage cfgPage;                  // the open page whole: its grids' names and the cells kept for what is away (cfgParams is its list)
     int cfgRows = 0, cfgSeek = -1;              // (cfgSeek: a control whose view is to come up at the next paint)
@@ -1040,6 +1052,56 @@ private:
     float shiftY = 0.0f;
     void syncBanks();
     void drawBanks (G&);
+    // (the hundred and sixty-second build) THE RIG: THE BANKS in the handoff's places
+    static R rigMix();
+    static R rigCfg (int side);
+    static R rigBank (int side);
+    static R rigMaster();
+    static R rigEq();
+    static R rigPbf();
+    static R rigMixGroup (int group);   // one EF44's four strips
+    static R rigIns (int side, int slot);       // an insert, under its lane's CONFIG
+    void drawRigPbf (G&, R);
+    void drawRigMaster (G&, R);
+    void drawRigInsert (G&, int side, int slot, R);
+    bool insSetupOf (int tag, int index, Engine::Target&, int&) const;
+    R loudBarRect;                      // (the bar's LUFS, LIMIT and CLIP)
+    std::array<R, 12> mixMeterRect;     // the strips' meters, in the EF44s' order (MASTER's last), and how tall each was last drawn
+    std::array<int, 12> mixMeterPx { { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 } };
+    void drawRig (G&);
+    void drawMixer (G&, R);
+    void drawMixStrip (G&, int target, R);
+    void drawBank (G&, int side, R);
+    void drawBankPerform (G&, int side, R);
+    void drawBankSeq (G&, int side, R);
+    void drawRigEq (G&, R);
+    void actKeyAt (G&, R, int act, const juce::String& label, juce::Colour fill, bool on);
+    void actKeyAt (G&, R, int act, const juce::String& label);
+    int eqSide = 0;                     // whose EQ / GROOVE the centre shows (the side last chosen on, or worked on by hand)
+    void rigDown (const Hit&, juce::Point<float>, bool shift);       // a press on one of THE RIG's own
+    void rigDrag (float dy);
+    void rigUp();
+    void rigSeqTo (int side);           // a bank in SEQ pressed: its lane is the active one, its chosen step the one the keys change
+    int rigCellTap = -1, rigCellSide = -1; juce::uint32 rigCellAt = 0;      // (a step tapped last on the screen, and when: a double tap)
+    float rigDragDone = 0.0f;
+    bool downShift = false;             // (SHIFT held as the mouse went down)           // (how far a step's velocity has been dragged, in twentieths, so far)
+    std::array<int, 2> bankTargetSeen { { -1, -1 } };
+    bool rig() const                    { return banksOn && page == pMain; }
+    int lanePageDisplayH() const        { return 200; }
+public:
+    // the checks: THE RIG's places
+    static juce::Rectangle<float> testRigBank (int side) { return rigBank (side) * kRigZoom; }
+    static juce::Rectangle<float> testRigCfg (int side) { return rigCfg (side) * kRigZoom; }
+    static juce::Rectangle<float> testRigIns (int side, int slot) { return rigIns (side, slot) * kRigZoom; }
+    static bool testIsInsSetup (const TestHit& h, int side, int slot) { return h.kind == hInsSetup && h.a == side * 4 + slot; }
+    static bool testIsMixSel (const TestHit& h, int target) { return h.kind == hMixSel && h.a == target; }
+    static bool testIsMixFader (const TestHit& h, int fader) { return h.kind == hMixFader && h.a == fader; }
+    static bool testIsBankMode (const TestHit& h, int side, int mode) { return h.kind == hBankMode && h.a == side && h.b == mode; }
+    static bool testIsBankCell (const TestHit& h, int side, int cell) { return h.kind == hBankCell && h.a == side && h.b == cell; }
+    static bool testIsBankNav (const TestHit& h, int side, int what) { return h.kind == hBankNav && h.a == side && h.b == what; }
+    static bool testIsSeqField (const TestHit& h, int side, int what) { return h.kind == hSeqField && h.a == side && h.b == what; }
+    int testEqSide() const { return eqSide; }
+private:
     void drawColumn (G&, int side);
     struct ColItem { int kind = 0, lane = -1, slot = 0; float top = 0.0f, h = 0.0f; };     // kind: 0 the lane, 1 one of its inserts, 2 the snapshot knobs, 3 the returns, 4 MASTER
     std::vector<ColItem> columnItems (int side) const;   // a column, top to bottom (tops from the column's top)
