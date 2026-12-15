@@ -2322,7 +2322,15 @@ show it.
   has it is let go. CLEAR unties everything.
 - The macro designer lists what a knob is tied to and how far its full turn takes each, in
   hundredths of that knob's travel (`BASS: CUTOFF +50`). DEPTH scales the lot, to twice.
-- **One tie is changed, or taken out, in the library**: MODULES, the module's pocket, the
+- **THE EDITOR** (the hundred and seventy-first build): **MODULE**, in the bar, and a macro
+  knob's place pressed. Under the face, every thing the knob is tied to has a row of its own: a
+  knob of the rig, a CONFIG value, a step's velocity. **Drag its figure** up or down to change
+  how far the knob's full turn takes it (hundredths of its travel, + or -; three points of the
+  hand to a hundredth; never to nothing). **Its X takes that tie out** and leaves the rest. More
+  ties than the bench has lines for go by under the wheel. LEARN is as it was and adds to the
+  list. It is the macro on the knob now that is edited: one parked in a fader's bank is edited
+  when it is the one up.
+- **One tie is changed, or taken out, in the library too**: MODULES, the module's pocket, the
   macro knob. Drag a tie's figure; press a tie and TAKE OUT (see The rack, above).
 - **Pressed** (double-click; its knob's press on the E16), knobs 1 to 3 land on the nearer end
   of their turn: past half way what the knob has pushed stays and the knob goes home, ready to

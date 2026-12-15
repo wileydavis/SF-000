@@ -7990,6 +7990,23 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine*: the knob pressed past half way makes what it adds the pattern's own, as it does a knob's.
      - GROOVE, AMOUNT and LIFE were taught already (knobs that morph); FEEL is a choice and is not. Checked now.
 
+## The macro editor, and an insert's list that stays up (Dec 15): the hundred and seventy-first build
+
+865. Wiley, Dec 15: "whould be useful to have a macro editor: when a macro is selected in the macro window, editing it could
+     bring up a hud showing all the parameters that macro affects with the ability to adjust the amounts as well as delete a
+     aprticular parmeter. This would be in addition to the standard learn workflow."
+     - *Mine*: **it is on MODULE's page, under the face, for the macro knob chosen there**, where the list of what the knob
+       moves was a paragraph of print: a row a tie, its figure dragged, an X. No key to open it: it is what the chosen knob's
+       bench shows. The library's own (a tie pressed, TAKE OUT) stays.
+     - *Mine*: a figure is the tie's own amount (DEPTH scales them all, and is beside it), as the library has it.
+     - *Mine*: the macro on the knob is the one edited; one parked in a fader's bank, when it is the one up.
+
+866. Wiley, Dec 15: "also, I still can't add inserts to lanes. clicking the button does nothing." Mine, of Build 166: the
+     list an insert slot puts up was put away as the other side's slot of the same number was drawn, so it was up for one
+     drawing of the screen and no more. The check pressed the list in that one drawing and passed.
+     - The list is its lane's slot's and is drawn there alone; one put up for a lane neither bank has now is put away.
+       The check draws the screen three times before it presses, on every slot of both sides.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

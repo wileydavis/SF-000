@@ -979,6 +979,11 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             t.title = "A CHIP";
             body = "PRESSED: HEARD IN THE HEADPHONES WITH THE PARTS IT TAKES HERE; PRESSED AGAIN, IT STOPS. TWICE, QUICKLY (OR RECALL): TO THE SET.";
             break;
+        case hTieEd:
+            t.title = h.b == 1 ? "TAKE THIS TIE OUT" : "HOW FAR";
+            body = h.b == 1 ? "THE KNOB NO LONGER MOVES THIS. NOTHING ELSE IT IS TIED TO CHANGES. LEARN TIES IT AGAIN."
+                            : "HOW FAR THE KNOB'S FULL TURN TAKES THIS, IN HUNDREDTHS OF ITS TRAVEL, UP (+) OR DOWN (-). DRAG UP OR DOWN TO CHANGE IT (DEPTH SCALES THEM ALL). A STEP'S VELOCITY: WHAT IS ADDED TO THE STEP'S OWN; AT -100 A STEP AT FULL IS SILENT.";
+            break;
         case hTie:
             t.title = "A TIE";
             body = "A KNOB OF THE RIG THIS MACRO KNOB MOVES, AND HOW FAR ITS FULL TURN TAKES IT, IN HUNDREDTHS OF THAT KNOB'S TRAVEL (DEPTH, IN MACROS, SCALES THEM ALL). PRESSED: THE CHOSEN ONE, AND TAKE OUT UNTIES IT. DRAGGED UP OR DOWN: HOW FAR. A NEW TIE IS MADE WITH LEARN, IN MACROS, ON THE MODULE IN THE CHASSIS.";
@@ -6618,7 +6623,7 @@ void Screen::drawKnobDetail (G& g, R r)
     // (a knob tied straight to knobs says so; one being taught says that)
     const int tied = kn.ties();
     if (k == ses.learning) order = "BEING TAUGHT: " + String (ses.learnMoves()) + " MOVED. KEEP, OR DROP.";
-    else if (! stack && tied > 0) order = "TIED TO " + String (tied) + (tied == 1 ? " KNOB." : " KNOBS.");
+    else if (! stack && tied > 0) order = "TIED TO " + String (tied) + (tied == 1 ? " THING." : " THINGS.") + (page == pMacros ? " DRAG A FIGURE UP OR DOWN TO CHANGE HOW FAR THE KNOB TAKES IT; X TAKES IT OUT. LEARN ADDS MORE." : "");
     g.drawFittedText (order.isNotEmpty() ? order : stack ? String ("NO CHIPS ON IT. CARRY ONE ONTO ITS PILE FROM THE RACK AT THE RIGHT, OR PRESS A CHIP'S ADD. A WHOLE PILE CARRIED ONTO ITS PLACE PUTS THAT STACK ON IT.") : String ("TIED TO NOTHING. PRESS LEARN."),
                       juce::Rectangle<int> ((int) x0, (int) (ky + 72), wide, 32), juce::Justification::topLeft, 2, 1.0f);
     // what it moves, lane by lane (a knob it is tied to: how far the full turn takes it, in hundredths of that knob's travel)
@@ -6642,7 +6647,45 @@ void Screen::drawKnobDetail (G& g, R r)
             moves << (moves.isEmpty() ? "" : "   ") << (c.kind == MacroKnob::kStepVel ? "" : "CONFIG ") << ses.cfgName (c) << (far >= 0 ? " +" : " -") << std::abs (far) << (ses.cfgTarget (c, t) ? "" : " (WAITING)");
         }
     const int room = (int) (r.getBottom() - 8 - (ky + 110));
-    g.drawFittedText (moves, juce::Rectangle<int> ((int) x0, (int) (ky + 110), wide, room), juce::Justification::topLeft, std::max (2, room / 15), 0.8f);
+    tieEdArea = {}; tieEdMost = 0;
+    if (! stack && k != ses.learning && tied > 0 && page == pMacros)
+    {
+        // (the hundred and seventy-first build) THE EDITOR: every tie of the chosen macro knob in a row of its own. Its figure
+        // (how far the knob's full turn takes it, in hundredths) is dragged up or down; its X takes it out. Wiley, Dec 15:
+        // "a hud showing all the parameters that macro affects with the ability to adjust the amounts as well as delete a
+        // aprticular parmeter. This would be in addition to the standard learn workflow."
+        const float top = ky + 110.0f, rowH = 28.0f, colW = 372.0f;
+        const int cols = std::max (1, (int) ((float) wide / colW)), linesAll = (tied + cols - 1) / cols;
+        int fit = std::max (1, (int) ((float) room / rowH));
+        const bool more = linesAll > fit;
+        if (more) fit = std::max (1, (int) (((float) room - 18.0f) / rowH));
+        tieEdMost = std::max (0, linesAll - fit);
+        tieEdScroll = juce::jlimit (0, tieEdMost, tieEdScroll);
+        tieEdArea = R (x0, top, (float) wide, (float) room);
+        for (int q = 0; q < fit * cols; ++q)
+        {
+            const int i = tieEdScroll * cols + q;
+            if (i >= tied) break;
+            const bool cfgTie = i >= (int) kn.links.size();
+            const float amount = cfgTie ? kn.cfg[(size_t) i - kn.links.size()].amount : kn.links[(size_t) i].amount;
+            const R rr (x0 + (float) (q % cols) * colW, top + (float) (q / cols) * rowH, colW - 8.0f, rowH - 4.0f);
+            const R fig (rr.getRight() - 80.0f, rr.getY() + 2.0f, 50.0f, rr.getHeight() - 4.0f), out (rr.getRight() - 26.0f, rr.getY() + 2.0f, 24.0f, rr.getHeight() - 4.0f);
+            hit (fig, hTieEd, i, 0);
+            hit (out, hTieEd, i, 1);
+            if (! vis (g, rr)) continue;
+            String where, label; const char* what = nullptr;
+            if (! cfgTie) describe (kn.links[(size_t) i].ctl, where, label, what);
+            else { const auto& c = kn.cfg[(size_t) i - kn.links.size()]; Engine::Target t; label = (c.kind == MacroKnob::kStepVel ? "" : "CONFIG ") + ses.cfgName (c) + (ses.cfgTarget (c, t) ? "" : " (WAITING)"); }
+            window (g, rr, col::white);
+            onGlass (g, (where.isNotEmpty() ? where + "  " : String()) + label, rr.reduced (8.0f, 0.0f).withTrimmedRight (84.0f), fNote, col::white, col::black, juce::Justification::centredLeft);
+            tag (g, fig, (amount >= 0.0f ? "+" : "") + String (juce::roundToInt (amount * 100.0f)));
+            key (g, out, col::red, 2.0f);
+            textRaw (g, "X", out, fNote, inkOn (cap (col::red), col::black));
+        }
+        if (more && vis (g, R (x0, r.getBottom() - 24.0f, (float) wide, 16.0f)))
+            text (g, String (tieEdScroll * cols + 1) + " TO " + String (std::min (tied, (tieEdScroll + fit) * cols)) + " OF " + String (tied) + " (THE WHEEL)", R (x0, r.getBottom() - 24.0f, (float) wide, 14.0f), fNote, col::black, juce::Justification::centredLeft);
+    }
+    else g.drawFittedText (moves, juce::Rectangle<int> ((int) x0, (int) (ky + 110), wide, room), juce::Justification::topLeft, std::max (2, room / 15), 0.8f);
 }
 
 // (the hundred and forty-eighth build) The module in the chassis on its own bench: LIBRARY's editor for the module that plays,
@@ -8171,6 +8214,16 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             }
             break;
         case hModKnob:  openModKnob = openModKnob == h->a ? -1 : h->a; benchScroll = 0; rowSel = -1; rowScroll = 0; tieSel = -1; break;
+        case hTieEd:
+        {
+            // (MODULE's editor) a tie of the chosen macro knob: its figure waits to be dragged; its X takes the tie out
+            const Session::PileAt at { 3, ses.moduleIndex(), selKnob };
+            const auto ties = ses.ties (at);
+            if (h->a < 0 || h->a >= (int) ties.size()) { drag.kind = 0; break; }
+            if (h->b == 1) { if (! ses.tieDrop (at, h->a)) say ("THAT KNOB IS BEING TAUGHT: KEEP OR DROP FIRST"); drag.kind = 0; repaint(); }
+            else drag.v0 = std::round (ties[(size_t) h->a].amount * 100.0f);
+            break;
+        }
         case hTie:
             // a tie of the open macro knob: the chosen one (TAKE OUT is for it); dragged up or down, how far it takes its knob
             if (const auto ties = ses.ties (tiesAt()); h->a < (int) ties.size()) { tieSel = h->a; drag.v0 = std::round (ties[(size_t) h->a].amount * 100.0f); }
@@ -8453,6 +8506,9 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
             ses.turnSnapKnob (drag.a, ses.value (cx::kSnap + drag.a));
             repaint();
             break;
+        case hTieEd:        // (MODULE's editor: three points of the hand to a hundredth)
+            if (drag.b == 0 && ses.tieSet ({ 3, ses.moduleIndex(), selKnob }, drag.a, (int) std::lround (drag.v0 + dy / 3.0f))) repaint();
+            break;
         case hTie:          // (three points of the hand to a hundredth)
             if (ses.tieSet (tiesAt(), drag.a, (int) std::lround (drag.v0 + dy / 3.0f))) repaint();
             break;
@@ -8727,6 +8783,7 @@ void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDe
         const int by = w.deltaY > 0 ? -1 : w.deltaY < 0 ? 1 : 0;
         if (rackArea.contains (at)) { rackFirst = std::max (0, rackFirst + by); repaint(); return; }
         if (rackOpen() >= 2 && benchArea.contains (at)) { benchScroll = std::max (0, benchScroll + by); repaint(); return; }
+        if (page == pMacros && ! tieEdArea.isEmpty() && tieEdArea.contains (at) && tieEdMost > 0) { tieEdScroll = juce::jlimit (0, tieEdMost, tieEdScroll + by); repaint(); return; }      // (the editor's ties)
         if (page == pLibrary && ! rowArea.isEmpty() && rowArea.contains (at)) { rowScroll = std::max (0, rowScroll + by); repaint(); return; }
     }
     if (page == pMacros && columnShown() && where (e).x >= kColX - 5.0f && where (e).x < kColX + 277.0f && where (e).y >= kColHead)
@@ -9434,7 +9491,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     if (! three || stage == nullptr) return logical (e.position);
     // A knob in the hand turns by how far the hand has moved, as on the flat screen, however near
     // the eye is. Anything else is wherever the pointer is on the instrument.
-    if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie))
+    if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie || drag.kind == hTieEd))
         return drag.start + (e.position - pressAt) / std::max (0.05f, pointsPerUnit());
     return (stage->unitsAt (e.position) - pageAt()) / zoom();
 }
@@ -10304,6 +10361,7 @@ Screen::R Screen::rigPbf()                  { return R (kRgX0 + kRgColW + kRgGap
 
 void Screen::drawRig (G& g)
 {
+    if (insPick >= 0 && insPickLane != ses.banks[0].target && insPickLane != ses.banks[1].target) insPick = -1;      // (an insert's list, its lane no longer a bank's)
     bankCfgRect = { { rigCfg (0), rigCfg (1) } };
     colRect = { { rigBank (0), rigBank (1) } };
     // (a bank's CONFIG is its lane's: an insert's own panel is not opened from this page, and one a session or a controller left
@@ -10857,8 +10915,11 @@ void Screen::drawRigInsert (G& g, int side, int slot, R r)
         g.setColour (col::lit); g.fillPath (tri);
     }
     hit (nr, hInsHead, slot, l + 1);
-    if (insPick == slot && insPickLane != l) insPick = -1;
-    if (insPick == slot)
+    // (the hundred and seventy-first build) the list is this lane's slot's, or it is not here. It was put away where the other
+    // side's slot of the same number was drawn: the list never stayed up, and no insert could be chosen (Wiley, Dec 15: "I
+    // still can't add inserts to lanes. clicking the button does nothing"). One put up for a lane neither bank has now is put
+    // away in drawRig.
+    if (insPick == slot && insPickLane == l)
     {
         // the list of what the slot can be, in place of what it has: EMPTY, then every effect; one press makes the slot that
         const int count = (int) effects().size() + 1, cols = 4, rows = (count + cols - 1) / cols;

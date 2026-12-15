@@ -182,6 +182,7 @@ public:
     static bool testIsRowKey (const TestHit& h, int index, int part) { return h.kind == hRowKey && h.a == index && h.b == part; }
     static bool testIsBenchChip (const TestHit& h) { return h.kind == hBenchChip; }
     static bool testIsModKnob (const TestHit& h, int k) { return h.kind == hModKnob && h.a == k; }
+    static bool testIsTieEd (const TestHit& h, int i, int part) { return h.kind == hTieEd && (i < 0 || h.a == i) && h.b == part; }     // (a tie in MODULE's editor: its figure, its X)
     static bool testIsTie (const TestHit& h, int i) { return h.kind == hTie && (i < 0 || h.a == i); }       // (a tie of the open macro knob)
     int testTieSel() const { return tieSel; }
     // the keyboard's mark: whether it is out, and the thing it is on (kind 0: nothing)
@@ -449,7 +450,8 @@ private:
                    // kMixFaders the output; b 1: drawn as a knob), a bank's PERFORM / CONFIG / SEQ (a: the side, b: which), one of its
                    // sixteen in SEQ (b: the cell), its ways through (b: 0 / 1 the page, 2 / 3 LENGTH), a field of its chosen step
                    // (b: field * 2 + up)
-                   hMixSel, hMixFader, hBankMode, hBankCell, hBankNav, hSeqField, hInsSetup }; // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hMixSel, hMixFader, hBankMode, hBankCell, hBankNav, hSeqField, hInsSetup,
+                   hTieEd };       // (the hundred and seventy-first build) a tie of the chosen macro knob, in MODULE (a: which; b: 0 its figure, dragged; 1 its X, pressed: taken out) // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn, aCuePrev, aCueNext, aTakeCue, aCueFrom,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -826,6 +828,8 @@ private:
     // The library, with a snapshot cued or chosen: what RECALL will take from it. All of it, unless
     // parts are put out first; and all again for the next (0 to 10: the lanes; 11: the returns; 12: the key).
     int selKnob = 0, libScroll = 0, colScroll = 0;
+    int tieEdScroll = 0, tieEdMost = 0;     // (MODULE's editor of the chosen macro knob's ties: the lines gone by, and how many can)
+    R tieEdArea;
     juce::String inStack;               // the snapshots listed are this stack's (its id; empty: every snapshot)
     int inAt() const                    { return ses.rackIndex (inStack); }
     bool columnShown() const            { return Session::isStack (selKnob); }      // (the chosen stack knob's own pile, out on the designer's bench)

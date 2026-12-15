@@ -14754,6 +14754,7 @@ static void rigUiTest (int& bad)
         {
             const auto face = Screen::testRigIns (0, 0);
             click (juce::Rectangle<float> (face.getCentreX() - 4.0f, face.getBottom() - 30.0f, 8.0f, 8.0f));
+            draw(); draw();         // (drawn again, as the screen is: the list stays up. It did not, to the hundred and seventieth build)
             const auto comp = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsPick (h, 8 * (kick + 1), effectIndex ("COMPRESSOR") + 1) && face.contains (h.r.getCentre()); });
             click (comp);
             draw();
@@ -14765,6 +14766,28 @@ static void rigUiTest (int& bad)
             check (put && t0.kind == 0 && t0.lane == kick && t1.kind == 0 && t1.lane == kick && e.insertType (kick, 0) == effectIndex ("COMPRESSOR"),
                    "an empty slot pressed on its face: the list; COMPRESSOR pressed there, the slot is a compressor; its face pressed again, nothing opens and LEFT's CONFIG is still KICK's");
             ses.setInsert (kick, 0, -1); draw();
+        }
+        // (the hundred and seventy-first build) Wiley, Dec 15: "I still can't add inserts to lanes. clicking the button does
+        // nothing". The list was put away as the other side's slot of the same number was drawn. Each side's each slot: its
+        // face pressed, the screen drawn three times, the list still up; an effect pressed, the slot is that.
+        {
+            juce::String wrong;
+            for (int side = 0; side < 2; ++side)
+                for (int slot = 0; slot < kSlots; ++slot)
+                {
+                    const int ln = ses.banks[(size_t) side].target;
+                    if (ln < 0 || ln >= kLanes) continue;
+                    ses.setInsert (ln, slot, -1); draw();
+                    const auto face = Screen::testRigIns (side, slot);
+                    click (juce::Rectangle<float> (face.getCentreX() - 4.0f, face.getBottom() - 30.0f, 8.0f, 8.0f));
+                    draw(); draw(); draw();
+                    const auto dly = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsPick (h, slot + 8 * (ln + 1), effectIndex ("DELAY") + 1) && face.contains (h.r.getCentre()); });
+                    if (! dly.isEmpty()) click (dly);
+                    draw();
+                    if (dly.isEmpty() || e.insertType (ln, slot) != effectIndex ("DELAY")) wrong << (side == 0 ? " LEFT " : " RIGHT ") << (slot + 1);
+                    ses.setInsert (ln, slot, -1); draw();
+                }
+            check (wrong.isEmpty(), "every insert slot of both sides: its face pressed, the list stays up as the screen is drawn again, and DELAY pressed there is in the slot" + (wrong.isEmpty() ? juce::String() : ": NOT" + wrong));
         }
     }
     // the bar: no FIRE or ARM; LIBRARY, MODULE and ARRANGE there. MASTER: one row.
@@ -14788,6 +14811,75 @@ static void rigUiTest (int& bad)
 
 // (the hundred and sixtieth build) THE BANKS with a sample on each side's CONFIG: drawn, first and again and again, with no
 // sample made for it; each side says its own.
+// (the hundred and seventy-first build) MODULE's editor of a macro knob's ties: every tie in a row, its figure dragged, its X
+static void macroEditorUiTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("MODULE's editor of a macro knob's ties (the hundred and seventy-first build)\n");
+    auto check = [&] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 512);
+    Session ses (e, false);
+    Screen sc (ses);
+    sc.setSize ((int) Screen::kW, (int) Screen::kH);
+    auto draw = [&] { sc.createComponentSnapshot (sc.getLocalBounds(), false, 0.25f); };
+    auto ev = [&] (juce::Point<float> p, juce::Point<float> down, bool dragged, int clicks = 1)
+    {
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                 &sc, &sc, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), clicks, dragged);
+    };
+    auto click = [&] (juce::Point<float> p) { sc.mouseDown (ev (p, p, false)); sc.mouseUp (ev (p, p, false)); draw(); };
+    auto dragFrom = [&] (juce::Point<float> a, juce::Point<float> b) { sc.mouseDown (ev (a, a, false)); sc.mouseDrag (ev (b, a, true)); sc.mouseUp (ev (b, a, true)); draw(); };
+    auto find = [&] (int i, int part) -> juce::Rectangle<float> { for (auto& h : sc.testHits()) if (Screen::testIsTieEd (h, i, part)) return h.r; return {}; };
+    auto count = [&] (int part) { int n = 0; for (auto& h : sc.testHits()) if (Screen::testIsTieEd (h, -1, part)) ++n; return n; };
+    int kick = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "kick") kick = l;
+    // knob 1 taught: a knob of KICK's, a value of its CONFIG's MOTION, and two steps' velocities
+    Pattern p; p.length = 16;
+    for (int i = 0; i < 16; ++i) { p.steps[(size_t) i].on = true; p.steps[(size_t) i].vel = i % 4 == 0 ? 1.0f : 0.0f; }
+    ses.setPattern (kick, p);
+    const int bk = Session::bankOf (kick);
+    ses.selectTarget (bk, kick); ses.seqSet (bk, true);
+    const int knobCtl = cx::lane (kick, 2);
+    ses.knobClear (0);                  // (the rig starts with knob 1 tied: nothing on it)
+    ses.learnBegin (0);
+    ses.userSet (knobCtl, ses.value (knobCtl) > 0.5f ? ses.value (knobCtl) - 0.3f : ses.value (knobCtl) + 0.3f);
+    ses.setupByHand ({ 0, kick, 0 }, "m3_depth", e.cfgGet ({ 0, kick, 0 }, "m3_depth") - 0.2f);
+    for (int q = 0; q < 30; ++q) ses.seqTurn (bk, 2, 0.02f);
+    for (int q = 0; q < 60; ++q) ses.seqTurn (bk, 4, -0.02f);
+    ses.learnKeep();
+    const int ties = ses.knobs[0].ties();
+    sc.setPage (Screen::pMacros); sc.testPickKnob (0); draw();
+    check (ties == 4 && count (0) == 4 && count (1) == 4, "knob 1, tied to a knob, a CONFIG value and two steps' velocities (" + juce::String (ties) + "): MODULE lists each in a row with a figure and an X ("
+           + juce::String (count (0)) + " figures, " + juce::String (count (1)) + " X)");
+    // the first tie's figure dragged up 30 points: ten hundredths more
+    const float a0 = ses.ties ({ 3, ses.moduleIndex(), 0 })[0].amount;
+    const auto f0 = find (0, 0);
+    dragFrom (f0.getCentre(), f0.getCentre().translated (0.0f, -30.0f));
+    const float a1 = ses.ties ({ 3, ses.moduleIndex(), 0 })[0].amount;
+    check (std::abs ((a1 - a0) - 0.10f) < 0.011f && ses.knobs[0].ties() == 4, "a figure dragged up thirty points is ten hundredths more (" + juce::String (a0, 2) + " to " + juce::String (a1, 2) + "), and nothing else changes");
+    // the last tie (a step's velocity) dragged far down: no further than -100
+    const auto f3 = find (3, 0);
+    dragFrom (f3.getCentre(), f3.getCentre().translated (0.0f, 900.0f));
+    check (std::abs (ses.ties ({ 3, ses.moduleIndex(), 0 })[3].amount + 1.0f) < 0.001f, "a step's velocity dragged far down stops at -100");
+    // the second tie's X: it is taken out, the others stay
+    const auto was = ses.ties ({ 3, ses.moduleIndex(), 0 });
+    click (find (1, 1).getCentre());
+    const auto now = ses.ties ({ 3, ses.moduleIndex(), 0 });
+    check (now.size() == 3 && count (0) == 3 && std::abs (now[0].amount - was[0].amount) < 1.0e-5f && std::abs (now[1].amount - was[2].amount) < 1.0e-5f && std::abs (now[2].amount - was[3].amount) < 1.0e-5f,
+           "a tie's X takes that tie out and leaves the rest as they were (" + juce::String ((int) now.size()) + " left)");
+    // LEARN again adds to it, and the editor shows the new one
+    ses.learnBegin (0);
+    for (int q = 0; q < 20; ++q) ses.seqTurn (bk, 6, 0.02f);
+    ses.learnKeep(); draw();
+    check (ses.knobs[0].ties() == 4 && count (0) == 4, "LEARN again adds a tie, and the editor lists it");
+    // a knob with more ties than the bench has lines: the wheel goes through them
+    ses.learnBegin (1);
+    for (int l = 0; l < kLanes; ++l) for (int k = 0; k < 8; ++k) { const int c = cx::lane (l, k); if (e.control (c).morph) ses.userSet (c, ses.value (c) > 0.5f ? ses.value (c) - 0.2f : ses.value (c) + 0.2f); }
+    ses.learnKeep();
+    sc.testPickKnob (1); draw();
+    const int many = ses.knobs[1].ties(), shown = count (0);
+    check (many > shown && shown > 6, "a knob tied to " + juce::String (many) + " things shows the " + juce::String (shown) + " the bench has room for, and says the wheel has the rest");
+}
+
 static void saysDrawnUiTest (int& bad)
 {
     using namespace sf0;
@@ -14930,6 +15022,7 @@ static int uiTest()
     using namespace sf0;
     int bad = 0;
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "kb") { keyboardRackUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
+    if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "ties") { macroEditorUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "rig") { rigUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "says") { saysDrawnUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
     if (juce::String (std::getenv ("SF000_UI_ONLY") != nullptr ? std::getenv ("SF000_UI_ONLY") : "") == "motion") { motionEditorUiTest (bad); std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad); return bad; }
@@ -18982,6 +19075,7 @@ static int uiTest()
     motionEditorUiTest (bad);       // (the hundred and sixtieth build)
     saysDrawnUiTest (bad);          // (the hundred and sixtieth build)
     rigUiTest (bad);                // (the hundred and sixty-second build)
+    macroEditorUiTest (bad);        // (the hundred and seventy-first build)
     std::printf (bad == 0 ? "ALL SCREEN CHECKS PASSED\n" : "%d SCREEN CHECK(S) FAILED\n", bad);
     return bad;
 }
@@ -22996,7 +23090,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 170)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 171)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
