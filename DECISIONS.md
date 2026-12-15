@@ -7919,6 +7919,16 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        of the bank they go to (grey: the lane in SEQ plays no notes), and tapped on the screen they are what they are on the
        module: the chosen step's note the next of the key's, its octave one up. Held, they are TAPE STOP and STUTTER still.
 
+## An insert's slot: its list from its face, and its lane's CONFIG left alone (Dec 14): the hundred and sixty-sixth build
+
+859. Wiley, Dec 14: "I can't select an insert to add to the 3 insert slots. also, when selecting it, it shouldn't replace the
+     config section for the lane, as the inserts now expose alkl their params in the slot itaelf." A press on a slot's face
+     still did what it did when the inserts were small: it sent the bank's CONFIG to that insert's own panel (so the lane's
+     pages went, and the press that was meant for the list did that instead).
+     - On this page a press on an insert's face opens nothing, and a bank's CONFIG is always its lane's (one left on an
+       insert by a kept session or a controller is put back).
+     - *Mine*: **an empty slot is pressed anywhere on its face for its list** (its name too); a full one by its name.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

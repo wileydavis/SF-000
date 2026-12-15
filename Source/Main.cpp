@@ -14580,6 +14580,24 @@ static void rigUiTest (int& bad)
         const auto pick = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsPick (h, 8 * (kick + 1), 0) && box.contains (h.r.getCentre()); });
         click (pick);
         check (! pick.isEmpty() && box.contains (pick.getCentre()) && e.insertType (kick, 0) < 0, "its name pressed: the list of what the slot can be, in its place; EMPTY pressed there empties the slot");
+        // (the hundred and sixty-sixth build) Wiley, Dec 14: "I can't select an insert to add to the 3 insert slots. also, when
+        // selecting it, it shouldn't replace the config section for the lane". An empty slot pressed anywhere on its face: its
+        // list; one of them pressed: the slot is that. A full slot's face pressed: nothing opens, and LEFT's CONFIG is KICK's.
+        {
+            const auto face = Screen::testRigIns (0, 0);
+            click (juce::Rectangle<float> (face.getCentreX() - 4.0f, face.getBottom() - 30.0f, 8.0f, 8.0f));
+            const auto comp = find ([&] (const Screen::TestHit& h) { return Screen::testIsInsPick (h, 8 * (kick + 1), effectIndex ("COMPRESSOR") + 1) && face.contains (h.r.getCentre()); });
+            click (comp);
+            draw();
+            const bool put = ! comp.isEmpty() && e.insertType (kick, 0) == effectIndex ("COMPRESSOR");
+            const auto t0 = sc.testSideTarget (0);
+            click (juce::Rectangle<float> (face.getRight() - 150.0f, face.getY() + 8.0f, 6.0f, 6.0f));          // (its face, off its controls)
+            draw();
+            const auto t1 = sc.testSideTarget (0);
+            check (put && t0.kind == 0 && t0.lane == kick && t1.kind == 0 && t1.lane == kick && e.insertType (kick, 0) == effectIndex ("COMPRESSOR"),
+                   "an empty slot pressed on its face: the list; COMPRESSOR pressed there, the slot is a compressor; its face pressed again, nothing opens and LEFT's CONFIG is still KICK's");
+            ses.setInsert (kick, 0, -1); draw();
+        }
     }
     // the bar: no FIRE or ARM; LIBRARY, MODULE and ARRANGE there. MASTER: one row.
     {
@@ -22810,7 +22828,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 165)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 166)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

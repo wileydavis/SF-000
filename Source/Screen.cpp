@@ -7805,7 +7805,7 @@ void Screen::mouseDown (const juce::MouseEvent& e)
         for (int sd = 0; sd < 2; ++sd) if (seqRects[(size_t) sd].contains (p)) seqSideTo (sd);      // (and on that bank's steps: its lane is the active one)
         // (THE RIG: a side's CONFIG or bank worked on by hand: the centre's EQ is its; a bank in SEQ: its lane is the active one)
         for (int sd = 0; sd < 2; ++sd)
-            if (rig() && (rigCfg (sd).contains (p) || rigBank (sd).contains (p)))
+            if (rig() && (rigCfg (sd).contains (p) || rigBank (sd).contains (p) || rigIns (sd, 0).getUnion (rigIns (sd, 2)).contains (p)))
             {
                 if (eqSide != sd) { eqSide = sd; repaint(); }
                 if (ses.banks[(size_t) sd].seq && rigBank (sd).contains (p)) rigSeqTo (sd);
@@ -7912,6 +7912,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             if (cfgOpen && cfg.kind < 2) { cfgStale = true; }
             break;
         case hDropFx:
+            if (rig()) break;       // (THE RIG: an insert has everything it has on its face; nothing else opens, and its lane's CONFIG stays)
             if (h->a == 1 && h->b >= 8)
             {
                 // THE BANKS: an insert's face under its lane: its bank's CONFIG goes to it
@@ -10276,6 +10277,10 @@ void Screen::drawRig (G& g)
 {
     bankCfgRect = { { rigCfg (0), rigCfg (1) } };
     colRect = { { rigBank (0), rigBank (1) } };
+    // (a bank's CONFIG is its lane's: an insert's own panel is not opened from this page, and one a session or a controller left
+    // open is put back)
+    for (int b = 0; b < 2; ++b)
+        if (const auto& bk = ses.banks[(size_t) b]; bk.inspect.kind == 1 && bk.target >= 0 && bk.target < kLanes) ses.inspectBank (b, { 0, bk.target, 0 });
     // (a bank in SEQ: its steps are its 4x4, drawn again as they change or the clock moves on)
     for (int s = 0; s < 2; ++s) seqRects[(size_t) s] = ses.seqLane (s) >= 0 ? rigBank (s) : R();
     syncBanks();
@@ -10838,7 +10843,10 @@ void Screen::drawRigInsert (G& g, int side, int slot, R r)
     }
     if (t < 0)
     {
-        if (vis (g, R (x0, y0 + 40, w, 18))) textRaw (g, "CHOOSE AN EFFECT FROM ITS NAME, OR DROP ONE HERE", R (x0, y0 + 40, w, 18), fNote, tone (col::black).withAlpha (0.55f), juce::Justification::centredLeft);
+        // (an empty slot: pressed anywhere, the list of what it can be)
+        if (vis (g, R (x0, y0 + 40, w, 18))) textRaw (g, "PRESS FOR THE LIST OF EFFECTS, OR DROP ONE HERE", R (x0, y0 + 40, w, 18), fNote, tone (col::black).withAlpha (0.55f), juce::Justification::centredLeft);
+        hit (r.reduced (4.0f), hInsHead, slot, l + 1);
+        hit (nr, hInsHead, slot, l + 1);
         return;
     }
     // M and S; and which of the lane's knobs its MIX is held under on the EN16

@@ -2437,8 +2437,8 @@ from the case's edges, so that a CONFIG panel, made 554 wide, is a quarter of th
   opens the mixer in RIGHT's CONFIG.
 - **CONFIG**, either side, is as it was made, with four pages (SETUP, SOURCE, SHAPE, MOTION), and
   always open. **Under it, its lane's three inserts, each with everything it has**: its name
-  (pressed: the list of what the slot can be, in its place; one press makes the slot that) and M
-  and S; its eight knobs; the rest of its own settings (knobs, menus, switches); and its MOTION,
+  (pressed: the list of what the slot can be, in its place; one press makes the slot that; an
+  empty slot is pressed anywhere on its face for the list) and M and S; its eight knobs; the rest of its own settings (knobs, menus, switches); and its MOTION,
   1 and 2 a line each (WAVE, SPEED, TARGET, AMOUNT) with the envelope's four. A menu is pressed
   for its list or dragged; a number is dragged; SHIFT, finely. Nothing opens an insert's own
   CONFIG from here: there is nothing more in it.
