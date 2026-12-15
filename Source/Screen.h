@@ -60,11 +60,11 @@ public:
     void setBanksView (bool on);
     bool threeWanted() const { return wantThree || threeBeforeBanks; }       // (the stage, asked for, whether or not the banks have it put by)
     void threeAfterBanks (bool on) { if (banksOn) threeBeforeBanks = on; }    // (as the app opens on THE BANKS: the stage the rig has when B leaves them)
-    juce::Rectangle<float> testBankConfig (int side) const { return bankCfgRect[(size_t) side] * zoom(); }     // (the checks press and measure in the window's points: THE RIG's units times zoom())
-    juce::Rectangle<float> testBankColumn (int side) const { return colRect[(size_t) side] * zoom(); }
+    juce::Rectangle<float> testBankConfig (int side) const { return toCase (bankCfgRect[(size_t) side]); }     // (the checks press and measure in the window's points: THE RIG's units times zoom())
+    juce::Rectangle<float> testBankColumn (int side) const { return toCase (colRect[(size_t) side]); }
     void testStepBank (int side, int by) { stepBank (side, by); }
     int testSeqPlaying (int side) const { return seqLast[(size_t) side]; }
-    juce::Rectangle<float> testSeqHalf (int side) const { return seqRects[(size_t) side] * zoom(); }
+    juce::Rectangle<float> testSeqHalf (int side) const { return toCase (seqRects[(size_t) side]); }
     int testCfgSide() const { return cfgSide; }
     Engine::Target testSideTarget (int side);
     Session::SampleSays testSaysOf (int side) const { return side == cfgSide ? saysOf : stash.says; }        // (the hundred and sixtieth build)
@@ -120,7 +120,7 @@ public:
 
     // For the offline screen test: every control's place (screen units), kind and index, as last drawn.
     struct TestHit { juce::Rectangle<float> r; int kind, a, b; };
-    std::vector<TestHit> testHits() const { std::vector<TestHit> v; for (auto& h : hits) v.push_back ({ h.r * zoom(), h.kind, h.a, h.b }); return v; }
+    std::vector<TestHit> testHits() const { std::vector<TestHit> v; for (auto& h : hits) v.push_back ({ toCase (h.r), h.kind, h.a, h.b }); return v; }
     static bool testSkips (const TestHit& h) { return h.kind == hAct && (h.a == aAudio || h.a == aFull || h.a == aRec || h.a == aOnline || h.a == aOnlineSetup || h.a == aArrPrint || h.a == aFetch); }
     static int testKnobKind()                   { return hKnob; }
     juce::Rectangle<float> testLowGraph() const { return lowGraph; }      // (GROOVE's graph, as last drawn)
@@ -324,7 +324,7 @@ public:
     std::vector<juce::Rectangle<int>> testMovingRects() const { std::vector<juce::Rectangle<int>> v; for (auto r : { masterRect, seqRect, cfgDisplay }) if (! r.isEmpty()) v.push_back (r.getSmallestIntegerContainer().expanded (2)); return v; }
     // for the tests: what the eye is following (empty: nothing), and the tags that are up (a control's index, or -1 INFO's box, -2 the line of words)
     juce::Rectangle<float> testFollowing() const { return followOn ? followBox : juce::Rectangle<float>(); }
-    juce::Rectangle<float> testStopRect (Session::Stop s) const { return stopRects[(size_t) Session::placeOf (s)] * zoom(); }
+    juce::Rectangle<float> testStopRect (Session::Stop s) const { return toCase (stopRects[(size_t) Session::placeOf (s)]); }
     bool testEyeHeld() const { return eyeHeld; }
     static bool testIsFront (const TestHit& h, int kind, int slot) { return (h.kind == hFront && h.a == kind && h.b == slot) || (kind == Session::fInsert && h.kind == hDropFx && h.a == 1 && h.b == slot) || (kind == Session::fReturns && h.kind == hDropFx && h.a == 2); }
     static bool testIsLanePanel (const TestHit& h, int lane) { return h.kind == hLanePanel && h.a == lane; }
@@ -484,10 +484,17 @@ private:
     // THE RIG (Dec 14) is laid out in larger units than the case has, and drawn smaller to fit it: CONFIG's panels are as they
     // were made, and with a column a quarter of the width they are 432 wide on a case of 1728. Everything on the main page is in
     // those units: what is drawn, what is pressed (logical()), what is drawn again (dirty()), and the 3D parts (refreshStage()).
-    static constexpr float kRigZoom = 432.0f / 554.0f;
+    // (the hundred and sixty-fifth build: "expand the chassis dimensions so that the module faceplates have some padding and the
+    // badge and top buttons don't overlap". The case is the size it is, so the page stands a little smaller on it, in from its
+    // edges: kRigPadX at the sides, kRigPadTop and kRigPadBottom above and below.)
+    static constexpr float kRigW = 2216.0f, kRigPadX = 12.0f, kRigPadTop = 12.0f, kRigPadBottom = 10.0f;
+    static constexpr float kRigZoom = (kW - 2.0f * kRigPadX) / kRigW;
     float zoom() const { return rig() ? kRigZoom : 1.0f; }
-    float vw() const { return kW / zoom(); }
-    float vh() const { return kH / zoom(); }
+    juce::Point<float> pageAt() const { return rig() ? juce::Point<float> (kRigPadX, kRigPadTop) : juce::Point<float>(); }
+    float vw() const { return rig() ? kRigW : kW; }
+    float vh() const { return rig() ? (kH - kRigPadTop - kRigPadBottom) / kRigZoom : kH; }
+    R toCase (R r) const { return (r * zoom()) + pageAt(); }        // the page's units to the case's
+    static R rigToCase (R r) { return (r * kRigZoom) + juce::Point<float> (kRigPadX, kRigPadTop); }
     std::unique_ptr<Stage> stage;
     bool three = false, wantThree = false, recording = false, printing = false;
     Parts recorded;
@@ -533,7 +540,7 @@ private:
     void drawKeys (G&, juce::Rectangle<float> box, bool onStage);
     std::vector<int> tagsUp;
     double printMs = 0.0, sendMs = 0.0;         // the last printing of the sheet: drawing it, and handing it to the stage
-    juce::Point<float> logical (juce::Point<float> p) const { return p.transformedBy (xf.inverted()) / zoom(); }
+    juce::Point<float> logical (juce::Point<float> p) const { return (p.transformedBy (xf.inverted()) - pageAt()) / zoom(); }
     const Hit* hitAt (juce::Point<float>) const;
     bool vis (G&, R) const;         // is it in what is being painted (lit: or near enough for its shade to be)
     bool seen (G&, R) const;        // is it itself in what is being painted
@@ -1090,9 +1097,9 @@ private:
     int lanePageDisplayH() const        { return 200; }
 public:
     // the checks: THE RIG's places
-    static juce::Rectangle<float> testRigBank (int side) { return rigBank (side) * kRigZoom; }
-    static juce::Rectangle<float> testRigCfg (int side) { return rigCfg (side) * kRigZoom; }
-    static juce::Rectangle<float> testRigIns (int side, int slot) { return rigIns (side, slot) * kRigZoom; }
+    static juce::Rectangle<float> testRigBank (int side) { return rigToCase (rigBank (side)); }
+    static juce::Rectangle<float> testRigCfg (int side) { return rigToCase (rigCfg (side)); }
+    static juce::Rectangle<float> testRigIns (int side, int slot) { return rigToCase (rigIns (side, slot)); }
     static bool testIsInsSetup (const TestHit& h, int side, int slot) { return h.kind == hInsSetup && h.a == side * 4 + slot; }
     static bool testIsMixSel (const TestHit& h, int target) { return h.kind == hMixSel && h.a == target; }
     static bool testIsMixFader (const TestHit& h, int fader) { return h.kind == hMixFader && h.a == fader; }

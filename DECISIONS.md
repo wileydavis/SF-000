@@ -7906,6 +7906,19 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        pick is kept in audio.xml (sf000Input, sf000InputFor); a file from before: its input if it is the output's own
        device (an interface's), else none.
 
+## The page in from the case's edges; NOTE and OCTAVE on the PBF4's buttons in SEQ (Dec 14): the hundred and sixty-fifth build
+
+858. Wiley, Dec 14, with two pictures of the 3D stage (the badge against the case's top edge and the panel under it; a
+     faceplate's corner at the case's corner): "expand the chassis dimensions so that the module faceplates have some padding
+     and the badge and top buttons don't overlap. see screenshots. Also, when in sequencer mode, the two pbf4 buttons need to
+     become note and octave buttons."
+     - *Mine*: **the case stays the size it is, and the page stands smaller on it** (the same thing, seen: every other page,
+       the 3D stage and its camera are made for a case of 1728 by 1117). The page is 12 in from the case's sides and top and
+       10 from its foot, at 76.9 % where it was 78; its panels start 14 units under the bar's foot where they started 5.
+     - **NOTE and OCTAVE.** With a bank in SEQ the PBF4's third and fourth buttons are drawn as NOTE and OCTAVE, in the colour
+       of the bank they go to (grey: the lane in SEQ plays no notes), and tapped on the screen they are what they are on the
+       module: the chosen step's note the next of the key's, its octave one up. Held, they are TAPE STOP and STUTTER still.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

@@ -2390,8 +2390,8 @@ the mouse's, stands either side of them.
 | LEFT's three inserts, whole | EF44 MIX LEFT · EF44 MIX CENTER · EF44 MIX RIGHT | RIGHT's three inserts, whole |
 | | EN16 LEFT · PBF4 · EN16 RIGHT | |
 
-The page is laid out in larger units than the case has (2216 by 1432) and drawn at 78 %, so that a
-CONFIG panel, made 554 wide, is a quarter of the width.
+The page is laid out in larger units than the case has (2216 wide) and drawn at 77 %, a little in
+from the case's edges, so that a CONFIG panel, made 554 wide, is a quarter of the width.
 
 - **The bar**: NEW, LIBRARY, MODULE and ARRANGE (the pages, the whole instrument's), how loud it is
   (LUFS, LIMIT, CLIP), SNAPSHOT, REC, SETUP and PHONES, RUN and FILL, PANIC, TEMPO, KEY, GLIDE.
@@ -2424,8 +2424,10 @@ CONFIG panel, made 554 wide, is a quarter of the width.
     its notes and the generator are the Grid's and the keyboard's; they are not on this page.
 - **The PBF4**, between the EN16s: four pots (the stack knobs, each with the snapshot it is on or
   its name), four faders (the macros; beside each its bank of four, the one up lit), four buttons
-  (RISER, IMPACT, TAPE STOP, STUTTER: a tap, that fader's next macro; held, the effect). NOTES at
-  its top. The cue stack's row and TAKE CUE are not on the page (they are the EN16s' presses
+  (RISER, IMPACT, TAPE STOP, STUTTER: a tap, that fader's next macro; held, the effect). **With a
+  bank in SEQ the third and fourth are NOTE and OCTAVE** (in the colour of the bank they go to):
+  tapped, the chosen step's note is the next of the key's, its octave one up; held, they are TAPE
+  STOP and STUTTER still. NOTES at its top. The cue stack's row and TAKE CUE are not on the page (they are the EN16s' presses
   still).
 - **EQ / GROOVE**, over MASTER, is one side's at a time, said over it (EQ / GROOVE: LEFT · KICK):
   the side last worked on by hand or last given a lane. MASTER's (RIGHT on MASTER, or on a

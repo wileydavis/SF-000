@@ -14409,10 +14409,11 @@ static void rigUiTest (int& bad)
     // the places: CONFIG either side, the whole height with its inserts; between them the EF44s over the EN16s and the PBF4
     {
         const auto cl = Screen::testRigCfg (0), cr = Screen::testRigCfg (1), bl = Screen::testRigBank (0), br = Screen::testRigBank (1);
-        const bool sides = cl.getX() < 30.0f && cr.getRight() > Screen::kW - 30.0f && std::abs (cl.getWidth() - 432.0f) < 1.0f && std::abs (cr.getWidth() - 432.0f) < 1.0f;
+        const bool sides = cl.getX() < 30.0f && cr.getRight() > Screen::kW - 30.0f && std::abs (cl.getWidth() - 426.0f) < 1.0f && std::abs (cr.getWidth() - 426.0f) < 1.0f
+                           && cl.getX() > 24.0f && cr.getRight() < Screen::kW - 24.0f && cl.getY() > 66.0f;          // (in from the case's edges, and clear of the bar)
         const bool under = Screen::testRigIns (0, 0).getY() > cl.getBottom() && Screen::testRigIns (0, 2).getBottom() < Screen::kH - 8.0f && Screen::testRigIns (1, 2).getBottom() < Screen::kH - 8.0f;
         const bool between = bl.getX() > cl.getRight() && br.getRight() < cr.getX() && bl.getRight() < br.getX() && bl.getBottom() < Screen::kH - 8.0f;
-        check (sides && under && between, "CONFIG at the far left and the far right, 432 points wide, its lane's three inserts under each to the foot; the two EN16s between them, at the foot");
+        check (sides && under && between, "CONFIG at the far left and the far right, 426 points wide and in from the case's edges, its lane's three inserts under each to the foot; the two EN16s between them, at the foot");
     }
     // the twelve strips, in the EF44s' order, left to right, over the EN16s' row
     float lastX = -1.0f; bool order = true;
@@ -14490,6 +14491,21 @@ static void rigUiTest (int& bad)
         click (cellAt (4)); click (cellAt (4));
         const bool out = ! ses.pattern (bass).steps[4].on && ses.banks[1].seqChosen == -1;
         check (lit && louder && out, "RIGHT's SEQ key: a dark step tapped lights, is chosen and BASS is the active lane; dragged up, louder; tapped twice quickly, put out");
+        // (the hundred and sixty-fifth build) in SEQ the PBF4's third and fourth buttons are NOTE and OCTAVE: tapped, the chosen
+        // step's note the next of the key's, its octave one up; with no bank in SEQ they are the faders' next macros again
+        {
+            juce::Thread::sleep (400);
+            click (cellAt (8));
+            const auto was = ses.pattern (bass).steps[8];
+            const int up2 = ses.bankUp[2];
+            click (find ([] (const Screen::TestHit& h) { return Screen::testIsPbfThrow (h, 1); }));
+            click (find ([] (const Screen::TestHit& h) { return Screen::testIsPbfFill (h, 1); }));
+            const auto now = ses.pattern (bass).steps[8];
+            check (was.on && now.note != was.note && now.octave == (was.octave >= 5 ? 1 : was.octave + 1) && ses.bankUp[2] == up2,
+                   "RIGHT in SEQ, a step chosen: the PBF4's third button on the screen is NOTE (the next of the key's notes) and its fourth OCTAVE (one up); no fader's macro moves");
+            juce::Thread::sleep (400);
+            click (cellAt (8)); click (cellAt (8));         // (put out again, for what follows)
+        }
         // (Dec 14) the chosen step, and a later one pressed with SHIFT (on the EN16: held, and the later one pressed): a dark one, the
         // note held to the end of it; a lit one, the note tied into it, and it stays
         juce::Thread::sleep (400);
@@ -22794,7 +22810,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 164)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 165)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

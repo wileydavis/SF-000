@@ -149,7 +149,7 @@ void Screen::resized()
 
 void Screen::dirty (R r)
 {
-    r = r * zoom();         // (THE RIG is drawn smaller than its units: see zoom())
+    r = toCase (r);         // (THE RIG is drawn smaller than its units, and in from the case's edges: see zoom())
     if (three && stage != nullptr)
     {
         // in 3D: that much of the sheet is printed again, and the parts recorded again, before the next frame
@@ -1272,7 +1272,7 @@ void Screen::drawAll (G& g)
     }
     // (THE RIG: the case is as big as ever; what stands on it is drawn at zoom(), in its own larger units)
     const juce::Graphics::ScopedSaveState zoomed (g);
-    if (zoom() != 1.0f) g.addTransform (juce::AffineTransform::scale (zoom()));
+    if (zoom() != 1.0f) g.addTransform (juce::AffineTransform::scale (zoom()).translated (pageAt()));
     // (a snapshot something else put in the headphones, a stack knob or a card of the column, is the one in hand, with the parts it plays with)
     if (const auto c = ses.cueing(); c != 0 && c != handId && ses.findSnap (c) != nullptr)
     {
@@ -1644,7 +1644,7 @@ juce::Rectangle<float> Screen::testLaneBlock (int lane) const
 {
     const int side = Session::bankOf (lane);
     if (side < 0 || ses.banks[(size_t) side].target != lane) return {};
-    if (rig()) return ses.banks[(size_t) side].seq ? R() : rigBank (side) * zoom();       // (THE RIG: the bank's 4x4, on PERFORM; in the window's points, as the checks press)
+    if (rig()) return ses.banks[(size_t) side].seq ? R() : toCase (rigBank (side));       // (THE RIG: the bank's 4x4, on PERFORM; in the window's points, as the checks press)
     return R (colRect[(size_t) side].getX(), kColTop + 30.0f, 272, kLaneBankH);
 }
 
@@ -8535,6 +8535,12 @@ void Screen::release (const juce::MouseEvent* e)
     {
         // (a PBF4 button on the screen let go: its effect cut, or, a tap, the fader's next macro)
         if (pbfFired) eng.punchHold (pbfDown, false);
+        else if (const int cyc = pbfDown >= 2 && rig() ? ses.seqCycle (pbfDown) : 0; cyc != 0)
+        {
+            // (a bank in SEQ: NOTE and OCTAVE, as the PBF4's are)
+            if (cyc < 0) say (ses.seqNoteBank() < 0 ? "NOTE AND OCTAVE: THE LANE IN SEQ PLAYS NO NOTES" : "CHOOSE A LIT STEP FIRST");
+            repaint();
+        }
         else if (ses.macroNext (pbfDown) < 0) say ("NO OTHER MACRO ON FADER " + String (pbfDown + 1) + ": CHOOSE ONE IN ITS BANK, ON THE MODULE'S BENCH");
         pbfDown = -1; pbfFired = false;
         repaint();
@@ -9164,7 +9170,7 @@ void Screen::filesDropped (const juce::StringArray& files, int x, int y)
         repaint();
         return;
     }
-    const auto p = three && stage != nullptr ? stage->unitsAt ({ (float) x, (float) y }) / zoom() : logical ({ (float) x, (float) y });
+    const auto p = three && stage != nullptr ? (stage->unitsAt ({ (float) x, (float) y }) - pageAt()) / zoom() : logical ({ (float) x, (float) y });
     // TRANSITION: a file dropped on its lead-in or its hit is what that plays
     if (transShown())
         for (int slot = 0; slot < 2; ++slot)
@@ -9224,7 +9230,7 @@ void Screen::beginEdit (R where, const String& initial, std::function<void (Stri
 {
     editor = std::make_unique<juce::TextEditor>();
     editDone = std::move (done);
-    const auto b = (where * zoom()).transformedBy (xf).getSmallestIntegerContainer();
+    const auto b = toCase (where).transformedBy (xf).getSmallestIntegerContainer();
     editor->setBounds (b);
     editor->setFont (fLegend.withHeight ((float) b.getHeight() * 0.8f));
     editor->setColour (juce::TextEditor::backgroundColourId, col::white);
@@ -9411,7 +9417,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     // the eye is. Anything else is wherever the pointer is on the instrument.
     if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie))
         return drag.start + (e.position - pressAt) / std::max (0.05f, pointsPerUnit());
-    return stage->unitsAt (e.position) / zoom();
+    return (stage->unitsAt (e.position) - pageAt()) / zoom();
 }
 
 void Screen::handleAsyncUpdate() { const watch::Doing doing ("the 3D stage's pictures made again"); refreshStage(); }
@@ -9749,9 +9755,9 @@ void Screen::refreshStage()
         recording = false;
         if (zoom() != 1.0f)
         {
-            recorded.scale (zoom());
-            for (auto& r : legendRects) r = r * zoom();
-            for (auto& r : keepBoxes) r = r * zoom();
+            recorded.place (zoom(), pageAt().x, pageAt().y);
+            for (auto& r : legendRects) r = toCase (r);
+            for (auto& r : keepBoxes) r = toCase (r);
         }
         recorded.settle();
         stage->setParts (recorded);
@@ -10245,7 +10251,7 @@ namespace
 {
     // THE RIG's places, in its own units (Screen::zoom(): 2216 by 1432). CONFIG either side, as it was made; between them EQ /
     // GROOVE, MASTER, and the six modules as they sit on the table: three EF44s over EN16, PBF4, EN16.
-    constexpr float kRgL = 20.0f, kRgR = 2196.0f, kRgTop = 69.0f, kRgBottom = 1412.0f;
+    constexpr float kRgL = 20.0f, kRgR = 2196.0f, kRgTop = 78.0f, kRgBottom = 1404.0f;       // (the bar ends at 64; the page at 1424)
     constexpr float kRgCfgW = 554.0f, kRgCfgH = 608.0f, kRgGap = 12.0f;
     constexpr float kRgX0 = kRgL + kRgCfgW + 16.0f, kRgX1 = kRgR - kRgCfgW - 16.0f;
     constexpr float kRgColW = (kRgX1 - kRgX0 - 2.0f * kRgGap) / 3.0f;
@@ -10636,6 +10642,11 @@ void Screen::drawRigPbf (G& g, R r)
     const float sw = (r.getWidth() - 14.0f) / 4.0f, fx0 = r.getX() + 7;
     const float py = r.getY() + 30, fy = py + 66, by = r.getBottom() - 40, fh = by - fy - 26;
     static const char* const btn[4] = { "RISER", "IMPACT", "TAPE STOP", "STUTTER" };
+    // (the hundred and sixty-fifth build: "when in sequencer mode, the two pbf4 buttons need to become note and octave buttons".
+    // As on the PBF4: with a bank in SEQ the third and fourth, tapped, are the chosen step's NOTE and OCTAVE up; held, still
+    // TAPE STOP and STUTTER.)
+    const bool inSeq = ses.seqLane (0) >= 0 || ses.seqLane (1) >= 0;
+    const int noteBank = ses.seqNoteBank();
     for (int i = 0; i < 4; ++i)
     {
         const float cxm = fx0 + ((float) i + 0.5f) * sw;
@@ -10698,12 +10709,15 @@ void Screen::drawRigPbf (G& g, R r)
         {
             const R kr (cxm - sw * 0.5f + 1, by, sw - 2, 32);
             const bool on = eng.punchOn (i);
+            const bool noteKey = inSeq && i >= 2;
+            const String label = noteKey ? String (i == 2 ? "NOTE" : "OCTAVE") : String (btn[i]);
+            const Colour fill = on ? col::yellow : noteKey ? (noteBank >= 0 ? (noteBank == 0 ? kLeftHue : kRightHue) : col::putty) : col::white;
             if (vis (g, kr))
             {
-                key (g, kr, on ? col::yellow : col::white, on ? 6.0f : 2.0f, on);
+                key (g, kr, fill, on ? 6.0f : 2.0f, on);
                 auto f = fNote;
-                while (f.getHeight() > 10.0f && tw (f, btn[i]) > kr.getWidth() - 6.0f) f = f.withHeight (f.getHeight() - 0.5f);
-                textRaw (g, btn[i], kr, f, inkOn (cap (on ? col::yellow : col::white), col::black));
+                while (f.getHeight() > 10.0f && tw (f, label) > kr.getWidth() - 6.0f) f = f.withHeight (f.getHeight() - 0.5f);
+                textRaw (g, label, kr, f, inkOn (cap (fill), col::black));
             }
             hit (kr.expanded (1), hAct, i == 0 ? aPbfFill : i == 1 ? aPbfDub : i == 2 ? aPbfSpace : aPbfFillR, 0);
         }

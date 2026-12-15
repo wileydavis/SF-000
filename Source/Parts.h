@@ -57,18 +57,20 @@ struct Parts
     std::vector<Badge> badges;
     bool body = false, dark = false;
 
-    // Everything z times as far from the top left corner (the screen drawn smaller than its units: Screen::zoom()). Knobs and
+    // Everything z times as far from the top left corner, then (dx, dy) on (the page drawn smaller than its units and in from the
+    // case's edges: Screen::zoom(), pageAt()). Knobs and
     // keys keep their own heights and caps.
-    void scale (float z)
+    void place (float z, float dx, float dy)
     {
-        auto clip = [z] (Clip& c) { c.x0 *= z; c.y0 *= z; c.x1 *= z; c.y1 *= z; };
-        for (auto& p : plates) { p.r = p.r * z; clip (p.clip); }
-        for (auto& k : knobs) { k.cx *= z; k.cy *= z; clip (k.clip); }
-        for (auto& k : keys) { k.r = k.r * z; clip (k.clip); }
-        for (auto& l : lamps) { l.cx *= z; l.cy *= z; l.d *= z; clip (l.clip); }
-        for (auto& h : hollows) { h.cx *= z; h.cy *= z; h.d *= z; h.w *= z; h.h *= z; clip (h.clip); }
-        for (auto& p : panes) { p.r = p.r * z; clip (p.clip); }
-        for (auto& b : badges) b.r = b.r * z;
+        const juce::Point<float> o (dx, dy);
+        auto clip = [z, dx, dy] (Clip& c) { c.x0 = c.x0 * z + dx; c.y0 = c.y0 * z + dy; c.x1 = c.x1 * z + dx; c.y1 = c.y1 * z + dy; };
+        for (auto& p : plates) { p.r = (p.r * z) + o; clip (p.clip); }
+        for (auto& k : knobs) { k.cx = k.cx * z + dx; k.cy = k.cy * z + dy; clip (k.clip); }
+        for (auto& k : keys) { k.r = (k.r * z) + o; clip (k.clip); }
+        for (auto& l : lamps) { l.cx = l.cx * z + dx; l.cy = l.cy * z + dy; l.d *= z; clip (l.clip); }
+        for (auto& h : hollows) { h.cx = h.cx * z + dx; h.cy = h.cy * z + dy; h.d *= z; h.w *= z; h.h *= z; clip (h.clip); }
+        for (auto& p : panes) { p.r = (p.r * z) + o; clip (p.clip); }
+        for (auto& b : badges) b.r = (b.r * z) + o;
     }
 
     void clear() { plates.clear(); knobs.clear(); keys.clear(); lamps.clear(); hollows.clear(); panes.clear(); badges.clear(); body = false; }
