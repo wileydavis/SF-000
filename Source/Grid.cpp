@@ -548,6 +548,10 @@ void Grid::mixPress (int r, int e, bool down)
         return;
     }
     if (c.turned || c.fired) return;
+    // (the hundred and sixty-eighth build) the screen's EQ is the other bank's: this press brings it here, and is no more than
+    // that (Wiley, Dec 14: "i press the left lane again and it switches to sequencer mode. the eq does not switch even though
+    // it should"). Pressed again, SEQ, as it was. MASTER's too: its bank's EQ.
+    if (ses.eqBankUp && ses.eqBank != b) { ses.eqBank = b; ++ses.banks[(size_t) b].revision; ses.touch(); return; }
     if (target < 0 || target >= kLanes) { refused (r, e); return; }      // (MASTER has no steps)
     auto& h = hands[(size_t) b];
     letGoHolds (b == 0 ? rBankLeft : rBankRight);       // (what its EN16 held, FILL, NOTE REC going round, FINE: let go)

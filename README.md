@@ -2400,7 +2400,9 @@ from the case's edges, so that a CONFIG panel, made 554 wide, is a quarter of th
   VOICE MASTER): each strip its encoder over its fader, as the module has them. The encoder is
   **SEND A** (MASTER's: the DUB return). Under it **its name**: pressed, the lane is its bank's
   (lit in the bank's colour, the strip outlined); pressed again on the lane chosen, the bank is
-  **SEQ**, and again, its knobs: as the EF44's press. Then **its fader** (the mix's, not the
+  **SEQ**, and again, its knobs: as the EF44's press. (If the centre's EQ is the other bank's, the
+  first press on a lane chosen already only brings the EQ to this bank; the next is SEQ. The
+  EF44's knob does the same.) Then **its fader** (the mix's, not the
   lane's LEVEL; MASTER's, the output) with its meter beside it, and under the fader **M** and
   **S**.
 - **An EN16** (LEFT's and RIGHT's): sixteen knobs, four by four. Over them, small: whose it is

@@ -7946,6 +7946,17 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine*: in THE RIG the tick takes **the EQ's owner as the side in hand** for the EQ's part (the lanes listened to, the
        graph drawn again as they play, what the EQ costs, GROOVE's lane), and the other side has no EQ.
 
+## A chosen lane pressed brings the EQ to its bank (Dec 14): the hundred and sixty-eighth build
+
+862. Wiley, Dec 14, of Build 167: "both sides work now. but if i switch from say the right lane and want to see eq for a lane
+     in the left that is already selected, i press the left lanbe again and it switches to sequencer mode. the eq does not
+     switch even though it should. even after i pres it again to exit sequencer mode, the eq does not switch." The EF44's
+     press on a lane chosen already was SEQ and nothing else, and the screen gave the EQ to a bank only when its lane changed.
+     - *Mine*: **a lane chosen already, pressed while the EQ is the other bank's, brings the EQ to its bank, and that is all
+       the press does**; pressed again, SEQ, as it was. By the EF44's knob and by the name on the screen alike. The session
+       says which bank the EQ is of and whether THE RIG's EQ is up (`eqBank`, `eqBankUp`: the screen keeps them, the Grid
+       reads them); with no screen up, the press is SEQ as before.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

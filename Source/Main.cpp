@@ -7590,6 +7590,17 @@ static void gridTest (int& bad)
         const bool knobsAgain = e.target (cx::lane (kick, 2)) > k2 + 0.005f && e.target (cx::lane (bassL, 2)) > b2 + 0.005f;
         if (! knobsAgain) std::printf ("    (out of SEQ: kick knob %.3f -> %.3f, bass knob %.3f -> %.3f; banks %d %d config %d %d)\n", k2, e.target (cx::lane (kick, 2)), b2, e.target (cx::lane (bassL, 2)), ses.banks[0].target, ses.banks[1].target, (int) ses.banks[0].config, (int) ses.banks[1].config);
         const bool leftOut = g.seqLane (0) < 0 && g.seqLane (1) < 0 && bothOn && followsNote && length && knobsAgain;
+        // (the hundred and sixty-eighth build) the screen's one EQ is RIGHT's: KICK, chosen already, tapped: the EQ is LEFT's and
+        // that is all; tapped again, SEQ; again, the knobs
+        ses.eqBankUp = true; ses.eqBank = 1;
+        tap (rMixLeft, 40);
+        const bool eqCame = ses.eqBank == 0 && g.seqLane (0) < 0 && ses.banks[0].target == kick;
+        tap (rMixLeft, 40);
+        const bool eqThenSeq = g.seqLane (0) == kick && ses.eqBank == 0;
+        tap (rMixLeft, 40);
+        const bool eqSeqOut = g.seqLane (0) < 0;
+        ses.eqBankUp = false; ses.eqBank = 0;
+        check (eqCame && eqThenSeq && eqSeqOut, juce::String ("the screen's EQ the other bank's: a chosen lane's EF44 knob tapped brings the EQ to its bank and is not SEQ (") + (eqCame ? "yes" : "NO") + "); tapped again, SEQ (" + (eqThenSeq ? "yes" : "NO") + "); again, the knobs (" + (eqSeqOut ? "yes" : "NO") + ")");
         ses.setPattern (bassL, bass0); ses.setPattern (kick, kick0); ses.setPattern (leadL, lead0);
         const bool all = on && notYet && lit && louder && darkStays && tie && untied && chosen && page2 && sixteenth && last && back && noteUp && noteUp2 && octUp
                          && chromatic && fxHeld && fxCut && r07 && moved && out && drum && head && stopped && leftOut;
@@ -14585,6 +14596,23 @@ static void rigUiTest (int& bad)
                 if (! ok) dead << (own == 0 ? " LEFT's" : " RIGHT's") << (hand == 0 ? " with LEFT in hand;" : " with RIGHT in hand;");
             }
         check (dead.isEmpty(), "the centre's EQ listens to the lanes at every tick, whichever side it is of and whichever is in hand" + (dead.isEmpty() ? juce::String() : ": NOT" + dead));
+        // (the hundred and sixty-eighth build) the EQ RIGHT's, and LEFT's lane, chosen already, pressed: the EQ is LEFT's lane's and
+        // the bank is not put in SEQ; pressed again, SEQ; again, its knobs
+        {
+            if (ses.banks[0].target != kick) click (nameOf (kick));
+            if (ses.banks[0].seq) click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 0); }));
+            draw();
+            if (ses.banks[1].target == lead) { click (nameOf (bass2)); draw(); }
+            click (nameOf (lead));
+            draw();
+            const bool rightHas = sc.testEqSide() == 1;
+            click (nameOf (kick)); draw();
+            const bool came = sc.testEqSide() == 0 && sc.testEqLaneShown() == kick && ! ses.banks[0].seq;
+            click (nameOf (kick)); draw();
+            const bool thenSeq = ses.banks[0].seq;
+            click (nameOf (kick)); draw();
+            check (rightHas && came && thenSeq && ! ses.banks[0].seq, juce::String ("the EQ RIGHT's (") + (rightHas ? "yes" : "NO") + "): KICK, LEFT's already, pressed: the EQ is KICK's and LEFT is not in SEQ (" + (came ? "yes" : "NO") + "); pressed again, SEQ (" + (thenSeq ? "yes" : "NO") + "); again, its knobs");
+        }
         click (nameOf (lead)); click (nameOf (kick)); draw();
         check (showsRumble && rumbleMoved && showsLead && leadMoved && showsKick && byKey,
                juce::String ("the EQ's curve is the lane's that was chosen last, and each lane's is its own: RUMBLE chosen, its curve (") + (showsRumble ? "yes" : "NO") + "), its first band dragged, RUMBLE's alone ("
@@ -22876,7 +22904,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 167)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 168)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

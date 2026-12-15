@@ -1084,6 +1084,7 @@ private:
     void drawRigEq (G&, R);
     void actKeyAt (G&, R, int act, const juce::String& label, juce::Colour fill, bool on);
     void actKeyAt (G&, R, int act, const juce::String& label);
+    int eqBankSeen = -1;                // (the session's eqBank as this last left it: other than that, a controller moved it)
     int eqSide = 0;                     // whose EQ / GROOVE the centre shows (the side last chosen on, or worked on by hand)
     void rigDown (const Hit&, juce::Point<float>, bool shift);       // a press on one of THE RIG's own
     void rigDrag (float dy);

@@ -186,6 +186,9 @@ public:
     struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; Engine::Target inspect; bool seq = false; int seqPage = 0, seqChosen = -1; };
     std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0, { 0, surfaceOrder()[0], 0 } },
                                        { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0, { 0, surfaceOrder()[(size_t) kLeftLanes], 0 } } } };
+    // (the hundred and sixty-eighth build) THE RIG's one EQ: the bank it is of, and whether it is up. The screen keeps both; an
+    // EF44's press reads them (a lane chosen already, pressed while the EQ is the other bank's: the EQ, and not SEQ)
+    int eqBank = 0; bool eqBankUp = false;
     int seqBank = -1;                   // the bank whose step of a lane of notes was touched last: what NOTE and OCTAVE move
     // ---- SEQ, from either hand (the EN16's or the mouse's). A cell is one of the sixteen (row-major); its step is the page's.
     int seqLane (int bank) const;                       // the lane a bank is the steps of (-1: not in SEQ, or not on a lane)

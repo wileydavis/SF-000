@@ -126,7 +126,7 @@ Screen::Screen (Session& s)
     startTimerHz (30);
 }
 
-Screen::~Screen() { juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
+Screen::~Screen() { ses.eqBankUp = false; juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
 
 void Screen::setPage (Page p)
 {
@@ -1601,6 +1601,7 @@ void Screen::setBanksView (bool on)
 void Screen::syncBanks()
 {
     const int was = cfgSide;
+    if (ses.eqBank != eqBankSeen && eqBankSeen >= 0) eqSide = juce::jlimit (0, 1, ses.eqBank);      // (an EF44's press brought the EQ to its bank)
     for (int s : { 1 - was, was })
     {
         sideTo (s);
@@ -1620,6 +1621,7 @@ void Screen::syncBanks()
         }
         bankRevSeen[(size_t) s] = ses.banks[(size_t) s].revision;
     }
+    ses.eqBank = eqBankSeen = juce::jlimit (0, 1, eqSide);
 }
 
 std::vector<Screen::ColItem> Screen::columnItems (int side) const
@@ -9829,6 +9831,7 @@ void Screen::takeFinish()
 
 void Screen::timerCallback()
 {
+    ses.eqBankUp = rig();           // (THE RIG's one EQ is up: an EF44's press on the other bank's lane brings it there)
     const watch::Doing doing ("the screen's timer");
     // (the hundred and fifty-first build) a PBF4 button on the screen held a fifth of a second: its effect
     if (pbfDown >= 0 && ! pbfFired && (juce::int32) (juce::Time::getMillisecondCounter() - pbfDownAt) >= 200)      // (Grid::kFxHoldMs)
@@ -11041,9 +11044,11 @@ void Screen::rigDown (const Hit& h, juce::Point<float> p, bool shift)
             // a strip's name: its lane for its bank; pressed again on the lane chosen, SEQ (as the EF44's press is)
             const int b = Session::bankOf (h.a);
             if (b < 0) break;
-            if (ses.banks[(size_t) b].target == h.a) { if (h.a >= 0 && h.a < kLanes) ses.seqSet (b, ! ses.banks[(size_t) b].seq); }
+            // (the hundred and sixty-eighth build) the lane chosen already, and the EQ the other bank's: the EQ comes here, and that
+            // is all the press does; again, SEQ
+            if (ses.banks[(size_t) b].target == h.a) { if (eqSide == b && h.a >= 0 && h.a < kLanes) ses.seqSet (b, ! ses.banks[(size_t) b].seq); }
             else ses.selectTarget (b, h.a);
-            eqSide = b;
+            eqSide = b; ses.eqBank = eqBankSeen = b;
             drag.fired = true;
             repaint();
             break;
