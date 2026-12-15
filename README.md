@@ -2302,7 +2302,17 @@ show it.
   library. What it adds is added as MOTION adds, on top of the value, which is never changed: a
   snapshot taken with the knob up keeps the value under it. MOTION on the knob swings these too.
   An insert's value waits (`WAITING` in the designer) while another effect is in its place, and
-  reaches again when that one is back. Not taught: menus and switches (a RATE, a TARGET, a MODEL,
+  reaches again when that one is back. **A step's velocity too** (the hundred and seventieth
+  build): with LEARN lit, turn a lit step's velocity in SEQ (an EN16's knob, or the step's knob on
+  the screen) and the knob is tied to that step by how far it went, up or down, as many steps on as
+  many lanes as you turn. The pattern's own velocity is put back at KEEP and never changed: the
+  knob adds to it, so macros add up and MOTION on the knob swings the steps. **A lit step whose
+  velocity comes to nothing is not played**, and a step's own velocity now turns all the way down
+  to nothing (lit and silent; it stopped at 15 before), so a pattern can have every step lit and
+  a macro bring some up while it takes others out. The SEQ knobs' rings (and the EN16's lights)
+  show each step as it is played, with what the knobs add; a lit, silent step is dim. The
+  designer lists them (`KICK  STEP 3 VELOCITY +80`). GROOVE, AMOUNT and LIFE are taught as any
+  knob (FEEL is a choice, and is not). Not taught: menus and switches (a RATE, a TARGET, a MODEL,
   POLARITY), a panel knob's own value (the panel's knob is the one taught), an EQ's bands.
 - It pushes **from wherever those knobs stand**: an offset on top of the set, so the four add
   up, and they stay on top of whatever a recall or a stack knob does.

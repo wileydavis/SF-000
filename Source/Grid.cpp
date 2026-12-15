@@ -940,7 +940,7 @@ std::pair<int, int> Grid::seqWant (int r, int e, int lane) const
     const int playing = engine.isRunning() ? (int) (((juce::int64) std::floor (engine.songPos() / kStepBeats)) % len) : -1;
     const auto& s = p.steps[(size_t) i];
     int hue = 0;
-    float vel = s.vel;
+    float vel = s.on ? ses.stepVelPlayed (lane, i) : s.vel;      // (as it is played, with what the macro knobs add: the hundred and seventieth build)
     if (s.on) hue = seqx::hueOf (s, ses.keyRoot(), engine.laneFollowsKey (lane), engine.lanePlaysNotes (lane));
     else if (const int j = tieOver (p, i); j >= 0) { hue = kWhite; vel = p.steps[(size_t) j].vel; }
     else if (i == playing) return { stLevel, 12 };          // (the playhead over an empty step: a dim red)

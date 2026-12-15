@@ -672,12 +672,24 @@ float Engine::cfgPush (Target t, const juce::String& id) const
 void Engine::cfgApply()
 {
     auto* laws = cfgLaws.load (std::memory_order_acquire);
-    auto clear = [this] (const CfgLaws* l) { if (l != nullptr) for (const auto& r : l->rows) extArr[(size_t) r.place * (size_t) kExtMax + (size_t) r.param] = 0.0f; };
+    auto clear = [this] (const CfgLaws* l) { if (l != nullptr) for (const auto& r : l->rows) if (r.place < kVelPlace) extArr[(size_t) r.place * (size_t) kExtMax + (size_t) r.param] = 0.0f; };
     if (laws != cfgSeen) { clear (cfgSeen); cfgSeen = laws; }        // (the rows let go are kept two blocks: collectRetired)
+    // (the hundred and seventieth build) the steps' velocities: nothing added, then each row's
+    if (velPushedAny) { for (auto& ln : lane) { ln.player.velPush.fill (0.0f); ln.player.velPushed = false; } velPushedAny = false; }
     if (laws == nullptr) return;
     clear (laws);
     for (const auto& r : laws->rows)
     {
+        if (r.place >= kVelPlace)
+        {
+            const int l = r.place - kVelPlace;
+            if (l < 0 || l >= kLanes || r.param < 0 || r.param >= kMaxSteps) continue;
+            const float v = r.knob >= 0 ? juce::jlimit (0.0f, 1.0f, cur[(size_t) (cx::kSnap + r.knob)] + mOff[(size_t) (cx::kSnap + r.knob)]) : r.fixed;
+            auto& pl = lane[(size_t) l].player;
+            pl.velPush[(size_t) r.param] += r.amt * v;
+            pl.velPushed = true; velPushedAny = true;
+            continue;
+        }
         if (r.expect >= 0)
         {
             if (r.place >= kLanes && r.place < kLanes * (1 + kSlots))

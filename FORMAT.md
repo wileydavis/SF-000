@@ -124,6 +124,11 @@ as a link's. Absent on a knob with none. A build from before carries it unread (
 keys are kept), and in the web library it rides in a knob's `extra` beside `links`. A tie whose
 lane, effect or value this build does not have is kept as it was read and waits.
 
+(The hundred and seventieth build) `k` 5 is **a step's velocity**: `l` the lane's slug, `s` the step
+(from 0, to 127), `id` `"vel"`, `d` what the knob's full turn adds to the step's own velocity (-1 to
+1). The pattern's velocity is not changed; a lit step whose velocity comes to less than 0.005 is not
+played. A build from before reads `k` 5 as a tie it cannot place, and keeps it.
+
 `libraryId` is sixteen hex digits made once for this library. It is also kept in
 `library-id.txt` beside the session, so it outlives a build that drops it from the file.
 

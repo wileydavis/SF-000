@@ -1393,7 +1393,19 @@ void Session::pressSnapKnob (int k)
             // (and its CONFIG ties: where it would push them at full is where they stand from now on)
             for (const auto& c : kn.cfg)
                 if (Engine::Target t; cfgTarget (c, t))
+                {
+                    if (c.kind == MacroKnob::kStepVel)
+                    {
+                        // (a step's velocity: the pattern's own from now on)
+                        Pattern p = pattern (t.lane);
+                        auto& st = p.steps[(size_t) c.slot];
+                        if (! st.on) continue;
+                        st.vel = juce::jlimit (0.0f, 1.0f, st.vel + kn.depth * c.amount);
+                        setPattern (t.lane, p);
+                        continue;
+                    }
                     if (const float v = engine.cfgGet (t, c.id); v >= 0.0f) engine.setSetup (t, c.id, juce::jlimit (0.0f, 1.0f, v + kn.depth * c.amount));
+                }
         }
         engine.set (cx::kSnap + k, 0.0f);
         applyMorph (glideBeats());
@@ -1621,9 +1633,22 @@ void Session::learnBegin (int k)
     applyMorph (glideBeats());
     learnBase = base;
     learnCfg.clear();
+    learnVelNow();
     learning = k;
     touch();
     if (onChange) onChange();
+}
+
+// (the hundred and seventieth build) every lane's steps' velocities as they stand: what a step's is measured from at KEEP
+void Session::learnVelNow()
+{
+    learnVel.assign ((size_t) kLanes, {});
+    learnVelHit.assign ((size_t) kLanes, {});
+    for (int l = 0; l < kLanes; ++l)
+    {
+        const Pattern& p = pattern (l);
+        for (int i = 0; i < kMaxSteps; ++i) learnVel[(size_t) l][(size_t) i] = p.steps[(size_t) i].on ? p.steps[(size_t) i].vel : -1.0f;
+    }
 }
 
 bool Session::learnMoved (int ctl) const
@@ -1636,6 +1661,13 @@ int Session::learnMoves() const
     int n = 0;
     for (int i = 0; i < kMorphEnd; ++i) if (learnMoved (i)) ++n;
     for (auto& c : learnCfg) if (std::abs (engine.cfgGet (c.t, c.id) - c.from) > 0.002f) ++n;     // (and CONFIG's)
+    // (and the steps' velocities: a step lit then and now, its velocity another)
+    for (int l = 0; l < kLanes && l < (int) learnVel.size(); ++l)
+    {
+        const Pattern& p = pattern (l);
+        for (int i = 0; i < kMaxSteps; ++i)
+            if (const float from = learnVel[(size_t) l][(size_t) i]; learnVelHit[(size_t) l][(size_t) i] && from >= 0.0f && p.steps[(size_t) i].on && std::abs (p.steps[(size_t) i].vel - from) > 0.002f) ++n;
+    }
     return n;
 }
 
@@ -1671,6 +1703,27 @@ void Session::learnKeep()
                                 { return x.kind == made.kind && x.lane == made.lane && x.slot == made.slot && x.fx == made.fx && x.id == made.id; });
         if (it == kn.cfg.end()) { auto m = made; m.amount = d; kn.cfg.push_back (m); } else it->amount += d;
     }
+    // (the hundred and seventieth build) the steps' velocities turned since LEARN: tied by how far each went, and the step's
+    // own put back, so that with the knob at full the pattern plays as it does
+    for (int l = 0; l < kLanes && l < (int) learnVel.size(); ++l)
+    {
+        Pattern p = pattern (l);
+        bool put = false;
+        for (int i = 0; i < kMaxSteps; ++i)
+        {
+            const float from = learnVel[(size_t) l][(size_t) i];
+            auto& st = p.steps[(size_t) i];
+            if (! learnVelHit[(size_t) l][(size_t) i] || from < 0.0f || ! st.on || std::abs (st.vel - from) <= 0.002f) continue;
+            const float d = (st.vel - from) / kn.depth;
+            st.vel = from; put = true;
+            const juce::String slug (lanes()[(size_t) l].slug);
+            auto it = std::find_if (kn.cfg.begin(), kn.cfg.end(), [&] (const MacroKnob::CfgLink& x) { return x.kind == MacroKnob::kStepVel && x.lane == slug && x.slot == i; });
+            if (it == kn.cfg.end()) { MacroKnob::CfgLink m; m.kind = MacroKnob::kStepVel; m.lane = slug; m.slot = i; m.id = "vel"; m.amount = d; kn.cfg.push_back (m); }
+            else it->amount += d;
+        }
+        if (put) setPattern (l, p);
+    }
+    learnVel.clear(); learnVelHit.clear();
     for (auto& c : kn.cfg) c.amount = juce::jlimit (-1.0f, 1.0f, c.amount);
     kn.cfg.erase (std::remove_if (kn.cfg.begin(), kn.cfg.end(), [] (const MacroKnob::CfgLink& c) { return std::abs (c.amount) < 0.004f; }), kn.cfg.end());
     learnCfg.clear();
@@ -1688,6 +1741,16 @@ void Session::learnDrop()
     for (int i = 0; i < kMorphEnd; ++i) if (learnMoved (i)) base[(size_t) i] = learnBase[(size_t) i];
     for (auto& c : learnCfg) if (engine.cfgGet (c.t, c.id) >= 0.0f) engine.setSetup (c.t, c.id, c.from);       // (and CONFIG's, where they stood)
     learnCfg.clear();
+    // (and the steps' velocities, where they stood)
+    for (int l = 0; l < kLanes && l < (int) learnVel.size(); ++l)
+    {
+        Pattern p = pattern (l);
+        bool put = false;
+        for (int i = 0; i < kMaxSteps; ++i)
+            if (const float from = learnVel[(size_t) l][(size_t) i]; learnVelHit[(size_t) l][(size_t) i] && from >= 0.0f && p.steps[(size_t) i].on && std::abs (p.steps[(size_t) i].vel - from) > 0.002f) { p.steps[(size_t) i].vel = from; put = true; }
+        if (put) setPattern (l, p);
+    }
+    learnVel.clear(); learnVelHit.clear();
     engine.set (cx::kSnap + learning, learnWas);
     learning = -1;
     learnBase.clear();
@@ -3088,7 +3151,7 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
     }
     if (s.hasSetup) for (int r = 0; r < 2; ++r) engine.applySetup ({ 2, 0, r }, withMotion (engine, { 2, 0, r }, s.retSetup[(size_t) r]));
     if (s.hasBus) engine.applySetup ({ 3, 0, 0 }, s.busSetup);
-    if (learning >= 0) learnBase = base;            // (a recall while a knob is being taught: what it is shown is measured from the recalled scene)
+    if (learning >= 0) { learnBase = base; learnVelNow(); }            // (a recall while a knob is being taught: what it is shown is measured from the recalled scene)
     applyMorph (glide);
     engine.restartMotions (false);                  // (and the instruments put in fresh above)
 }
@@ -4314,9 +4377,9 @@ static std::vector<MacroKnob::CfgLink> cfgFrom (const juce::var& v)
         for (auto& o : *a)
         {
             MacroKnob::CfgLink c;
-            c.kind = juce::jlimit (0, 4, (int) o.getProperty ("k", 0));
+            c.kind = juce::jlimit (0, (int) MacroKnob::kStepVel, (int) o.getProperty ("k", 0));
             c.lane = o.getProperty ("l", "").toString();
-            c.slot = juce::jlimit (0, 15, (int) o.getProperty ("s", 0));
+            c.slot = juce::jlimit (0, c.kind == MacroKnob::kStepVel ? kMaxSteps - 1 : 15, (int) o.getProperty ("s", 0));
             c.fx = o.getProperty ("fx", "").toString();
             c.id = o.getProperty ("id", "").toString();
             c.amount = juce::jlimit (-1.0f, 1.0f, (float) (double) o.getProperty ("d", 0.0));
@@ -4338,6 +4401,13 @@ MacroKnob::CfgLink Session::cfgLinkOf (Engine::Target t, const juce::String& id)
 
 bool Session::cfgTarget (const MacroKnob::CfgLink& c, Engine::Target& t) const
 {
+    if (c.kind == MacroKnob::kStepVel)
+    {
+        // (a step's velocity: its lane here, the step one a pattern can have)
+        t = { 0, -1, 0 };
+        for (int l = 0; l < kLanes; ++l) if (c.lane == lanes()[(size_t) l].slug) t.lane = l;
+        return t.lane >= 0 && c.slot >= 0 && c.slot < kMaxSteps;
+    }
     t = { c.kind, 0, c.kind == 1 || c.kind == 2 ? c.slot : 0 };
     if (c.kind == 0 || c.kind == 1)
     {
@@ -4356,8 +4426,40 @@ bool Session::cfgTarget (const MacroKnob::CfgLink& c, Engine::Target& t) const
     return engine.cfgParam (t, c.id, expect) >= 0;
 }
 
+float Session::stepVelPush (int lane, int step) const
+{
+    if (lane < 0 || lane >= kLanes) return 0.0f;
+    const juce::String slug (lanes()[(size_t) lane].slug);
+    float sum = 0.0f;
+    auto add = [&] (const MacroKnob& kn, float at)
+    {
+        if (at == 0.0f) return;
+        for (const auto& c : kn.cfg) if (c.kind == MacroKnob::kStepVel && c.slot == step && c.lane == slug) sum += kn.depth * c.amount * at;
+    };
+    for (int k = 0; k < 16; ++k) if (! isStack (k) && ! isCorner (k) && ! knobs[(size_t) k].cfg.empty()) add (knobs[(size_t) k], engine.target (cx::kSnap + k));
+    for (int f = 0; f < kMacroKnobs; ++f)
+        for (int s = 0; s < kBankSlots; ++s)
+            if (s != bankUp[(size_t) f] && bank[(size_t) f][(size_t) s].at > 0.0f) add (bank[(size_t) f][(size_t) s].knob, bank[(size_t) f][(size_t) s].at);
+    return sum;
+}
+
+float Session::stepVelPlayed (int lane, int step) const
+{
+    if (lane < 0 || lane >= kLanes || step < 0 || step >= kMaxSteps) return 0.0f;
+    const auto& st = pattern (lane).steps[(size_t) step];
+    if (! st.on) return 0.0f;
+    const float v = juce::jlimit (0.0f, 1.0f, st.vel + stepVelPush (lane, step));
+    return v < 0.005f ? 0.0f : v;
+}
+
 juce::String Session::cfgName (const MacroKnob::CfgLink& c) const
 {
+    if (c.kind == MacroKnob::kStepVel)
+    {
+        juce::String where = c.lane.toUpperCase();
+        for (int l = 0; l < kLanes; ++l) if (c.lane == lanes()[(size_t) l].slug) where = lanes()[(size_t) l].name;
+        return where + "  STEP " + juce::String (c.slot + 1) + " VELOCITY";
+    }
     Engine::Target t { c.kind, 0, c.slot };
     juce::String where;
     if (c.kind == 0 || c.kind == 1)
@@ -4384,6 +4486,13 @@ void Session::cfgLaws()
         {
             Engine::Target t;
             if (! cfgTarget (c, t)) continue;
+            if (c.kind == MacroKnob::kStepVel)
+            {
+                Engine::CfgRow r;
+                r.place = Engine::kVelPlace + t.lane; r.param = c.slot; r.knob = knob; r.amt = kn.depth * c.amount; r.fixed = fixed;
+                rows.push_back (r);
+                continue;
+            }
             int expect = -1;
             const int i = engine.cfgParam (t, c.id, expect);
             if (i < 0) continue;
@@ -5268,9 +5377,11 @@ bool Session::seqTurn (int bank, int cell, float by)
     auto& st = p.steps[(size_t) i];
     if (! st.on) return true;                       // (a dark step: chosen; a turn in passing does not light it)
     if (laneRecHeld (lane)) { recRefused (lane); return false; }
-    const float v = juce::jlimit (0.15f, 1.0f, st.vel + by);
+    // (the hundred and seventieth build: down to nothing, where the step is lit and silent, for a macro to bring up)
+    const float v = juce::jlimit (0.0f, 1.0f, st.vel + by);
     if (v == st.vel) return true;
     st.vel = v;
+    learnVelTouch (lane, i);
     setPattern (lane, p);
     if (lane == activeLane) selStep = i;
     return true;
@@ -5324,7 +5435,7 @@ bool Session::seqEdit (int bank, int field, int by)
     {
         case 0:  st.note = ((st.note + by) % 12 + 12) % 12; break;
         case 1:  st.octave = juce::jlimit (1, 5, st.octave + by); break;
-        case 2:  st.vel = juce::jlimit (0.15f, 1.0f, st.vel + 0.05f * (float) by); break;
+        case 2:  st.vel = juce::jlimit (0.0f, 1.0f, st.vel + 0.05f * (float) by); learnVelTouch (lane, i); break;
         case 3:
         {
             const float g = st.gate < 1.0f - 1.0e-3f || (st.gate < 1.0f + 1.0e-3f && by < 0) ? st.gate + 0.25f * (float) by : st.gate + (float) by;

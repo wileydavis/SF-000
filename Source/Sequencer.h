@@ -233,6 +233,17 @@ namespace seqx
 struct LanePlayer
 {
     Pattern pat;
+    // (SF-000, the hundred and seventieth build) what the macro knobs add to each step's velocity this block (the engine's,
+    // each block: Engine::cfgApply). A lit step whose velocity comes to nothing is not played: kVelSilent.
+    std::array<float, kMaxSteps> velPush {};
+    bool velPushed = false;
+    static constexpr float kVelSilent = 0.005f;
+    // the step's velocity as it is played; false: it is silent
+    bool velPlayed (int i, Step& st) const
+    {
+        if (velPushed) st.vel = juce::jlimit (0.0f, 1.0f, st.vel + velPush[(size_t) i]);
+        return st.vel >= kVelSilent;
+    }
     bool pitched = false;
     bool selfTie = true;        // the only lit step, longer than the sequence, is tied to itself and held (a drone); false: struck every time round
     int drumNote = 60;
@@ -303,8 +314,8 @@ struct LanePlayer
         std::array<bool, 128> held {};
         for (int i = 0; i < len; ++i)
         {
-            const Step& st = pat.steps[(size_t) i];
-            if (! st.on) continue;
+            Step st = pat.steps[(size_t) i];
+            if (! st.on || ! velPlayed (i, st)) continue;
             const double at = (double) i * kStepBeats;
             const double tq = std::floor ((ppq - at) / round + 1e-9) * round + at;      // (its last start at or before ppq)
             const int note = pitched ? juce::jlimit (0, 127, 12 * (st.octave + 2) + st.note) : drumNote;
@@ -366,6 +377,7 @@ struct LanePlayer
             stepNow = k;
             int i = (int) (k % len);
             Step st = pat.steps[(size_t) i];
+            if (st.on && ! velPlayed (i, st)) st.on = false;         // (lit and silent: as a dark one, to a fill too)
             double tq; float vm;
             timeOf (k, tq, vm);
             put[(size_t) (k & 15)] = { k, tq, epoch };
@@ -381,7 +393,7 @@ struct LanePlayer
                         const auto f0 = (int64_t) std::ceil (fill.from / kStepBeats - 1.0e-9);
                         i = (int) (((f0 + (k - f0) % 2) % len + len) % len);
                         st = pat.steps[(size_t) i];
-                        if (! st.on) continue;
+                        if (! st.on || ! velPlayed (i, st)) continue;
                         st.gate = std::min (st.gate, 0.9f);
                         if (r >= 0.75) st.ratchet = std::max (st.ratchet, 2);
                     }
@@ -391,9 +403,15 @@ struct LanePlayer
                         {
                             // (an empty one takes the lit one before it: its note, softer)
                             int src = -1;
-                            for (int b = 1; b <= len && src < 0; ++b) if (pat.steps[(size_t) (((i - b) % len + len) % len)].on) src = ((i - b) % len + len) % len;
+                            for (int b = 1; b <= len && src < 0; ++b)
+                            {
+                                const int at = ((i - b) % len + len) % len;
+                                Step was = pat.steps[(size_t) at];
+                                if (was.on && velPlayed (at, was)) src = at;
+                            }
                             if (src < 0) continue;
                             st = pat.steps[(size_t) src];
+                            velPlayed (src, st);
                             st.vel *= fill.style == 1 ? 0.85f : 0.6f;
                         }
                         st.gate = std::min (st.gate, 0.6f);

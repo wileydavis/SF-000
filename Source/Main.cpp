@@ -8917,6 +8917,105 @@ static void callbackLengthsTest (int& bad)
     }
 }
 
+// (the hundred and seventieth build) a macro knob taught steps' velocities: up and down in one knob, a step taken to silence
+// and one brought up from it; the pattern's own left as it was; GROOVE's knobs taught as any knob
+static void macroVelTest (int& bad)
+{
+    using namespace sf0;
+    std::printf ("Macro LEARN of steps' velocities (the hundred and seventieth build)\n");
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    juce::AudioBuffer<float> b (2, 256);
+    int kick = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "kick") kick = l;
+    // every step lit: four on the floor heard, the rest lit and silent
+    Pattern p; p.length = 16;
+    for (int i = 0; i < 16; ++i) { auto& st = p.steps[(size_t) i]; st.on = true; st.vel = i % 4 == 0 ? 1.0f : 0.0f; st.gate = 0.5f; }
+    ses.setPattern (kick, p);
+    for (int l = 0; l < kLanes; ++l) if (l != kick) ses.setPattern (l, Pattern());
+    const int bk = Session::bankOf (kick);
+    ses.selectTarget (bk, kick); ses.seqSet (bk, true);
+    e.watchGroove (true);
+    e.setRunning (true);
+    // what a bar plays: each step's velocity (0: not struck), over the last whole bar played
+    auto bar = [&] (float knob)
+    {
+        ses.turnSnapKnob (0, knob);
+        const double spb = 48000.0 * 60.0 / e.tempo();
+        for (int i = 0; i < (int) (3.2 * 4.0 * spb / 256.0); ++i) e.render (b);
+        std::vector<Engine::GrooveHit> hits (256);
+        const int n = e.grooveHits (kick, hits.data(), 256);
+        double last = 0.0; for (int i = 0; i < n; ++i) last = std::max (last, hits[(size_t) i].at);
+        const double want = std::floor (last + 1.0e-4) - 1.0;
+        std::array<float, 16> v {};
+        for (int i = 0; i < n; ++i)
+            if (std::floor (hits[(size_t) i].at + 1.0e-4) == want)
+                v[(size_t) juce::jlimit (0, 15, (int) std::lround ((hits[(size_t) i].at - want) * 16.0))] = hits[(size_t) i].vel;
+        return v;
+    };
+    auto says = [] (const std::array<float, 16>& v) { juce::String s; for (float x : v) s << (x <= 0.0f ? juce::String ("-") : juce::String ((int) std::lround (x * 100.0f))) << " "; return s.trimEnd(); };
+    const auto plain = bar (0.0f);
+    bool four = true; for (int i = 0; i < 16; ++i) four = four && (i % 4 == 0 ? plain[(size_t) i] > 0.95f : plain[(size_t) i] == 0.0f);
+    check (four, "sixteen steps lit, twelve of them at no velocity: the four are struck and the twelve are silent (" + says (plain) + ")");
+    // LEARN on knob 1: step 3 up from nothing to 0.8, step 5 (a kick) down to nothing, step 9 down to a half
+    ses.turnSnapKnob (0, 0.0f);
+    ses.learnBegin (0);
+    for (int q = 0; q < 60; ++q) ses.seqTurn (bk, 2, 0.02f);
+    while (ses.pattern (kick).steps[2].vel > 0.8f + 1.0e-4f) ses.seqTurn (bk, 2, -0.02f);
+    for (int q = 0; q < 60; ++q) ses.seqTurn (bk, 4, -0.02f);
+    for (int q = 0; q < 25; ++q) ses.seqTurn (bk, 8, -0.02f);
+    const int moved = ses.learnMoves();
+    const float s3 = ses.pattern (kick).steps[2].vel, s5 = ses.pattern (kick).steps[4].vel, s9 = ses.pattern (kick).steps[8].vel;
+    ses.learnKeep();
+    const auto& kn = ses.knobs[0];
+    auto tie = [&] (int step) { for (auto& c : kn.cfg) if (c.kind == MacroKnob::kStepVel && c.lane == "kick" && c.slot == step) return c.amount; return -9.0f; };
+    check (moved == 3 && kn.cfg.size() == 3 && std::abs (tie (2) - s3) < 0.002f && std::abs (tie (4) + 1.0f) < 0.002f && std::abs (tie (8) - (s9 - 1.0f)) < 0.002f && s5 == 0.0f,
+           "LEARN: three steps' velocities turned (" + juce::String (moved) + "), one up and two down, one of them to nothing: KEEP ties the knob to each by how far it went (step 3 "
+           + juce::String (tie (2), 2) + ", step 5 " + juce::String (tie (4), 2) + ", step 9 " + juce::String (tie (8), 2) + ")");
+    const Pattern& after = ses.pattern (kick);
+    check (after.steps[2].vel == 0.0f && after.steps[4].vel == 1.0f && after.steps[8].vel == 1.0f && after.steps[2].on && identicalPattern (after, p),
+           "and the pattern is as it was: the steps' own velocities are not changed");
+    check (ses.cfgName (kn.cfg[0]).contains ("STEP") && ses.cfgName (kn.cfg[0]).contains ("VELOCITY"), "a tie says what it is (" + ses.cfgName (kn.cfg[0]) + ")");
+    const auto full = bar (1.0f), half = bar (0.5f), none = bar (0.0f);
+    check (std::abs (full[2] - s3) < 0.02f && full[4] == 0.0f && std::abs (full[8] - s9) < 0.02f && full[0] > 0.95f && full[12] > 0.95f && full[1] == 0.0f,
+           "the knob at full: step 3 is struck at what it was shown, step 5 is silent, step 9 softer, the rest as they were (" + says (full) + ")");
+    check (std::abs (half[2] - 0.5f * s3) < 0.02f && std::abs (half[4] - 0.5f) < 0.02f && std::abs (half[8] - (1.0f + 0.5f * (s9 - 1.0f))) < 0.02f,
+           "half way: each is half way there, the one coming up and the two going down (" + says (half) + ")");
+    bool back = true; for (int i = 0; i < 16; ++i) back = back && std::abs (none[(size_t) i] - plain[(size_t) i]) < 0.01f;
+    check (back, "the knob home: the bar as it was (" + says (none) + ")");
+    // LEARN again and DROP: nothing tied, the velocity back
+    ses.learnBegin (0);
+    for (int q = 0; q < 10; ++q) ses.seqTurn (bk, 12, -0.02f);
+    ses.learnDrop();
+    check (ses.pattern (kick).steps[12].vel == 1.0f && ses.knobs[0].cfg.size() == 3, "LEARN and DROP: the step's velocity is back and nothing more is tied");
+    // a velocity turned with no LEARN is the pattern's own, down to nothing
+    for (int q = 0; q < 60; ++q) ses.seqTurn (bk, 12, -0.02f);
+    check (ses.pattern (kick).steps[12].vel == 0.0f && ses.pattern (kick).steps[12].on && ses.knobs[0].cfg.size() == 3, "with no LEARN a step's velocity turns down to nothing (lit and silent), and ties nothing");
+    // kept and read back
+    const auto v = ses.knobVar (ses.knobs[0]);
+    const auto again = ses.knobFrom (v);
+    bool same = again.cfg.size() == 3;
+    for (size_t i = 0; same && i < 3; ++i) same = again.cfg[i].kind == MacroKnob::kStepVel && again.cfg[i].slot == kn.cfg[i].slot && again.cfg[i].lane == "kick" && std::abs (again.cfg[i].amount - kn.cfg[i].amount) < 1.0e-5f;
+    check (same, "the knob written and read again has its three steps");
+    // the knob pressed past half way: what it adds is the pattern's own from then on
+    ses.turnSnapKnob (0, 1.0f);
+    ses.pressSnapKnob (0);
+    const Pattern& landed = ses.pattern (kick);
+    check (std::abs (landed.steps[2].vel - s3) < 0.002f && landed.steps[4].vel == 0.0f && std::abs (landed.steps[8].vel - s9) < 0.002f && e.target (cx::kSnap) == 0.0f,
+           "the knob pressed at full: the steps' velocities are the pattern's own, where it had them, and the knob is home");
+    // GROOVE's knobs are taught as any knob; FEEL, a choice, is not
+    {
+        const int gA = cx::gr (kick, 1), gL = cx::gr (kick, 2), gG = cx::gr (kick, 0), gF = cx::gr (kick, 3);
+        const float a0 = ses.value (gA), l0 = ses.value (gL), g0 = ses.value (gG), f0 = ses.value (gF);
+        ses.learnBegin (1);
+        ses.userSet (gA, a0 > 0.5f ? a0 - 0.3f : a0 + 0.3f); ses.userSet (gL, l0 + 0.4f); ses.userSet (gG, g0 + 0.25f); ses.userSet (gF, f0 > 0.5f ? 0.0f : 1.0f);
+        ses.learnKeep();
+        int got = 0; bool feel = false;
+        for (auto& l : ses.knobs[1].links) { if (l.ctl == gA || l.ctl == gL || l.ctl == gG) ++got; if (l.ctl == gF) feel = true; }
+        check (got == 3 && ! feel, "GROOVE, AMOUNT and LIFE turned at LEARN are tied to the knob (" + juce::String (got) + " of 3); FEEL, a choice, is not");
+    }
+}
+
 static void macroCfgTest (int& bad)
 {
     using namespace sf0;
@@ -10053,7 +10152,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == '3') macroVelTest (bad); else if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -12513,6 +12612,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     motionRoutesTest (bad);             // (the hundred and fifty-ninth: four MOTIONs, routes, PATTERN)
     saysKeptTest (bad);                 // (the hundred and sixtieth: a lane's sample read once, not at every draw)
     macroCfgTest (bad);                 // (the hundred and sixty-first: macro LEARN of CONFIG and MOTION)
+    macroVelTest (bad);                 // (the hundred and seventieth: macro LEARN of steps' velocities)
     callbackLengthsTest (bad);          // (the hundred and sixty-second: the device's buffers, of any length)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
@@ -22896,7 +22996,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 169)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 170)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

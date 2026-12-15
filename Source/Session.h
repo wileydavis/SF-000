@@ -70,7 +70,10 @@ struct MacroKnob
     // bus or the master's compressor (kind as Engine::Target's), by the lane's name and the value's id, with what has to be
     // there for it to reach (fx: an insert's effect, SPACE's model). Kept as it is told even where nothing here matches it:
     // it waits, and reaches when that is there again.
+    // (the hundred and seventieth build) kind kStepVel: a step's velocity, by the lane's name and the step (slot, from 0; id
+    // "vel"). Added to the step's own, which the pattern keeps; a step whose velocity comes to nothing is not played.
     struct CfgLink { int kind = 0; juce::String lane; int slot = 0; juce::String fx, id; float amount = 0.0f; };
+    static constexpr int kStepVel = 5;
     juce::String name;
     std::vector<juce::int64> snaps;
     std::vector<Link> links;
@@ -590,6 +593,8 @@ public:
     void cfgLaws();
     // a CONFIG tie: where it reaches now (false: nothing here it can reach, it waits), and what it is called on the screen
     bool cfgTarget (const MacroKnob::CfgLink&, Engine::Target&) const;
+    float stepVelPush (int lane, int step) const;           // (the hundred and seventieth build) what the macro knobs add to a step's velocity now
+    float stepVelPlayed (int lane, int step) const;         // ... and the velocity it is played at (0: silent, or dark)
     juce::String cfgName (const MacroKnob::CfgLink&) const;
     MacroKnob::CfgLink cfgLinkOf (Engine::Target, const juce::String& id) const;
     bool learnMoved (int ctl) const;    // it has been moved since LEARN was pressed
@@ -1218,6 +1223,12 @@ private:
     std::vector<float> base, offset;
     std::vector<float> learnBase;       // the scene under the knobs as it stood when LEARN was pressed
     struct CfgTouched { Engine::Target t; juce::String id; float from = 0.0f; };
+    std::vector<std::array<float, kMaxSteps>> learnVel;     // (the hundred and seventieth build) every lane's steps' velocities as LEARN began (a dark step: -1)
+    std::vector<std::array<bool, kMaxSteps>> learnVelHit;   // (and which of them a hand has turned since: only those are taught)
+    void learnVelNow();
+public:
+    void learnVelTouch (int lane, int step) { if (learning >= 0 && lane >= 0 && lane < (int) learnVelHit.size() && step >= 0 && step < kMaxSteps) learnVelHit[(size_t) lane][(size_t) step] = true; }
+private:
     std::vector<CfgTouched> learnCfg;   // (the hundred and sixty-first build) the CONFIG values set by hand since LEARN, where each stood
     std::vector<Engine::CfgRow> cfgRowsSent;
     bool cfgSent = false;

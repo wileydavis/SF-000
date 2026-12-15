@@ -844,6 +844,8 @@ public:
     // parked in a bank, where it was left). expect: what must be at the place for it to reach (an insert's effect, SPACE's
     // model; -1: anything). The audio thread adds them up each block and hands each place's to its processor.
     struct CfgRow { int place = -1, param = -1, knob = -1, expect = -1; float amt = 0.0f, fixed = 0.0f; };
+    // (the hundred and seventieth build) a row for a step's velocity: its place is kVelPlace and the lane, its param the step
+    static constexpr int kVelPlace = 100000;
     struct CfgLaws { std::vector<CfgRow> rows; };
     void setCfgLaws (std::unique_ptr<CfgLaws>);         // message thread. Nothing: no macro reaches CONFIG
     static constexpr int kCfgPlaces = kLanes * (1 + kSlots) + 4;
@@ -1045,6 +1047,7 @@ private:
     std::atomic<CfgLaws*> cfgLaws { nullptr };
     std::vector<std::pair<CfgLaws*, uint64_t>> retiredCfg;
     CfgLaws* cfgSeen = nullptr;                          // (audio thread) the rows last added up
+    bool velPushedAny = false;                           // (audio thread) a lane's steps have something added to their velocities
     std::vector<float> extArr = std::vector<float> ((size_t) kCfgPlaces * (size_t) kExtMax, 0.0f);
     const float* extFor (int place) const               { return place >= 0 && place < kCfgPlaces ? extArr.data() + (size_t) place * (size_t) kExtMax : nullptr; }
     std::array<double, cx::kCount> gStart {}, gLen {};

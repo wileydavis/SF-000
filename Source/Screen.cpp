@@ -5531,7 +5531,7 @@ void Screen::drawKnobHolds (G& g, float top, const MacroKnob& kn, bool stack)
         {
             String where, label; const char* what = nullptr;
             if (! cfgTie) describe (kn.links[(size_t) i].ctl, where, label, what);
-            else { const auto& c = kn.cfg[(size_t) i - kn.links.size()]; Engine::Target t; label = "CONFIG " + ses.cfgName (c) + (ses.cfgTarget (c, t) ? "" : " (WAITING)"); }
+            else { const auto& c = kn.cfg[(size_t) i - kn.links.size()]; Engine::Target t; label = (c.kind == MacroKnob::kStepVel ? "" : "CONFIG ") + ses.cfgName (c) + (ses.cfgTarget (c, t) ? "" : " (WAITING)"); }
             const bool chosen = can && i == tieSel;
             window (g, r, chosen ? col::green : col::white);
             onGlass (g, (where.isNotEmpty() ? where + "  " : String()) + label, r.reduced (8.0f, 0.0f).withTrimmedRight (52.0f), fNote, chosen ? col::green : col::white, col::black, juce::Justification::centredLeft);
@@ -6639,7 +6639,7 @@ void Screen::drawKnobDetail (G& g, R r)
         {
             const int far = (int) std::lround (c.amount * kn.depth * 100.0f);
             Engine::Target t;
-            moves << (moves.isEmpty() ? "" : "   ") << "CONFIG " << ses.cfgName (c) << (far >= 0 ? " +" : " -") << std::abs (far) << (ses.cfgTarget (c, t) ? "" : " (WAITING)");
+            moves << (moves.isEmpty() ? "" : "   ") << (c.kind == MacroKnob::kStepVel ? "" : "CONFIG ") << ses.cfgName (c) << (far >= 0 ? " +" : " -") << std::abs (far) << (ses.cfgTarget (c, t) ? "" : " (WAITING)");
         }
     const int room = (int) (r.getBottom() - 8 - (ky + 110));
     g.drawFittedText (moves, juce::Rectangle<int> ((int) x0, (int) (ky + 110), wide, room), juce::Justification::topLeft, std::max (2, room / 15), 0.8f);
@@ -8489,7 +8489,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
             if (i >= pat.length) break;
             auto& s = pat.steps[(size_t) i];
             if (! s.on) ses.lightStep (drag.lane, s);
-            if (drag.axis == 'v') s.vel = juce::jlimit (0.15f, 1.0f, drag.v0 + dy / 60.0f);
+            if (drag.axis == 'v') { s.vel = juce::jlimit (0.0f, 1.0f, drag.v0 + dy / 60.0f); ses.learnVelTouch (drag.lane, i); }
             else
             {
                 // The gate follows the hand: a step's pitch is a step of gate. It stops at the step's own edge and at the
@@ -10171,6 +10171,7 @@ void Screen::timerCallback()
                     const auto& st = p.steps[(size_t) i];
                     mix ((juce::uint64) (st.on ? 1 : 0) | (juce::uint64) (st.lock ? 2 : 0) | ((juce::uint64) st.ratchet << 2) | ((juce::uint64) st.note << 5) | ((juce::uint64) st.octave << 9));
                     mix ((juce::uint64) std::lround (st.vel * 1000.0f) | ((juce::uint64) std::lround (st.gate * 1000.0f) << 16));
+                    if (st.on) mix ((juce::uint64) std::lround (ses.stepVelPlayed (lane, i) * 250.0f));       // (and as the macro knobs have it now)
                 }
                 for (const auto& lk : p.locks) if (lk.step != 255) mix ((juce::uint64) lk.step | ((juce::uint64) lk.ctl << 8));
                 return h;
@@ -10640,9 +10641,11 @@ void Screen::drawBankSeq (G& g, int side, R r)
         const auto& s = pat.steps[(size_t) i];
         const int tie = s.on ? -1 : seqx::tieOver (pat, i);
         const bool sounds = s.on || tie >= 0;
-        const float vel = s.on ? s.vel : tie >= 0 ? pat.steps[(size_t) tie].vel : 0.0f;
+        // (the hundred and seventieth build) the ring is the velocity the step is played at, with what the macro knobs add;
+        // a lit step that is silent is dim
+        const float vel = s.on ? ses.stepVelPlayed (l, i) : tie >= 0 ? pat.steps[(size_t) tie].vel : 0.0f;
         Colour light = s.on ? hueColour (seqx::hueOf (s, keyRoot, follows, notes)) : juce::Colours::white;
-        if (seqOff) light = light.withMultipliedBrightness (0.4f);
+        if (seqOff || (s.on && vel <= 0.0f)) light = light.withMultipliedBrightness (0.4f);
         knobCtl = -1;
         knob (g, cxm, cym, 40, sounds ? juce::jlimit (0.08f, 1.0f, vel) : 0.0f, Kind::Knob, 0, light);
         if (i == playing) { g.setColour (col::green); g.drawEllipse (cxm - kr2 - 5.0f, cym - kr2 - 5.0f, kr2 * 2.0f + 10.0f, kr2 * 2.0f + 10.0f, 3.5f); }

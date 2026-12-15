@@ -7970,6 +7970,26 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine*: **PANIC stops a snapshot being heard**, the screen's key and the Grid's STOP AND PANIC.
      - Left as it is: the CUE STACK itself and its row on the pages that have it; THE RIG has neither now.
 
+## A macro taught steps' velocities (Dec 15): the hundred and seventieth build
+
+864. Wiley, Dec 15: "is step velocity accessible to macro learn?", then "yes, because I think that would let me create beat
+     changes that fade by havin g a sequence with every step active, but using velocity to determine whether or not it's
+     heard. so I could create macros that chage the sequence but in a faded way. could be usful for creating fills and
+     breaks", "also, if groove paramaters aren't learnavle, make thise learnable as well", and "make sure it can support
+     both increasing and decreasing step velocities in the same macro, including taking a prepared step all the way to
+     silence."
+     - With LEARN lit, a lit step's velocity turned by hand (SEQ on an EN16 or the screen, the step editor) is taught: tied
+       by how far it went, either way, and the pattern's own put back at KEEP. One knob: some up, some down.
+     - *Mine*: **the knob adds to the step's own velocity and the pattern is never changed**, as a CONFIG tie adds: macros
+       add up, a parked macro still adds, MOTION on the knob swings them. A tie is a CONFIG tie of kind 5 (the lane, the
+       step), so the files, the web library, the designer's list and TAKE OUT have it with nothing new.
+     - *Mine*: **a lit step whose velocity comes to nothing (under 0.005) is not played**, and a step's own velocity turns
+       down to nothing by hand (it stopped at 0.15). A fill takes a lit, silent step as a dark one.
+     - *Mine*: only a step a hand turned since LEARN is taught (a recall, a NUDGE or a take meanwhile teaches nothing).
+     - *Mine*: the SEQ rings and the EN16's lights show a step as it is played, with what the knobs add.
+     - *Mine*: the knob pressed past half way makes what it adds the pattern's own, as it does a knob's.
+     - GROOVE, AMOUNT and LIFE were taught already (knobs that morph); FEEL is a choice and is not. Checked now.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,
