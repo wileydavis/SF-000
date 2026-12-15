@@ -877,6 +877,13 @@ Screen::Tip Screen::tipFor (const Hit& h) const
                 }
                 break;
             }
+            if (h.kind == hEqLane && ! lowView && rig() && h.a >= 0 && h.a < kLanes)
+            {
+                t.title = String (laneNumber (h.a)) + " " + lanes()[(size_t) h.a].name;
+                body = "CLICK: THIS LANE IS CHOSEN (ITS BANK'S), AND THE CURVE IS ITS OWN. EVERY LANE HAS ITS OWN EIGHT BANDS. SHIFT AND CLICK: ITS SHAPE SHOWN OR HIDDEN BEHIND THE CURVE (OTHERS: ALL OF THEM).";
+                below = true;
+                break;
+            }
             if (h.kind == hLow || (h.kind == hEqLane && lowView))
             {
                 t.title = "GROOVE";
@@ -7885,6 +7892,15 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             // AFTER FX: this lane's pocket made after its effects and EQ, or in the instrument as it was
             if (h->a == -3) { if (cfgOpen && cfg.kind == 0) { ses.setupByHand ({ 0, cfg.lane, 0 }, "pocket_post", eng.pocketNow (cfg.lane, 2) > 0.5f ? 0.0f : 1.0f); cfgStale = true; ses.touch(); } dirty (eqRect); break; }
             if (lowView) { if (h->a >= 0 && h->a < Engine::kGrooveRows) lowShown ^= 1u << h->a; dirty (eqRect); break; }      // (GROOVE: DUB and SPACE too)
+            // (the hundred and sixty-seventh build) THE RIG: a lane's number chooses the lane, for its bank, and the curve is its
+            // (Wiley, Dec 14: "the curve needs to be for the selected lane. and each lane needs its own curve"). With SHIFT, as it
+            // was: that lane's shape shown or hidden behind the curve.
+            if (rig() && h->a >= 0 && h->a < kLanes && ! downShift)
+            {
+                if (const int b = Session::bankOf (h->a); b >= 0) { ses.selectTarget (b, h->a); eqSide = b; sideTo (b); }
+                repaint();
+                break;
+            }
             // OTHERS: all the other lanes' shapes, shown or hidden. A lane's number: that one's (and shown again, they all can be)
             if (h->a < 0) { eqOthers = ! eqOthers; if (eqOthers) eqHidden = 0; }
             else if (h->a < kLanes) { if (! eqOthers) { eqOthers = true; eqHidden = ~(1u << h->a); } else eqHidden ^= 1u << h->a; }
@@ -9981,11 +9997,18 @@ void Screen::timerCallback()
     if (page == pMacros && motionSig() != motSig) repaint();       // MOTION turned from a controller: its words, and the marks on the knobs' cards
     // (the hundred and forty-fifth build) THE BANKS: the side not in hand is as alive as the one that is: its EQ drawn as the
     // lanes play, what it costs its lane, its mix page's meters (Wiley, Dec 9: "each side is always fully active")
+    // (the hundred and sixty-seventh build) THE RIG has one EQ, in the centre, its owner's (eqSide), and the owner need not be
+    // the side in hand: what follows looked for the EQ on the side in hand, found none there when the other side owned it, and
+    // stopped the lanes being listened to (Wiley, Dec 14: "the eq displays nothing when left lanes are selected"). So here the
+    // owner is "the side in hand" until this is done, and the other side has no EQ.
+    const int sideInHand = cfgSide;
+    const bool rigEqNow = rig() && page == pMain;
+    if (rigEqNow) sideTo (juce::jlimit (0, 1, eqSide));
     if (banksOn && page == pMain)
     {
         const int was = cfgSide;
         sideTo (1 - was);
-        const bool eqShown = cfgOpen && eqPage() && ! eqRect.isEmpty();
+        const bool eqShown = ! rigEqNow && cfgOpen && eqPage() && ! eqRect.isEmpty();
         const bool eqUp = eqShown && cfg.kind == 0;
         if (eqShown) dirty (eqRect);
         if (cfgOpen && cfg.kind == Engine::kMixPage) dirty (cfgRect);
@@ -10001,7 +10024,8 @@ void Screen::timerCallback()
     }
     // (the lane EQ's graph: POCKETS looks at the lanes while it is up, and it is drawn again as they play)
     {
-        const bool eqShown = page == pMain && cfgOpen && eqPage() && ! eqRect.isEmpty();       // (a lane's, or the master's on the mix page)
+        if (rigEqNow && eqRect.isEmpty()) eqRect = rigEq().reduced (5.0f);       // (not drawn yet: where it will be)
+        const bool eqShown = rigEqNow || (page == pMain && cfgOpen && eqPage() && ! eqRect.isEmpty());       // (a lane's, or the master's on the mix page)
         const bool eqUp = eqShown && cfg.kind == 0;
         if (eng.pocketsWatched() != (page == pPockets || eqShown)) eng.watchPockets (page == pPockets || eqShown);
         if (eqShown) { eng.pocketsSeen (pkSeen); dirty (eqRect); }
@@ -10049,6 +10073,7 @@ void Screen::timerCallback()
             }
         }
     }
+    if (rigEqNow) sideTo (sideInHand);
     if (page == pPockets)
     {
         // each row's map is drawn again when a bar of it has moved by a pixel, or its pocket has

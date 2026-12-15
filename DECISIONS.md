@@ -7929,6 +7929,23 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        insert by a kept session or a controller is put back).
      - *Mine*: **an empty slot is pressed anywhere on its face for its list** (its name too); a full one by its name.
 
+## The EQ's curve is the chosen lane's (Dec 14): the hundred and sixty-seventh build
+
+860. Wiley, Dec 14: "So for the EQ, the curve needs to be for the selected lane. and each lane needs its own curve." Each lane
+     has its own eight bands, and the centre's EQ drew the lane of the side last worked on: checked now (a lane chosen by its
+     name on the mixer, its curve; a band dragged, that lane's alone). What did not follow: the lanes' numbers down the left
+     of the graph, which read as a way to choose a lane and only showed or hid that lane's shape behind the curve.
+     - *Mine*: **a lane's number beside the graph chooses the lane** (for its bank), and the curve is its; with SHIFT it is
+       what it was (that lane's shape shown or hidden; OTHERS, all of them).
+
+861. Wiley, Dec 14, of Build 166: "it works for the right bank but not the left", "the eq displays nothing when left lanes
+     are selected". Found, and made to happen in a check: THE RIG has one EQ, its owner's, and the 30-a-second tick looked for
+     an EQ on the side in hand. With the owner the other side, it found none there and stopped the lanes being listened to,
+     then started them for the owner, every tick: nothing of the lanes was ever drawn behind the curve. (Either side, in
+     truth: whichever was not in hand. His hand was on the right.)
+     - *Mine*: in THE RIG the tick takes **the EQ's owner as the side in hand** for the EQ's part (the lanes listened to, the
+       graph drawn again as they play, what the EQ costs, GROOVE's lane), and the other side has no EQ.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

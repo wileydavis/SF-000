@@ -14542,6 +14542,54 @@ static void rigUiTest (int& bad)
         click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 1, 0); }));
         check (left && right, "the centre's EQ and GROOVE: the side last worked on (LEFT, then RIGHT)");
     }
+    // (the hundred and sixty-seventh build) the curve is the selected lane's, and each lane has its own
+    {
+        const int rumble = laneOf ("rumble");
+        auto nameOf = [&] (int l) { return find ([&] (const Screen::TestHit& h) { return Screen::testIsMixSel (h, l); }); };
+        auto band0 = [&] (int l) { return e.eqBand (l, 0); };
+        const auto kickWas = band0 (kick), rumbleWas = band0 (rumble), leadWas = band0 (lead);
+        if (ses.banks[0].target != kick) click (nameOf (kick));
+        if (ses.banks[0].seq) click (find ([] (const Screen::TestHit& h) { return Screen::testIsBankMode (h, 0, 0); }));
+        click (nameOf (rumble)); draw();
+        const bool showsRumble = sc.testEqLaneShown() == rumble;
+        dragUp (find ([] (const Screen::TestHit& h) { return Screen::testIsEqDot (h, 0); }), 30.0f);
+        const bool rumbleMoved = band0 (rumble).db != rumbleWas.db && band0 (kick).db == kickWas.db && band0 (lead).db == leadWas.db;
+        if (ses.banks[1].target != lead) click (nameOf (lead)); else { click (nameOf (lead)); click (nameOf (lead)); if (ses.banks[1].seq) click (nameOf (lead)); }
+        draw();
+        const bool showsLead = sc.testEqLaneShown() == lead && ! ses.banks[1].seq;
+        dragUp (find ([] (const Screen::TestHit& h) { return Screen::testIsEqDot (h, 0); }), 20.0f);
+        const bool leadMoved = band0 (lead).db != leadWas.db && band0 (kick).db == kickWas.db;
+        const float rumbleNow = band0 (rumble).db;
+        click (nameOf (kick)); draw();
+        const bool showsKick = sc.testEqLaneShown() == kick && band0 (rumble).db == rumbleNow;
+        // a lane's number down the left of the graph chooses it too
+        const int bass2 = laneOf ("bass");
+        click (find ([&] (const Screen::TestHit& h) { return Screen::testIsEqKey (h, bass2); })); draw();
+        const bool byKey = sc.testEqLaneShown() == bass2 && ses.banks[(size_t) Session::bankOf (bass2)].target == bass2;
+        click (nameOf (lead)); click (nameOf (kick)); draw();
+        // and the graph is alive whichever side owns it and whichever is in hand: the lanes listened to at every tick
+        // (they were not, with the owner out of hand: on, off, on, and nothing of the lanes ever drawn)
+        juce::String dead;
+        for (int own = 0; own < 2; ++own)
+            for (int hand = 0; hand < 2; ++hand)
+            {
+                const int want = own == 0 ? rumble : lead;
+                if (ses.banks[(size_t) own].target != want) click (nameOf (want));
+                else { click (nameOf (own == 0 ? kick : bass2)); click (nameOf (want)); }
+                draw();
+                sc.testHandTo (hand);
+                bool ok = sc.testEqSide() == own;
+                for (int t = 0; t < 4; ++t) { sc.testTick(); ok = ok && e.pocketsWatched() && e.eqWatched (own) == want && e.eqWatched (1 - own) < 0; }
+                draw();
+                ok = ok && e.pocketsWatched();
+                if (! ok) dead << (own == 0 ? " LEFT's" : " RIGHT's") << (hand == 0 ? " with LEFT in hand;" : " with RIGHT in hand;");
+            }
+        check (dead.isEmpty(), "the centre's EQ listens to the lanes at every tick, whichever side it is of and whichever is in hand" + (dead.isEmpty() ? juce::String() : ": NOT" + dead));
+        click (nameOf (lead)); click (nameOf (kick)); draw();
+        check (showsRumble && rumbleMoved && showsLead && leadMoved && showsKick && byKey,
+               juce::String ("the EQ's curve is the lane's that was chosen last, and each lane's is its own: RUMBLE chosen, its curve (") + (showsRumble ? "yes" : "NO") + "), its first band dragged, RUMBLE's alone ("
+                   + (rumbleMoved ? "yes" : "NO") + "); LEAD chosen, LEAD's (" + (showsLead ? "yes" : "NO") + "), dragged, LEAD's alone (" + (leadMoved ? "yes" : "NO") + "); KICK chosen, KICK's (" + (showsKick ? "yes" : "NO") + "); BASS's number pressed beside the graph, BASS chosen and the curve BASS's (" + (byKey ? "yes" : "NO") + ")");
+    }
     // an insert under its lane's CONFIG has everything it has: its eight knobs, the rest of its own, its MOTION; each worked there
     {
         ses.selectTarget (0, kick);
@@ -22828,7 +22876,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 166)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 167)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

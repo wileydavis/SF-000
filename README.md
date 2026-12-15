@@ -2430,7 +2430,10 @@ from the case's edges, so that a CONFIG panel, made 554 wide, is a quarter of th
   STOP and STUTTER still. NOTES at its top. The cue stack's row and TAKE CUE are not on the page (they are the EN16s' presses
   still).
 - **EQ / GROOVE**, over MASTER, is one side's at a time, said over it (EQ / GROOVE: LEFT · KICK):
-  the side last worked on by hand or last given a lane. MASTER's (RIGHT on MASTER, or on a
+  the side last worked on by hand or last given a lane. **The curve is the chosen lane's, and every
+  lane has its own eight bands**: choose a lane by its name on an EF44, by an EN16's arrows, on the
+  Grid, or by its number down the left of the graph (SHIFT and its number: its shape shown or
+  hidden behind the curve, as OTHERS does for all of them). MASTER's (RIGHT on MASTER, or on a
   return, the bus or the compressor): the master EQ.
 - **MASTER**, one row: TAPE, COMP (C: the rest of the compressor), LIMIT, GAIN, CLIP; the drum
   bus's four (C: its CONFIG); TRIM and POCKETS; FINISH and FAULT under its name. **MIX** there

@@ -1108,6 +1108,9 @@ public:
     static bool testIsBankNav (const TestHit& h, int side, int what) { return h.kind == hBankNav && h.a == side && h.b == what; }
     static bool testIsSeqField (const TestHit& h, int side, int what) { return h.kind == hSeqField && h.a == side && h.b == what; }
     int testEqSide() const { return eqSide; }
+    int testEqLaneShown() { const int was = cfgSide; sideTo (juce::jlimit (0, 1, eqSide)); const int l = eqLane(); sideTo (was); return l; }       // (whose curve the centre's EQ draws; kLanes: the master's)
+    void testHandTo (int side) { sideTo (side); }                 // (the side in hand, as a pointer over it leaves it)
+    static bool testIsEqDot (const TestHit& h, int band) { return h.kind == hEq && h.a == band; }
 private:
     void drawColumn (G&, int side);
     struct ColItem { int kind = 0, lane = -1, slot = 0; float top = 0.0f, h = 0.0f; };     // kind: 0 the lane, 1 one of its inserts, 2 the snapshot knobs, 3 the returns, 4 MASTER
