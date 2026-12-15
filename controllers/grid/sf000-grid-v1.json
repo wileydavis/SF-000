@@ -152,7 +152,7 @@
                "chord FILTER", "pad FILTER", "voice FILTER", "DUB LEVEL",
                "SPACE LEVEL", "DRUM BUS LEVEL", "GLIDE", "TEMPO"],
     "heldTurn": ["", "", "", "", "", "", "", "", "", "", "", "", "INSERT 1 MIX", "INSERT 2 MIX", "INSERT 3 MIX", ""],
-    "presses": ["RUN/STOP", "CAPTURE", "PREV CUE", "NEXT CUE", "MORPHS CUE/LIVE", "", "TAKE CUE", "FINE",
+    "presses": ["RUN/STOP", "CAPTURE", "", "", "", "", "", "FINE",
                 "MUTE", "FILL", "SET REC", "LIVE INPUT", "", "", "", "NOTE REC"],
     "holdMs": 700,
     "panicMs": 1000

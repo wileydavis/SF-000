@@ -7381,9 +7381,8 @@ static void gridTest (int& bad)
                "the PBF4's buttons: a tap is the fader's next macro, up at once where the fader stands (its colour on the fader), the one switched away from to zero, round again to the first; a fader with one macro refuses; "
                "held, the button's effect (TAPE STOP) after a fifth of a second, lit, cut as it is let go and no tap; LIVE INPUT on LEFT shuts CLAP's notes in (unlit) and opens them (LIVE); on MASTER nothing");
     }
-    // 17. (the hundred and forty-sixth build) PREVIOUS CUE, NEXT CUE and TAKE CUE on an EN16: the prepared CUE STACK's one
-    //     before or after, cued; PREVIOUS refused at the first; TAKE CUE stopped: at once; running: waits, lit ARMED, and
-    //     pressed again before its line is given up
+    // 17. (the hundred and sixty-ninth build) the EN16's cue presses are gone: with a CUE STACK prepared, encoders 3, 4, 5 and 7
+    //     pressed, on either EN16, cue nothing, take nothing and leave the morphs live
     {
         const int tune = cx::lane (kick, 2);
         ses.userSet (tune, 0.25f); const auto sa = ses.take();
@@ -7391,24 +7390,11 @@ static void gridTest (int& bad)
         ses.knobClear (6); ses.stackAdd (6, sa); ses.stackAdd (6, sb);
         ses.prepareCueStack (6);
         t += 100; g.service (t);
-        press (rBankLeft, 42, true); press (rBankLeft, 42, false);
-        g.service (t);
-        const bool first = ses.cueCursor == 0 && g.fedOf (rBankLeft, 2).first == stUnavailable && g.fedOf (rBankLeft, 3).first == stLevel;     // (refused: it flashes so)
-        press (rBankRight, 43, true); press (rBankRight, 43, false);
-        g.service (t);
-        const bool nextOk = ses.cueCursor == 1 && ses.readyCue.id == sb && g.fedOf (rBankLeft, 6).first == stLevel && g.fedOf (rBankLeft, 3).first == stLevel;     // (the hundred and forty-ninth build: their knobs)
-        e.setRunning (false);
-        press (rBankLeft, 46, true); press (rBankLeft, 46, false);
-        const bool atOnce = ! ses.takePending() && ses.takeSaid == Session::tkTaken;
-        e.setRunning (true);
-        press (rBankLeft, 46, true); press (rBankLeft, 46, false);
-        g.service (t);
-        const bool waits = ses.takePending() && g.fedOf (rBankLeft, 6).first == stArmed;
-        press (rBankRight, 46, true); press (rBankRight, 46, false);
-        const bool givenUp = ! ses.takePending() && ses.takeSaid == Session::tkGivenUp;
-        e.setRunning (false);
-        check (first && nextOk && atOnce && waits && givenUp,
-               "PREVIOUS CUE at the first: refused; NEXT CUE (the other EN16's): the second cued and READY, TAKE CUE lit; TAKE CUE stopped: recalled at once; running: waits for its bar line, lit ARMED; TAKE CUE again (either EN16): given up");
+        const int cursor = ses.cueCursor; const auto base = ses.baseId; const bool wasCue = ses.stackCue;
+        for (int r : { (int) rBankLeft, (int) rBankRight })
+            for (int cc : { 42, 43, 44, 46 }) { press (r, cc, true); press (r, cc, false); g.service (t); }
+        const bool nothing = ses.cueCursor == cursor && ses.cueing() == 0 && ! ses.cueReady() && ! ses.takePending() && ses.baseId == base && ses.stackCue == wasCue;
+        check (nothing, "the EN16s' cue presses are gone: encoders 3, 4, 5 and 7 pressed with a CUE STACK prepared cue nothing, take nothing, and the morphs stay live");
     }
     // 18. (the hundred and forty-seventh build) a morph pot whose sound is gliding (GLIDE long, a recall): its light is GLIDE
     {
@@ -7618,7 +7604,12 @@ static void gridTest (int& bad)
     //     all of them reached within a few services
     {
         g.paced = true;
-        ses.setStackCue (! ses.stackCue);                   // (every module has something new to show: CUE on the EN16s and pots, the faders' levels)
+        ses.setStackCue (! ses.stackCue);                   // (every module has something new to show: CUE on the pots, the faders' levels,
+        // and, the EN16s having no CUE light from the hundred and sixty-ninth build, each bank's lane muted: its MUTE lit)
+        const int pacedMute[2] = { cx::lane (ses.banks[0].target >= 0 && ses.banks[0].target < kLanes ? ses.banks[0].target : kick, cx::kMute),
+                                   cx::lane (ses.banks[1].target >= 0 && ses.banks[1].target < kLanes ? ses.banks[1].target : bass, cx::kMute) };
+        const float pacedWas[2] = { ses.value (pacedMute[0]), ses.value (pacedMute[1]) };
+        for (int q = 0; q < 2; ++q) ses.userSet (pacedMute[q], pacedWas[q] > 0.5f ? 0.0f : 1.0f);
         for (int l = 0; l < kLanes; ++l) e.setMixFader (l, 0.3f + 0.05f * (float) l);
         auto frames = [&] { std::set<int> roles; int n = 0; for (auto& sb : sent) { gridcodec::Frame k; if (gridcodec::decode (sb.second.data(), (int) sb.second.size(), k) && k.op == opFeedback) { ++n; roles.insert (k.role); } } return std::make_pair (n, roles); };
         sent.clear(); t += 100; g.service (t);
@@ -7632,6 +7623,7 @@ static void gridTest (int& bad)
         for (int r : one.second) againSoon = againSoon || two.second.count (r) != 0;
         g.paced = false;
         ses.setStackCue (! ses.stackCue);
+        for (int q = 0; q < 2; ++q) ses.userSet (pacedMute[q], pacedWas[q]);
         t += 100; g.service (t);
         int ready = 0; for (int r = 0; r < kRoles; ++r) ready += g.role (r).held && g.role (r).ready ? 1 : 0;
         if (std::getenv ("SF000_KB_DEBUG") != nullptr) { std::printf ("    (frames %d %d most %d again %d ready %d reached:", one.first, two.first, most, (int) againSoon, ready); for (int r : reached) std::printf (" %d", r); std::printf (")\n"); }
@@ -22904,7 +22896,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 168)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 169)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

@@ -2429,8 +2429,8 @@ from the case's edges, so that a CONFIG panel, made 554 wide, is a quarter of th
   (RISER, IMPACT, TAPE STOP, STUTTER: a tap, that fader's next macro; held, the effect). **With a
   bank in SEQ the third and fourth are NOTE and OCTAVE** (in the colour of the bank they go to):
   tapped, the chosen step's note is the next of the key's, its octave one up; held, they are TAPE
-  STOP and STUTTER still. NOTES at its top. The cue stack's row and TAKE CUE are not on the page (they are the EN16s' presses
-  still).
+  STOP and STUTTER still. NOTES at its top. The cue stack's row and TAKE CUE are not on the page (and, from the hundred
+  and sixty-ninth build, not the EN16s' presses either).
 - **EQ / GROOVE**, over MASTER, is one side's at a time, said over it (EQ / GROOVE: LEFT · KICK):
   the side last worked on by hand or last given a lane. **The curve is the chosen lane's, and every
   lane has its own eight bands**: choose a lane by its name on an EF44, by an EN16's arrows, on the
@@ -2522,24 +2522,22 @@ connected, why any is not (SILENT, ROLE TAKEN, PROFILE MISMATCH), and the last I
   LOW, MID, HIGH. SEND B, LOW and MID held down and turned are the lane's three inserts' MIX. RIGHT on MASTER: the eleven lanes' FILTERs in the faders' order, DUB, SPACE, the
   drum bus, GLIDE and TEMPO (not while an outside clock has the tempo). The presses are the same on
   every page, by encoder: 1 **GLIDE** (pressed, the encoder turns GLIDE, lit amber, until it is
-  pressed again, as the E16's knob 1; held down and turned, GLIDE too), 2 SNAPSHOT, 3 and 4
-  PREVIOUS and NEXT CUE, 5 MORPHS CUE/LIVE, **6 RUN/STOP** (the hundred and forty-ninth build;
-  before it, encoder 1's), 7 TAKE CUE, 8 FINE (held: a tenth), 9 MUTE, 10 FILL (held), 11 SET REC
+  pressed again, as the E16's knob 1; held down and turned, GLIDE too), 2 SNAPSHOT, 3, 4 and 5
+  nothing, **6 RUN/STOP** (the hundred and forty-ninth build;
+  before it, encoder 1's), 7 nothing, 8 FINE (held: a tenth), 9 MUTE, 10 FILL (held), 11 SET REC
   (held 0.7 s), 12 LIVE INPUT, 13, 14 and 15 nothing (VIEW, PAGE PREV and PAGE NEXT, to the hundred and sixty-third build), 16 NOTE REC (tap: arm, give up, finish; **held: a take that goes round** for as long
   as it is held, each turn you play into replacing the last, a turn left empty changing nothing;
   let go, it ends at the end of the turn you are playing into, or at once if you have played
   nothing in it yet; FINE held and a tap: give up the take, or undo the last one kept). FINE held
   with RUN (encoder 6) held a second is STOP AND PANIC. A knob whose sound is still gliding is
   green on the EN16. An encoder whose press has nothing going on shows its knob's level, as the
-  rest do: PREVIOUS and NEXT CUE always, TAKE CUE but while a take waits (pulsing), LIVE INPUT but
-  while it is open, MORPHS CUE/LIVE but while CUE is lit (amber). On MASTER, MUTE, FILL and NOTE REC do nothing and say
+  rest do: LIVE INPUT but while it is open. On MASTER, MUTE, FILL and NOTE REC do nothing and say
   so. (**VIEW** and the PAGE presses put the EN16 on its bank's CONFIG panel, to the hundred and sixty-third build. They do nothing now: an EN16 is PERFORM or SEQ, and CONFIG is turned with the mouse.) **LIVE INPUT** (the hundred and
   forty-fifth build) turns the lane's notes in from outside on or off; lit while they come through.
-  **PREVIOUS CUE** and **NEXT CUE** (presses 3 and 4) step through the snapshots' CUE STACK and
-  play the one stood on in the headphones; nothing is recalled. **TAKE CUE** (press 7) recalls
-  the cue that is ready (see THE CUE STACK below); pressed again before its bar line, it gives
-  that TAKE up. These three belong to the snapshot module, so either EN16 has them (the
-  hundred and forty-sixth build).
+  (**PREVIOUS CUE**, **NEXT CUE**, **MORPHS CUE/LIVE** and **TAKE CUE** were presses 3, 4, 5 and 7,
+  to the hundred and sixty-eighth build. They do nothing now: one pressed by chance played a cue
+  stack's snapshot on the second rig, which RUN does not stop. **PANIC**, the screen's and the
+  Grid's, now stops a snapshot being heard too.)
 - **The PBF4**: its pots are the first four stack knobs (where they stand, as above), its faders
   the four macros (picked up). **Each fader has a bank of four macros** (the hundred and
   fifty-first build), sixteen in all, and its light is the colour of the one up: red, orange,

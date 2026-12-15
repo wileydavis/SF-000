@@ -699,21 +699,11 @@ void Grid::bankPress (int r, int e, bool down)
         case 0: hands[(size_t) b].glide = ! hands[(size_t) b].glide; break;
         case kRunPress: engine.setRunning (! engine.isRunning()); break;        // RUN/STOP: encoder 6's press
         case 1: ses.take(); break;
-        case 4: ses.setStackCue (! ses.stackCue); break;
-        // (the hundred and forty-sixth build) PREVIOUS CUE, NEXT CUE: the prepared CUE STACK's one before or after, in the
-        // headphones (nothing recalled). TAKE CUE: the ready cue recalled on the next bar line (stopped: at once); again
-        // before its line, given up. Either EN16's: they are the snapshot module's, not a bank's.
-        case 2: case 3:
-            if (! ses.cueStep (e == 2 ? -1 : 1)) refused (r, e);
-            break;
-        case 6:
-            switch (ses.takeCue())
-            {
-                case Session::tkNothingReady: refused (r, e); break;
-                case Session::tkRecording: c.flash = stBusy; c.flashUntil = now + kFlashMs; break;
-                default: break;
-            }
-            break;
+        // (the hundred and sixty-ninth build) the EN16's cue presses are gone: PREVIOUS CUE and NEXT CUE (encoders 3 and 4),
+        // MORPHS CUE/LIVE (5) and TAKE CUE (7). Wiley, Dec 15: "get rid of the cue encoder presses. now that i have the knob
+        // stacks and fader macros, i don't use it" (one pressed by chance played a cue stack's snapshot on the second rig,
+        // which RUN does not stop). The four presses do nothing; the CUE STACK is the screen's.
+        case 2: case 3: case 4: case 6: break;
         // (the hundred and sixty-second build) VIEW, PAGE PREV and PAGE NEXT are gone: the EN16 is PERFORM or SEQ and nothing else.
         // Wiley, Dec 14: "we can assume that the config parameters will mostly be adjusted using a mouse, so those don't have to
         // match the grid controllers", and "also remove the encoder 13 press" (VIEW, which put the bank on its CONFIG page: a
@@ -769,6 +759,7 @@ void Grid::bankHeld (int r, int e)
         c.fired = true;
         engine.setRunning (false);
         engine.panic();
+        ses.cue (0);                    // (the hundred and sixty-ninth build: and what is being heard of a snapshot, the second rig's)
         for (int k = 0; k < kRoles; ++k) letGoHolds (k);
         return;
     }
@@ -1034,13 +1025,11 @@ std::pair<int, int> Grid::want (int r, int e) const
         // and NEXT CUE always; TAKE CUE only while a take waits for its line; LIVE INPUT while it is open; MORPHS CUE lit amber
         // (a mode chosen). "encoder 3 on both en16s has no light at all"
         case 2: case 3: break;
-        case 6: if (ses.takePending()) return { stArmed, 0 }; break;
         case 11:                                // LIVE INPUT: lit while the lane's notes in come through (FOLLOW: and they follow it)
             if (master) break;
             if (engine.liveInput (target) && (! engine.followMode() || engine.followLane() == target)) return { stLive, 0 };
             break;
         case 7: if (hands[(size_t) b].fineBy != 0) return { stFine, 0 }; break;
-        case 4: if (ses.stackCue) return { stSelLeft, 0 }; break;
         default: break;
     }
     // the value the encoder turns (encoder 1 held: GLIDE, which it turns then)

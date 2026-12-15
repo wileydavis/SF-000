@@ -53,11 +53,11 @@ Revision 7: an encoder's light is on its fader's LED, and a fader's on its encod
 |---|---|---|---|---|
 | 0 | ENGINE 1 | - | KICK FILTER | RUN/STOP |
 | 1 | ENGINE 2 | - | RUMBLE FILTER | CAPTURE |
-| 2 | ENGINE 3 | - | CLOSED HAT FILTER | PREV CUE |
-| 3 | ENGINE 4 | - | OPEN HAT FILTER | NEXT CUE |
-| 4 | ENGINE 5 | - | CLAP FILTER | MORPHS CUE/LIVE |
+| 2 | ENGINE 3 | - | CLOSED HAT FILTER | (none) |
+| 3 | ENGINE 4 | - | OPEN HAT FILTER | (none) |
+| 4 | ENGINE 5 | - | CLAP FILTER | (none) |
 | 5 | ENGINE 6 | - | PERC FILTER | (none) |
-| 6 | ENGINE 7 | - | BASS FILTER | TAKE CUE |
+| 6 | ENGINE 7 | - | BASS FILTER | (none) |
 | 7 | ENGINE 8 | - | LEAD FILTER | FINE |
 | 8 | DECAY | - | CHORD FILTER | MUTE |
 | 9 | DENSITY | - | PAD FILTER | FILL |
@@ -93,11 +93,11 @@ In SEQ (its lane's EF44 knob tapped while chosen) encoder N is step N of the pag
 |---|---|---|---|---|
 | 0 | ENGINE 1 | - | KICK FILTER | RUN/STOP |
 | 1 | ENGINE 2 | - | RUMBLE FILTER | CAPTURE |
-| 2 | ENGINE 3 | - | CLOSED HAT FILTER | PREV CUE |
-| 3 | ENGINE 4 | - | OPEN HAT FILTER | NEXT CUE |
-| 4 | ENGINE 5 | - | CLAP FILTER | MORPHS CUE/LIVE |
+| 2 | ENGINE 3 | - | CLOSED HAT FILTER | (none) |
+| 3 | ENGINE 4 | - | OPEN HAT FILTER | (none) |
+| 4 | ENGINE 5 | - | CLAP FILTER | (none) |
 | 5 | ENGINE 6 | - | PERC FILTER | (none) |
-| 6 | ENGINE 7 | - | BASS FILTER | TAKE CUE |
+| 6 | ENGINE 7 | - | BASS FILTER | (none) |
 | 7 | ENGINE 8 | - | LEAD FILTER | FINE |
 | 8 | DECAY | - | CHORD FILTER | MUTE |
 | 9 | DENSITY | - | PAD FILTER | FILL |

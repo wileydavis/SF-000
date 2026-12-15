@@ -7372,7 +7372,7 @@ void Screen::act (int a)
     switch (a)
     {
         case aRun:      eng.setRunning (! eng.isRunning()); break;
-        case aPanic:    eng.panic(); break;
+        case aPanic:    eng.panic(); ses.cue (0); break;        // (the hundred and sixty-ninth build: a snapshot being heard, the second rig's, too)
         case aRackPrev: rackFirst = std::max (0, rackFirst - std::max (1, rp.wells - 2)); repaint(); break;     // (a shelf's worth at a time)
         case aRackNext: rackFirst += std::max (1, rp.wells - 2); repaint(); break;
         case aRec:      // (a take under way is ended by holding the key: see the timer)

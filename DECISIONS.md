@@ -7957,6 +7957,19 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        says which bank the EQ is of and whether THE RIG's EQ is up (`eqBank`, `eqBankUp`: the screen keeps them, the Grid
        reads them); with no screen up, the press is SEQ as before.
 
+## The EN16's cue presses are gone (Dec 15): the hundred and sixty-ninth build
+
+863. Wiley, Dec 15: notes "got stuck playing notes even after run was stopped and panic was hit. and the sound was different
+     than what was playing", then "is there an encoder press that could have triggered it?", then "get rid of the cue
+     encoder presses. now that i have the knob stacks and fader macros, i don't use it." His session, run and stopped here,
+     is silent in four seconds; what RUN and PANIC did not reach is a snapshot heard on the second rig, which NEXT CUE or
+     PREVIOUS CUE (an EN16's encoder 4 or 3 pressed) starts. Not seen to be it: the likeliest.
+     - PREVIOUS CUE, NEXT CUE and TAKE CUE (presses 3, 4 and 7) do nothing.
+     - *Mine*: **MORPHS CUE/LIVE (press 5) with them**: a cue press too, and pressed by chance it sends the stack knobs to
+       the headphones in place of the set.
+     - *Mine*: **PANIC stops a snapshot being heard**, the screen's key and the Grid's STOP AND PANIC.
+     - Left as it is: the CUE STACK itself and its row on the pages that have it; THE RIG has neither now.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,
