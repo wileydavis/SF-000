@@ -8007,6 +8007,14 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - The list is its lane's slot's and is drawn there alone; one put up for a lane neither bank has now is put away.
        The check draws the screen three times before it presses, on every slot of both sides.
 
+## The editor's ties by module (Dec 16): the hundred and seventy-second build
+
+867. Wiley, Dec 16: "velocity macro system works great. As does the macro editor. In the editor, can you organize the
+     parameters by module."
+     - *Mine*: a module is **a lane** (its knobs, then its CONFIG values and its inserts', then its steps' velocities in step
+       order), **RETURN A, RETURN B, MASTER** (the drum bus and POCKETS with it); in the rig's order; a name over each, a row
+       no longer repeating it; down a column and on to the next, three columns, the wheel a column at a time.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

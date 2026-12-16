@@ -828,6 +828,12 @@ private:
     // The library, with a snapshot cued or chosen: what RECALL will take from it. All of it, unless
     // parts are put out first; and all again for the next (0 to 10: the lanes; 11: the returns; 12: the key).
     int selKnob = 0, libScroll = 0, colScroll = 0;
+    juce::StringArray tieEdHeads;           // (the hundred and seventy-second build) the editor's modules, in the order drawn
+    std::vector<int> tieEdOrder;            // ... and its lines: a tie's index, or -1 for a module's name
+public:
+    const juce::StringArray& testTieEdHeads() const { return tieEdHeads; }
+    const std::vector<int>& testTieEdOrder() const { return tieEdOrder; }
+private:
     int tieEdScroll = 0, tieEdMost = 0;     // (MODULE's editor of the chosen macro knob's ties: the lines gone by, and how many can)
     R tieEdArea;
     juce::String inStack;               // the snapshots listed are this stack's (its id; empty: every snapshot)

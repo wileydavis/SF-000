@@ -6654,36 +6654,102 @@ void Screen::drawKnobDetail (G& g, R r)
         // (how far the knob's full turn takes it, in hundredths) is dragged up or down; its X takes it out. Wiley, Dec 15:
         // "a hud showing all the parameters that macro affects with the ability to adjust the amounts as well as delete a
         // aprticular parmeter. This would be in addition to the standard learn workflow."
-        const float top = ky + 110.0f, rowH = 28.0f, colW = 372.0f;
-        const int cols = std::max (1, (int) ((float) wide / colW)), linesAll = (tied + cols - 1) / cols;
-        int fit = std::max (1, (int) ((float) room / rowH));
-        const bool more = linesAll > fit;
-        if (more) fit = std::max (1, (int) (((float) room - 18.0f) / rowH));
-        tieEdMost = std::max (0, linesAll - fit);
+        // (the hundred and seventy-second build) BY MODULE: the ties are under the name of what they belong to, a lane (its
+        // knobs, then its CONFIG and inserts, then its steps' velocities in order), the returns, the master, in the rig's
+        // order, down one column and then the next. Wiley, Dec 16: "In the editor, can you organize the parameters by module."
+        struct Line { int ord = 0, cls = 0, sub = 0, tie = 0; String head, label; };
+        std::vector<Line> lines;
+        auto laneHead = [] (int l) { return String (laneNumber (l)) + " " + lanes()[(size_t) l].name; };
+        for (int i = 0; i < tied; ++i)
+        {
+            Line ln; ln.tie = i; ln.sub = i;
+            if (i < (int) kn.links.size())
+            {
+                String where, label; const char* what = nullptr;
+                describe (kn.links[(size_t) i].ctl, where, label, what);
+                ln.head = where.upToFirstOccurrenceOf (",", false, false).trim();
+                const String rest = where.contains (",") ? where.fromFirstOccurrenceOf (",", false, false).trim() : String();
+                ln.label = (rest.isNotEmpty() ? rest + "  " : String()) + label;
+                ln.ord = 200;
+                for (int l = 0; l < kLanes; ++l) if (ln.head == laneHead (l)) ln.ord = l;
+                if (ln.ord == 200) ln.ord = ln.head.startsWith ("RETURN A") ? 100 : ln.head.startsWith ("RETURN B") ? 101 : ln.head.startsWith ("MASTER") ? 102 : ln.head.isEmpty() ? 104 : 103;
+                if (ln.head.isEmpty()) ln.head = "THE RIG";
+            }
+            else
+            {
+                const auto& c = kn.cfg[(size_t) i - kn.links.size()];
+                Engine::Target t;
+                const bool here = ses.cfgTarget (c, t);
+                String name = ses.cfgName (c);
+                int l = -1;
+                if (c.kind == 0 || c.kind == 1 || c.kind == MacroKnob::kStepVel) for (int q = 0; q < kLanes; ++q) if (c.lane == lanes()[(size_t) q].slug) l = q;
+                if (l >= 0)
+                {
+                    ln.ord = l; ln.head = laneHead (l);
+                    if (name.startsWith (lanes()[(size_t) l].name)) name = name.substring ((int) String (lanes()[(size_t) l].name).length()).trim();
+                    ln.cls = c.kind == MacroKnob::kStepVel ? 3 : c.kind == 1 ? 2 : 1;
+                    ln.sub = c.kind == MacroKnob::kStepVel ? c.slot : i;
+                    ln.label = (c.kind == 0 ? "CONFIG  " : "") + name;
+                }
+                else if (c.kind == 2) { ln.ord = 100 + juce::jlimit (0, 1, c.slot); ln.head = c.slot == 0 ? "RETURN A" : "RETURN B"; ln.cls = 1; ln.label = "CONFIG  " + name; }
+                else if (c.kind == 3 || c.kind == 4) { ln.ord = 102; ln.head = "MASTER"; ln.cls = 1; ln.label = "CONFIG  " + name; }
+                else { ln.ord = 105; ln.head = c.lane.toUpperCase(); ln.cls = 1; ln.label = name; }
+                if (! here) ln.label << " (WAITING)";
+            }
+            lines.push_back (ln);
+        }
+        std::stable_sort (lines.begin(), lines.end(), [] (const Line& a, const Line& b2) { return a.ord != b2.ord ? a.ord < b2.ord : a.cls != b2.cls ? a.cls < b2.cls : a.sub < b2.sub; });
+        const float top = ky + 110.0f, rowH = 28.0f, colW = 364.0f;
+        const float across = r.getRight() - 10.0f - x0;       // (the whole bench's width)
+        const int cols = std::max (1, (int) ((across + 8.0f) / colW));
+        const int fit = std::max (2, (int) (((float) room - 18.0f) / rowH));
+        // the lines as they fall: a module's name, then its ties; a name is never the last line of a column
+        tieEdOrder.clear(); tieEdHeads.clear();
+        std::vector<const Line*> at;
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            if (i == 0 || lines[i].head != lines[i - 1].head)
+            {
+                if ((int) (tieEdOrder.size() % (size_t) fit) == fit - 1) { tieEdOrder.push_back (-2); at.push_back (nullptr); }
+                tieEdOrder.push_back (-1); at.push_back (&lines[i]); tieEdHeads.add (lines[i].head);
+            }
+            tieEdOrder.push_back (lines[i].tie); at.push_back (&lines[i]);
+        }
+        const int colsAll = ((int) tieEdOrder.size() + fit - 1) / fit;
+        const bool more = colsAll > cols;
+        tieEdMost = std::max (0, colsAll - cols);
         tieEdScroll = juce::jlimit (0, tieEdMost, tieEdScroll);
-        tieEdArea = R (x0, top, (float) wide, (float) room);
+        tieEdArea = R (x0, top, across, (float) room);
+        int first = -1, last = -1;
         for (int q = 0; q < fit * cols; ++q)
         {
-            const int i = tieEdScroll * cols + q;
-            if (i >= tied) break;
+            const int n = tieEdScroll * fit + q;
+            if (n >= (int) tieEdOrder.size()) break;
+            const int i = tieEdOrder[(size_t) n];
+            const R rr (x0 + (float) (q / fit) * colW, top + (float) (q % fit) * rowH, colW - 8.0f, rowH - 4.0f);
+            if (i == -2) continue;
+            if (i == -1)
+            {
+                if (vis (g, rr)) tag (g, rr.withTrimmedTop (4.0f).withWidth (std::min (rr.getWidth(), fNote.getStringWidthFloat (at[(size_t) n]->head) * 1.5f + 24.0f)), at[(size_t) n]->head);
+                continue;
+            }
+            if (first < 0) first = n;
+            last = n;
             const bool cfgTie = i >= (int) kn.links.size();
             const float amount = cfgTie ? kn.cfg[(size_t) i - kn.links.size()].amount : kn.links[(size_t) i].amount;
-            const R rr (x0 + (float) (q % cols) * colW, top + (float) (q / cols) * rowH, colW - 8.0f, rowH - 4.0f);
             const R fig (rr.getRight() - 80.0f, rr.getY() + 2.0f, 50.0f, rr.getHeight() - 4.0f), out (rr.getRight() - 26.0f, rr.getY() + 2.0f, 24.0f, rr.getHeight() - 4.0f);
             hit (fig, hTieEd, i, 0);
             hit (out, hTieEd, i, 1);
             if (! vis (g, rr)) continue;
-            String where, label; const char* what = nullptr;
-            if (! cfgTie) describe (kn.links[(size_t) i].ctl, where, label, what);
-            else { const auto& c = kn.cfg[(size_t) i - kn.links.size()]; Engine::Target t; label = (c.kind == MacroKnob::kStepVel ? "" : "CONFIG ") + ses.cfgName (c) + (ses.cfgTarget (c, t) ? "" : " (WAITING)"); }
             window (g, rr, col::white);
-            onGlass (g, (where.isNotEmpty() ? where + "  " : String()) + label, rr.reduced (8.0f, 0.0f).withTrimmedRight (84.0f), fNote, col::white, col::black, juce::Justification::centredLeft);
+            onGlass (g, at[(size_t) n]->label, rr.reduced (8.0f, 0.0f).withTrimmedRight (84.0f), fNote, col::white, col::black, juce::Justification::centredLeft);
             tag (g, fig, (amount >= 0.0f ? "+" : "") + String (juce::roundToInt (amount * 100.0f)));
             key (g, out, col::red, 2.0f);
             textRaw (g, "X", out, fNote, inkOn (cap (col::red), col::black));
         }
         if (more && vis (g, R (x0, r.getBottom() - 24.0f, (float) wide, 16.0f)))
-            text (g, String (tieEdScroll * cols + 1) + " TO " + String (std::min (tied, (tieEdScroll + fit) * cols)) + " OF " + String (tied) + " (THE WHEEL)", R (x0, r.getBottom() - 24.0f, (float) wide, 14.0f), fNote, col::black, juce::Justification::centredLeft);
+            text (g, String (tied) + " TIES, BY MODULE: " + String (tieEdScroll + 1) + " TO " + String (std::min (colsAll, tieEdScroll + cols)) + " OF " + String (colsAll) + " COLUMNS (THE WHEEL)", R (x0, r.getBottom() - 24.0f, (float) wide, 14.0f), fNote, col::black, juce::Justification::centredLeft);
+        juce::ignoreUnused (first, last);
     }
     else g.drawFittedText (moves, juce::Rectangle<int> ((int) x0, (int) (ky + 110), wide, room), juce::Justification::topLeft, std::max (2, room / 15), 0.8f);
 }

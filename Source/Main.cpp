@@ -14878,6 +14878,28 @@ static void macroEditorUiTest (int& bad)
     sc.testPickKnob (1); draw();
     const int many = ses.knobs[1].ties(), shown = count (0);
     check (many > shown && shown > 6, "a knob tied to " + juce::String (many) + " things shows the " + juce::String (shown) + " the bench has room for, and says the wheel has the rest");
+    // (the hundred and seventy-second build) by module: the names in the rig's order, each lane's ties together under its own
+    {
+        const auto& heads = sc.testTieEdHeads();
+        bool inOrder = heads.size() >= kLanes;
+        for (int l = 0; l < kLanes && inOrder; ++l) inOrder = heads[l].endsWith (lanes()[(size_t) l].name);
+        check (inOrder, "the ties are by module: a name for each lane, in the rig's order (" + heads.joinIntoString (", ").substring (0, 120) + ")");
+        // knob 1: KICK's knob and steps, then BASS's knob taught: two modules, KICK's lines together and its steps last, in order
+        int bass = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") bass = l;
+        ses.learnBegin (0);
+        const int bc = cx::lane (bass, 1);
+        ses.userSet (bc, ses.value (bc) > 0.5f ? ses.value (bc) - 0.3f : ses.value (bc) + 0.3f);
+        for (int q = 0; q < 20; ++q) ses.seqTurn (bk, 1, 0.02f);
+        ses.learnKeep();
+        sc.testPickKnob (0); draw();
+        const auto& h2 = sc.testTieEdHeads();
+        const auto& ord = sc.testTieEdOrder();
+        // KICK's block: from its name to BASS's; its last lines are the steps, lowest first
+        std::vector<int> kickSteps; int names = 0; bool kickFirst = h2.size() == 2 && h2[0].endsWith ("KICK") && h2[1].endsWith ("BASS");
+        for (int n : ord) { if (n == -1) { ++names; continue; } if (n < 0 || names != 1) continue; const auto& k0 = ses.knobs[0]; const bool step = n >= (int) k0.links.size() && k0.cfg[(size_t) n - k0.links.size()].kind == MacroKnob::kStepVel; if (step) kickSteps.push_back (k0.cfg[(size_t) n - k0.links.size()].slot); else if (! kickSteps.empty()) kickFirst = false; }
+        check (kickFirst && kickSteps.size() >= 3 && std::is_sorted (kickSteps.begin(), kickSteps.end()),
+               "KICK's knob, CONFIG value and steps and BASS's knob on one macro: KICK then BASS, KICK's steps' velocities last and in step order (" + h2.joinIntoString (", ") + ")");
+    }
 }
 
 static void saysDrawnUiTest (int& bad)
@@ -23090,7 +23112,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 171)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 172)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
