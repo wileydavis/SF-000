@@ -2322,6 +2322,14 @@ show it.
   has it is let go. CLEAR unties everything.
 - The macro designer lists what a knob is tied to and how far its full turn takes each, in
   hundredths of that knob's travel (`BASS: CUTOFF +50`). DEPTH scales the lot, to twice.
+- **A stack knob takes the steps with it** (the hundred and seventy-third build). On its way to
+  a snapshot whose **N** is lit, every step's velocity goes as far of the way as the knob has:
+  a step the snapshot has and the set has not fades in, with the snapshot's note; one the set
+  has and the snapshot has not fades out; one both have goes from its velocity to the other's.
+  On the snapshot's place the pattern is the snapshot's, whole, as before (a note where both
+  had the step, the length and the generator come then: they cannot travel). Turned back, the
+  steps go back the same way, to the bottom of the turn (OFF), where they are as the knob
+  found them. **N out**: the steps are left alone, as before.
 - **THE EDITOR** (the hundred and seventy-first build): **MODULE**, in the bar, and a macro
   knob's place pressed. Under the face, every thing the knob is tied to has a row of its own: a
   knob of the rig, a CONFIG value, a step's velocity. **Drag its figure** up or down to change
@@ -2443,7 +2451,14 @@ from the case's edges, so that a CONFIG panel, made 554 wide, is a quarter of th
     begins on; twice, let go). **Dragged up or down**: its velocity. **SHIFT and a later step**
     (on the EN16: the step held and the later one pressed): if the later one is dark, the note
     is **held** to the end of it; if it is lit, the note is **tied** into it and it stays (what
-    was lit between the two is put out). The pages of a pattern longer than sixteen, its LENGTH,
+    was lit between the two is put out). **Velocity is the step** (the hundred and seventy-third
+    build): every step is there all the time, and one at no velocity is silent. A dark step's
+    knob **turned up brings it in from nothing** (a click or two in passing does not: the first
+    eight hundredths are let go); a lit one **turned down to nothing is out**. **A step put out
+    keeps what it held** (its note, octave, gate, ratchet, velocity): pressed again it is as it
+    was, and a macro knob or a stack knob that brings it up plays that note. A macro knob at
+    LEARN is taught a dark step as any other: turn it up, or press it lit, and the knob brings
+    it in. The pages of a pattern longer than sixteen, its LENGTH,
     its notes and the generator are the Grid's and the keyboard's; they are not on this page.
 - **The PBF4**, between the EN16s: four pots (the stack knobs, each with the snapshot it is on or
   its name), four faders (the macros; beside each its bank of four, the one up lit), four buttons

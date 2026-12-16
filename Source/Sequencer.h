@@ -83,7 +83,12 @@ inline bool setLockOff (Pattern& p, int step, int ctl, float off)
 }
 inline void clearLocks (Pattern& p, int step) { for (auto& k : p.locks) if (k.step == step) k = StepLock(); }
 // A step put out by hand: its note, and what it learnt.
-inline void putOut (Pattern& p, int step, int octave) { clearStep (p.steps[(size_t) step], octave); clearLocks (p, step); }
+// (SF-000, the hundred and seventy-third build) a step put out by a hand is at rest: silent, and what it held (its note,
+// octave, gate, ratchet and velocity) is kept for when it is lit again, or brought up by a macro knob or a stack knob. What
+// it learnt (its lock) goes, as it did.
+inline void putOut (Pattern& p, int step, int octave) { juce::ignoreUnused (octave); p.steps[(size_t) step].on = false; p.steps[(size_t) step].lock = false; clearLocks (p, step); }
+// whether a dark step holds something a hand left there (what a step put out for good, or never lit, does not)
+inline bool restHolds (const Step& s) { const Step fresh; return ! s.on && (s.vel != fresh.vel || s.gate != fresh.gate || s.ratchet != fresh.ratchet || s.note != fresh.note); }
 
 // ---------------------------------------------------------------------------------------------
 // Generators. Seeded: the same knobs always give the same pattern. Rhythm only: a step keeps the
@@ -239,10 +244,16 @@ struct LanePlayer
     bool velPushed = false;
     static constexpr float kVelSilent = 0.005f;
     // the step's velocity as it is played; false: it is silent
+    // (the hundred and seventy-third build) a dark step is a step at no velocity: what the knobs add can bring it up, with
+    // the note it holds. It is given back lit where it is played.
     bool velPlayed (int i, Step& st) const
     {
-        if (velPushed) st.vel = juce::jlimit (0.0f, 1.0f, st.vel + velPush[(size_t) i]);
-        return st.vel >= kVelSilent;
+        float v = st.on ? st.vel : 0.0f;
+        if (velPushed) v = juce::jlimit (0.0f, 1.0f, v + velPush[(size_t) i]);
+        else if (! st.on) return false;
+        if (v < kVelSilent) return false;
+        st.vel = v; st.on = true;
+        return true;
     }
     bool pitched = false;
     bool selfTie = true;        // the only lit step, longer than the sequence, is tied to itself and held (a drone); false: struck every time round
@@ -315,7 +326,7 @@ struct LanePlayer
         for (int i = 0; i < len; ++i)
         {
             Step st = pat.steps[(size_t) i];
-            if (! st.on || ! velPlayed (i, st)) continue;
+            if (! velPlayed (i, st)) continue;
             const double at = (double) i * kStepBeats;
             const double tq = std::floor ((ppq - at) / round + 1e-9) * round + at;      // (its last start at or before ppq)
             const int note = pitched ? juce::jlimit (0, 127, 12 * (st.octave + 2) + st.note) : drumNote;
@@ -377,7 +388,7 @@ struct LanePlayer
             stepNow = k;
             int i = (int) (k % len);
             Step st = pat.steps[(size_t) i];
-            if (st.on && ! velPlayed (i, st)) st.on = false;         // (lit and silent: as a dark one, to a fill too)
+            st.on = velPlayed (i, st);          // (silent: as a dark one, to a fill too; a dark one the knobs bring up: lit)
             double tq; float vm;
             timeOf (k, tq, vm);
             put[(size_t) (k & 15)] = { k, tq, epoch };
@@ -393,7 +404,7 @@ struct LanePlayer
                         const auto f0 = (int64_t) std::ceil (fill.from / kStepBeats - 1.0e-9);
                         i = (int) (((f0 + (k - f0) % 2) % len + len) % len);
                         st = pat.steps[(size_t) i];
-                        if (! st.on || ! velPlayed (i, st)) continue;
+                        if (! velPlayed (i, st)) continue;
                         st.gate = std::min (st.gate, 0.9f);
                         if (r >= 0.75) st.ratchet = std::max (st.ratchet, 2);
                     }
@@ -407,7 +418,7 @@ struct LanePlayer
                             {
                                 const int at = ((i - b) % len + len) % len;
                                 Step was = pat.steps[(size_t) at];
-                                if (was.on && velPlayed (at, was)) src = at;
+                                if (velPlayed (at, was)) src = at;
                             }
                             if (src < 0) continue;
                             st = pat.steps[(size_t) src];

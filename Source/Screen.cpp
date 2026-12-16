@@ -10294,7 +10294,7 @@ void Screen::timerCallback()
                     const auto& st = p.steps[(size_t) i];
                     mix ((juce::uint64) (st.on ? 1 : 0) | (juce::uint64) (st.lock ? 2 : 0) | ((juce::uint64) st.ratchet << 2) | ((juce::uint64) st.note << 5) | ((juce::uint64) st.octave << 9));
                     mix ((juce::uint64) std::lround (st.vel * 1000.0f) | ((juce::uint64) std::lround (st.gate * 1000.0f) << 16));
-                    if (st.on) mix ((juce::uint64) std::lround (ses.stepVelPlayed (lane, i) * 250.0f));       // (and as the macro knobs have it now)
+                    mix ((juce::uint64) std::lround (ses.stepVelPlayed (lane, i) * 250.0f));       // (and as the macro knobs have it now, a dark one too)
                 }
                 for (const auto& lk : p.locks) if (lk.step != 255) mix ((juce::uint64) lk.step | ((juce::uint64) lk.ctl << 8));
                 return h;
@@ -10767,11 +10767,14 @@ void Screen::drawBankSeq (G& g, int side, R r)
         const bool sounds = s.on || tie >= 0;
         // (the hundred and seventieth build) the ring is the velocity the step is played at, with what the macro knobs add;
         // a lit step that is silent is dim
-        const float vel = s.on ? ses.stepVelPlayed (l, i) : tie >= 0 ? pat.steps[(size_t) tie].vel : 0.0f;
-        Colour light = s.on ? hueColour (seqx::hueOf (s, keyRoot, follows, notes)) : juce::Colours::white;
+        // (the hundred and seventy-third build: a dark step the knobs bring up shows as it is played, in its note's colour)
+        const float played = ses.stepVelPlayed (l, i);
+        const bool up = ! s.on && played > 0.0f;
+        const float vel = (s.on || up) ? played : tie >= 0 ? pat.steps[(size_t) tie].vel : 0.0f;
+        Colour light = (s.on || up) ? hueColour (seqx::hueOf (s, keyRoot, follows, notes)) : juce::Colours::white;
         if (seqOff || (s.on && vel <= 0.0f)) light = light.withMultipliedBrightness (0.4f);
         knobCtl = -1;
-        knob (g, cxm, cym, 40, sounds ? juce::jlimit (0.08f, 1.0f, vel) : 0.0f, Kind::Knob, 0, light);
+        knob (g, cxm, cym, 40, (sounds || up) ? juce::jlimit (0.08f, 1.0f, vel) : 0.0f, Kind::Knob, 0, light);
         if (i == playing) { g.setColour (col::green); g.drawEllipse (cxm - kr2 - 5.0f, cym - kr2 - 5.0f, kr2 * 2.0f + 10.0f, kr2 * 2.0f + 10.0f, 3.5f); }
         const bool chosen = i == b.seqChosen;
         if (chosen) { g.setColour (tone (col::black)); g.drawEllipse (cxm - kr2 - 7.0f, cym - kr2 - 7.0f, kr2 * 2.0f + 14.0f, kr2 * 2.0f + 14.0f, 2.5f); }

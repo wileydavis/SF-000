@@ -1018,7 +1018,11 @@ void Session::sweepKnob (int k, float from, float to)
     juce::uint32 any = 0;
     for (const auto& it : hs) any |= it.lanes;
     std::vector<Held> h;
-    { Held o; o.s = kn.origin.get(); o.id = 0; o.lanes = any; h.push_back (o); }
+    // (the hundred and seventy-third build) OFF has its notes where a snapshot of the pile has (N lit): turned back down, the
+    // steps go back as they came
+    bool anyNotes = false;
+    for (const auto& it : hs) anyNotes = anyNotes || it.notes;
+    { Held o; o.s = kn.origin.get(); o.id = 0; o.lanes = any; o.notes = anyNotes; h.push_back (o); }
     for (const auto& it : hs) h.push_back (it);
     const int n = (int) h.size();
     auto placeOf = [n] (int i) { return (float) i / (float) (n - 1); };     // (OFF at 0, the snapshots after it)
@@ -1057,6 +1061,7 @@ void Session::sweepKnob (int k, float from, float to)
         // come to one whose N is lit (or through it, on the way to the next): its notes, into the lanes it takes. The sound
         // came with the turn; what cannot travel comes with the arrival, as a part's notes come with its bar line.
         if (step >= span && h[(size_t) next].notes) bringNotes (snap, sc);
+        else if (h[(size_t) next].notes) sweepNotes (snap, sc, f);       // (on the way: its steps' velocities, as far: the hundred and seventy-third build)
     }
     stacksLeft (k);
     baseId = 0;
@@ -1170,6 +1175,41 @@ void Session::bringNotes (const Snapshot& s, const Scope& sc)
         if (s.hasPlayed) engine.set (cx::lane (l, cx::kSeqMute), ! s.heardOn[(size_t) l] && s.seqMuted[(size_t) l] ? 1.0f : 0.0f, glide);
     }
     selStep = -1;
+}
+
+// (the hundred and seventy-third build) A stack knob on its way to a snapshot whose N is lit: every step's velocity goes that
+// far of the way from where it is to where the snapshot has it, a dark step being one at no velocity. So a step the snapshot
+// has and the set has not fades in (with the snapshot's note, gate and ratchet), one the set has and the snapshot has not
+// fades out, and one both have goes from its velocity to the other. What cannot travel (a step's note where both have it,
+// the pattern's length, what the steps learnt) comes with the arrival, as it did: bringNotes. Wiley, Dec 16: "add stack
+// morphing of sequencer using velocity like the macros do now. Keep the ability to toggle whether or not notes morph with
+// the n key still."
+void Session::sweepNotes (const Snapshot& s, const Scope& sc, float f)
+{
+    if (f <= 0.0f) return;
+    for (int l = 0; l < kLanes; ++l)
+    {
+        if (! sc.lane[(size_t) l] || laneRecHeld (l)) continue;
+        Pattern p = pattern (l);
+        const Pattern to = played (s, l);
+        bool changed = false;
+        for (int i = 0; i < kMaxSteps; ++i)
+        {
+            auto& a = p.steps[(size_t) i];
+            const auto& b = to.steps[(size_t) i];
+            if (! a.on && ! b.on) continue;
+            const float cur = a.on ? a.vel : 0.0f, tgt = b.on ? b.vel : 0.0f;
+            const float v = cur + (tgt - cur) * f;
+            if (std::abs (v - cur) < 1.0e-6f) continue;
+            if (! a.on) { const bool lk = a.lock; a = b; a.lock = lk; }        // (coming in: the snapshot's step, from nothing)
+            if (v < 0.005f) { a.on = false; a.vel = cur > 0.0f ? cur : a.vel; }  // (gone out: at rest, with what it held)
+            else { a.on = true; a.vel = juce::jlimit (0.0f, 1.0f, v); }
+            changed = true;
+        }
+        if (! changed) continue;
+        engine.setPattern (l, p);           // (at once: it is a velocity, as a knob's)
+        if (genType[(size_t) l] >= 0) genType[(size_t) l] = -1;      // (no longer what its generator wrote)
+    }
 }
 
 Session::StackWay Session::stackWay (int k, float v) const
@@ -1399,8 +1439,8 @@ void Session::pressSnapKnob (int k)
                         // (a step's velocity: the pattern's own from now on)
                         Pattern p = pattern (t.lane);
                         auto& st = p.steps[(size_t) c.slot];
-                        if (! st.on) continue;
-                        st.vel = juce::jlimit (0.0f, 1.0f, st.vel + kn.depth * c.amount);
+                        const float v = juce::jlimit (0.0f, 1.0f, (st.on ? st.vel : 0.0f) + kn.depth * c.amount);
+                        if (v >= 0.005f) { st.on = true; st.vel = v; } else st.on = false;
                         setPattern (t.lane, p);
                         continue;
                     }
@@ -1647,7 +1687,7 @@ void Session::learnVelNow()
     for (int l = 0; l < kLanes; ++l)
     {
         const Pattern& p = pattern (l);
-        for (int i = 0; i < kMaxSteps; ++i) learnVel[(size_t) l][(size_t) i] = p.steps[(size_t) i].on ? p.steps[(size_t) i].vel : -1.0f;
+        for (int i = 0; i < kMaxSteps; ++i) learnVel[(size_t) l][(size_t) i] = p.steps[(size_t) i].on ? p.steps[(size_t) i].vel : -1.0f - p.steps[(size_t) i].vel;      // (a dark one: under nothing, by the velocity it keeps)
     }
 }
 
@@ -1666,7 +1706,7 @@ int Session::learnMoves() const
     {
         const Pattern& p = pattern (l);
         for (int i = 0; i < kMaxSteps; ++i)
-            if (const float from = learnVel[(size_t) l][(size_t) i]; learnVelHit[(size_t) l][(size_t) i] && from >= 0.0f && p.steps[(size_t) i].on && std::abs (p.steps[(size_t) i].vel - from) > 0.002f) ++n;
+            if (const float was = learnVel[(size_t) l][(size_t) i]; learnVelHit[(size_t) l][(size_t) i] && std::abs ((p.steps[(size_t) i].on ? p.steps[(size_t) i].vel : 0.0f) - std::max (0.0f, was)) > 0.002f) ++n;
     }
     return n;
 }
@@ -1711,11 +1751,14 @@ void Session::learnKeep()
         bool put = false;
         for (int i = 0; i < kMaxSteps; ++i)
         {
-            const float from = learnVel[(size_t) l][(size_t) i];
+            // (the hundred and seventy-third build) a dark step is a step at no velocity: lit, turned up from nothing or put
+            // out since LEARN, it is tied by how far that took it, and is dark or lit again as it was
+            const float was = learnVel[(size_t) l][(size_t) i], from = std::max (0.0f, was);
             auto& st = p.steps[(size_t) i];
-            if (! learnVelHit[(size_t) l][(size_t) i] || from < 0.0f || ! st.on || std::abs (st.vel - from) <= 0.002f) continue;
-            const float d = (st.vel - from) / kn.depth;
-            st.vel = from; put = true;
+            const float now = st.on ? st.vel : 0.0f;
+            if (! learnVelHit[(size_t) l][(size_t) i] || std::abs (now - from) <= 0.002f) continue;
+            const float d = (now - from) / kn.depth;
+            st.on = was >= 0.0f; st.vel = was >= 0.0f ? was : -1.0f - was; put = true;
             const juce::String slug (lanes()[(size_t) l].slug);
             auto it = std::find_if (kn.cfg.begin(), kn.cfg.end(), [&] (const MacroKnob::CfgLink& x) { return x.kind == MacroKnob::kStepVel && x.lane == slug && x.slot == i; });
             if (it == kn.cfg.end()) { MacroKnob::CfgLink m; m.kind = MacroKnob::kStepVel; m.lane = slug; m.slot = i; m.id = "vel"; m.amount = d; kn.cfg.push_back (m); }
@@ -1747,7 +1790,8 @@ void Session::learnDrop()
         Pattern p = pattern (l);
         bool put = false;
         for (int i = 0; i < kMaxSteps; ++i)
-            if (const float from = learnVel[(size_t) l][(size_t) i]; learnVelHit[(size_t) l][(size_t) i] && from >= 0.0f && p.steps[(size_t) i].on && std::abs (p.steps[(size_t) i].vel - from) > 0.002f) { p.steps[(size_t) i].vel = from; put = true; }
+            if (const float was = learnVel[(size_t) l][(size_t) i]; learnVelHit[(size_t) l][(size_t) i] && std::abs ((p.steps[(size_t) i].on ? p.steps[(size_t) i].vel : 0.0f) - std::max (0.0f, was)) > 0.002f)
+            { p.steps[(size_t) i].on = was >= 0.0f; p.steps[(size_t) i].vel = was >= 0.0f ? was : -1.0f - was; put = true; }
         if (put) setPattern (l, p);
     }
     learnVel.clear(); learnVelHit.clear();
@@ -3405,6 +3449,9 @@ void Session::lightStep (int l, Step& s) const
     // not (KEY FOLLOW off in its CONFIG) is written at the key's note, the same one a lane that
     // follows would sound: nothing will move it there.
     const auto& d = lanes()[(size_t) l];
+    // (the hundred and seventy-third build) a step at rest that holds something is lit as it was: its note, its gate, and the
+    // velocity it had (75 if it was turned down to nothing)
+    if (restHolds (s) || (! s.on && s.octave != d.octave)) { s.on = true; if (s.vel < 0.05f) s.vel = Step().vel; return; }
     const bool locked = s.lock;         // (an unlit step may have learnt a lock: lit, it keeps it)
     clearStep (s, d.octave);
     s.on = true; s.lock = locked;
@@ -3775,6 +3822,14 @@ static var patternToVar (const Pattern& p)
         st.add (var (a));
     }
     o->setProperty ("steps", st);
+    // (the hundred and seventy-third build) "rest": the dark steps that hold something (a step a hand put out keeps its note,
+    // octave, gate, ratchet and velocity), written as a lit one is. Not written where there are none; a build from before
+    // does not read it, and has those steps dark and empty, as it always had.
+    juce::Array<var> rest;
+    for (int i = 0; i < kMaxSteps; ++i)
+        if (const auto& s = p.steps[(size_t) i]; restHolds (s))
+        { juce::Array<var> a; a.add (i); a.add (s.vel); a.add (s.gate); a.add (s.ratchet); a.add (s.note); a.add (s.octave); rest.add (var (a)); }
+    if (! rest.isEmpty()) o->setProperty ("rest", rest);
     // (what its steps have learnt: a step, a control's place in the lane, the difference; and the steps whose LOCK is on.
     // Not written where there are none: a pattern without locks is the pattern it always was.)
     juce::Array<var> lk, on;
@@ -3800,6 +3855,16 @@ static Pattern patternFromVar (const var& v, int octave)
                 s.on = true; s.vel = (float) (*a)[1]; s.gate = (float) (*a)[2];
                 s.ratchet = juce::jlimit (1, 4, (int) (*a)[3]); s.note = juce::jlimit (0, 11, (int) (*a)[4]); s.octave = juce::jlimit (0, 8, (int) (*a)[5]);
             }
+    if (auto* rs = v.getProperty ("rest", var()).getArray())
+        for (auto& e : *rs)
+            if (auto* a = e.getArray(); a != nullptr && a->size() >= 6)
+            {
+                const int i = (int) (*a)[0];
+                if (i < 0 || i >= kMaxSteps || p.steps[(size_t) i].on) continue;
+                auto& s = p.steps[(size_t) i];
+                s.vel = juce::jlimit (0.0f, 1.0f, (float) (*a)[1]); s.gate = (float) (*a)[2];
+                s.ratchet = juce::jlimit (1, 4, (int) (*a)[3]); s.note = juce::jlimit (0, 11, (int) (*a)[4]); s.octave = juce::jlimit (0, 8, (int) (*a)[5]);
+            }
     if (auto* lk = v.getProperty ("locks", var()).getArray())
         for (auto& e : *lk)
             if (auto* a = e.getArray(); a != nullptr && a->size() >= 3)
@@ -3809,6 +3874,9 @@ static Pattern patternFromVar (const var& v, int octave)
         for (auto& e : *on) if (const int i = (int) e; i >= 0 && i < kMaxSteps) p.steps[(size_t) i].lock = true;
     return p;
 }
+
+var Session::testPatternVar (const Pattern& p)                    { return patternToVar (p); }
+Pattern Session::testPatternFrom (const var& v, int octave)       { return patternFromVar (v, octave); }
 
 static var setupToVar (const Engine::SetupState& st, const juce::String& module = {})
 {
@@ -4447,8 +4515,7 @@ float Session::stepVelPlayed (int lane, int step) const
 {
     if (lane < 0 || lane >= kLanes || step < 0 || step >= kMaxSteps) return 0.0f;
     const auto& st = pattern (lane).steps[(size_t) step];
-    if (! st.on) return 0.0f;
-    const float v = juce::jlimit (0.0f, 1.0f, st.vel + stepVelPush (lane, step));
+    const float v = juce::jlimit (0.0f, 1.0f, (st.on ? st.vel : 0.0f) + stepVelPush (lane, step));      // (a dark step: one at no velocity)
     return v < 0.005f ? 0.0f : v;
 }
 
@@ -5328,6 +5395,7 @@ bool Session::seqTap (int bank, int cell, bool twice)
     // a tap on a lit step chooses it; twice, puts it out. A tie's white step: chooses the step it begins on; twice, unties.
     if (! twice && (st.on || tie >= 0)) { choose (st.on ? i : tie); return true; }
     if (laneRecHeld (lane)) { recRefused (lane); return false; }       // (NOTE REC is taking the lane: R07)
+    learnVelTouch (lane, i);            // (lit or put out with LEARN lit: that is its velocity, from nothing or to it)
     if (st.on)
     {
         putOut (p, i, oct);
@@ -5375,13 +5443,44 @@ bool Session::seqTurn (int bank, int cell, float by)
     if (engine.lanePlaysNotes (lane)) seqBank = bank;
     Pattern p = pattern (lane);
     auto& st = p.steps[(size_t) i];
-    if (! st.on) return true;                       // (a dark step: chosen; a turn in passing does not light it)
     if (laneRecHeld (lane)) { recRefused (lane); return false; }
-    // (the hundred and seventieth build: down to nothing, where the step is lit and silent, for a macro to bring up)
+    // (the hundred and seventy-third build) VELOCITY IS THE STEP. A dark step turned up is brought in, from nothing, with the
+    // note it holds (Wiley, Dec 16: "can we just use velocity to turn steps on and off? So all steps are essentially armed at
+    // all times but if velocity is all the way down, it's effectively off"); a lit one turned down to nothing is at rest. A
+    // turn in passing does not bring one in: the first few hundredths of a turn up (kSeqWake, within a second) are let go.
+    if (! st.on)
+    {
+        if (by <= 0.0f) return true;
+        const auto now = juce::Time::getMillisecondCounter();
+        if (seqWakeLane != lane || seqWakeStep != i || now - seqWakeAt > 1000u) seqWakeSum = 0.0f;
+        seqWakeLane = lane; seqWakeStep = i; seqWakeAt = now;
+        seqWakeSum += by;
+        if (seqWakeSum < kSeqWake) return true;
+        const float up = seqWakeSum - kSeqWake + 0.02f;
+        seqWakeSum = 0.0f;
+        learnVelTouch (lane, i);
+        const float kept = st.vel;
+        lightStep (lane, st);
+        juce::ignoreUnused (kept);
+        st.vel = juce::jlimit (0.02f, 1.0f, up);
+        setPattern (lane, p);
+        if (lane == activeLane) selStep = i;
+        ++b.revision;
+        return true;
+    }
     const float v = juce::jlimit (0.0f, 1.0f, st.vel + by);
     if (v == st.vel) return true;
-    st.vel = v;
     learnVelTouch (lane, i);
+    if (v < 0.005f)
+    {
+        // down to nothing: at rest. Lit again by a press, it has the velocity a new step has.
+        putOut (p, i, lanes()[(size_t) lane].octave);
+        p.steps[(size_t) i].vel = Step().vel;
+        setPattern (lane, p);
+        ++b.revision;
+        return true;
+    }
+    st.vel = v;
     setPattern (lane, p);
     if (lane == activeLane) selStep = i;
     return true;

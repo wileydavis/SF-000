@@ -8015,6 +8015,32 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        order), **RETURN A, RETURN B, MASTER** (the drum bus and POCKETS with it); in the rig's order; a name over each, a row
        no longer repeating it; down a column and on to the next, three columns, the wheel a column at a time.
 
+## Velocity is the step, and a stack knob takes the steps with it (Dec 16): the hundred and seventy-third build
+
+868. Wiley, Dec 16: "The use of velocity as morphs or opens a question: can we just use velocity to turn steps on and off? So
+     all steps are essentially armed at all times but if velocity is all the way down, it's effectively off.", then "Would
+     pressing the knobs still work the same for creating held notes and ties?", then "If so then I'd like to skip step locks
+     for now and switch to step velocity and also add stack morphing of sequencer using velocity like the macros do now. Keep
+     the ability to toggle whether or not notes morph with the n key still."
+     - *Mine*: **the files keep the lit flag**: a dark step is a step at no velocity to every hand and knob, and is written
+       dark, so a set from before is read as it was and a build from before reads a new one. What a dark step holds is
+       written beside (`rest`, FORMAT.md).
+     - *Mine*: **a step put out keeps what it held**; lit again it is as it was (it forgot it all before). What it learnt
+       (its lock) still goes.
+     - *Mine*: a dark step's knob turned up brings it in from nothing after **eight hundredths let go** (about four clicks
+       turned slowly; a fast turn is through them at once), so a brush does not; a lit one turned to nothing is out, and
+       pressed again has 75.
+     - *Mine*: the presses are as they were (a press lights or chooses, two put out; a step held and a later one pressed,
+       held or tied by whether the later one is lit).
+     - *Mine*: a macro knob adds to a dark step too (from nothing), and at LEARN a step lit, put out or turned up from dark
+       is taught; KEEP puts it back dark or lit as it was.
+     - *Mine*: **a stack knob, N lit: each step's velocity goes the knob's share of the way** from where it is to where the
+       snapshot has it; a step coming in takes the snapshot's note, gate and ratchet at once; where both have the step its
+       note, and the pattern's length, the generator and the lane's sequencer mute, come on the snapshot's place, as they
+       did. **OFF has its notes where a snapshot of the pile has N lit**, so turned back down the steps return (it left them
+       before: there was nothing on the way back to bring them).
+     - Left for now: step locks on THE RIG (PARAM), by his word.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

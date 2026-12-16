@@ -7473,8 +7473,17 @@ static void gridTest (int& bad)
         const float v0 = steps()[2].vel;
         turn (rBankRight, 2, 3); g.service (t);
         const bool louder = steps()[2].vel > v0 + 0.05f && steps()[2].on;
-        turn (rBankRight, 5, 2); g.service (t);
-        const bool darkStays = ! steps()[5].on && g.seqChosen (1) == 5;
+        turn (rBankRight, 5, 1); g.service (t);
+        // (the hundred and seventy-third build) a dark step brushed (a click) is chosen and no more; turned up it comes in
+        // from nothing; turned down again it is out
+        const bool brushed = ! steps()[5].on && g.seqChosen (1) == 5;
+        for (int q = 0; q < 3; ++q) turn (rBankRight, 5, 1);
+        g.service (t);
+        const bool cameIn = steps()[5].on && steps()[5].vel > 0.0f && steps()[5].vel < 0.4f;
+        for (int q = 0; q < 40 && steps()[5].on; ++q) turn (rBankRight, 5, -1);
+        g.service (t);
+        const bool darkStays = brushed && cameIn && ! steps()[5].on;
+        if (! darkStays) std::printf ("    (brushed %d cameIn %d out %d)\n", (int) brushed, (int) cameIn, (int) ! steps()[5].on);
         press (rBankRight, 42, true); press (rBankRight, 45, true); press (rBankRight, 45, false); press (rBankRight, 42, false);
         g.service (t);
         const bool tie = steps()[2].on && std::abs (steps()[2].gate - 4.0f) < 1.0e-6f && ! steps()[3].on && ! steps()[5].on
@@ -7594,7 +7603,7 @@ static void gridTest (int& bad)
                                 (int) on, (int) notYet, (int) lit, (int) louder, (int) darkStays, (int) tie, (int) untied, (int) chosen, (int) page2, (int) sixteenth, (int) last, (int) back,
                                 (int) noteUp, (int) noteUp2, (int) octUp, (int) chromatic, (int) fxHeld, (int) fxCut, (int) r07, (int) moved, (int) out, (int) drum, (int) head, (int) stopped, (int) leftOut);
         check (all, "SEQ: the chosen lane's EF44 knob tapped, its bank's EN16 is its sixteen steps (the EF44 lit the page's colour): a tap lights a step as it is let go, in its note's colour (C red); "
-                    "a turn its velocity, a dark step turned only chosen; a step held and a later one pressed, a tie (the steps it covers white), a white step tapped chooses the tie's first, tapped twice undoes it; a lit step tapped is chosen, never deleted; two quick taps delete it, dark and not pulsing; "
+                    "a turn its velocity, a dark step brushed only chosen, turned up it comes in from nothing and turned down again it is out; a step held and a later one pressed, a tie (the steps it covers white), a white step tapped chooses the tie's first, tapped twice undoes it; a lit step tapped is chosen, never deleted; two quick taps delete it, dark and not pulsing; "
                     "the EF44 turned, the next sixteen (orange) and no further; TAPE STOP tapped, the chosen step's next note in the key (KEY A, natural minor: its second, then its third, yellow), no macro switched; "
                     "STUTTER, its octave up; KEY off, a semitone; held, TAPE STOP still the effect; NOTE REC armed on the lane: refused; another lane chosen, SEQ is its, tapped again the knobs; "
                     "KICK's steps yellow; running, the playhead a dim red over an empty step; both EN16s in SEQ, TAPE STOP for the side whose note was touched last (a drum's touched "
@@ -8965,7 +8974,7 @@ static void macroVelTest (int& bad)
     for (int q = 0; q < 60; ++q) ses.seqTurn (bk, 4, -0.02f);
     for (int q = 0; q < 25; ++q) ses.seqTurn (bk, 8, -0.02f);
     const int moved = ses.learnMoves();
-    const float s3 = ses.pattern (kick).steps[2].vel, s5 = ses.pattern (kick).steps[4].vel, s9 = ses.pattern (kick).steps[8].vel;
+    const float s3 = ses.pattern (kick).steps[2].vel, s5 = ses.pattern (kick).steps[4].on ? ses.pattern (kick).steps[4].vel : 0.0f, s9 = ses.pattern (kick).steps[8].vel;
     ses.learnKeep();
     const auto& kn = ses.knobs[0];
     auto tie = [&] (int step) { for (auto& c : kn.cfg) if (c.kind == MacroKnob::kStepVel && c.lane == "kick" && c.slot == step) return c.amount; return -9.0f; };
@@ -8990,7 +8999,85 @@ static void macroVelTest (int& bad)
     check (ses.pattern (kick).steps[12].vel == 1.0f && ses.knobs[0].cfg.size() == 3, "LEARN and DROP: the step's velocity is back and nothing more is tied");
     // a velocity turned with no LEARN is the pattern's own, down to nothing
     for (int q = 0; q < 60; ++q) ses.seqTurn (bk, 12, -0.02f);
-    check (ses.pattern (kick).steps[12].vel == 0.0f && ses.pattern (kick).steps[12].on && ses.knobs[0].cfg.size() == 3, "with no LEARN a step's velocity turns down to nothing (lit and silent), and ties nothing");
+    check (! ses.pattern (kick).steps[12].on && ses.knobs[0].cfg.size() == 3, "with no LEARN a step's velocity turns down to nothing, where the step is out, and ties nothing");
+    // (the hundred and seventy-third build) VELOCITY IS THE STEP
+    {
+        // a step with a note of its own, put out: it keeps the note, the gate and the velocity; lit again, they are back
+        Pattern q = ses.pattern (kick);
+        q.steps[6].on = true; q.steps[6].note = 7; q.steps[6].octave = 4; q.steps[6].gate = 0.5f; q.steps[6].vel = 0.6f;
+        ses.setPattern (kick, q);
+        ses.seqTap (bk, 6, true);
+        const auto out = ses.pattern (kick).steps[6];
+        const auto file = Session::testPatternFrom (Session::testPatternVar (ses.pattern (kick)), 3).steps[6];
+        ses.seqTap (bk, 6, false);
+        const auto in = ses.pattern (kick).steps[6];
+        check (! out.on && out.note == 7 && out.octave == 4 && out.gate == 0.5f && std::abs (out.vel - 0.6f) < 1.0e-6f && in.on && in.note == 7 && in.octave == 4 && in.gate == 0.5f && std::abs (in.vel - 0.6f) < 1.0e-6f,
+               "a step put out keeps its note, octave, gate and velocity, and lit again it is as it was");
+        check (! file.on && file.note == 7 && file.octave == 4 && file.gate == 0.5f && std::abs (file.vel - 0.6f) < 1.0e-6f, "and the file keeps a step at rest with what it holds");
+        // a dark step: a brush of its knob leaves it; turned up, it comes in from nothing with its note; turned down, out
+        ses.seqTap (bk, 6, true);
+        ses.seqTurn (bk, 6, 0.02f); ses.seqTurn (bk, 6, 0.02f);
+        const bool brushed = ! ses.pattern (kick).steps[6].on;
+        for (int n = 0; n < 12; ++n) ses.seqTurn (bk, 6, 0.02f);
+        const auto up = ses.pattern (kick).steps[6];
+        for (int n = 0; n < 40; ++n) ses.seqTurn (bk, 6, -0.02f);
+        check (brushed && up.on && up.note == 7 && up.vel > 0.05f && up.vel < 0.35f && ! ses.pattern (kick).steps[6].on,
+               "a dark step's knob brushed leaves it dark; turned up it comes in from nothing (at " + juce::String (juce::roundToInt (up.vel * 100.0f)) + ") with the note it holds; turned down to nothing it is out");
+        // LEARN: a dark step turned up is tied, and is dark again; the knob brings it in
+        const size_t had = ses.knobs[0].cfg.size();
+        ses.turnSnapKnob (0, 0.0f);
+        ses.learnBegin (0);
+        for (int n = 0; n < 34; ++n) ses.seqTurn (bk, 6, 0.02f);
+        const float shown = ses.pattern (kick).steps[6].vel;
+        ses.learnKeep();
+        const auto full2 = bar (1.0f), half2 = bar (0.5f), none2 = bar (0.0f);
+        check (ses.knobs[0].cfg.size() == had + 1 && ! ses.pattern (kick).steps[6].on && std::abs (tie (6) - shown) < 0.002f
+               && std::abs (full2[6] - shown) < 0.02f && std::abs (half2[6] - 0.5f * shown) < 0.02f && none2[6] == 0.0f,
+               "LEARN: a dark step turned up is tied by how far, and is dark again; the knob brings it in from nothing (full " + says (full2) + "; half " + says (half2) + "; home " + says (none2) + ")");
+        ses.tieDrop ({ 3, ses.moduleIndex(), 0 }, (int) ses.knobs[0].links.size() + (int) had);
+        // and a stack knob on its way to a snapshot whose N is lit: every step's velocity that far of the way
+        {
+            Pattern a; a.length = 16; Pattern b2; b2.length = 16;
+            for (int i : { 0, 4, 8, 12 }) { a.steps[(size_t) i].on = true; a.steps[(size_t) i].vel = 1.0f; }
+            for (int i : { 0, 2, 4, 10 }) { b2.steps[(size_t) i].on = true; b2.steps[(size_t) i].vel = i == 0 ? 0.5f : 0.8f; b2.steps[(size_t) i].note = i == 2 ? 5 : 0; }
+            for (int n = 0; n < 4; ++n) ses.turnSnapKnob (n, 0.0f);
+            ses.setPattern (kick, b2); const auto sb = ses.take();
+            ses.setPattern (kick, a);
+            ses.knobClear (6);
+            ses.stackAdd (6, sb); ses.stackLanes (6, 0, Session::kAllLanes | Session::kNotesKey);
+            ses.turnSnapKnob (6, 0.0f);
+            ses.turnSnapKnob (6, 0.5f);
+            const Pattern mid = ses.pattern (kick);
+            auto v = [] (const Pattern& p2, int i) { return p2.steps[(size_t) i].on ? p2.steps[(size_t) i].vel : 0.0f; };
+            const bool half3 = std::abs (v (mid, 0) - 0.75f) < 0.02f && std::abs (v (mid, 2) - 0.4f) < 0.02f && mid.steps[2].note == 5 && std::abs (v (mid, 4) - 0.9f) < 0.02f
+                               && std::abs (v (mid, 8) - 0.5f) < 0.02f && std::abs (v (mid, 10) - 0.4f) < 0.02f && std::abs (v (mid, 12) - 0.5f) < 0.02f;
+            ses.turnSnapKnob (6, 1.0f);
+            const Pattern top = ses.pattern (kick);
+            const bool there = std::abs (v (top, 0) - 0.5f) < 1.0e-4f && std::abs (v (top, 2) - 0.8f) < 1.0e-4f && v (top, 8) == 0.0f && v (top, 12) == 0.0f && std::abs (v (top, 10) - 0.8f) < 1.0e-4f;
+            ses.turnSnapKnob (6, 0.5f);
+            const Pattern back = ses.pattern (kick);
+            const bool half4 = std::abs (v (back, 0) - 0.75f) < 0.02f && std::abs (v (back, 2) - 0.4f) < 0.02f && std::abs (v (back, 8) - 0.5f) < 0.02f && std::abs (v (back, 12) - 0.5f) < 0.02f;
+            ses.turnSnapKnob (6, 0.0f);
+            const Pattern home = ses.pattern (kick);
+            const bool homeAgain = std::abs (v (home, 0) - 1.0f) < 1.0e-4f && v (home, 2) == 0.0f && std::abs (v (home, 8) - 1.0f) < 1.0e-4f && v (home, 10) == 0.0f;
+            check (half3 && there && half4 && homeAgain,
+                   juce::String ("a stack knob, its snapshot's N lit: half way, every step's velocity is half way (one both have, one coming in with the snapshot's note, one going out) (") + (half3 ? "yes" : "NO")
+                   + "); on its place, the snapshot's steps (" + (there ? "yes" : "NO") + "); turned back half way, half way again (" + (half4 ? "yes" : "NO") + "); at the bottom, the steps it left (" + (homeAgain ? "yes" : "NO") + ")");
+            // N out: the steps are left alone
+            ses.setPattern (kick, a);
+            ses.knobClear (6);
+            ses.stackAdd (6, sb, Session::kAllLanes);
+            ses.turnSnapKnob (6, 0.0f); ses.turnSnapKnob (6, 0.5f); ses.turnSnapKnob (6, 1.0f);
+            check (identicalPattern (ses.pattern (kick), a), "with its N out, the knob turned to the snapshot leaves the steps as they are");
+            ses.knobClear (6);
+            ses.setPattern (kick, p);
+        }
+        // the pattern the rest of this check goes on from
+        Pattern q2 = ses.pattern (kick);
+        for (int i = 0; i < 16; ++i) { q2.steps[(size_t) i] = p.steps[(size_t) i]; }
+        q2.steps[12].on = false;
+        ses.setPattern (kick, q2);
+    }
     // kept and read back
     const auto v = ses.knobVar (ses.knobs[0]);
     const auto again = ses.knobFrom (v);
@@ -9001,7 +9088,7 @@ static void macroVelTest (int& bad)
     ses.turnSnapKnob (0, 1.0f);
     ses.pressSnapKnob (0);
     const Pattern& landed = ses.pattern (kick);
-    check (std::abs (landed.steps[2].vel - s3) < 0.002f && landed.steps[4].vel == 0.0f && std::abs (landed.steps[8].vel - s9) < 0.002f && e.target (cx::kSnap) == 0.0f,
+    check (std::abs (landed.steps[2].vel - s3) < 0.002f && ! landed.steps[4].on && std::abs (landed.steps[8].vel - s9) < 0.002f && e.target (cx::kSnap) == 0.0f,
            "the knob pressed at full: the steps' velocities are the pattern's own, where it had them, and the knob is home");
     // GROOVE's knobs are taught as any knob; FEEL, a choice, is not
     {
@@ -15092,15 +15179,26 @@ static int uiTest()
     dragBy (stepKey (9), 0.0f, -30.0f);
     check (ses.pattern (7).steps[9].vel > 0.95f, "a step dragged up gets louder");
     draw();
+    // (the hundred and seventy-third build) a step put out is at rest: it keeps what it held, and lit again it is as it was
+    // (it forgot it all, before). A step never lit starts as a new one does.
+    const auto held7 = ses.pattern (7).steps[6];
     click (stepKey (6)); click (stepKey (6));     // step 7 held D#3 and a legato gate: put it out
     {
         const auto st = ses.pattern (7).steps[6];
-        check (! st.on && st.note == 0 && st.octave == 3 && st.ratchet == 1 && std::abs (st.gate - 1.0f) < 0.001f && std::abs (st.vel - 0.75f) < 0.001f,
-               "a step put out forgets its note, gate, velocity and ratchet");
+        click (stepKey (6));
+        const auto again = ses.pattern (7).steps[6];
+        check (held7.on && ! st.on && st.note == held7.note && st.octave == held7.octave && st.ratchet == held7.ratchet && st.gate == held7.gate && st.vel == held7.vel
+               && again.on && again.note == held7.note && again.octave == held7.octave && again.gate == held7.gate && again.vel == held7.vel,
+               "a step put out keeps its note, gate, velocity and ratchet, and lit again it is as it was");
     }
-    click (stepKey (6));
-    check (ses.pattern (7).steps[6].on && std::abs (ses.pattern (7).steps[6].vel - 0.75f) < 0.001f && std::abs (ses.pattern (7).steps[6].gate - 1.0f) < 0.001f,
-           "a new step starts at velocity 75 and a whole step of gate");
+    {
+        int fresh = -1;
+        for (int i = 15; i >= 0 && fresh < 0; --i) if (const auto& st = ses.pattern (7).steps[(size_t) i]; ! st.on && ! restHolds (st) && st.octave == lanes()[7].octave) fresh = i;
+        if (fresh >= 0) click (stepKey (fresh));
+        check (fresh >= 0 && ses.pattern (7).steps[(size_t) fresh].on && std::abs (ses.pattern (7).steps[(size_t) fresh].vel - 0.75f) < 0.001f && std::abs (ses.pattern (7).steps[(size_t) fresh].gate - 1.0f) < 0.001f,
+               "a new step starts at velocity 75 and a whole step of gate");
+        if (fresh >= 0) { click (stepKey (fresh)); click (stepKey (fresh)); Pattern q = ses.pattern (7); clearStep (q.steps[(size_t) fresh], lanes()[7].octave); clearStep (q.steps[6], lanes()[7].octave); q.steps[6].on = true; ses.setPattern (7, q); }
+    }
     {
         // KEY and the steps: a step newly lit is the key's own note, and a step says the note that sounds
         const Pattern was = ses.pattern (7);
@@ -20733,10 +20831,12 @@ static int midiTest()
             in (13, e16::kStepCc, 38); ticks (1);                               // on to the tenth: the knobs are told what that step holds
             juce::Thread::sleep (170); ticks (7);                               // (once the hand has been off them a moment)
             const bool toldNext = ses.selStep == 9 && ccOut (13, e16::kStepCc + 1) == (int) std::lround ((0.5f - 0.15f) / 0.85f * 127.0f) && ccOut (13, e16::kStepCc + 4) == (4 * 128 + 64) / 12;
+            // (the hundred and seventy-third build: put out, it keeps what it held; lit again, it is as it was)
+            const auto was9 = ses.pattern (ln).steps[9];
             press (13, e16::kStepKey); ticks (1);
-            const bool out1 = ! ses.pattern (ln).steps[9].on && ses.pattern (ln).steps[9].note == 0;
+            const bool out1 = ! ses.pattern (ln).steps[9].on && ses.pattern (ln).steps[9].note == was9.note && ses.pattern (ln).steps[9].vel == was9.vel;
             press (13, e16::kStepKey); ticks (1);
-            const bool on1 = ses.pattern (ln).steps[9].on && std::abs (ses.pattern (ln).steps[9].vel - 0.75f) < 1.0e-6f;
+            const bool on1 = ses.pattern (ln).steps[9].on && ses.pattern (ln).steps[9].vel == was9.vel && ses.pattern (ln).steps[9].note == was9.note && ses.pattern (ln).steps[9].gate == was9.gate;
             press (13, e16::kNudgeKey + 1); ticks (1);
             const bool nudged = ses.pattern (ln).steps[10].on && ! ses.pattern (ln).steps[9].on;
             press (13, e16::kNudgeKey); ticks (1);
@@ -23112,7 +23212,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 172)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 173)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

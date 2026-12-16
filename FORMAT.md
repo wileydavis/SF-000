@@ -144,7 +144,11 @@ played. A build from before reads `k` 5 as a tie it cannot place, and keeps it.
   "profile": { "v": 1, ... },                 what it sounded like (below); absent if nothing was playing
   "values":  { "kick.tune": 0.4583, "lead.i1.c2": 0.55, ... },
   "patterns": [ { "len": 16, "steps": [ [step, velocity, gate, ratchet, note, octave], ... ],
-                  "locks": [ [step, control, difference], ... ], "locked": [step, ...] } per lane ],
+                  "locks": [ [step, control, difference], ... ], "locked": [step, ...],
+                  "rest"?: [ [step, velocity, gate, ratchet, note, octave], ... ] } per lane ],
+                                              rest (the hundred and seventy-third build): dark steps that hold something (a step
+                                              put out keeps its note and the rest); absent where there are none; a build
+                                              from before does not read it and has those steps empty
   "inserts":  [ [ "DELAY", "RADIO", "NONE" ] per lane ],          by name: DELAY, REVERB, CONVOLUTION, GALAXY, DISTORTION, COMPRESSOR, RADIO, DEREZ, ENSEMBLE, TAPE, CLIP (the hundred and sixth build on; before it no GALAXY, and WEAVE and FILTER), RESONATOR (108th), PHASER (109th), SHIFT (110th). A name a build does not know is an empty slot there
   "gen":      [ armed generator per lane, -1 none ],
   "song"?:    { "name", "key", "made" },     a chip taken in from a song file (below): the song, its part, what made it (absent: not)

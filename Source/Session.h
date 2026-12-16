@@ -593,6 +593,9 @@ public:
     void cfgLaws();
     // a CONFIG tie: where it reaches now (false: nothing here it can reach, it waits), and what it is called on the screen
     bool cfgTarget (const MacroKnob::CfgLink&, Engine::Target&) const;
+    void sweepNotes (const Snapshot&, const Scope&, float f);        // (the hundred and seventy-third build: a stack knob's way, in the steps' velocities)
+    static constexpr float kSeqWake = 0.08f;                         // (how far a dark step's knob is turned up before it comes in)
+    int seqWakeLane = -1, seqWakeStep = -1; float seqWakeSum = 0.0f; juce::uint32 seqWakeAt = 0;
     float stepVelPush (int lane, int step) const;           // (the hundred and seventieth build) what the macro knobs add to a step's velocity now
     float stepVelPlayed (int lane, int step) const;         // ... and the velocity it is played at (0: silent, or dark)
     juce::String cfgName (const MacroKnob::CfgLink&) const;
@@ -843,6 +846,8 @@ public:
     // them; or, if notes were coming in from outside, those as steps (over its own steps where
     // both were sounding, alone if its own sequencer was muted).
     static Pattern played (const Snapshot&, int lane);
+    static juce::var testPatternVar (const Pattern&);                // (a pattern as a file has it, and read again: for the checks)
+    static Pattern testPatternFrom (const juce::var&, int octave);
     // The notes from outside, taken from the engine and kept for the last bars. What a lane was
     // being played over the bars before now, as steps: as many bars as the part takes to come
     // round (one, two, four or eight), or the last eight if it does not. False: nothing came.
