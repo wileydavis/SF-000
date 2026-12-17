@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://strangefrequencies.fm/sf000/schemas/catalog.schema.json",
+  "title": "SF-000 parameter catalog (sf000.catalog, version 1)",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "lanes",
+    "modulePositions",
+    "parameters",
+    "fingerprint"
+  ],
+  "properties": {
+    "format": {
+      "const": "sf000.catalog"
+    },
+    "version": {
+      "const": 1
+    },
+    "producer": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "build": {
+          "type": "integer"
+        },
+        "commit": {
+          "type": "string"
+        }
+      }
+    },
+    "fingerprint": {
+      "type": "string"
+    },
+    "lanes": {
+      "type": "array",
+      "minItems": 11,
+      "maxItems": 11,
+      "items": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "number",
+          "model",
+          "binding"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 11
+          },
+          "pitched": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "playsNotes": {
+            "type": "boolean"
+          },
+          "inserts": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "binding": {
+            "type": "string"
+          },
+          "patternLength": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "modulePositions": {
+      "type": "array",
+      "minItems": 16,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "required": [
+          "position",
+          "kind"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "kind": {
+            "enum": [
+              "macro",
+              "stack",
+              "none"
+            ]
+          },
+          "fader": {
+            "type": "integer"
+          },
+          "stack": {
+            "type": "integer"
+          },
+          "bankSlots": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "scope": {
+      "type": "object"
+    },
+    "stepVelocity": {
+      "type": "object"
+    },
+    "limits": {
+      "type": "object"
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "domain",
+          "owner",
+          "native",
+          "kind",
+          "binding",
+          "available",
+          "can",
+          "persistence",
+          "timing"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(ctl|cfg):"
+          },
+          "domain": {
+            "enum": [
+              "panel.model",
+              "panel.lane",
+              "send",
+              "eq",
+              "insert",
+              "generator",
+              "mixer",
+              "pocket",
+              "groove",
+              "fill",
+              "return",
+              "bus",
+              "master",
+              "transport",
+              "moduleMotion",
+              "moduleKnob",
+              "config"
+            ]
+          },
+          "owner": {
+            "type": "object"
+          },
+          "native": {
+            "type": "object"
+          },
+          "label": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "knob",
+              "bipolar",
+              "list",
+              "toggle",
+              "hold"
+            ]
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "base": {
+            "type": "number"
+          },
+          "motion": {
+            "type": "number"
+          },
+          "macro": {
+            "type": "number"
+          },
+          "binding": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "type": "string"
+          },
+          "can": {
+            "type": "object",
+            "required": [
+              "write",
+              "macroLearn",
+              "stackMorph"
+            ],
+            "properties": {
+              "write": {
+                "type": "boolean"
+              },
+              "macroLearn": {
+                "type": "boolean"
+              },
+              "stackMorph": {
+                "type": "boolean"
+              }
+            }
+          },
+          "notLearnableReason": {
+            "type": "string"
+          },
+          "alsoOnPanel": {
+            "type": "boolean"
+          },
+          "persistence": {
+            "enum": [
+              "snapshot",
+              "module",
+              "session"
+            ]
+          },
+          "timing": {
+            "enum": [
+              "continuous",
+              "continuous.glides",
+              "stepped",
+              "structural"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

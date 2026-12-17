@@ -2781,12 +2781,39 @@ Open SETUP to see what is connected. Nothing needs choosing.
   next is the way back. On the snapshot knobs it opens the library; in the library it is the
   way back. On CONFIG's pages knobs 14 and 15 pressed are the page before and the next.
 
+### Tools outside the instrument (hundred and seventy-fifth build)
+
+The instrument is meant to stay as it is while other tools are made to work with its library: a tool to build
+macros and modules, another to lay out arrangements, whatever comes. A tool does not read or write `session.json`.
+What it has instead is described in `docs/authoring/`, in plain technical English for whoever writes one:
+
+- **The bridge** (`PROTOCOL.md`): while the instrument runs, a tool on this computer opens a **draft** (a copy of a
+  snapshot and a module, in the second rig), hears it, turns it, teaches it macros by the instrument's own LEARN, and
+  saves what comes of it into the library, whole or not at all. The set that is playing is not touched.
+- **The exchange file** (`EXCHANGE.md`): things of the library out as one `.sf000.zip` and in again, with every
+  snapshot and audio file they need.
+- **The catalog** (`CATALOG.md`): everything there is to turn, by a name a tool uses, with what each may do.
+- **The command line** (`CLI.md`): `SF-000 --authoring list | export | validate | import | catalog`, for a library
+  that is not open.
+
+**OPEN TOOLS** (SET UP, at the right of the CUE row) opens the reference tool in the browser: a small page, served by
+the instrument itself, that does all of the above with a mouse. `docs/authoring/QUICKSTART.md` walks through it.
+While a draft is open the second rig is the draft's, and a snapshot's CUE is its clip; SET UP's CUE line says so.
+A device with one pair of outputs has no cue outputs: the page's "Main outputs 1/2" puts the draft on the main pair,
+added to the set, until the draft is closed.
+
+`authoring/` holds the page, the SDKs (JavaScript and Python, a file each, nothing to install), examples and example
+files; `schemas/` the formats. A tool of your own is a folder in `authoring/tools/` of the instrument's data folder.
+
 ## Checks
 
 ```
 ./build.sh test                                   # build, then the offline audio and timing checks
 SF000_TEST_NEW=1 build/.../SF-000 --test          # only one of the newest blocks, for when that is what is being worked on: 1 POCKETS and the convolution's BANDS, b BANDS alone, m MOTION on the snapshot knobs, a the arrangement, q the lane EQ, c the pocket as the kick's own curve, p a sample's slices, loop, starts and RESAMPLE, w stereo samples, LOOP and PERC's SAMPLE, n GAIN and a recall's notes at the end of its glide, x slice and warp markers by hand, e the pitch wheel, r the Airwindows effects, y the controls on a sounding note, u the same engine on any lane, i a lone step in a short sequence and LEVEL's lowest end, o the mix and what PLAIN says, d the parameter contract (every parameter of every lane's instrument: seven minutes), j KICK FORGE's controls in CONFIG (GROUND LENGTH, LOW PRESERVE and the ninety-ninth build's sixteen), P SAMPLE, the engine every lane has (twelve checks: transparency, folding, clicks, timing, STRETCH, WARP, GRAIN, LOOP, REVERSE, its cost, every lane), Y SYNTH and KICK FORGE on every lane (TABLE SAMPLE, RECORDING, SCAN, STEPS, the wave envelope, BASIC's pure waves, patches, the transport stopped, the Forge off KICK being the kick's, the cost), f KICK FORGE (it prints the kick's loudness at eleven places on CHARACTER; SF000_FORGE_DEBUG=1 also writes each as /tmp/forge-cN.wav)
 build/.../SF-000 --test --wav out.wav             # the same, keeping 16 bars of the full rig
+build/.../SF-000 --bridgetest                     # a tool's whole work through the bridge, with a real second rig and a device made up (tests/authoring/README.md)
+build/.../SF-000 --bridgeserve 600 --library dir  # the bridge with no audio hardware, to try a tool or the reference page against (docs/authoring/CLI.md)
+build/.../SF-000 --authoring fixtures authoring/fixtures   # the example exchange files made again, each checked against two libraries
 build/.../SF-000 --sampleprint out.raw            # SAMPLE alone in nine settings, as raw floats: two builds that write the same file play the same
 build/.../SF-000 --synthprint out.raw             # SYNTH in six settings and KICK FORGE off KICK in two, as raw floats: the same
 ./build.sh perf                                   # the engine's share of real time and what the screen costs, on this machine

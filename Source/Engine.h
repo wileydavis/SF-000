@@ -502,6 +502,13 @@ public:
     int cueRigWanted() const                    { return cueRigSerial.load(); }
     bool cueRigHeard() const                    { return cueRigOn.load(); }      // the wanted cue's sound is in the headphones now
     int cueRigGaps() const                      { return cueRigMissed.load(); }  // buffers it was wanted for and not there, since the audio started
+    // (the hundred and seventy-sixth build) AUDITION ON THE MAIN PAIR: the cue (the second rig's sound) added to outputs 1 and
+    // 2 as it is, both its sides, for a device with one pair of outputs and no wish for PHONES' split. A way of listening,
+    // asked for by whoever is listening and theirs to let go: nothing kept says it, and no knob of the mix is moved for it.
+    // The set goes on under it. With PHONES lit the split has the cue already, and this adds nothing.
+    void setAuditionMain (bool on)              { auditionMain = on; }
+    bool auditionOnMain() const                 { return auditionMain.load(); }
+    void auditionMix (float* left, float* right, int n);       // this buffer's outputs 1 and 2, in place (the device callback; tests)
     // ---- a rig led by another's clock (the second rig itself): the song position its next buffer starts at and
     // ends at, and the tempo. Called by whoever renders it, before each render, on that thread. Off: its own clock.
     void ledBy (double from, double end, double bpm) { ledFrom = from; ledEnd = end; ledBpm = bpm; ledOn = true; }
@@ -1355,6 +1362,8 @@ private:
     juce::AudioBuffer<float> cueBuf;
     std::atomic<bool> cueOuts { false }, phonesOn { false };
     float splitGain = 0.0f;                     // audio thread: how far the split is in
+    std::atomic<bool> auditionMain { false };
+    float auditionGain = 0.0f;                  // audio thread: how far the cue is into the main pair
     juce::SpinLock cueLock;
     void renderCue (int n, bool run, double ppq0, double beats);
     std::atomic<CueShared*> cueFeed { nullptr };

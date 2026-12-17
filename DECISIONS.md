@@ -8052,8 +8052,144 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      (LANE 3 CLOSED HAT). R, B, K, N and M are where they were.
      - *Mine*: the tips of all four kinds of key name the lane, not the row's alone.
 
+## Tools outside the instrument (Dec 17): the hundred and seventy-fifth build
+
+870. Wiley's handoff, Dec 16 ("SF-000 Local Authoring Platform": "Take a look, evaluate recommendations, and make a plan to
+     implement. then after a brief discussion with me, build it."), and what he said of the plan, Dec 17: "I'm less interested
+     in forcing local only. I just want to make sure that any outside tools that get built can work with and manipulate local
+     libraries not online ones", "No need for multiple clients at once. I'd like to be able to use lots of different tools
+     but not all at the same time", "keep working through the sequence to completion", and of what it is for: "The overall
+     goal here is simply to decouple the instrument from other tools that can be used to work with the snapshot library ...
+     that way the instrument hi can stabilize while all sorts of ways of working with a growing snapshot library and macro
+     design can be develop independently without changing sf-000 itself." Built in five parts and pushed as one build, he
+     being on the road and no part of it his to try before the next (870 to 874: the files; 875 to 879: the draft and its
+     rig, the bridge, the reference page, the SDKs and what is handed over).
+     - **The exchange file** (`sf000.exchange` 1; Exchange.cpp, docs/authoring/EXCHANGE.md, schemas/exchange.schema.json):
+       an envelope round the session file's own payloads, with every snapshot, definition and audio file its things need.
+       `.sf000.json`, or `.sf000.zip` with the audio at the places a library keeps it. Roots: a snapshot, a macro or stack
+       knob kept, a palette, a module (the one in the chassis as it stands), an arrangement (the one on the page as it
+       stands), a performance.
+     - **In whole or not at all**: the file is planned against the library first (what is new, here already, a copy,
+       refused, and why, by a code a tool can read); anything refused, and nothing is changed. A snapshot is the same
+       snapshot by its uid and never changed under it; a module, a knob, a palette, an arrangement by its id, replaced only
+       by one that names the revision it replaces. The module in the chassis and the arrangement on the page are not
+       replaced by a file: an import does not change what is playing.
+     - *Mine*: no gate on ONLINE (his first answer). The exchange reads and writes the library on the disk and nothing else.
+     - *Mine*: a thing with no revision written on it is at its first, and is written out so.
+     - *Mine*: the five snapshots a new module's first stack knob comes with are carried with the module like any others.
+       Into another library they arrive as that library's own second copies (their uids are the first library's).
+871. Three things a file must not lose, from the handoff's review of the session file, each lost before this build and each
+     now kept through open, save and export (exchangeTest): what a tool wrote on the wrapper of a module, a kept knob or a
+     kept arrangement (and its `rev`); what it wrote on a BREAK; a dark step that holds nothing but another octave than a
+     new step's (`rest` kept only steps with a note). And a library's first arrangement is kept by its id once it has
+     parts, so a tool can name it.
+872. **The catalog** (`sf000.catalog` 1; Authoring.cpp, docs/authoring/CATALOG.md): every control of the engine's table and
+     every CONFIG value there is now, each with an id a tool uses (`ctl:`, `cfg:`, `step:`), whose it is, what it is
+     called now, its kind and choices, where it stands, and what it may do (set, taught to a macro, moved by a stack),
+     with the reason where it may not. Made from the table and the CONFIG pages themselves, so it cannot say other than
+     the instrument does.
+     - *Mine*: a lane's eight sound places keep their control ids from model to model (README: a place keeps its id), so
+       an id alone does not say what a knob is. Each entry has a `binding` (the lane's model, an insert's effect, SPACE's
+       model); a command that names a binding other than what is there is refused (TARGET_CONTEXT_CHANGED) and moves
+       nothing. A counter was asked for; what is there is said by name instead, which needs nothing kept.
+     - *Mine*: no units invented. A value is the knob's travel from 0 to 1 and the instrument's own text for it.
+873. **What a tool may ask of a rig** (Session::authoringDo): setParameter, setStepVelocity, setPattern, setFader,
+     setStackKnob, learnBegin / learnCapture / learnCancel, activateMacroSlot, setMacro, setMacroTie, removeMacroTie,
+     clearMacro, setStackStops (by lane name, with N and M said outright), capture, recall, export, and the readings
+     (getCatalog, getParameter, getPattern, getMacro, getModule, getSnapshots). Each is done by the function a hand on
+     the panel reaches (userSet, setupByHand, LEARN's own, the bank's, the stack's), so a macro taught by a tool is the
+     macro the panel would have made. Refused whole, with a code, or done.
+     - A step's velocity said outright (`stepVelSet`): at or over what is heard a dark step is brought in with the note it
+       holds, with none of the panel knob's letting a touch in passing go; under it, at rest, as a knob turned all the way
+       down. The first step is 0.
+     - While a macro is being taught, an edit it cannot learn is refused (NOT_LEARNABLE) unless the tool says it is meant
+       for the sound underneath: what is kept is what was heard.
+     - *Mine*: `capture` puts the four faders down for the taking and back. A snapshot taken on the panel holds what is
+       heard, a fader's push with it; recalled under the same macro the push would be there twice (the handoff: "Do not
+       capture the raised audition fader into a HOME snapshot and then apply the same macro again on reload").
+     - *Mine*, found by these checks: `stepVelPlayed` read a step out of a pattern that had already gone (a reference kept
+       into a copy). It gave the right answer by chance. It reads a copy.
+874. **The command line** (`SF-000 --authoring catalog | list | validate | export | import | bridge`;
+     docs/authoring/CLI.md): one JSON document out, and how it went in how it ends (0 done, 1 not a command, 2 not sound, 3
+     the library is open in a running SF-000, 4 a file could not be read or written). The four that read do not write: the
+     library as last saved, in a rig with no file of its own. `import` is the one that writes, and a library has one
+     writer: the instrument holds a lock on its library while it is open, and an import into it is turned away (ask the
+     running instrument, through its bridge: 876).
+875. **A draft, and the rig it is heard on** (CueRig.h, Bridge.h: Authoring). A draft is a copy of one snapshot and one
+     module, worked on in the second rig, the cue's own (a process to itself with its own engine: the handoff, "This is the
+     right isolation foundation"). It is given what it needs to begin (the rig as it stands, the draft's module, the
+     snapshots that module and the source name: Session::draftState), its module is put in its chassis with every knob at
+     rest, and its source is recalled whole: what is heard is the snapshot. Then it is asked things one at a time
+     (873's operations) and answers each when it is done, with the value read back.
+     - **Nothing of the set is touched**, and the set's audio never waits: the second rig's sound comes through the
+       shared memory a cue's does, and a buffer of it that is late is silence.
+     - **The draft is the instrument's to keep, not the rig's.** What it began from and everything asked of it since is
+       held here (and written to the disk within two seconds of a change). The rig gone (killed, the rate changed, switched
+       off in SET UP), the draft is `suspended` and says why; the rig back, it is given the draft again from the start and
+       every change after, and is `ready`. The instrument quit, the draft is listed to be recovered. Nothing starts
+       sounding by itself.
+       *Mine*: a list of what was asked, played again, where the handoff proposed a write-ahead log and replayed events
+       (his second answer: one tool at a time).
+     - **Whose the rig is, is said**: while a draft has it, a snapshot's CUE is its clip, and SET UP's line says so. A draft
+       never falls back to a clip: with no rig it answers AUDIO_UNAVAILABLE (the handoff: "An old clip would hide edits").
+     - **LEARN is the instrument's own**, with the whole rig kept first: begin (the fader at full), show, capture (the ties,
+       the sound underneath put back, the fader still at full), sweep; cancel puts back everything, not only what LEARN
+       itself would. A batch of operations outside LEARN is all or none, by the same keeping.
+     - **Heard where it is asked to be heard**: on the cue outputs where the interface has them; or, asked for by name, on
+       outputs 1 and 2 with the set (Engine::setAuditionMain: the cue added to the main pair, nothing of the mix moved
+       for it, let go when the draft closes or its owner goes quiet for twenty seconds). Never chosen for the listener:
+       playing with nowhere to go, it says it is not audible and why.
+     - *Mine*, found by the checks: a state given to a rig that has been played was read with what its macro knobs were
+       adding taken off the sound underneath (applySnapshot's rule for a recall, right there and wrong here). A rig given a
+       state lets go of what its knobs were adding first.
+876. **The bridge** (Bridge.cpp, docs/authoring/PROTOCOL.md): an HTTP service on 127.0.0.1 alone (47800, or the next free),
+     started with the instrument (SF000_NO_BRIDGE=1: not). Nothing is done for a caller it has not let in: a page by a
+     secret made for it, good once and for a minute, put after the # of its address; a program of this user's by a secret
+     in a file only this user can read (`authoring/bridge.json` in the instrument's own folder). Each gets a token for
+     this run. The host asked for must be this service by its own address and a page that asks one of its own pages
+     (another site, `Origin: null`, another name for this computer: 403). No CORS, no cookies, pages that load nothing
+     from elsewhere and cannot be framed. It has no command for the disk, a shell or ONLINE.
+     - What it says: the library's list, export, plan and import; drafts (open, read, command, audition, snapshots, save,
+       export, close, take over); the catalog of the set and of a draft; what a save or an import came to, by its id; and
+       events, a line each.
+     - **A save** is the draft's rig making an exchange file and the library taking it as it takes any (870): whole or not
+       at all, and never into what is loaded. Asked twice by one id, it is done once.
+     - *Mine*: events are lines over a request left open, and a slider's values are one request each on a connection kept
+       open, where the handoff proposed a WebSocket. A program with nothing but a standard library reads lines; a page
+       sends its token in a header, which a WebSocket cannot; and there is a third of the code to get wrong. Measured
+       here at 6 ms for a value there and back.
+     - *Mine*: no replay of events. A listener reads the state again when it connects and when it is told it fell behind.
+     - *Mine*: a page keeps its token for the tab (sessionStorage), so a reload is still let in; it is gone with the tab.
+     - *Mine*: one writer by a lease given with the draft; another caller may take a draft whose owner has said nothing
+       for ten seconds, and the old lease is then refused.
+877. **The reference page** (authoring/web, built into the instrument and served by it; SET UP, the CUE row, OPEN TOOLS):
+     choose a snapshot, open a draft, hear it, turn its knobs and CONFIG and drag its steps, teach a macro and capture it,
+     sweep it, change its ties, fill a stack knob by lane name with N and M, save the sound and the module, export, close
+     or keep. Some four hundred lines over the SDK, there to be read. It is not the creator tool.
+878. **For whoever makes a tool** (authoring/, docs/authoring/, schemas/): the SDK for a page or Node (one file, nothing to
+     install, with its types) and for Python (one file, the standard library: a file built by name with the instrument
+     shut, checked and packed; and a caller of the bridge); four examples; six files to try things on and six wrong on
+     purpose, made by the instrument itself with what it says of each; the schemas; and the documents (QUICKSTART,
+     INTEGRATION, PROTOCOL, CATALOG, EXCHANGE, CLI, RESULTS) in plain technical English, not in this file's voice: they
+     are for a reader who has never seen the instrument.
+     - A tool is a folder put in `authoring/tools/<id>/` with a manifest, served beside the reference page.
+     - `SF-000 --bridgeserve SECONDS`: the bridge with no audio hardware, to try a tool against.
+879. **Left out, and said to be** (capabilities; RESULTS.md): a controller turning a draft's knobs (they play the set, as
+     they did), audio rendered in the background, anything beyond this computer, more than one draft or writer, audio
+     given to a draft that the library has not got, an arrangement worked on as a draft (it goes in and out as a file),
+     and MOTION's curves drawn from outside (their amounts and rates are CONFIG values and are reached).
+
 ## Not verified
 
+- **Tools outside the instrument (870 to 879)** are checked on Linux, with no audio hardware: as rules (exchangeTest,
+  authoringTest); through the door (--bridgetest: forty-six checks with a real second rig and a device made up, the
+  draft's sound measured to change with an edit and with a macro's sweep, the set measured not to); the reference page
+  in a real Chrome under its own security policy (tests/authoring/page_test.py); both SDKs' examples against the
+  bridge; the files the Python SDK builds taken in by the instrument. **Nothing of it has run on the Mac, and nothing
+  has been heard.** Not tried at all: Safari and Firefox; the cue outputs of the Babyface and the main pair of AirPods
+  as real devices; a change of rate, a device unplugged, sleep and wake with a draft open; OPEN TOOLS pressed in SET UP
+  (the key is drawn and wired; no check presses it, since it opens a browser). docs/authoring/RESULTS.md has the
+  figures and each of the handoff's tests with how far it was taken.
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,
   names, faders, M; the EN16s' key and arrows; SEQ's taps, drags, held and tied notes; an insert's own settings worked
   where they stand, and its list; the bar and MASTER's row), on the 3D stage's outline, and on the Grid's presses. **Not

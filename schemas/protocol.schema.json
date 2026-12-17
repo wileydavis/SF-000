@@ -1,0 +1,1516 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://strangefrequencies.fm/sf000/schemas/protocol.schema.json",
+  "title": "SF-000 bridge protocol, API v1: request and response bodies, draft operations, events",
+  "description": "Shapes used by docs/authoring/PROTOCOL.md. Validate a body against the matching entry under $defs (for example #/$defs/commandRequest). The instrument's own validation is authoritative.",
+  "$defs": {
+    "lane": {
+      "enum": [
+        "kick",
+        "rumble",
+        "closed_hat",
+        "open_hat",
+        "clap",
+        "perc",
+        "bass",
+        "lead",
+        "chord",
+        "pad",
+        "voice"
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "UNSUPPORTED_VERSION",
+            "UNSUPPORTED_CAPABILITY",
+            "INVALID_TARGET",
+            "TARGET_CONTEXT_CHANGED",
+            "NOT_LEARNABLE",
+            "MISSING_DEPENDENCY",
+            "MISSING_ASSET",
+            "IDENTITY_CONFLICT",
+            "REVISION_CONFLICT",
+            "LEASE_EXPIRED",
+            "BUSY",
+            "QUEUE_FULL",
+            "AUDIO_UNAVAILABLE",
+            "PERSISTENCE_FAILED",
+            "UNAUTHORIZED",
+            "FORBIDDEN",
+            "NOT_FOUND"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "details": {},
+        "recoverable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lane"
+          }
+        },
+        "returns": {
+          "type": "boolean"
+        },
+        "bus": {
+          "type": "boolean"
+        },
+        "master": {
+          "type": "boolean"
+        }
+      }
+    },
+    "stop": {
+      "type": "object",
+      "required": [
+        "snapshotUid"
+      ],
+      "properties": {
+        "snapshotUid": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "takeNotes": {
+          "type": "boolean"
+        },
+        "blendInstrument": {
+          "type": "boolean"
+        }
+      }
+    },
+    "operation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "getCatalog"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "lane": {
+                  "$ref": "#/$defs/lane"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "learnable": {
+                  "type": "boolean"
+                },
+                "values": {
+                  "type": "boolean"
+                }
+              },
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "getParameter"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "pattern": "^(ctl:|cfg:|step:)"
+                }
+              },
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "getPattern"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "lane": {
+                  "$ref": "#/$defs/lane"
+                }
+              },
+              "required": [
+                "lane"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "getMacro"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                }
+              },
+              "required": [
+                "fader"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "getModule"
+            },
+            "args": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "getSnapshots"
+            },
+            "args": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "learnState"
+            },
+            "args": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "status"
+            },
+            "args": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setParameter"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "pattern": "^(ctl:|cfg:|step:)"
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "choice": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "binding": {
+                  "type": "string"
+                },
+                "outsideLearn": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setStepVelocity"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "lane": {
+                  "$ref": "#/$defs/lane"
+                },
+                "step": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "lane",
+                "step",
+                "value"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setPattern"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "lane": {
+                  "$ref": "#/$defs/lane"
+                },
+                "pattern": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "lane",
+                "pattern"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setFader"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "fader",
+                "value"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setStackKnob"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 4,
+                  "maximum": 14
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "position",
+                "value"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "learnBegin"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "mode": {
+                  "enum": [
+                    "new",
+                    "extend"
+                  ]
+                }
+              },
+              "required": [
+                "fader"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "learnCapture"
+            },
+            "args": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "learnCancel"
+            },
+            "args": {
+              "type": "object",
+              "properties": {},
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "activateMacroSlot"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                }
+              },
+              "required": [
+                "fader",
+                "slot"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setMacro"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 24
+                },
+                "depth": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "fader"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setMacroTie"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "target": {
+                  "type": "string",
+                  "pattern": "^(ctl:|cfg:|step:)"
+                },
+                "amount": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "fader",
+                "target",
+                "amount"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "removeMacroTie"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "target": {
+                  "type": "string",
+                  "pattern": "^(ctl:|cfg:|step:)"
+                }
+              },
+              "required": [
+                "fader",
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "clearMacro"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "fader": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                }
+              },
+              "required": [
+                "fader"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "setStackStops"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 4,
+                  "maximum": 14
+                },
+                "stops": {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "$ref": "#/$defs/stop"
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 24
+                }
+              },
+              "required": [
+                "position",
+                "stops"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "capture"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "asHeard": {
+                  "type": "boolean"
+                }
+              },
+              "required": []
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "recall"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "snapshotUid": {
+                  "type": "string"
+                },
+                "scope": {
+                  "$ref": "#/$defs/scope"
+                },
+                "notes": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "snapshotUid"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "checkpoint"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[^@]"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "restore"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[^@]"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "const": "dropCheckpoint"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[^@]"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "gesture": {
+      "type": "object",
+      "required": [
+        "id",
+        "seq"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end": {
+          "type": "boolean"
+        }
+      }
+    },
+    "commandRequest": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/operation"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "expectedRevision": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "gesture": {
+                  "$ref": "#/$defs/gesture"
+                },
+                "lease": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "batch"
+          ],
+          "properties": {
+            "batch": {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "$ref": "#/$defs/operation"
+              }
+            },
+            "expectedRevision": {
+              "type": "integer"
+            },
+            "lease": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "commandAnswer": {
+      "type": "object",
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "result": {},
+        "rev": {
+          "type": "integer"
+        },
+        "rigRev": {
+          "type": "integer"
+        },
+        "heardRev": {
+          "type": "integer"
+        },
+        "discarded": {
+          "type": "boolean"
+        },
+        "results": {
+          "type": "array"
+        },
+        "atomic": {
+          "type": "boolean"
+        }
+      }
+    },
+    "pairRequest": {
+      "type": "object",
+      "required": [
+        "secret"
+      ],
+      "properties": {
+        "secret": {
+          "type": "string"
+        }
+      }
+    },
+    "pairAnswer": {
+      "type": "object",
+      "required": [
+        "ok",
+        "token",
+        "kind"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "token": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "browser",
+            "native"
+          ]
+        },
+        "serverEpoch": {
+          "type": "string"
+        },
+        "apiVersion": {
+          "const": 1
+        }
+      }
+    },
+    "openDraftRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "source"
+          ],
+          "properties": {
+            "source": {
+              "type": "object",
+              "required": [
+                "snapshotUid"
+              ],
+              "properties": {
+                "snapshotUid": {
+                  "type": "string"
+                }
+              }
+            },
+            "module": {
+              "oneOf": [
+                {
+                  "const": "new"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "new, @chassis, or a module id"
+                    },
+                    "as": {
+                      "enum": [
+                        "copy",
+                        "same"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 24
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "recover"
+          ],
+          "properties": {
+            "recover": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "audition": {
+      "type": "object",
+      "required": [
+        "playing",
+        "route",
+        "audible"
+      ],
+      "properties": {
+        "playing": {
+          "type": "boolean"
+        },
+        "route": {
+          "enum": [
+            "cue",
+            "main",
+            "none"
+          ]
+        },
+        "audible": {
+          "type": "boolean"
+        },
+        "silentBecause": {
+          "type": "string"
+        },
+        "heard": {
+          "type": "boolean"
+        },
+        "routes": {
+          "type": "object"
+        },
+        "clock": {
+          "enum": [
+            "main",
+            "own"
+          ]
+        },
+        "mainRunning": {
+          "type": "boolean"
+        },
+        "tempo": {
+          "type": "number"
+        },
+        "sampleRate": {
+          "type": "number"
+        },
+        "rigRev": {
+          "type": "integer"
+        },
+        "heardRev": {
+          "type": "integer"
+        },
+        "load": {
+          "type": "number"
+        },
+        "gaps": {
+          "type": "integer"
+        },
+        "answerMs": {
+          "type": "object"
+        },
+        "openMs": {
+          "type": "integer"
+        }
+      }
+    },
+    "auditionRequest": {
+      "type": "object",
+      "properties": {
+        "play": {
+          "type": "boolean"
+        },
+        "route": {
+          "enum": [
+            "cue",
+            "main",
+            "none"
+          ]
+        },
+        "restart": {
+          "type": "boolean"
+        }
+      }
+    },
+    "draft": {
+      "type": "object",
+      "required": [
+        "id",
+        "state",
+        "rev"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "lease": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "preparing",
+            "ready",
+            "suspended"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "serverEpoch": {
+          "type": "string"
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "snapshotUid": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "module": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            }
+          }
+        },
+        "learning": {
+          "type": "boolean"
+        },
+        "learningFader": {
+          "type": "integer"
+        },
+        "commands": {
+          "type": "integer"
+        },
+        "audition": {
+          "$ref": "#/$defs/audition"
+        },
+        "libraryId": {
+          "type": "string"
+        }
+      }
+    },
+    "saveRequest": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string"
+        },
+        "snapshot": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "asHeard": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "module": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 24
+                }
+              }
+            }
+          ]
+        },
+        "keepMacros": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              {
+                "type": "object",
+                "required": [
+                  "fader"
+                ],
+                "properties": {
+                  "fader": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "performance": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "context": {
+              "type": "object"
+            },
+            "ext": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "saveAnswer": {
+      "type": "object",
+      "required": [
+        "ok",
+        "applied"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "persisted": {
+          "type": "boolean"
+        },
+        "repeated": {
+          "type": "boolean"
+        },
+        "warning": {
+          "type": "string"
+        },
+        "saved": {
+          "type": "object",
+          "properties": {
+            "snapshotUid": {
+              "type": "string"
+            },
+            "moduleId": {
+              "type": "string"
+            },
+            "moduleRev": {
+              "type": "integer"
+            },
+            "macroIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "performanceId": {
+              "type": "string"
+            }
+          }
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "plan": {
+          "type": "object"
+        }
+      }
+    },
+    "importRequest": {
+      "type": "object",
+      "required": [
+        "bundle"
+      ],
+      "properties": {
+        "bundle": {
+          "type": "object"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "onConflict": {
+              "enum": [
+                "fail",
+                "copy",
+                "replace"
+              ]
+            },
+            "expected": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "requestId": {
+          "type": "string"
+        }
+      }
+    },
+    "exportRequest": {
+      "type": "object",
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "id"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "snapshot",
+                  "macro",
+                  "stack",
+                  "palette",
+                  "module",
+                  "arrangement",
+                  "performance"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "container": {
+          "enum": [
+            "json",
+            "zip"
+          ]
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "hello",
+            "ping",
+            "resync",
+            "draft.state",
+            "draft.changed",
+            "learn",
+            "audition",
+            "library.changed"
+          ]
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "serverEpoch": {
+          "type": "string"
+        },
+        "draftId": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "preparing",
+            "ready",
+            "suspended"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "op": {
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "began",
+            "captured",
+            "cancelled"
+          ]
+        },
+        "fader": {
+          "type": "integer"
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "kept": {
+          "type": "boolean"
+        },
+        "takenOver": {
+          "type": "boolean"
+        },
+        "stoppedBecause": {
+          "type": "string"
+        },
+        "saved": {
+          "type": "object"
+        }
+      }
+    },
+    "toolManifest": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "apiVersion": {
+          "const": 1
+        }
+      }
+    },
+    "bridgeFile": {
+      "type": "object",
+      "required": [
+        "port",
+        "nativeSecret"
+      ],
+      "properties": {
+        "port": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "serverEpoch": {
+          "type": "string"
+        },
+        "build": {
+          "type": "integer"
+        },
+        "apiVersion": {
+          "const": 1
+        },
+        "nativeSecret": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

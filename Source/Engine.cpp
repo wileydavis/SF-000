@@ -1000,6 +1000,21 @@ void Engine::phonesSplit (float* left, float* right, int n)
     }
 }
 
+// AUDITION ON THE MAIN PAIR (Engine.h): the cue's two sides onto outputs 1 and 2, in and out over 10 ms, kept within full scale.
+void Engine::auditionMix (float* left, float* right, int n)
+{
+    const float target = auditionMain.load() && ! phonesOn.load() ? 1.0f : 0.0f;
+    if (target <= 0.0f && auditionGain <= 0.0f) return;
+    const float step = 1.0f / (float) (0.01 * sr);
+    const float* cl = cueBuf.getReadPointer (0); const float* cr = cueBuf.getReadPointer (1);
+    for (int i = 0; i < n; ++i)
+    {
+        auditionGain = target > auditionGain ? std::min (target, auditionGain + step) : std::max (target, auditionGain - step);
+        left[i] = juce::jlimit (-1.0f, 1.0f, left[i] + cl[i] * auditionGain);
+        right[i] = juce::jlimit (-1.0f, 1.0f, right[i] + cr[i] * auditionGain);
+    }
+}
+
 // The last bars from the tape. Read behind the audio thread's place: what is copied here was
 // written whole buffers ago and is not written again for many seconds.
 bool Engine::lastHeard (Heard& h, int wantBars, bool stems) const                          { return heard (h, wantBars, false, 0, stems); }
@@ -5451,6 +5466,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
                 else juce::FloatVectorOperations::clear (outData[ch] + done, n);
             }
         if (numOut >= 2 && outData[0] != nullptr && outData[1] != nullptr) phonesSplit (outData[0] + done, outData[1] + done, n);
+        if (numOut >= 2 && outData[0] != nullptr && outData[1] != nullptr) auditionMix (outData[0] + done, outData[1] + done, n);
         cueOuts = numOut >= 4 && outData[2] != nullptr && outData[3] != nullptr;
         done += n;
     }

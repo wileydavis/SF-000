@@ -15,6 +15,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <functional>
 #include <memory>
+#include <map>
 #include "CueShared.h"
 
 namespace sf0
@@ -62,6 +63,24 @@ public:
     int cuesPlayed() const                          { return played; }
     std::function<void()> onChange;                 // it came up, went, or a cue fell back to its clip
 
+    // ---- A DRAFT (the hundred and seventy-sixth build; Bridge.h, docs/authoring): the second rig held for a tool's draft.
+    // It is given a state to begin from (Session::draftState) and then asked things one at a time (Session::authoringDo and
+    // a few of its own: transport, checkpoint, restore, status, addSnapshots), each answered. While a draft holds it, a
+    // snapshot's cue is its clip (play() says no): the rig is one thing's at a time, and whose is said, not left to which
+    // asked last. Nothing here waits: an answer comes to `then` on the message thread, or an error if the rig goes.
+    using Then = std::function<void (const juce::var& answer)>;
+    bool draftHeld() const                          { return draftOn; }
+    bool leftOff() const                            { return state == gone && starts >= 4; }       // it went, and is not being tried again
+    bool idle() const                               { return state == off; }                       // it is not running, and nothing is starting it
+    void draftOpen (const juce::var& state, juce::int64 source, Then then);       // takes the rig for a draft (started if it is not up)
+    void draftAsk (const juce::String& op, const juce::var& args, Then then);
+    void draftHear (bool on);                       // its sound to the headphones (and wherever the engine sends the cue), or not
+    bool draftHeard() const                         { return draftOn && hearing; }
+    void draftClose();                              // the rig is a cue's again
+    int draftSerial() const                         { return draftOn ? serial : 0; }
+    float load() const                              { auto* f = mem != nullptr ? mem->get() : nullptr; return f != nullptr ? f->load.load() : 0.0f; }
+    std::function<void (const juce::String& why)> onDraftLost;     // the rig went while a draft held it (it is started again; the draft is whoever's to give back)
+
     static juce::String uid()                       { return "sf000cue"; }
     void killForTests();                            // the second process dies where it stands
 
@@ -85,6 +104,12 @@ private:
     juce::int64 lastId = 0; juce::uint32 lastLanes = 0, lastChanges = 0, lastStamp = 0; bool lastNotes = false;
     bool skipOnce = false;
     juce::String why;
+    bool draftOn = false, hearing = false;
+    int asked = 0;
+    std::map<int, Then> waiting;                    // what has been asked and not answered, by its number
+    juce::var draftPending; juce::int64 draftPendingSource = 0; Then draftPendingThen;     // a draft asked for before the rig was up
+    void draftSend();
+    void draftFail (const juce::String& code, const juce::String& message);
     JUCE_DECLARE_WEAK_REFERENCEABLE (CueRig)
     JUCE_DECLARE_NON_COPYABLE (CueRig)
 };
@@ -114,6 +139,11 @@ private:
     double rate = 48000.0;
     std::atomic<bool> play { false }, resting { true };
     std::atomic<int> serialNow { 0 }, arrived { 0 };
+    // a draft's: how many things asked of it have changed it, and how many of those the rendering has had a buffer of since
+    std::atomic<int> revDone { 0 }, revHeard { 0 };
+    bool drafting = false;
+    std::map<juce::String, juce::var> kept;         // a draft's checkpoints: the whole rig, by name
+    juce::var doOwn (const juce::String& op, const juce::var& args, bool& own);
     JUCE_DECLARE_WEAK_REFERENCEABLE (CueWorker)
     JUCE_DECLARE_NON_COPYABLE (CueWorker)
 };

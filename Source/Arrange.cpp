@@ -803,6 +803,10 @@ void Session::arrFromVar (const var& v)
             if (const int q = (int) pv.getProperty ("break", 0); q > 0)
             {
                 p.snap = 0; p.breakQ = juce::jlimit (1, 64, q); p.bars = p.breakQ / 4;
+                // (the hundred and seventy-fifth build: what else a BREAK held in the file, a tool's notes, is carried as a part's is)
+                if (auto* po = pv.getDynamicObject())
+                    for (auto& q2 : po->getProperties())
+                        if (q2.name != juce::Identifier ("snap") && q2.name != juce::Identifier ("break") && q2.name != juce::Identifier ("bars") && q2.name != juce::Identifier ("morph")) p.more.set (q2.name, q2.value);
                 arrangement.push_back (p);
                 continue;
             }

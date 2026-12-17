@@ -1,0 +1,98 @@
+{
+  "01-filter-macro.sf000.zip": {
+    "ok": true
+  },
+  "02-config-motion-macro.sf000.zip": {
+    "ok": true
+  },
+  "03-velocity-macro.sf000.zip": {
+    "ok": true
+  },
+  "04-full-module.sf000.zip": {
+    "ok": true
+  },
+  "05-arrangement.sf000.zip": {
+    "ok": true
+  },
+  "06-performance.sf000.zip": {
+    "ok": true
+  },
+  "neg-missing-dependency.sf000.zip": {
+    "intoAnEmptyLibrary": {
+      "ok": false,
+      "codes": [
+        "MISSING_DEPENDENCY"
+      ]
+    },
+    "afterTheSixAreImported": {
+      "ok": true,
+      "codes": []
+    }
+  },
+  "neg-conflicting-snapshot.sf000.zip": {
+    "intoAnEmptyLibrary": {
+      "ok": true,
+      "codes": []
+    },
+    "afterTheSixAreImported": {
+      "ok": false,
+      "codes": [
+        "IDENTITY_CONFLICT"
+      ]
+    }
+  },
+  "neg-conflicting-module.sf000.zip": {
+    "intoAnEmptyLibrary": {
+      "ok": true,
+      "codes": []
+    },
+    "afterTheSixAreImported": {
+      "ok": false,
+      "codes": [
+        "IDENTITY_CONFLICT"
+      ]
+    }
+  },
+  "neg-missing-asset.sf000.zip": {
+    "intoAnEmptyLibrary": {
+      "ok": false,
+      "codes": [
+        "MISSING_ASSET"
+      ]
+    },
+    "afterTheSixAreImported": {
+      "ok": true,
+      "codes": []
+    }
+  },
+  "neg-unsupported-capability.sf000.zip": {
+    "intoAnEmptyLibrary": {
+      "ok": false,
+      "codes": [
+        "UNSUPPORTED_CAPABILITY"
+      ]
+    },
+    "afterTheSixAreImported": {
+      "ok": false,
+      "codes": [
+        "UNSUPPORTED_CAPABILITY"
+      ]
+    }
+  },
+  "neg-bad-arrangement.sf000.zip": {
+    "intoAnEmptyLibrary": {
+      "ok": false,
+      "codes": [
+        "INVALID_TARGET"
+      ]
+    },
+    "afterTheSixAreImported": {
+      "ok": false,
+      "codes": [
+        "INVALID_TARGET",
+        "IDENTITY_CONFLICT"
+      ]
+    }
+  },
+  "_about": "What `SF-000 --authoring validate FILE --library DIR` answers for each file: \"ok\" and the error codes, into an empty library and into one that already holds fixtures 01 to 06. Made by `SF-000 --authoring fixtures`."
+}

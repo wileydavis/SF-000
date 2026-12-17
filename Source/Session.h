@@ -134,6 +134,7 @@ struct KeptKnob
     juce::String id;
     bool stack = false;
     juce::var knob;                     // as the session file keeps a knob (its name is in it)
+    juce::var more;                     // (the hundred and seventy-fifth build) what else its wrapper held in the file: a tool's notes, its "rev"; carried
     juce::String name() const           { return knob.getProperty ("name", "").toString(); }
 };
 
@@ -144,6 +145,7 @@ struct Module
     juce::String id, name;
     juce::var knobs;                    // sixteen, each as the session file keeps a knob
     juce::var motion;                   // MOTION on its knobs: each of MOTION's controls by its id
+    juce::var more;                     // (the hundred and seventy-fifth build) what else its wrapper held in the file: a tool's notes, its "rev"; carried
 };
 
 class Session : private juce::Timer
@@ -740,7 +742,61 @@ public:
     // it on the page; COPY keeps the one on the page again under another name, and the page holds the copy; LOAD puts
     // another on the page, whole, and the one that was there is kept as it stood. A snapshot that has left the library has
     // left every arrangement's parts, when that arrangement is next on the page. No network is asked.
-    struct KeptArr { juce::String id, name; juce::var parts; };      // parts: an arrangement as the session file keeps one (arrToVar)
+    struct KeptArr { juce::String id, name; juce::var parts; juce::var more; };      // (more: what else its wrapper held in the file, carried)
+    // (the hundred and seventy-fifth build) THE EXCHANGE (Exchange.cpp, docs/authoring): things of the library as one file a
+    // tool can read and write, and taken in whole or not at all.
+    std::vector<juce::var> performances;                    // each { "id", "name", "rev", "moduleId", "arrangementId"?, "initialSnapshotUid"?, ... }: kept and carried, read by tools
+    juce::var exchangeExport (const juce::var& roots, juce::String& error);            // roots: [ { "kind", "id" } ]. void and an error: not made
+    juce::var exchangePlan (const juce::var& bundle, const juce::File& assetsRoot, const juce::var& options) const;     // what taking it in would do; nothing is changed
+    juce::var exchangeImport (const juce::var& bundle, const juce::File& assetsRoot, const juce::var& options);         // the plan, carried out if it can be whole
+    const Snapshot* exchangeSnapByUid (const juce::String& uid) const;                 // (what a plan asks of the library)
+    juce::var exchangeThing (const juce::String& kind, const juce::String& id) const;  // a thing here as a plan compares it (void: none)
+    juce::String exchangeLibraryId() const   { return libraryId; }
+    static juce::StringArray exchangeCapabilities();       // what an exchange file may say it needs that this build can do
+    static int kExchangeFormat()             { return kFormat; }
+    // ---- AUTHORING (the hundred and seventy-fifth build; Authoring.cpp, docs/authoring): what a tool may read of this rig and
+    // ask of it, by name. The catalog: every control and CONFIG value there is now, what each is and may do. authoringDo: one
+    // named operation, done by the panel's own functions; { ok, changed, result } or { ok: false, error }.
+    struct AuthorCtl { int index = -1, lane = -1, slot = -1, ret = -1; juce::String domain, binding; };
+    struct AuthorTarget { int what = 0, ctl = -1, lane = -1, step = -1; Engine::Target place; juce::String cfgId, binding; };       // what: 1 a control, 2 a CONFIG value, 3 a step's velocity
+    juce::var authoringCatalog (bool values, const juce::var& filter = {}) const;
+    juce::var authoringDo (const juce::String& op, const juce::var& args);
+    static juce::var authoringDoneWith (const juce::var& read);
+    juce::String authoringLaneModel (int lane) const;
+    juce::String authoringBinding (int kind, int lane, int slot) const;
+    AuthorCtl authoringCtl (int i) const;
+    juce::var authoringCtlVar (int i, bool values) const;
+    juce::var authoringCfgVar (Engine::Target, const Engine::SetupParam&, bool values) const;
+    std::vector<Engine::Target> authoringPlaces() const;
+    bool authoringTarget (const juce::String& id, AuthorTarget&, juce::var& error) const;
+    bool authoringMask (const juce::var& stop, juce::uint32& mask, juce::var& error) const;
+    static juce::var authoringScope (juce::uint32 mask, bool stackKeys);
+    juce::var authoringMacro (int fader, int slot) const;
+    bool stepVelSet (int lane, int step, float v);          // a step's velocity said outright (seqTurn: by a turn)
+    // a draft's rig (CueRig.h, Bridge.h): what it is given to begin from, its beginning, and snapshots given to it later
+    juce::var draftState (juce::int64 source, const juce::String& moduleSpec, const juce::String& newName, bool asCopy, juce::String& moduleIdOut, juce::String& error);
+    void draftBegin (const juce::var& state, juce::int64 source);
+    juce::var draftSnapshots (const juce::StringArray& uids, juce::String& error) const;
+    int draftTake (const juce::var& list);
+    juce::int64 takeIdNext = 0;                             // (the next snapshot taken has this id, if it is free: a draft made again)
+    static juce::String libraryLockName (const juce::File& libraryDir);        // one writer to a library at a time (Authoring.cpp)
+    // (a rig with no file of its own, given a library's: --authoring, and a draft's rig. It is that library's by name too, so
+    // what it lists, and a snapshot taken in it, say the library they are of)
+    void takeStateForRead (const juce::var& root)
+    {
+        // (a rig that has been played, given a state: what its macro knobs were adding is let go of first. The state's base is
+        // the sound under the knobs, and is read as that; left in, what the knobs were adding before would be taken off it.)
+        std::fill (offset.begin(), offset.end(), 0.0f);
+        takeState (root);
+        const auto id = root.getProperty ("libraryId", "").toString();
+        if (id.length() == 16 && id.containsOnly ("0123456789abcdef")) libraryId = id;
+    }
+    juce::var exchangeList() const;                                                    // what the library holds, for a tool to choose from
+    bool exchangeWriteZip (const juce::var& bundle, const juce::File& to, juce::String& error) const;                    // the file and the audio it needs
+    static juce::var exchangeReadFile (const juce::File& from, juce::File& assetsRoot, juce::String& error);            // a .sf000.json or .sf000.zip (unpacked to a place of its own)
+    static juce::var normalSnapshot (const juce::var& snap, const Engine&);            // a snapshot's JSON as this build writes it back, without its id, name and notes: what two are compared by
+    static juce::var wrapperMore (const juce::var& wrapper, std::initializer_list<const char*> known);                  // a wrapper's keys this build does not read
+    static void wrapperPut (juce::DynamicObject& o, const juce::var& more);      // parts: an arrangement as the session file keeps one (arrToVar)
     std::vector<KeptArr> arrs;
     juce::String arrAtId;                                   // the id of the one on the page
     void arrsReady();                                       // there is at least one, and the one on the page is among them (a session from before them: its arrangement is ARRANGEMENT 1)
@@ -1262,4 +1318,5 @@ private:
     void settle (juce::int64 id, const Engine::Heard&, bool steady);
     juce::uint32 savedAt = 0;
 };
+int authoringCli (const juce::StringArray& args);     // SF-000 --authoring ...: Authoring.cpp, docs/authoring/CLI.md
 } // namespace sf0

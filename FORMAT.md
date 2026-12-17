@@ -479,6 +479,13 @@ snapshot taken while something moves has no profile at first; it is added when t
 - Bring the definitions a snapshot names along with it: copy them from `defs`.
 - Leave what you do not know where it is.
 
+From the hundred and seventy-fifth build a tool has a supported way in and out: the exchange file
+(`docs/authoring/EXCHANGE.md`), which wraps the payloads described here and is taken in whole or not at all. Prefer it
+to writing this file. Three things this build keeps that earlier ones dropped: unknown keys on a module's, a kept
+knob's and a kept arrangement's wrapper (`ext` under a tool's own name, and `rev`, the thing's revision); unknown keys
+on a BREAK; and in `rest`, a dark step that holds only another octave than a new step's. `performances` at the root is
+a list of performance descriptors, kept and carried as they are.
+
 ## A song: `SONG.sfsong`
 
 What the analysis makes of a track's stems (`analysis/start.sh --song FOLDER`, the hundred and thirty-eighth build), for

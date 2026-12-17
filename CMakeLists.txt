@@ -38,7 +38,12 @@ juce_add_binary_data(SF000Assets SOURCES
     assets/fonts/BarlowSemiCondensed-Medium.ttf
     assets/fonts/BarlowSemiCondensed-SemiBold.ttf
     assets/wear.png
-    controllers/e16/rings.lua)
+    controllers/e16/rings.lua
+    authoring/web/index.html
+    authoring/web/app.js
+    authoring/web/app.css
+    authoring/sdk/js/sf000.js
+    authoring/sdk/js/sf000.d.ts)
 
 # macOS draws a window's changed parts as one box round all of them. With the meters in one corner
 # and a travelling knob in another that box is most of the screen, drawn 30 times a second. This

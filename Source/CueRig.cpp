@@ -171,6 +171,7 @@ void CueRig::stop()
     if (state == starting || state == ready) endWorker();
     state = off;
     awaiting = 0; lastId = 0;
+    if (draftOn) { hearing = false; draftFail ("AUDIO_UNAVAILABLE", "The second rig was stopped."); if (onDraftLost) onDraftLost ("IT WAS STOPPED"); }
     if (mem != nullptr) retired.push_back (std::move (mem));
 }
 
@@ -212,6 +213,17 @@ void CueRig::took (const String& text)
         if ((int) m.getProperty ("serial", 0) == awaiting) { awaiting = 0; readyMs = (int) m.getProperty ("ms", 0); ++played; if (onChange) onChange(); }
     }
     else if (t == "failed") lost (m.getProperty ("why", "IT FAILED").toString());
+    else if (t == "done")
+    {
+        const int n = (int) m.getProperty ("n", 0);
+        if (auto it = waiting.find (n); it != waiting.end())
+        {
+            auto then = std::move (it->second);
+            waiting.erase (it);
+            if (then) then (m.getProperty ("answer", var()));
+        }
+    }
+    if (t == "ready" && state == ready && draftOn) draftSend();      // (a draft asked for before the rig was up)
 }
 
 // The second rig is not there: a cue that was its is the snapshot's clip from here, and it is started again in a
@@ -228,11 +240,21 @@ void CueRig::lost (const String& reason)
     if (mem != nullptr) retired.push_back (std::move (mem));
     if (was) endWorker();
     if (wasRig && id != 0) { ++fellBack; ses.cue (id); }
+    if (draftOn)
+    {
+        // (a draft's rig gone: what was asked of it is answered so, and whoever has the draft is told. It is not a clip's
+        // to fall back to: there is no sound of a draft but the rig's.)
+        hearing = false;
+        draftFail ("AUDIO_UNAVAILABLE", "The draft's rig stopped (" + reason.toLowerCase() + "). It is being started again.");
+        if (starts >= 4) starts = 3;                // (one more try for a draft)
+        if (onDraftLost) onDraftLost (reason);
+    }
     if (onChange) onChange();
 }
 
 bool CueRig::play (juce::int64 id, juce::uint32 lanes, bool notes)
 {
+    if (draftOn) return false;                      // (a draft has the rig: this cue is its clip)
     if (skipOnce) { skipOnce = false; return false; }
     if (state != ready || mem == nullptr) return false;
     const auto stamp = engine.stateStamp();
@@ -259,8 +281,80 @@ bool CueRig::play (juce::int64 id, juce::uint32 lanes, bool notes)
 
 void CueRig::quiet()
 {
+    if (draftOn) return;                            // (a cue let go: the draft's sound is the draft's to stop)
     engine.cueRigWant (0);
     awaiting = 0;
+}
+
+// ---- a draft
+static var draftError (const String& code, const String& message)
+{
+    auto* e = new juce::DynamicObject(); e->setProperty ("code", code); e->setProperty ("message", message); e->setProperty ("recoverable", true);
+    auto* o = new juce::DynamicObject(); o->setProperty ("ok", false); o->setProperty ("error", var (e));
+    return var (o);
+}
+
+void CueRig::draftFail (const String& code, const String& message)
+{
+    auto was = std::move (waiting); waiting.clear();
+    for (auto& w : was) if (w.second) w.second (draftError (code, message));
+    if (draftPendingThen) { auto t = std::move (draftPendingThen); draftPendingThen = nullptr; draftPending = var(); t (draftError (code, message)); }
+}
+
+void CueRig::draftOpen (const var& st, juce::int64 source, Then then)
+{
+    // (whatever was asked of an earlier draft and not answered is not going to be)
+    draftFail ("BUSY", "Another draft was opened on the rig.");
+    draftOn = true; hearing = false;
+    engine.cueRigWant (0);
+    awaiting = 0; lastId = 0;
+    draftPending = st; draftPendingSource = source; draftPendingThen = std::move (then);
+    if (state == ready) draftSend();
+    else if (state == off || (state == gone && starts >= 4)) { starts = 0; start(); }      // (asked for by hand: tried again, whatever it gave up on before)
+}
+
+void CueRig::draftSend()
+{
+    if (! draftPending.isObject() || state != ready) return;
+    if (++serial <= 0) serial = 1;
+    const int n = ++asked;
+    waiting[n] = std::move (draftPendingThen); draftPendingThen = nullptr;
+    var o = message ("draft");
+    o.getDynamicObject()->setProperty ("n", n);
+    o.getDynamicObject()->setProperty ("serial", serial);
+    o.getDynamicObject()->setProperty ("source", String (draftPendingSource));
+    o.getDynamicObject()->setProperty ("state", draftPending);
+    draftPending = var();
+    send (o);
+}
+
+void CueRig::draftAsk (const String& op, const var& args, Then then)
+{
+    if (! draftOn || state != ready) { if (then) then (draftError ("AUDIO_UNAVAILABLE", state == starting ? "The draft's rig is starting." : "The draft's rig is not running" + (why.isNotEmpty() ? " (" + why.toLowerCase() + ")." : String (".")))); return; }
+    if (waiting.size() > 256) { if (then) then (draftError ("QUEUE_FULL", "Too much has been asked of the draft's rig and not yet answered.")); return; }
+    const int n = ++asked;
+    waiting[n] = std::move (then);
+    var o = message ("do");
+    o.getDynamicObject()->setProperty ("n", n);
+    o.getDynamicObject()->setProperty ("op", op);
+    o.getDynamicObject()->setProperty ("args", args);
+    send (o);
+}
+
+void CueRig::draftHear (bool on)
+{
+    hearing = on && draftOn;
+    engine.cueRigWant (hearing && state == ready ? serial : 0);
+}
+
+void CueRig::draftClose()
+{
+    if (! draftOn) return;
+    draftFail ("BUSY", "The draft was closed.");
+    draftOn = false; hearing = false;
+    engine.cueRigWant (0);
+    lastId = 0;
+    if (state == ready) send (message ("undraft"));
 }
 
 void CueRig::timerCallback()
@@ -288,6 +382,7 @@ void CueRig::timerCallback()
 
 String CueRig::says() const
 {
+    if (draftOn && state == ready) return "THE SECOND RIG IS HELD BY A TOOL'S DRAFT: A CUE IS THE SNAPSHOT'S CLIP UNTIL THE DRAFT IS CLOSED";
     if (state == off) return "NO SECOND RIG IS RUNNING";
     if (state == starting) return "A SECOND RIG IS STARTING. UNTIL IT IS UP A CUE IS THE SNAPSHOT'S CLIP";
     if (state == gone) return "NO SECOND RIG: " + why + (starts < 4 ? ". IT IS TRIED AGAIN IN A MOMENT" : ". LEFT OFF") + ". A CUE IS THE SNAPSHOT'S CLIP";
@@ -402,6 +497,110 @@ void CueWorker::took (const String& text)
         say (o);
     }
     else if (t == "stop") play = false;
+    else if (t == "draft" && engine != nullptr)
+    {
+        // a draft's beginning: the state it is given, its module in the chassis, its source recalled. Not playing until asked.
+        const int n = (int) m.getProperty ("n", 0);
+        if (play.load()) juce::Thread::sleep (25);
+        rest();
+        engine->setRunning (false);
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        kept.clear();
+        ses->draftBegin (m.getProperty ("state", var()), m.getProperty ("source", var()).toString().getLargeIntValue());
+        drafting = true;
+        revDone = 0; revHeard = 0;
+        serialNow = (int) m.getProperty ("serial", 0);
+        auto* a = new juce::DynamicObject();
+        a->setProperty ("ok", true);
+        auto* r = new juce::DynamicObject();
+        r->setProperty ("ms", juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0));
+        r->setProperty ("moduleId", ses->moduleAt);
+        r->setProperty ("rate", rate);
+        a->setProperty ("result", var (r));
+        var o = message ("done"); o.getDynamicObject()->setProperty ("n", n); o.getDynamicObject()->setProperty ("answer", var (a));
+        say (o);
+    }
+    else if (t == "do" && engine != nullptr)
+    {
+        const int n = (int) m.getProperty ("n", 0);
+        const String op = m.getProperty ("op", var()).toString();
+        var answer;
+        if (! drafting)
+        {
+            auto* e = new juce::DynamicObject(); e->setProperty ("code", "AUDIO_UNAVAILABLE"); e->setProperty ("message", "No draft is open on this rig."); e->setProperty ("recoverable", true);
+            auto* a = new juce::DynamicObject(); a->setProperty ("ok", false); a->setProperty ("error", var (e));
+            answer = var (a);
+        }
+        else
+        {
+            bool own = false;
+            answer = doOwn (op, m.getProperty ("args", var()), own);
+            if (! own) answer = ses->authoringDo (op, m.getProperty ("args", var()));
+            if ((bool) answer.getProperty ("ok", false) && (bool) answer.getProperty ("changed", false)) revDone.fetch_add (1);
+        }
+        if (auto* a = answer.getDynamicObject()) { a->setProperty ("rigRev", revDone.load()); a->setProperty ("heardRev", revHeard.load()); }
+        var o = message ("done"); o.getDynamicObject()->setProperty ("n", n); o.getDynamicObject()->setProperty ("answer", answer);
+        say (o);
+    }
+    else if (t == "undraft") { play = false; drafting = false; kept.clear(); }
+}
+
+// What a draft asks of the rig itself, not of its session: to play or stop, to keep the whole of it under a name and put
+// it back, how it stands, and snapshots of the library given to it.
+var CueWorker::doOwn (const String& op, const var& args, bool& own)
+{
+    own = true;
+    auto ok = [] (juce::DynamicObject* r, bool changed) { auto* a = new juce::DynamicObject(); a->setProperty ("ok", true); a->setProperty ("changed", changed); if (r != nullptr) a->setProperty ("result", var (r)); return var (a); };
+    auto no = [] (const char* code, const String& message) { auto* e = new juce::DynamicObject(); e->setProperty ("code", code); e->setProperty ("message", message); e->setProperty ("recoverable", true); auto* a = new juce::DynamicObject(); a->setProperty ("ok", false); a->setProperty ("error", var (e)); return var (a); };
+    if (op == "transport")
+    {
+        const bool on = (bool) args.getProperty ("play", false);
+        if ((bool) args.getProperty ("restart", false) || ! on) { if (play.load()) juce::Thread::sleep (25); rest(); engine->setRunning (false); }
+        if (on) { play = true; notify(); }
+        auto* r = new juce::DynamicObject(); r->setProperty ("playing", on);
+        return ok (r, false);
+    }
+    if (op == "status")
+    {
+        auto* r = new juce::DynamicObject();
+        r->setProperty ("playing", play.load()); r->setProperty ("rendering", ! resting.load());
+        r->setProperty ("rigRev", revDone.load()); r->setProperty ("heardRev", revHeard.load());
+        r->setProperty ("tempo", engine->tempo()); r->setProperty ("rate", rate);
+        r->setProperty ("learning", ses->learning >= 0);
+        if (ses->learning >= 0) r->setProperty ("learningFader", ses->learning + 1);
+        return ok (r, false);
+    }
+    if (op == "checkpoint")
+    {
+        const String name = args.getProperty ("name", "").toString();
+        if (name.isEmpty()) return no ("INVALID_TARGET", "A checkpoint needs a \"name\".");
+        if (kept.size() >= 8 && kept.count (name) == 0) return no ("QUEUE_FULL", "A draft keeps at most eight checkpoints: let one go (dropCheckpoint).");
+        if (ses->learning >= 0) return no ("BUSY", "A macro is being taught: a checkpoint is of the rig between two macros, not in the middle of one. (The bridge keeps one of its own at learnBegin.)");
+        kept[name] = ses->stateVar().clone();
+        return ok (nullptr, false);
+    }
+    if (op == "dropCheckpoint") { kept.erase (args.getProperty ("name", "").toString()); return ok (nullptr, false); }
+    if (op == "restore")
+    {
+        const auto it = kept.find (args.getProperty ("name", "").toString());
+        if (it == kept.end()) return no ("INVALID_TARGET", "No checkpoint is called " + args.getProperty ("name", "").toString() + ".");
+        const bool was = play.load();
+        if (was) juce::Thread::sleep (25);
+        rest();
+        engine->setRunning (false);
+        if (ses->learning >= 0) ses->learnDrop();
+        ses->takeStateForRead (it->second.clone());
+        if (was) { play = true; notify(); }
+        return ok (nullptr, true);
+    }
+    if (op == "addSnapshots")
+    {
+        auto* r = new juce::DynamicObject();
+        r->setProperty ("added", ses->draftTake (args.getProperty ("list", var())));
+        return ok (r, true);
+    }
+    own = false;
+    return {};
 }
 
 // The rendering. It keeps the ring filled a little ahead of where the instrument is playing: each buffer here is the
@@ -468,7 +667,9 @@ void CueWorker::run()
             if (run != 0) { const double from = ppq + (double) (w - dev) * per; engine->ledBy (from, from + (double) kBlock * per, bpm); }
             else engine->ledOff();
             const double t0 = juce::Time::getMillisecondCounterHiRes();
+            const int revAt = revDone.load();
             engine->render (buf);
+            revHeard.store (revAt);
             load += 0.05 * ((juce::Time::getMillisecondCounterHiRes() - t0) / blockMs - load);
             f->load.store ((float) load, std::memory_order_relaxed);
             const float* L = buf.getReadPointer (0); const float* R = buf.getReadPointer (1);

@@ -20,9 +20,13 @@
 #include "Recorder.h"
 #include "Online.h"
 #include "CueRig.h"
+#include "Bridge.h"
 #include "Help.h"
 #include <set>
 #include <thread>
+#if ! JUCE_WINDOWS
+ #include <sys/stat.h>
+#endif
 #include <csignal>
 #if JUCE_LINUX || JUCE_MAC
  #include <sys/resource.h>
@@ -1218,9 +1222,13 @@ static void arrsKeptTest (int& bad)
     Session ses (e, false);
     const auto a = ses.library[1].id, b = ses.library[2].id, c = ses.library[3].id;
     // as it comes: one, on the page, and a file that says nothing new while it is the only one and has no name of its own
-    const bool one = ses.arrs.size() == 1 && ses.arrsIndex() == 0 && ses.arrsName() == "ARRANGEMENT 1" && ses.arrsSays (0) == "NO PARTS YET";
+    // (the hundred and seventy-fifth build: once it has parts it is written with its id, so that the id is the same the next time
+    // the library is opened and a tool can name it by that. "arrangement" is written as it was, for a build from before.)
+    const bool one = ses.arrs.size() == 1 && ses.arrsIndex() == 0 && ses.arrsName() == "ARRANGEMENT 1" && ses.arrsSays (0) == "NO PARTS YET" && ! ses.stateVar().hasProperty ("arrangements");
     ses.arrAdd (a); ses.arrAdd (b); ses.arrSet (1, 16, 5);
-    const bool says = ses.arrsSays (0).startsWith ("2 PARTS, 24 BARS") && ! ses.stateVar().hasProperty ("arrangements");
+    const juce::var withParts = ses.stateVar();
+    const bool says = ses.arrsSays (0).startsWith ("2 PARTS, 24 BARS") && withParts.getProperty ("arrangements", juce::var()).size() == 1 && withParts.getProperty ("arrangements", juce::var())[0].getProperty ("id", "").toString() == ses.arrAtId
+                      && withParts.getProperty ("arrangement", juce::var()).getProperty ("parts", juce::var()).size() == 2;
     // COPY: kept again under another name; the page holds the copy, and what is changed on it leaves the first as it was
     const int cp = ses.arrsCopy ("live");
     const auto d = ses.take(), spare = ses.take();                  // (two snapshots nothing else holds: one goes into this arrangement)
@@ -1264,7 +1272,7 @@ static void arrsKeptTest (int& bad)
     if (! ok) ++bad;
     std::printf ("  %s: arrangements are kept as modules are: the one on the page is always one of them; COPY keeps it again and the page holds the copy; NEW is an empty one on the page; LOAD puts another there whole "
                  "(stopping it if it plays) and keeps the one that was there as it stood; no two of a name; a snapshot one of them holds is in use; they are in the session file, a file from before has its "
-                 "arrangement as the first, and one alone and unnamed is written as before; a deleted snapshot leaves their parts; the one on the page, taken out, hands the page on, and the last one stays\n", ok ? "ok  " : "FAIL");
+                 "arrangement as the first, and one alone, unnamed and empty is not written (with parts it is, by its id); a deleted snapshot leaves their parts; the one on the page, taken out, hands the page on, and the last one stays\n", ok ? "ok  " : "FAIL");
     if (! ok) std::printf ("    (one %d says %d copied %d fresh %d held %d loaded %d stops %d named %d filed %d before %d gone %d out %d %d)\n", (int) one, (int) says, (int) copied, (int) fresh, (int) held, (int) loaded, (int) stops,
                            (int) named, (int) filed, (int) before, (int) gone, (int) out1, (int) out2);
 }
@@ -8926,6 +8934,479 @@ static void callbackLengthsTest (int& bad)
     }
 }
 
+// (the hundred and seventy-fifth build) THE EXCHANGE: things of the library out as one file and into another library, whole or
+// not at all; what a file keeps that this build does not read; the three gaps (a dormant step that holds only an octave, a
+// BREAK's notes, a wrapper's).
+static void exchangeTest (int& bad)
+{
+    using namespace sf0;
+    using juce::var; using juce::String;
+    std::printf ("The exchange: export, plan, import (the hundred and seventy-fifth build)\n");
+    auto check = [&bad] (bool ok, const String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    const auto root = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_exchange_test");
+    root.deleteRecursively(); root.createDirectory();
+    const auto dirA = root.getChildFile ("a"), dirB = root.getChildFile ("b"), outDir = root.getChildFile ("out");
+    dirA.createDirectory(); dirB.createDirectory(); outDir.createDirectory();
+    // a second of noise, as a sample for a lane
+    const auto wavFile = root.getChildFile ("hit.wav");
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (wavFile), 48000.0, 1, 16, {}, 0));
+        juce::AudioBuffer<float> buf (1, 4800); juce::Random r (7);
+        for (int i = 0; i < 4800; ++i) buf.setSample (0, i, (r.nextFloat() - 0.5f) * (1.0f - (float) i / 4800.0f));
+        if (w != nullptr) w->writeFromAudioSampleBuffer (buf, 0, 4800);
+    }
+    auto dump = [] (const char* name, const var& v) { if (std::getenv ("SF000_EX_DUMP") != nullptr) juce::File ("/tmp/ex_" + String (name) + ".json").replaceWithText (juce::JSON::toString (v)); };
+    auto has = [] (const var& report, const char* code) { if (auto* e = report.getProperty ("errors", var()).getArray()) for (auto& x : *e) if (x.getProperty ("code", "").toString() == code) return true; return false; };
+    auto actionOf = [] (const var& report, const char* list, const String& id) { if (auto* a = report.getProperty (list, var()).getArray()) for (auto& x : *a) if (x.getProperty ("id", x.getProperty ("uid", "")).toString() == id) return x.getProperty ("action", "").toString(); return String(); };
+    // a file's content with nothing in it that differs between two libraries holding the same things
+    auto essence = [] (const var& bundle)
+    {
+        var b = juce::JSON::parse (juce::JSON::toString (bundle, true));
+        auto* o = b.getDynamicObject();
+        const var ids = b.getProperty ("snapshotIds", var());
+        auto uid = [&ids] (const var& n) { return ids.getProperty (juce::Identifier (n.toString()), n); };
+        std::function<void (var&)> knob = [&] (var& k)
+        {
+            if (auto* a = k.getProperty ("snaps", var()).getArray()) for (auto& x : *a) x = uid (x);
+            if (auto* sl = k.getProperty ("bank", var()).getProperty ("slots", var()).getArray()) for (auto& q : *sl) if (q.getProperty ("knob", var()).isObject()) { var in = q.getProperty ("knob", var()); knob (in); }
+        };
+        var native = b.getProperty ("native", var());
+        if (auto* ms = native.getProperty ("modules", var()).getArray()) for (auto& m : *ms) if (auto* ks = m.getProperty ("knobs", var()).getArray()) for (auto& k : *ks) knob (k);
+        if (auto* ks = native.getProperty ("keptKnobs", var()).getArray()) for (auto& k : *ks) { var kk = k.getProperty ("knob", var()); knob (kk); }
+        if (auto* ss = native.getProperty ("stacks", var()).getArray()) for (auto& st : *ss) knob (st);
+        if (auto* as = native.getProperty ("arrangements", var()).getArray())
+            for (auto& a : *as) if (auto* ps = a.getProperty ("arrangement", var()).getProperty ("parts", var()).getArray()) for (auto& pt : *ps) if (pt.isObject() && ! pt.hasProperty ("break")) pt.getDynamicObject()->setProperty ("snap", uid (pt.getProperty ("snap", 0)));
+        if (auto* lib = native.getProperty ("library", var()).getArray()) for (auto& sn : *lib) if (auto* so = sn.getDynamicObject()) { so->removeProperty ("id"); so->removeProperty ("time"); }
+        for (auto* k : { "bundleId", "snapshotIds", "sourceLibraryId", "producer" }) o->removeProperty (k);
+        // (in one order of keys: where a key stands in an object says nothing)
+        std::function<var (const var&)> sorted = [&] (const var& v) -> var
+        {
+            if (auto* arr = v.getArray()) { juce::Array<var> out; for (auto& x : *arr) out.add (sorted (x)); return var (out); }
+            if (auto* ob = v.getDynamicObject())
+            {
+                juce::StringArray keys; for (auto& pr : ob->getProperties()) keys.add (pr.name.toString());
+                keys.sort (false);
+                auto* out = new juce::DynamicObject(); for (auto& k : keys) out->setProperty (juce::Identifier (k), sorted (ob->getProperty (juce::Identifier (k))));
+                return var (out);
+            }
+            return v;
+        };
+        return juce::JSON::toString (sorted (b), true);
+    };
+
+    var bundle, rootsV;
+    String modId, arrId, macroId, stackKnobId, paletteId, uidA, uidB, uidC;
+    {
+        Session::stateFileForTests = dirA.getChildFile ("session.json");
+        Engine e; e.prepare (48000.0, 256);
+        Session ses (e, true);
+        int kick = 0, hat = 0, bass = 0;
+        for (int l = 0; l < kLanes; ++l) { const String sl (lanes()[(size_t) l].slug); if (sl == "kick") kick = l; if (sl == "closed_hat") hat = l; if (sl == "bass") bass = l; }
+        // three snapshots: A (a sample on the hat, a dormant step that holds only another octave), B, C
+        e.loadFile (hat, wavFile);
+        Pattern p; p.length = 16;
+        for (int i = 0; i < 16; i += 4) { p.steps[(size_t) i].on = true; p.steps[(size_t) i].octave = lanes()[(size_t) bass].octave; }
+        for (int i = 0; i < kMaxSteps; ++i) p.steps[(size_t) i].octave = lanes()[(size_t) bass].octave;
+        p.steps[5].octave = lanes()[(size_t) bass].octave + 1;                  // (dark, and nothing else of it is other than a new step's)
+        p.steps[6].on = false; p.steps[6].note = 7; p.steps[6].vel = 0.6f;      // (dark, with a note: at rest)
+        ses.setPattern (bass, p);
+        const auto a = ses.take();
+        ses.userSet (cx::lane (kick, 2), 0.2f); const auto b = ses.take();
+        ses.userSet (cx::lane (kick, 2), 0.8f); const auto c = ses.take();
+        // a macro taught a knob, a CONFIG value and a step's velocity; a second macro parked in the first fader's bank
+        ses.knobClear (0);
+        const int bk = Session::bankOf (bass);
+        ses.selectTarget (bk, bass); ses.seqSet (bk, true);
+        ses.learnBegin (0);
+        ses.userSet (cx::lane (kick, 3), ses.value (cx::lane (kick, 3)) > 0.5f ? 0.1f : 0.9f);
+        ses.setupByHand ({ 0, kick, 0 }, "m3_depth", e.cfgGet ({ 0, kick, 0 }, "m3_depth") > 0.5f ? 0.2f : 0.8f);
+        for (int q = 0; q < 30; ++q) ses.seqTurn (bk, 6, 0.02f);
+        ses.learnKeep();
+        ses.macroToSlot (0, 1);
+        ses.learnBegin (0);
+        ses.userSet (cx::lane (hat, 1), ses.value (cx::lane (hat, 1)) > 0.5f ? 0.1f : 0.9f);
+        ses.learnKeep();
+        ses.macroToSlot (0, 0);
+        // a stack knob: A, B (the closed hat alone, N and M), A again
+        ses.knobClear (6);
+        ses.stackAdd (6, a); ses.stackAdd (6, b); ses.stackAdd (6, a);
+        ses.stackLanes (6, 1, (1u << hat) | Session::kNotesKey | Session::kBlendKey);
+        ses.userSet (cx::kMot + 1, 0.4f);
+        // kept: the macro, the stack knob, a palette
+        const int km = ses.knobKeep (0, false), ks = ses.knobKeep (6, false);
+        macroId = ses.keptKnobs[(size_t) km].id; stackKnobId = ses.keptKnobs[(size_t) ks].id;
+        const int rk = ses.rackNew ("PALETTE");
+        ses.rackAdd (rk, c); ses.rackAdd (rk, a, 1u << kick);
+        paletteId = ses.stacks[(size_t) rk].id;
+        // an arrangement: A 8 bars, a BREAK of three quarters, C with a fill and no notes
+        ses.arrAdd (a); const int br = ses.arrAddBreak (0, 3); ses.arrAdd (c);
+        ses.arrSet (0, 8, 3); ses.arrNotes (2, false); ses.arrFillStep (2);
+        ses.arrLanes (2, (1u << kick) | (1u << bass));
+        juce::ignoreUnused (br);
+        modId = ses.moduleAt; arrId = ses.arrAtId;
+        uidA = ses.uidOf (a); uidB = ses.uidOf (b); uidC = ses.uidOf (c);
+        ses.save();
+    }
+    {
+        // what a tool wrote beside them, which this build does not read
+        {
+            var file = juce::JSON::parse (Session::stateFileForTests.loadFileAsString());
+            auto note = [] (var v, const char* text) { auto* x = new juce::DynamicObject(); auto* t = new juce::DynamicObject(); t->setProperty ("note", text); x->setProperty ("local.tool", var (t)); v.getDynamicObject()->setProperty ("ext", var (x)); };
+            if (auto* ms = file.getProperty ("modules", var()).getArray()) for (auto& m : *ms) note (m, "module");
+            if (auto* kk = file.getProperty ("keptKnobs", var()).getArray()) for (auto& k : *kk) note (k, "knob");
+            if (auto* as = file.getProperty ("arrangements", var()).getArray()) for (auto& ar : *as) note (ar, "arrangement");
+            if (auto* ps = file.getProperty ("arrangement", var()).getProperty ("parts", var()).getArray()) for (auto& pt : *ps) if (pt.hasProperty ("break")) note (pt, "break");
+            Session::stateFileForTests.replaceWithText (juce::JSON::toString (file));
+        }
+        Engine e; e.prepare (48000.0, 256);
+        Session ses (e, true);
+        // the three gaps, through a save and the app opened again
+        int bass = 0; for (int l = 0; l < kLanes; ++l) if (String (lanes()[(size_t) l].slug) == "bass") bass = l;
+        const auto* sa = ses.exchangeSnapByUid (uidA);
+        check (sa != nullptr && ! sa->patterns[(size_t) bass].steps[5].on && sa->patterns[(size_t) bass].steps[5].octave == lanes()[(size_t) bass].octave + 1 && sa->patterns[(size_t) bass].steps[6].note == 7,
+               "a dormant step that holds nothing but another octave is kept through a save, as one that holds a note is");
+        ses.save();
+        const var file = juce::JSON::parse (Session::stateFileForTests.loadFileAsString());
+        bool wrap = false, brk = false;
+        if (auto* ms = file.getProperty ("modules", var()).getArray()) wrap = ms->size() > 0 && ms->getReference (0).getProperty ("ext", var()).getProperty ("local.tool", var()).getProperty ("note", "").toString() == "module";
+        if (auto* kk = file.getProperty ("keptKnobs", var()).getArray()) wrap = wrap && kk->size() == 2 && kk->getReference (0).getProperty ("ext", var()).getProperty ("local.tool", var()).getProperty ("note", "").toString() == "knob";
+        if (auto* as = file.getProperty ("arrangements", var()).getArray()) wrap = wrap && as->size() > 0 && as->getReference (0).getProperty ("ext", var()).getProperty ("local.tool", var()).getProperty ("note", "").toString() == "arrangement";
+        if (auto* ps = file.getProperty ("arrangement", var()).getProperty ("parts", var()).getArray()) for (auto& pt : *ps) if (pt.hasProperty ("break")) brk = pt.getProperty ("ext", var()).getProperty ("local.tool", var()).getProperty ("note", "").toString() == "break";
+        check (wrap, "what a tool wrote on a module's, a kept knob's and a kept arrangement's wrapper is carried through open and save");
+        check (brk, "and what it wrote on a BREAK");
+
+        // out: the module, the arrangement, the two kept knobs and the palette, and a performance that names them
+        {
+            auto* pf = new juce::DynamicObject();
+            pf->setProperty ("id", "perf-test"); pf->setProperty ("name", "TEST PERFORMANCE"); pf->setProperty ("rev", 1);
+            pf->setProperty ("moduleId", modId); pf->setProperty ("arrangementId", arrId); pf->setProperty ("initialSnapshotUid", uidA);
+            auto* ctx = new juce::DynamicObject(); ctx->setProperty ("bpm", 132.0); pf->setProperty ("context", var (ctx));
+            ses.performances.push_back (var (pf));
+        }
+        juce::Array<var> roots;
+        auto rootOf = [] (const char* kind, const String& id) { auto* o = new juce::DynamicObject(); o->setProperty ("kind", kind); o->setProperty ("id", id); return var (o); };
+        roots.add (rootOf ("performance", "perf-test")); roots.add (rootOf ("macro", macroId)); roots.add (rootOf ("stack", stackKnobId)); roots.add (rootOf ("palette", paletteId));
+        rootsV = var (roots);
+        String err;
+        bundle = ses.exchangeExport (rootsV, err);
+        if (std::getenv ("SF000_EX_DUMP") != nullptr) juce::File ("/tmp/ex_bundle.json").replaceWithText (juce::JSON::toString (bundle));
+        const var native = bundle.getProperty ("native", var());
+        const int nSnap = native.getProperty ("library", var()).isArray() ? native.getProperty ("library", var()).size() : -1;
+        bool hasAsset = false;
+        if (auto* as = bundle.getProperty ("assets", var()).getArray()) for (auto& a : *as) hasAsset = hasAsset || (a.getProperty ("file", "").toString().endsWith ("hit.wav") && a.getProperty ("sha256", "").toString().length() == 64 && (juce::int64) a.getProperty ("bytes", 0) > 0);
+        bool caps = false;
+        if (auto* cs = bundle.getProperty ("requires", var()).getProperty ("capabilities", var()).getArray())
+            caps = cs->contains ("macro.step-velocity.v2") && cs->contains ("macro.config-links.v1") && cs->contains ("macro.banks.v1") && cs->contains ("stack.velocity-morph.v1") && cs->contains ("stack.instrument-blend.v1") && cs->contains ("pattern.rest.v1") && cs->contains ("arrangement.native.v1") && cs->contains ("performance.descriptor.v1");
+        // the module as it stands in the chassis: the first fader's two macros, both
+        int macros = 0;
+        if (auto* ms = native.getProperty ("modules", var()).getArray(); ms != nullptr && ms->size() == 1)
+        {
+            const var k0 = ms->getReference (0).getProperty ("knobs", var())[0];
+            if (k0.getProperty ("links", var()).isArray() || k0.getProperty ("cfg", var()).isArray()) ++macros;
+            if (auto* sl = k0.getProperty ("bank", var()).getProperty ("slots", var()).getArray()) for (auto& q : *sl) if (q.getProperty ("knob", var()).getProperty ("links", var()).isArray()) ++macros;
+        }
+        check (err.isEmpty() && nSnap == 8 && hasAsset && caps && macros == 2,
+               "export of a performance, two kept knobs and a palette: the module, the arrangement, the snapshots they name once each (the three made here and the five the module's first stack knob came with), the sample with its SHA-256, both macros of a fader's bank, and what the file needs said (" + err + " snapshots " + String (nSnap) + ", macros " + String (macros) + ")");
+        // the same thing asked of the library that made it: all of it here already
+        const var same = ses.exchangePlan (bundle, juce::File(), var());
+        bool allReuse = (bool) same.getProperty ("ok", false);
+        for (auto* list : { "snapshots", "objects" }) if (auto* a = same.getProperty (list, var()).getArray()) for (auto& x : *a) allReuse = allReuse && x.getProperty ("action", "").toString() == "reuse";
+        const auto libHere = ses.library.size();
+        const var again = ses.exchangeImport (bundle, juce::File(), var());
+        dump ("same", same); dump ("again", again);
+        check (allReuse && (bool) again.getProperty ("applied", false) && ses.library.size() == libHere && ses.modules.size() == 1,
+               "the same file taken in where it came from: everything is there already, and nothing is added");
+        String zerr;
+        check (ses.exchangeWriteZip (bundle, outDir.getChildFile ("test.sf000.zip"), zerr) && outDir.getChildFile ("test.sf000.zip").getSize() > 1000, "the file and its audio written as one .sf000.zip (" + zerr + ")");
+        outDir.getChildFile ("test.sf000.json").replaceWithText (juce::JSON::toString (bundle));
+    }
+    // ---- a fresh library
+    {
+        Session::stateFileForTests = dirB.getChildFile ("session.json");
+        {
+            Engine e; e.prepare (48000.0, 256);
+            Session ses (e, true);
+            const auto libWas = ses.library.size(); const auto modsWas = ses.modules.size(); const auto chWas = ses.changes;
+            // the .json alone: its audio is not there
+            juce::File ar; String err;
+            const var alone = Session::exchangeReadFile (outDir.getChildFile ("test.sf000.json"), ar, err);
+            const var noAudio = ses.exchangeImport (alone, juce::File(), var());
+            dump ("noaudio", noAudio);
+            check (! (bool) noAudio.getProperty ("ok", true) && has (noAudio, "MISSING_ASSET") && ! (bool) noAudio.getProperty ("applied", true) && ses.library.size() == libWas && ses.modules.size() == modsWas && ses.changes == chWas,
+                   "the file without its audio, into a library that does not have it: MISSING_ASSET, and nothing at all is changed");
+            // a snapshot the file's module names taken out of the file
+            {
+                var cut = juce::JSON::parse (juce::JSON::toString (alone, true));
+                if (auto* lib = cut.getProperty ("native", var()).getProperty ("library", var()).getArray()) for (int i = lib->size(); --i >= 0;) if (lib->getReference (i).getProperty ("uid", "").toString() == uidB) lib->remove (i);
+                const var r = ses.exchangePlan (cut, ar, var());
+                bool saysWhich = false;
+                if (auto* es = r.getProperty ("errors", var()).getArray()) for (auto& x : *es) saysWhich = saysWhich || (x.getProperty ("code", "").toString() == "MISSING_DEPENDENCY" && x.getProperty ("message", "").toString().contains (uidB));
+                check (! (bool) r.getProperty ("ok", true) && saysWhich, "a snapshot the file's stack names left out of the file: MISSING_DEPENDENCY, with its uid");
+            }
+            // something the build cannot do, asked for
+            {
+                var odd = juce::JSON::parse (juce::JSON::toString (alone, true));
+                odd.getProperty ("requires", var()).getProperty ("capabilities", var()).getArray()->add ("motion.future-thing.v9");
+                check (has (ses.exchangePlan (odd, ar, var()), "UNSUPPORTED_CAPABILITY"), "a capability this build does not have: UNSUPPORTED_CAPABILITY");
+                var arrBad = juce::JSON::parse (juce::JSON::toString (alone, true));
+                arrBad.getProperty ("native", var()).getProperty ("arrangements", var())[0].getProperty ("arrangement", var()).getProperty ("parts", var())[0].getDynamicObject()->setProperty ("morph", 3.0);
+                check (has (ses.exchangePlan (arrBad, ar, var()), "INVALID_TARGET"), "an arrangement part with a morph length the instrument has not: INVALID_TARGET");
+            }
+            // the zip: whole
+            juce::File zr;
+            const var zipped = Session::exchangeReadFile (outDir.getChildFile ("test.sf000.zip"), zr, err);
+            const var plan = ses.exchangePlan (zipped, zr, var());
+            const var done = ses.exchangeImport (zipped, zr, var());
+            dump ("plan", plan); dump ("done", done);
+            const bool copied = dirB.getChildFile ("samples").findChildFiles (juce::File::findFiles, true, "hit.wav").size() == 1;
+            check ((bool) plan.getProperty ("ok", false) && ses.changes > chWas && (bool) done.getProperty ("applied", false) && (bool) done.getProperty ("persisted", false)
+                   && ses.library.size() == libWas + 8 && ses.modules.size() == modsWas + 1 && ses.keptKnobs.size() == 2 && ses.performances.size() == 1 && copied && ses.moduleAt != modId,
+                   "the .sf000.zip into a fresh library: planned whole, taken in whole (eight snapshots, the module, the knobs, the palette, the arrangement, the performance, the sample copied), kept at once, and the chassis is not touched (" + err + ")");
+            if (zr.getFileName().startsWith ("sf000-exchange-")) zr.deleteRecursively();
+            // out of this one again: the same things
+            String e2;
+            const var back = ses.exchangeExport (rootsV, e2);
+            const bool sameOut = essence (back) == essence (bundle);
+            check (e2.isEmpty() && sameOut, "exported from there again: the same things, snapshot for snapshot and tie for tie (" + e2 + ")");
+            if (! sameOut) { outDir.getChildFile ("a.txt").replaceWithText (essence (bundle)); outDir.getChildFile ("b.txt").replaceWithText (essence (back)); }
+        }
+        {
+            // the app opened again on that library
+            Engine e; e.prepare (48000.0, 256);
+            Session ses (e, true);
+            String e2;
+            const var back = ses.exchangeExport (rootsV, e2);
+            const bool sameOut = essence (back) == essence (bundle);
+            check (e2.isEmpty() && sameOut, "and after the library is opened again: the same still (" + e2 + ")");
+            if (! sameOut) { outDir.getChildFile ("a.txt").replaceWithText (essence (bundle)); outDir.getChildFile ("c.txt").replaceWithText (essence (back)); }
+            // the same uid with other content
+            var forged = juce::JSON::parse (juce::JSON::toString (bundle, true));
+            forged.getProperty ("native", var()).getProperty ("library", var())[0].getProperty ("values", var()).getDynamicObject()->setProperty ("kick.tune", 0.123);
+            const auto libWas = ses.library.size(); const auto chWas = ses.changes;
+            const var conflict = ses.exchangeImport (forged, juce::File(), var());
+            check (has (conflict, "IDENTITY_CONFLICT") && ! (bool) conflict.getProperty ("applied", true) && ses.library.size() == libWas && ses.changes == chWas,
+                   "a snapshot's uid with other content: IDENTITY_CONFLICT, and nothing is changed");
+            auto* copyOpt = new juce::DynamicObject(); copyOpt->setProperty ("onConflict", "copy");
+            const var asCopy = ses.exchangeImport (forged, juce::File(), var (copyOpt));
+            check ((bool) asCopy.getProperty ("applied", false) && ses.library.size() == libWas + 1 && ses.exchangeSnapByUid (uidA) != nullptr, "the same, as a copy: one snapshot more, under a uid of its own, and the first is as it was");
+            // a kept macro changed in the file: a conflict; replaced only with its revision; or a copy
+            var changed = juce::JSON::parse (juce::JSON::toString (bundle, true));
+            var onlyKnob = changed.getProperty ("native", var()).getProperty ("keptKnobs", var())[0];
+            onlyKnob.getProperty ("knob", var()).getDynamicObject()->setProperty ("depth", 0.5);
+            const var c1 = ses.exchangeImport (changed, juce::File(), var());
+            auto* wrong = new juce::DynamicObject(); wrong->setProperty ("onConflict", "replace");
+            const var c2 = ses.exchangeImport (changed, juce::File(), var (wrong));
+            int revHere = 0; for (auto& k : ses.keptKnobs) if (k.id == macroId) revHere = (int) k.more.getProperty ("rev", 0);
+            auto* right = new juce::DynamicObject(); right->setProperty ("onConflict", "replace");
+            { auto* ex = new juce::DynamicObject(); ex->setProperty (juce::Identifier (macroId), revHere); right->setProperty ("expected", var (ex)); }
+            const var c3 = ses.exchangeImport (changed, juce::File(), var (right));
+            double depth = 0.0; int revNow = 0; for (auto& k : ses.keptKnobs) if (k.id == macroId) { depth = (double) k.knob.getProperty ("depth", 0.0); revNow = (int) k.more.getProperty ("rev", 0); }
+            check (has (c1, "IDENTITY_CONFLICT") && has (c2, "REVISION_CONFLICT") && (bool) c3.getProperty ("applied", false) && std::abs (depth - 0.5) < 1.0e-6 && revNow == revHere + 1,
+                   "a kept macro that differs: IDENTITY_CONFLICT; replace without its revision, REVISION_CONFLICT; with it, replaced, and its revision one more (" + String (revHere) + " to " + String (revNow) + ")");
+            // the module in the chassis is not replaced by an import
+            ses.moduleLoad ((int) ses.modules.size() - 1);
+            var modChanged = juce::JSON::parse (juce::JSON::toString (bundle, true));
+            modChanged.getProperty ("native", var()).getProperty ("modules", var())[0].getProperty ("knobs", var())[0].getDynamicObject()->setProperty ("depth", 0.25);
+            auto* rep = new juce::DynamicObject(); rep->setProperty ("onConflict", "replace");
+            { auto* ex = new juce::DynamicObject(); ex->setProperty (juce::Identifier (modId), 1); rep->setProperty ("expected", var (ex)); }
+            const bool inChassis = ses.moduleAt == modId;
+            const var busy = ses.exchangeImport (modChanged, juce::File(), var (rep));
+            check (inChassis && has (busy, "BUSY") && ! (bool) busy.getProperty ("applied", true), "the module in the chassis is not replaced by an import: BUSY");
+            const var list = ses.exchangeList();
+            check (list.getProperty ("snapshots", var()).size() == (int) ses.library.size() && list.getProperty ("macros", var()).size() == 1 && list.getProperty ("stackKnobs", var()).size() == 1 && list.getProperty ("palettes", var()).size() >= 1
+                   && list.getProperty ("performances", var()).size() == 1, "the library says what it holds, for a tool to choose from");
+        }
+    }
+    Session::stateFileForTests = juce::File();
+    if (std::getenv ("SF000_EX_DUMP") != nullptr) for (auto* n : { "a.txt", "b.txt", "c.txt", "test.sf000.zip", "test.sf000.json" }) if (outDir.getChildFile (n).existsAsFile()) outDir.getChildFile (n).copyFileTo (juce::File ("/tmp/ex_" + String (n)));
+    root.deleteRecursively();
+}
+
+// (the hundred and seventy-fifth build) AUTHORING: the catalog, and the named operations a tool asks of a rig (Authoring.cpp)
+static void authoringTest (int& bad)
+{
+    using namespace sf0;
+    using juce::var; using juce::String;
+    std::printf ("Authoring: the catalog and the operations (the hundred and seventy-fifth build)\n");
+    auto check = [&bad] (bool ok, const String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); if (! ok) ++bad; };
+    Engine e; e.prepare (48000.0, 256);
+    Session ses (e, false);
+    auto args = [] (std::initializer_list<std::pair<const char*, var>> kv) { auto* o = new juce::DynamicObject(); for (auto& p : kv) o->setProperty (p.first, p.second); return var (o); };
+    auto run = [&] (const char* op, const var& a) { return ses.authoringDo (op, a); };
+    auto okOf = [] (const var& r) { return (bool) r.getProperty ("ok", false); };
+    auto codeOf = [] (const var& r) { return r.getProperty ("error", var()).getProperty ("code", "").toString(); };
+    int kick = 0, hat = 0, bass = 0;
+    for (int l = 0; l < kLanes; ++l) { const String sl (lanes()[(size_t) l].slug); if (sl == "kick") kick = l; if (sl == "closed_hat") hat = l; if (sl == "bass") bass = l; }
+
+    // ---- the catalog
+    const var cat = ses.authoringCatalog (true);
+    auto* params = cat.getProperty ("parameters", var()).getArray();
+    std::set<String> ids; bool unique = true, whole = true; int learnCtl = 0, learnCfg = 0, lists = 0;
+    if (params != nullptr)
+        for (auto& p : *params)
+        {
+            const String id = p.getProperty ("id", "").toString();
+            unique = unique && ids.insert (id).second;
+            whole = whole && id.isNotEmpty() && p.hasProperty ("domain") && p.hasProperty ("kind") && p.hasProperty ("binding") && p.getProperty ("can", var()).isObject() && p.hasProperty ("available") && p.getProperty ("native", var()).isObject();
+            const bool learn = (bool) p.getProperty ("can", var()).getProperty ("macroLearn", false);
+            if (learn && id.startsWith ("ctl:")) ++learnCtl;
+            if (learn && id.startsWith ("cfg:")) ++learnCfg;
+            if (p.getProperty ("kind", "").toString() == "list") { ++lists; whole = whole && p.getProperty ("choices", var()).isArray(); }
+            // (what the catalog says may be taught is what the instrument's own test of it says)
+            if (id.startsWith ("ctl:")) whole = whole && learn == ((bool) p.getProperty ("available", false) && Session::reaches (e, (int) p.getProperty ("native", var()).getProperty ("index", -1)));
+        }
+    check (params != nullptr && params->size() > 1000 && unique && whole && learnCtl > 100 && learnCfg > 100 && lists > 10,
+           "the catalog: every control and CONFIG value once, each with what it is, whose, what has to be there and what it may do (" + String (params != nullptr ? params->size() : 0) + " in all, " + String (learnCtl) + " knobs and " + String (learnCfg) + " CONFIG values a macro may be taught)");
+    bool numbers = true;
+    if (auto* ls = cat.getProperty ("lanes", var()).getArray()) { numbers = ls->size() == kLanes; for (int i = 0; i < ls->size(); ++i) numbers = numbers && (int) ls->getReference (i).getProperty ("number", 0) == i + 1 && ls->getReference (i).getProperty ("slug", "").toString() == lanes()[(size_t) laneAtNumber (i + 1)].slug; }
+    check (numbers && cat.getProperty ("lanes", var())[2].getProperty ("slug", "").toString() == "closed_hat", "its lanes are in the mixer's order, by name: the third is closed_hat");
+    check (cat.getProperty ("fingerprint", "").toString() == ses.authoringCatalog (false).getProperty ("fingerprint", "").toString(), "its print is of what is there, not of where the knobs stand");
+
+    // ---- a value, by name
+    const String cut = "ctl:" + e.control (cx::lane (bass, 2)).id;
+    var r = run ("setParameter", args ({ { "target", cut }, { "value", 0.25 } }));
+    check (okOf (r) && std::abs (e.target (cx::lane (bass, 2)) - 0.25f) < 1.0e-6f && std::abs ((double) r.getProperty ("result", var()).getProperty ("value", -1.0) - 0.25) < 1.0e-6, "setParameter on a panel knob: it is there, and the answer reads it back");
+    r = run ("setParameter", args ({ { "target", cut }, { "value", 0.5 }, { "binding", "bass=SOMETHING ELSE" } }));
+    check (codeOf (r) == "TARGET_CONTEXT_CHANGED" && std::abs (e.target (cx::lane (bass, 2)) - 0.25f) < 1.0e-6f, "the same with the binding of another model: TARGET_CONTEXT_CHANGED, and nothing moves");
+    check (codeOf (run ("setParameter", args ({ { "target", "ctl:nothing.here" }, { "value", 0.5 } }))) == "INVALID_TARGET" && codeOf (run ("setParameter", args ({ { "target", cut }, { "value", 1.5 } }))) == "INVALID_TARGET", "no such target, a value past the end: INVALID_TARGET");
+    const String fill = "ctl:" + e.control (cx::fl (kick)).id;
+    r = run ("setParameter", args ({ { "target", fill }, { "choice", "STUTTER" } }));
+    check (okOf (r) && e.valueText (cx::fl (kick)) == "STUTTER", "a list by the name of one of its choices (FILL: STUTTER)");
+    // a CONFIG value a macro may be taught
+    String cfgId; float cfgWas = 0.0f;
+    for (auto& sp : e.setupParams ({ 0, kick, 0 })) { int ex = -1; if (cfgId.isEmpty() && (sp.kind == Kind::Knob) && ! sp.away && e.cfgParam ({ 0, kick, 0 }, sp.id, ex) >= 0) { cfgId = sp.id; cfgWas = sp.value; } }
+    const String cfgTarget = "cfg:lane:kick:0:" + cfgId;
+    const float cfgTo = cfgWas > 0.5f ? 0.2f : 0.8f;
+    r = run ("setParameter", args ({ { "target", cfgTarget }, { "value", cfgTo } }));
+    check (okOf (r) && std::abs (e.cfgGet ({ 0, kick, 0 }, cfgId) - cfgTo) < 1.0e-4f, "setParameter on a CONFIG value (" + cfgTarget + ")");
+    run ("setParameter", args ({ { "target", cfgTarget }, { "value", cfgWas } }));
+
+    // ---- steps
+    Pattern p; p.length = 16;
+    for (int i = 0; i < 16; i += 4) p.steps[(size_t) i].on = true;
+    p.steps[6].on = false; p.steps[6].note = 7; p.steps[6].octave = lanes()[(size_t) hat].octave + 1; p.steps[6].gate = 0.9f;
+    ses.setPattern (hat, p);
+    r = run ("setStepVelocity", args ({ { "lane", "closed_hat" }, { "step", 6 }, { "value", 0.8 } }));
+    const auto s6 = ses.pattern (hat).steps[6];
+    check (okOf (r) && s6.on && std::abs (s6.vel - 0.8f) < 1.0e-6f && s6.note == 7 && s6.octave == lanes()[(size_t) hat].octave + 1 && std::abs (s6.gate - 0.9f) < 1.0e-6f,
+           "setStepVelocity on a dark step that holds a note: it is brought in at that velocity, with its note, octave and gate (the first step is 0)");
+    r = run ("setStepVelocity", args ({ { "lane", "closed_hat" }, { "step", 6 }, { "value", 0.0 } }));
+    const auto z6 = ses.pattern (hat).steps[6];
+    check (okOf (r) && ! z6.on && z6.note == 7 && z6.octave == lanes()[(size_t) hat].octave + 1, "and at nothing: at rest, its note kept");
+    check (codeOf (run ("setStepVelocity", args ({ { "lane", "closed_hat" }, { "step", 128 }, { "value", 0.5 } }))) == "INVALID_TARGET" && codeOf (run ("setStepVelocity", args ({ { "lane", "hat" }, { "step", 1 }, { "value", 0.5 } }))) == "INVALID_TARGET", "a step past the last, a lane by another name: INVALID_TARGET");
+
+    // ---- LEARN: begin, edit, capture, sweep
+    ses.knobClear (0);
+    const float cutBase = e.target (cx::lane (bass, 2));
+    r = run ("learnBegin", args ({ { "fader", 1 } }));
+    check (okOf (r) && ses.learning == 0 && std::abs (e.target (cx::kSnap) - 1.0f) < 1.0e-6f, "learnBegin: fader 1 is being taught, and stands at full");
+    check (codeOf (run ("setParameter", args ({ { "target", fill }, { "choice", "ROLL" } }))) == "NOT_LEARNABLE" && e.valueText (cx::fl (kick)) == "STUTTER", "an edit a macro cannot learn, while one is being taught: NOT_LEARNABLE, and it is not made");
+    check (codeOf (run ("setFader", args ({ { "fader", 1 }, { "value", 0.3 } }))) == "BUSY" && codeOf (run ("capture", args ({})))  == "BUSY", "the fader being taught is not turned, and the rig is not captured meanwhile: BUSY");
+    run ("setParameter", args ({ { "target", cut }, { "value", 0.85 } }));
+    run ("setParameter", args ({ { "target", cfgTarget }, { "value", cfgTo } }));
+    run ("setStepVelocity", args ({ { "lane", "closed_hat" }, { "step", 6 }, { "value", 0.7 } }));
+    run ("setStepVelocity", args ({ { "lane", "closed_hat" }, { "step", 4 }, { "value", 0.0 } }));
+    r = run ("learnCapture", args ({}));
+    const var ties = r.getProperty ("result", var()).getProperty ("ties", var());
+    auto tieAmount = [&] (const String& target) { if (auto* a = ties.getArray()) for (auto& t : *a) if (t.getProperty ("target", "").toString() == target) return (double) t.getProperty ("amount", 0.0); return -9.0; };
+    check (okOf (r) && ties.size() == 4 && std::abs (tieAmount (cut) - (0.85 - (double) cutBase)) < 0.002 && std::abs (tieAmount (cfgTarget) - (double) (cfgTo - cfgWas)) < 0.002
+           && std::abs (tieAmount ("step:closed_hat:6:velocity") - 0.7) < 0.002 && std::abs (tieAmount ("step:closed_hat:4:velocity") + (double) p.steps[4].vel) < 0.002,
+           "learnCapture: four ties, each by its target's name and by how far it went (a knob, a CONFIG value, a dark step up, a lit step to nothing) " + juce::JSON::toString (ties, true).substring (0, 900));
+    const auto after6 = ses.pattern (hat).steps[6], after4 = ses.pattern (hat).steps[4];
+    check (! after6.on && after6.note == 7 && after4.on && std::abs (after4.vel - p.steps[4].vel) < 1.0e-6f, "and the pattern underneath is as it was: the dark step dark with its note, the lit step lit");
+    auto at = [&] (double v)
+    {
+        run ("setFader", args ({ { "fader", 1 }, { "value", v } }));
+        return std::array<float, 3> { e.target (cx::lane (bass, 2)), ses.stepVelPlayed (hat, 6), ses.stepVelPlayed (hat, 4) };
+    };
+    const auto a0 = at (0.0), a5 = at (0.5), a1 = at (1.0);
+    check (std::abs (a0[0] - cutBase) < 0.002f && std::abs (a5[0] - (cutBase + 0.5f * (0.85f - cutBase))) < 0.002f && std::abs (a1[0] - 0.85f) < 0.002f
+           && a0[1] == 0.0f && std::abs (a5[1] - 0.35f) < 0.01f && std::abs (a1[1] - 0.7f) < 0.01f && a0[2] > 0.5f && a1[2] == 0.0f,
+           "the fader swept: at 0 the sound underneath, at a half half way, at 1 what was shown (the knob " + String (a0[0], 2) + " " + String (a5[0], 2) + " " + String (a1[0], 2) + "; the dark step " + String (a0[1], 2) + " " + String (a5[1], 2) + " " + String (a1[1], 2) + "; the lit one " + String (a0[2], 2) + " " + String (a1[2], 2) + ")");
+    // a tie changed, added and taken out by name
+    r = run ("setMacroTie", args ({ { "fader", 1 }, { "target", cut }, { "amount", -0.2 } }));
+    const String snd = "ctl:" + e.control (cx::lane (kick, cx::kSendA)).id;
+    var r2 = run ("setMacroTie", args ({ { "fader", 1 }, { "target", snd }, { "amount", 0.5 } }));
+    var r3 = run ("removeMacroTie", args ({ { "fader", 1 }, { "target", cfgTarget } }));
+    at (1.0);
+    check (okOf (r) && okOf (r2) && okOf (r3) && r3.getProperty ("result", var()).getProperty ("ties", var()).size() == 4 && std::abs (e.target (cx::lane (bass, 2)) - (cutBase - 0.2f)) < 0.002f && std::abs (e.target (cx::lane (kick, cx::kSendA)) - 0.5f) < 0.002f,
+           "setMacroTie changes a tie's amount and adds one; removeMacroTie takes one out: the full turn does what they now say (" + String (r3.getProperty ("result", var()).getProperty ("ties", var()).size()) + " ties, the knob " + String (e.target (cx::lane (bass, 2)), 3) + ", send A " + String (e.target (cx::lane (kick, cx::kSendA)), 3) + ") " + juce::JSON::toString (r.getProperty ("error", var()), true) + juce::JSON::toString (r2.getProperty ("error", var()), true) + juce::JSON::toString (r3.getProperty ("error", var()), true));
+    check (codeOf (run ("setMacroTie", args ({ { "fader", 1 }, { "target", fill }, { "amount", 0.5 } }))) == "NOT_LEARNABLE", "a tie to a menu: NOT_LEARNABLE");
+    at (0.0);
+    // cancel: what was moved goes back, and the macro is as it was
+    const int tiesWas = ses.knobs[0].ties();
+    run ("learnBegin", args ({ { "fader", 1 }, { "mode", "extend" } }));
+    run ("setParameter", args ({ { "target", "ctl:" + e.control (cx::lane (kick, 3)).id }, { "value", 0.95 } }));
+    const float k3 = e.target (cx::lane (kick, 3));
+    r = run ("learnCancel", args ({}));
+    check (okOf (r) && ses.learning < 0 && ses.knobs[0].ties() == tiesWas && k3 > 0.9f && e.target (cx::lane (kick, 3)) < 0.9f, "learnCancel: the knob shown goes back, and the macro has the ties it had");
+    // the second macro of the fader: the first goes to nothing, the second acts where the fader stands
+    at (1.0);
+    r = run ("learnBegin", args ({ { "fader", 1 }, { "slot", 2 } }));
+    const bool firstGone = std::abs (e.target (cx::lane (kick, cx::kSendA))) < 0.002f;
+    run ("setParameter", args ({ { "target", "ctl:" + e.control (cx::lane (kick, cx::kSendB)).id }, { "value", 0.6 } }));
+    run ("learnCapture", args ({}));
+    r = run ("activateMacroSlot", args ({ { "fader", 1 }, { "slot", 1 } }));
+    const bool back = std::abs (e.target (cx::lane (kick, cx::kSendA)) - 0.5f) < 0.002f && std::abs (e.target (cx::lane (kick, cx::kSendB))) < 0.002f;
+    r = run ("getModule", args ({}));
+    const var f1 = r.getProperty ("result", var()).getProperty ("faders", var())[0];
+    check (firstGone && back && f1.getProperty ("slots", var())[0].getProperty ("ties", var()).size() == 4 && f1.getProperty ("slots", var())[1].getProperty ("ties", var()).size() == 1 && (int) f1.getProperty ("activeSlot", 0) == 1,
+           "a second macro in the fader's bank: bringing a slot up puts the outgoing one at nothing and the incoming one acts where the fader stands; getModule reads both");
+
+    // ---- a stack knob's stops, by lane name
+    const auto sa = ses.take(); ses.userSet (cx::lane (hat, 0), 0.9f); const auto sb = ses.take();
+    juce::Array<var> stops;
+    stops.add (args ({ { "snapshotUid", ses.uidOf (sa) } }));
+    {
+        juce::Array<var> ln; ln.add ("closed_hat");
+        stops.add (args ({ { "snapshotUid", ses.uidOf (sb) }, { "scope", args ({ { "lanes", var (ln) } }) }, { "takeNotes", true }, { "blendInstrument", false } }));
+    }
+    r = run ("setStackStops", args ({ { "position", 4 }, { "stops", var (stops) } }));
+    const auto& sk = ses.knobs[4];
+    check (okOf (r) && sk.snaps.size() == 2 && sk.lanesAt (1) == ((1u << hat) | Session::kNotesKey) && (sk.lanesAt (0) & Session::kAllLanes) == Session::kAllLanes && laneNumber (hat) == 3,
+           "setStackStops: a stop scoped to closed_hat with takeNotes is that lane's bit and N (the lane the mixer numbers 3), the other stop the whole rig");
+    const var stopBack = r.getProperty ("result", var()).getProperty ("stacks", var())[0].getProperty ("stops", var())[1];
+    check (stopBack.getProperty ("scope", var()).getProperty ("lanes", var()).size() == 1 && stopBack.getProperty ("scope", var()).getProperty ("lanes", var())[0].toString() == "closed_hat" && (bool) stopBack.getProperty ("takeNotes", false) && ! (bool) stopBack.getProperty ("blendInstrument", true),
+           "and read back by name");
+    stops.clear(); stops.add (args ({ { "snapshotUid", "no-such-snapshot" } }));
+    check (codeOf (run ("setStackStops", args ({ { "position", 5 }, { "stops", var (stops) } }))) == "MISSING_DEPENDENCY" && codeOf (run ("setStackStops", args ({ { "position", 12 }, { "stops", var (stops) } }))) == "INVALID_TARGET", "a stop on a snapshot the rig has not: MISSING_DEPENDENCY; a corner: INVALID_TARGET");
+
+    // ---- capture, and out as a file
+    at (1.0);
+    r = run ("capture", args ({ { "name", "made here" } }));
+    const String made = r.getProperty ("result", var()).getProperty ("uid", "").toString();
+    const auto* ms = ses.exchangeSnapByUid (made);
+    check (okOf (r) && ms != nullptr && ms->name == "MADE HERE" && std::abs (ms->values[(size_t) cx::lane (kick, cx::kSendA)]) < 0.002f && std::abs (e.target (cx::kSnap) - 1.0f) < 1.0e-6f && std::abs (e.target (cx::lane (kick, cx::kSendA)) - 0.5f) < 0.002f,
+           "capture with the fader at full: the snapshot holds the sound under the macro, not the macro's push (send A at nothing, where the full turn has it at a half) " + made + " " + String (ms != nullptr ? ms->values[(size_t) cx::lane (kick, cx::kSendA)] : -1.0f, 3) + juce::JSON::toString (r.getProperty ("error", var()), true));
+    juce::Array<var> roots; roots.add (args ({ { "kind", "module" }, { "id", "@chassis" } })); roots.add (args ({ { "kind", "snapshot" }, { "id", made } }));
+    r = run ("export", args ({ { "roots", var (roots) } }));
+    const var bundle = r.getProperty ("result", var());
+    check (okOf (r) && bundle.getProperty ("format", "").toString() == "sf000.exchange" && bundle.getProperty ("native", var()).getProperty ("modules", var()).size() == 1, "export: the module in the chassis and that snapshot, as an exchange file");
+    check (codeOf (run ("noSuchOperation", args ({}))) == "UNSUPPORTED_CAPABILITY", "an operation this build has not: UNSUPPORTED_CAPABILITY");
+    // ---- the whole rig kept and put back (what a draft's checkpoint is: CueWorker's "checkpoint" and "restore")
+    {
+        // (with a fader up and a knob tied to it: what the fader adds is not taken for the sound under it, nor taken off it)
+        run ("setMacroTie", args ({ { "fader", 1 }, { "target", cut }, { "amount", 0.3 } }));
+        at (1.0);
+        const float cutHeard = e.target (cx::lane (bass, 2));
+        const double cutUnder = (double) run ("getParameter", args ({ { "target", cut } })).getProperty ("result", var()).getProperty ("base", -9.0);
+        const var keptAll = ses.stateVar().clone();
+        const String fillWas = e.valueText (cx::fl (kick)); const float lvlWas = e.target (cx::lane (kick, 11)); const int tiesWas2 = ses.knobs[0].ties();
+        const Pattern patWas = ses.pattern (hat);
+        run ("setParameter", args ({ { "target", fill }, { "choice", fillWas == "DROP" ? "ROLL" : "DROP" } }));
+        run ("setParameter", args ({ { "target", "ctl:" + e.control (cx::lane (kick, 11)).id }, { "value", 0.11 } }));
+        run ("setStepVelocity", args ({ { "lane", "closed_hat" }, { "step", 9 }, { "value", 0.9 } }));
+        run ("clearMacro", args ({ { "fader", 1 } }));
+        ses.takeStateForRead (keptAll);
+        const double cutUnderNow = (double) run ("getParameter", args ({ { "target", cut } })).getProperty ("result", var()).getProperty ("base", -9.0);
+        check (std::abs (e.target (cx::lane (bass, 2)) - cutHeard) < 1.0e-4f && std::abs (cutUnderNow - cutUnder) < 1.0e-4 && cutUnder >= 0.0 && std::abs (e.target (cx::kSnap) - 1.0f) < 1.0e-6f,
+               "put back with a fader up: the knob it is tied to sounds as it did, and stands under the fader where it stood (" + String (cutUnder, 3) + ", " + String (cutUnderNow, 3) + ")");
+        check (e.valueText (cx::fl (kick)) == fillWas && std::abs (e.target (cx::lane (kick, 11)) - lvlWas) < 1.0e-5f && ses.knobs[0].ties() == tiesWas2 && identicalPattern (ses.pattern (hat), patWas),
+               "the whole rig kept and put back: a menu, a knob, a pattern and a macro are each as they were (FILL " + e.valueText (cx::fl (kick)) + ", was " + fillWas + "; level " + String (e.target (cx::lane (kick, 11)), 3) + "; ties " + String (ses.knobs[0].ties()) + ")");
+    }
+}
+
 // (the hundred and seventieth build) a macro knob taught steps' velocities: up and down in one knob, a step taken to silence
 // and one brought up from it; the pattern's own left as it was; GROOVE's knobs taught as any knob
 static void macroVelTest (int& bad)
@@ -10239,7 +10720,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == '3') macroVelTest (bad); else if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == '3') macroVelTest (bad); else if (w == '4') { exchangeTest (bad); authoringTest (bad); } else if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -12700,6 +13181,8 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     saysKeptTest (bad);                 // (the hundred and sixtieth: a lane's sample read once, not at every draw)
     macroCfgTest (bad);                 // (the hundred and sixty-first: macro LEARN of CONFIG and MOTION)
     macroVelTest (bad);                 // (the hundred and seventieth: macro LEARN of steps' velocities)
+    exchangeTest (bad);                 // (the hundred and seventy-fifth: the exchange)
+    authoringTest (bad);                // (and what a tool may ask of a rig)
     callbackLengthsTest (bad);          // (the hundred and sixty-second: the device's buffers, of any length)
     stoppedSoundsTest (bad);            // (the hundred and twenty-sixth)
     laneOutTest (bad);                  // (the hundred and twenty-seventh)
@@ -13072,6 +13555,444 @@ static int cueProbe (const juce::StringArray& args)
         for (int i = 0; i < 375; ++i) e2.render (b);
         std::printf ("its first second of sound: %.0f ms to render\n", ms (t));
     }
+    return 0;
+}
+
+// --bridgetest: the whole of what a tool does, through the door a tool uses. The instrument as it runs (an engine, a session on
+// a library made here, a second rig started as the instrument starts it, the bridge on a port of its own), a device made up
+// here as --cuetest makes one, and a caller that speaks HTTP to 127.0.0.1 from a thread of its own. Who is let in and who is
+// not; a draft opened on a snapshot and heard; an edit heard; a macro taught, kept and swept; a cancel; a batch undone; a
+// stack knob's stops by lane name; the draft saved into the library, the same save asked twice; the rig killed and the
+// draft given back; a draft kept and recovered; the library opened again from its file.
+static int bridgeTest()
+{
+    using namespace sf0;
+    using juce::var; using juce::String;
+    const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_bridge_test");
+    tmp.deleteRecursively(); tmp.createDirectory();
+    Session::stateFileForTests = tmp.getChildFile ("library").getChildFile ("session.json");
+    tmp.getChildFile ("library").createDirectory();
+    int bad = 0;
+    auto check = [&bad] (bool ok, const String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    std::printf ("SF-000 bridge checks: a tool's whole work, through the bridge\n");
+    String savedModule, savedSnap;
+    {
+        constexpr int kBuf = 256;
+        constexpr double kRate = 48000.0;
+        Engine e; e.prepare (kRate, kBuf);
+        Session ses (e, true);
+        CueRig rig (e, ses);
+        ses.cueRigPlay = [&rig] (juce::int64 id, juce::uint32 lanes, bool notes) { return rig.play (id, lanes, notes); };
+        ses.cueRigStop = [&rig] { rig.quiet(); };
+        int kick = 0, hat = 0, bass = 0;
+        for (int l = 0; l < kLanes; ++l) { const String sl (lanes()[(size_t) l].slug); if (sl == "kick") kick = l; if (sl == "closed_hat") hat = l; if (sl == "bass") bass = l; }
+        // two snapshots: A (a bass line with its filter half open, hats), B (another hat sound)
+        {
+            Pattern p; p.length = 16;
+            for (int i = 0; i < 16; i += 2) { p.steps[(size_t) i].on = true; p.steps[(size_t) i].octave = lanes()[(size_t) bass].octave; }
+            ses.setPattern (bass, p);
+            // (the bass alone: what is heard to change is the bass. The closed hat has its steps, all dark: a macro brings one in.)
+            for (int l = 0; l < kLanes; ++l) if (l != bass) ses.setPattern (l, Pattern());
+        }
+        const int cutoff = e.find ("bass.sy_cutoff");
+        ses.userSet (cutoff, 0.5f);
+        const auto snapA = ses.take();
+        ses.userSet (cx::lane (hat, 0), 0.9f);
+        const auto snapB = ses.take();
+        ses.recallOver (snapA, 0.0, true, Session::kAllLanes);
+        const String uidA = ses.uidOf (snapA), uidB = ses.uidOf (snapB);
+        ses.save();
+        auto bridge = std::make_unique<Bridge> (e, ses, rig, tmp.getChildFile ("authoring"), 0);
+        const int port = bridge->portNow();
+
+        // the made-up device (as --cuetest's), and what the cue holds: how loud, and how much of it is high
+        juce::AudioBuffer<float> b (2, kBuf);
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        juce::int64 done = 0;
+        struct Heard { double all = 0.0, hi = 0.0, s = 0.0; juce::int64 n = 0; void add (float x) { s += 0.25 * ((double) x - s); const double h = (double) x - s; all += (double) x * x; hi += h * h; ++n; }
+                       double level() const { return 10.0 * std::log10 (all / (double) std::max<juce::int64> (1, n) + 1.0e-12); } double bright() const { return 10.0 * std::log10 ((hi + 1.0e-12) / (all + 1.0e-12)); } };
+        Heard* into = nullptr;
+        auto run = [&] (double ms, std::function<bool()> until = nullptr)
+        {
+            const double end = juce::Time::getMillisecondCounterHiRes() + ms;
+            while (juce::Time::getMillisecondCounterHiRes() < end)
+            {
+                const auto due = (juce::int64) ((juce::Time::getMillisecondCounterHiRes() - t0) * kRate / 1000.0 / kBuf);
+                for (int k = 0; done < due && k < 6; ++k, ++done)
+                {
+                    e.render (b);
+                    const auto& c = e.cueBlock();
+                    if (into != nullptr) for (int i = 0; i < kBuf; ++i) into->add (0.5f * (c.getSample (0, i) + c.getSample (1, i)));
+                }
+                if (done < due - 40) done = due;
+                if (until && until()) return true;
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+            }
+            return until ? until() : true;
+        };
+        auto hear = [&] (double ms) { Heard h; into = &h; run (ms); into = nullptr; return h; };
+
+        // a caller: one ask on a connection of its own, from another thread, while the device above goes on
+        struct Answer { int status = 0; var json; String text, head; };
+        auto ask = [&] (const String& method, const String& path, const String& body, const juce::StringPairArray& headers, bool binary = false) -> Answer
+        {
+            Answer a; std::atomic<bool> ended { false };
+            std::thread th ([&]
+            {
+                juce::StreamingSocket sock;
+                if (sock.connect ("127.0.0.1", port, 3000))
+                {
+                    String rq = method + " " + path + " HTTP/1.1\r\n";
+                    if (! headers.containsKey ("Host")) rq << "Host: 127.0.0.1:" << port << "\r\n";
+                    for (auto& k : headers.getAllKeys()) rq << k << ": " << headers[k] << "\r\n";
+                    rq << "Connection: close\r\nContent-Length: " << (int) body.getNumBytesAsUTF8() << "\r\n\r\n";
+                    sock.write (rq.toRawUTF8(), (int) rq.getNumBytesAsUTF8());
+                    if (body.isNotEmpty()) sock.write (body.toRawUTF8(), (int) body.getNumBytesAsUTF8());
+                    juce::MemoryOutputStream mo; char buf[16384];
+                    for (int idle = 0; idle < 140;)
+                    {
+                        const int ready = sock.waitUntilReady (true, 500);
+                        if (ready < 0) break;
+                        if (ready == 0) { ++idle; continue; }
+                        const int n = sock.read (buf, sizeof (buf), false);
+                        if (n <= 0) break;
+                        mo.write (buf, (size_t) n);
+                    }
+                    const String all = String::fromUTF8 ((const char*) mo.getData(), (int) std::min<size_t> (mo.getDataSize(), 8 * 1024 * 1024));
+                    a.head = all.upToFirstOccurrenceOf ("\r\n\r\n", false, false);
+                    a.status = a.head.fromFirstOccurrenceOf (" ", false, false).getIntValue();
+                    if (binary) a.text = String::toHexString (juce::addBytesToPointer (mo.getData(), a.head.getNumBytesAsUTF8() + 4), 4, 0);
+                    else { a.text = all.fromFirstOccurrenceOf ("\r\n\r\n", false, false); a.json = juce::JSON::parse (a.text); }
+                }
+                ended = true;
+            });
+            run (90000.0, [&] { return ended.load(); });
+            th.join();
+            return a;
+        };
+        String token, lease, draftId;
+        auto with = [&] (std::initializer_list<std::pair<const char*, String>> more = {})
+        {
+            juce::StringPairArray h;
+            if (token.isNotEmpty()) h.set ("Authorization", "Bearer " + token);
+            if (lease.isNotEmpty()) h.set ("X-SF-Lease", lease);
+            for (auto& m : more) h.set (m.first, m.second);
+            return h;
+        };
+        auto J = [] (std::initializer_list<std::pair<const char*, var>> kv) { auto* o = new juce::DynamicObject(); for (auto& p : kv) o->setProperty (p.first, p.second); return var (o); };
+        auto S = [] (const var& v) { return juce::JSON::toString (v, true); };
+        auto get = [&] (const String& path) { return ask ("GET", "/api/v1/" + path, {}, with()); };
+        auto post = [&] (const String& path, const var& body) { return ask ("POST", "/api/v1/" + path, S (body), with ({ { "Content-Type", "application/json" } })); };
+        auto cmd = [&] (const char* op, const var& args) { return post ("drafts/" + draftId + "/commands", J ({ { "op", op }, { "args", args } })); };
+        auto okJ = [] (const Answer& a) { return a.status == 200 && (bool) a.json.getProperty ("ok", false); };
+        auto code = [] (const Answer& a) { return a.json.getProperty ("error", var()).getProperty ("code", "").toString(); };
+
+        // ---- 1. the door
+        check (bridge->up() && port > 0, "the bridge is up on a port of this computer's own (" + String (port) + ")");
+        {
+            const auto f = tmp.getChildFile ("authoring").getChildFile ("bridge.json");
+            const var bj = juce::JSON::parse (f.loadFileAsString());
+            bool priv = true;
+           #if ! JUCE_WINDOWS
+            struct stat st {}; priv = ::stat (f.getFullPathName().toRawUTF8(), &st) == 0 && (st.st_mode & 0077) == 0;
+           #endif
+            check ((int) bj.getProperty ("port", 0) == port && bj.getProperty ("nativeSecret", "").toString().length() >= 32 && priv, "where it is and a program's way in are written in a file only this user can read");
+        }
+        const Answer info = ask ("GET", "/api/v1/info", {}, {});
+        const Answer noTok = ask ("GET", "/api/v1/library", {}, {});
+        check (info.status == 200 && (int) info.json.getProperty ("apiVersion", 0) == 1 && noTok.status == 401 && code (noTok) == "UNAUTHORIZED", "what it is, to anyone; the library, to no one without a token (401)");
+        { juce::StringPairArray h; h.set ("Host", "evil.example:" + String (port)); check (ask ("GET", "/api/v1/info", {}, h).status == 403, "asked for by another host's name (a name that only resolves here): turned away (403)"); }
+        { juce::StringPairArray h; h.set ("Origin", "http://evil.example"); const int a1 = ask ("GET", "/api/v1/info", {}, h).status; h.set ("Origin", "null"); check (a1 == 403 && ask ("POST", "/api/v1/pair", "{}", h).status == 403, "a page from elsewhere, and one from nowhere (Origin: null): turned away (403)"); }
+        const Answer page = ask ("GET", "/", {}, {});
+        check (page.status == 200 && page.text.contains ("SF-000 reference tool") && page.head.contains ("Content-Security-Policy: default-src 'self'") && page.head.contains ("frame-ancestors 'none'") && ! page.head.containsIgnoreCase ("Access-Control-Allow"),
+               "the reference tool's page is served from the instrument itself, to be loaded from nowhere else and framed by nothing");
+        check (ask ("GET", "/sdk/sf000.js", {}, {}).text.contains ("export class SF000") && ask ("GET", "/../library/session.json", {}, {}).status == 404 && ask ("GET", "/tools/x/../../library/session.json", {}, {}).status == 404 && ask ("GET", "/%2e%2e/library/session.json", {}, {}).status == 404,
+               "the SDK is served beside it; a path that climbs out is not followed (404)");
+        const String secret = bridge->issueLaunchSecret();
+        const Answer wrong = ask ("POST", "/api/v1/pair", S (J ({ { "secret", "0123456789abcdef0123456789abcdef" } })), {});
+        juce::StringPairArray pageH; pageH.set ("Origin", "http://127.0.0.1:" + String (port)); pageH.set ("Content-Type", "application/json");
+        const Answer paired = ask ("POST", "/api/v1/pair", S (J ({ { "secret", secret } })), pageH);
+        const Answer again = ask ("POST", "/api/v1/pair", S (J ({ { "secret", secret } })), pageH);
+        const String pageToken = paired.json.getProperty ("token", "").toString();
+        check (wrong.status == 401 && okJ (paired) && paired.json.getProperty ("kind", "").toString() == "browser" && pageToken.length() >= 32 && again.status == 401, "a secret made for one page lets it in once, and not twice; a secret not made here lets no one in");
+        { juce::StringPairArray h; h.set ("Authorization", "Bearer " + pageToken); h.set ("Content-Type", "application/json");
+          check (ask ("POST", "/api/v1/library/export", "{}", h).status == 403, "a page's token on a request that does not say where the page is from: turned away (403)"); }
+        { const Answer viaPage = ask ("POST", "/api/v1/pair", S (J ({ { "secret", bridge->nativeSecretForTests() } })), pageH);
+          const Answer native = ask ("POST", "/api/v1/pair", S (J ({ { "secret", bridge->nativeSecretForTests() } })), {});
+          token = native.json.getProperty ("token", "").toString();
+          check (viaPage.status == 401 && okJ (native) && native.json.getProperty ("kind", "").toString() == "native", "the secret in the file lets a program in, and not a page"); }
+
+        // ---- 2. what is there
+        const Answer caps = get ("capabilities"), cat = get ("catalog?lane=bass&learnable=1&values=0"), lib = get ("library");
+        check (okJ (caps) && ! (bool) caps.json.getProperty ("result", var()).getProperty ("features", var()).getProperty ("hardwareDraftControl", true) && caps.json.getProperty ("result", var()).getProperty ("operations", var()).size() > 20,
+               "what it can do, and what it cannot, said (capabilities)");
+        check (okJ (cat) && cat.json.getProperty ("result", var()).getProperty ("parameters", var()).size() > 20 && okJ (lib) && lib.json.getProperty ("result", var()).getProperty ("snapshots", var()).size() >= 2,
+               "the catalog (the bass's, what a macro may learn: " + String (cat.json.getProperty ("result", var()).getProperty ("parameters", var()).size()) + ") and the library's list");
+
+        // ---- 3. a draft
+        const auto changesWas = ses.changes; const auto libWas = ses.library.size(); const String chassisWas = ses.moduleAt; const float cutoffWas = e.target (cutoff);
+        const Answer opened = post ("drafts", J ({ { "source", J ({ { "snapshotUid", uidA } }) }, { "module", "new" } }));
+        draftId = opened.json.getProperty ("result", var()).getProperty ("id", "").toString();
+        lease = opened.json.getProperty ("result", var()).getProperty ("lease", "").toString();
+        check (okJ (opened) && draftId.isNotEmpty() && lease.isNotEmpty() && opened.json.getProperty ("result", var()).getProperty ("state", "").toString() == "ready" && rig.up() && rig.draftHeld(),
+               "a draft opened on a snapshot, with a new module: the second rig is started for it and is the draft's (" + opened.text.substring (0, 160) + ")");
+        check (post ("drafts", J ({ { "source", J ({ { "snapshotUid", uidB } }) } })).status == 409 && ! rig.play (snapB, Session::kAllLanes, true), "a second draft is refused (BUSY), and a snapshot's cue is its clip while the draft has the rig");
+        { const String keptLease = lease; lease = "not-the-lease"; const Answer a = cmd ("status", J ({})); lease = keptLease; check (a.status == 403 && code (a) == "LEASE_EXPIRED", "asked of the draft without its lease: LEASE_EXPIRED"); }
+
+        // (its events, listened to from here on by a connection of its own: a line each)
+        std::atomic<bool> listening { true };
+        juce::CriticalSection evLock; juce::StringArray evLines; std::atomic<int> evStatus { 0 };
+        std::thread evThread ([&]
+        {
+            juce::StreamingSocket sock;
+            if (! sock.connect ("127.0.0.1", port, 3000)) return;
+            const String rq = "GET /api/v1/events HTTP/1.1\r\nHost: 127.0.0.1:" + String (port) + "\r\nAuthorization: Bearer " + token + "\r\n\r\n";
+            sock.write (rq.toRawUTF8(), (int) rq.getNumBytesAsUTF8());
+            String acc; char buf[4096]; bool head = true;
+            while (listening.load())
+            {
+                if (sock.waitUntilReady (true, 200) <= 0) continue;
+                const int n = sock.read (buf, sizeof (buf), false);
+                if (n <= 0) break;
+                acc += String::fromUTF8 (buf, n);
+                if (head && acc.contains ("\r\n\r\n")) { evStatus = acc.fromFirstOccurrenceOf (" ", false, false).getIntValue(); acc = acc.fromFirstOccurrenceOf ("\r\n\r\n", false, false); head = false; }
+                while (! head && acc.containsChar ('\n')) { const juce::ScopedLock sl (evLock); evLines.add (acc.upToFirstOccurrenceOf ("\n", false, false)); acc = acc.fromFirstOccurrenceOf ("\n", false, false); }
+            }
+        });
+        check (ask ("GET", "/api/v1/events", {}, {}).status == 401, "the events, to no one without a token (401)");
+
+        // ---- 4. heard
+        const Answer silent = post ("drafts/" + draftId + "/audition", J ({ { "play", true } }));
+        const var au0 = silent.json.getProperty ("result", var());
+        check (okJ (silent) && (bool) au0.getProperty ("playing", false) && ! (bool) au0.getProperty ("audible", true) && au0.getProperty ("silentBecause", "").toString().isNotEmpty() && code (post ("drafts/" + draftId + "/audition", J ({ { "route", "cue" } }))) == "AUDIO_UNAVAILABLE",
+               "played with no route on a device with one pair of outputs: playing, not audible, and it says why; the cue route is not there to choose");
+        const Answer routed = post ("drafts/" + draftId + "/audition", J ({ { "route", "main" } }));
+        check (okJ (routed) && (bool) routed.json.getProperty ("result", var()).getProperty ("audible", false) && e.auditionOnMain() && routed.json.getProperty ("result", var()).getProperty ("clock", "").toString() == "own", "route main chosen: audible, on its own clock (the set is stopped)");
+        run (800.0);
+        const Heard h1 = hear (2000.0);
+        { std::vector<float> l ((size_t) kBuf, 0.0f), r ((size_t) kBuf, 0.0f); e.render (b); e.auditionMix (l.data(), r.data(), kBuf); float most = 0.0f; for (float x : l) most = std::max (most, std::abs (x));
+          check (h1.level() > -60.0 && e.cueRigHeard() && most > 0.0f, "the draft is heard: the second rig's sound is in the cue (" + String (h1.level(), 1) + " dB), and on outputs 1 and 2 by that route"); }
+        // an edit is heard: the bass's filter shut
+        Answer r1 = cmd ("setParameter", J ({ { "target", "ctl:bass.sy_cutoff" }, { "value", 0.05 }, { "binding", "bass=SYNTH" } }));
+        run (600.0);
+        const Heard h2 = hear (2000.0);
+        check (okJ (r1) && (int) r1.json.getProperty ("rev", 0) == 1 && h2.bright() < h1.bright() - 1.0, "setParameter (the bass's filter shut) is heard: the draft's sound is duller (" + String (h1.bright(), 1) + " to " + String (h2.bright(), 1) + " dB of it high)");
+        check (ses.changes == changesWas && ses.library.size() == libWas && e.target (cutoff) == cutoffWas && ses.moduleAt == chassisWas && ! e.isRunning(), "and the set is as it was: its filter, its library, its module, its clock");
+        const Answer st = cmd ("status", J ({}));
+        check (okJ (st) && (int) st.json.getProperty ("heardRev", -1) == (int) st.json.getProperty ("rigRev", -2) && (int) st.json.getProperty ("rigRev", 0) >= 1, "the rig says which change its sound has reached: the one made");
+        check (code (cmd ("setParameter", J ({ { "target", "ctl:bass.sy_cutoff" }, { "value", 0.5 }, { "binding", "bass=SAMPLE" } }))) == "TARGET_CONTEXT_CHANGED" && code (cmd ("makeCoffee", J ({}))) == "UNSUPPORTED_CAPABILITY", "a stale binding, and an operation it has not: refused by name");
+
+        // ---- 5. a macro taught, kept, swept
+        Answer lb = cmd ("learnBegin", J ({ { "fader", 1 } }));
+        check (okJ (lb) && code (cmd ("setParameter", J ({ { "target", "ctl:kick.fill" }, { "choice", "ROLL" } }))) == "NOT_LEARNABLE", "learnBegin; an edit a macro cannot learn is refused meanwhile (NOT_LEARNABLE)");
+        cmd ("setParameter", J ({ { "target", "ctl:bass.sy_cutoff" }, { "value", 0.95 } }));
+        cmd ("setStepVelocity", J ({ { "lane", "closed_hat" }, { "step", 2 }, { "value", 0.8 } }));
+        Answer cap = cmd ("learnCapture", J ({}));
+        check (okJ (cap) && cap.json.getProperty ("result", var()).getProperty ("ties", var()).size() == 2, "learnCapture: the macro has its two ties (a knob, a dark step's velocity)");
+        cmd ("setFader", J ({ { "fader", 1 }, { "value", 0.0 } })); run (600.0); const Heard f0 = hear (2000.0);
+        cmd ("setFader", J ({ { "fader", 1 }, { "value", 1.0 } })); run (600.0); const Heard f1 = hear (2000.0);
+        check (f1.bright() > f0.bright() + 1.0, "the fader swept is heard: at 0 the filter shut, at 1 open (" + String (f0.bright(), 1) + " to " + String (f1.bright(), 1) + " dB of it high)");
+        // a cancel puts all of it back
+        cmd ("learnBegin", J ({ { "fader", 2 } }));
+        cmd ("setParameter", J ({ { "target", "ctl:kick.level" }, { "value", 0.1 } }));
+        cmd ("setParameter", J ({ { "target", "ctl:kick.fill" }, { "choice", "STUTTER" }, { "outsideLearn", true } }));
+        const bool fillSet = cmd ("getParameter", J ({ { "target", "ctl:kick.fill" } })).json.getProperty ("result", var()).getProperty ("text", "").toString() == "STUTTER";
+        Answer lc = cmd ("learnCancel", J ({}));
+        const Answer kl = cmd ("getParameter", J ({ { "target", "ctl:kick.level" } })), kf = cmd ("getParameter", J ({ { "target", "ctl:kick.fill" } })), m2 = cmd ("getMacro", J ({ { "fader", 2 } }));
+        check (okJ (lc) && (double) kl.json.getProperty ("result", var()).getProperty ("value", 0.0) > 0.5 && fillSet && kf.json.getProperty ("result", var()).getProperty ("text", "").toString() != "STUTTER" && m2.json.getProperty ("result", var()).getProperty ("ties", var()).size() == 0,
+               "learnCancel: the knob shown is back, a change made beside it that LEARN itself would not put back is back too, and the fader has no macro (" + lc.text.substring (0, 200) + " | level " + kl.json.getProperty ("result", var()).getProperty ("value", 0.0).toString() + " fill " + kf.json.getProperty ("result", var()).getProperty ("text", "").toString() + " ties " + String (m2.json.getProperty ("result", var()).getProperty ("ties", var()).size()) + ")");
+        // one thing turned: the newest wins, an older one that comes late is let go
+        post ("drafts/" + draftId + "/commands", J ({ { "op", "setParameter" }, { "args", J ({ { "target", "ctl:kick.level" }, { "value", 0.62 } }) }, { "gesture", J ({ { "id", "g1" }, { "seq", 2 } }) } }));
+        const Answer late = post ("drafts/" + draftId + "/commands", J ({ { "op", "setParameter" }, { "args", J ({ { "target", "ctl:kick.level" }, { "value", 0.2 } }) }, { "gesture", J ({ { "id", "g1" }, { "seq", 1 } }) } }));
+        check ((bool) late.json.getProperty ("discarded", false) && std::abs ((double) cmd ("getParameter", J ({ { "target", "ctl:kick.level" } })).json.getProperty ("result", var()).getProperty ("value", 0.0) - 0.62) < 0.001, "a gesture's older value that arrives after a newer one is let go");
+        // several at once: all or none
+        { juce::Array<var> batch; batch.add (J ({ { "op", "setParameter" }, { "args", J ({ { "target", "ctl:kick.level" }, { "value", 0.3 } }) } })); batch.add (J ({ { "op", "setParameter" }, { "args", J ({ { "target", "ctl:nothing.here" }, { "value", 0.3 } }) } }));
+          const Answer ba = post ("drafts/" + draftId + "/commands", J ({ { "batch", var (batch) } }));
+          check (ba.status == 400 && (bool) ba.json.getProperty ("rolledBack", false) && std::abs ((double) cmd ("getParameter", J ({ { "target", "ctl:kick.level" } })).json.getProperty ("result", var()).getProperty ("value", 0.0) - 0.62) < 0.001, "a batch with one thing refused: none of it stands"); }
+
+        {
+            // what was heard of all that on the events: a hello first, then the draft's changes in order, each numbered
+            run (300.0);
+            const juce::ScopedLock sl (evLock);
+            bool hello = false, ordered = true; int changes = 0, learns = 0; juce::int64 last = 0;
+            for (auto& l : evLines)
+            {
+                const var ev = juce::JSON::parse (l);
+                const String t = ev.getProperty ("type", "").toString();
+                if (t == "hello") hello = true;
+                if (t == "draft.changed") ++changes;
+                if (t == "learn") ++learns;
+                if (ev.hasProperty ("seq") && t != "hello") { const auto q = (juce::int64) ev.getProperty ("seq", 0); ordered = ordered && q > last; last = q; }
+            }
+            check (evStatus.load() == 200 && hello && changes >= 5 && learns >= 3 && ordered, "the events: a hello, then every change of the draft and each turn of LEARN, numbered in order (" + String (evLines.size()) + " lines, " + String (changes) + " changes)");
+        }
+        {
+            // another caller: it reads the draft, and may not write to it or take it while its owner is at work
+            const Answer other = ask ("POST", "/api/v1/pair", S (J ({ { "secret", bridge->nativeSecretForTests() } })), {});
+            juce::StringPairArray oh; oh.set ("Authorization", "Bearer " + other.json.getProperty ("token", "").toString()); oh.set ("Content-Type", "application/json");
+            const Answer reads = ask ("GET", "/api/v1/drafts/" + draftId, {}, oh);
+            const Answer takes = ask ("POST", "/api/v1/drafts/" + draftId + "/takeover", "{}", oh);
+            check (reads.status == 200 && (int) reads.json.getProperty ("result", var()).getProperty ("rev", -1) >= 5 && ! reads.json.getProperty ("result", var()).hasProperty ("lease") && takes.status == 409 && code (takes) == "BUSY",
+                   "another caller reads the draft (without its lease) and cannot take it while its owner is at work (BUSY)");
+        }
+
+        // ---- 6. a stack knob's stops, by lane name
+        { juce::Array<var> uids; uids.add (uidB);
+          const Answer added = post ("drafts/" + draftId + "/snapshots", J ({ { "uids", var (uids) } }));
+          juce::Array<var> ln; ln.add ("closed_hat"); juce::Array<var> stops; stops.add (J ({ { "snapshotUid", uidA } })); stops.add (J ({ { "snapshotUid", uidB }, { "scope", J ({ { "lanes", var (ln) } }) }, { "takeNotes", true } }));
+          const Answer ss = cmd ("setStackStops", J ({ { "position", 4 }, { "stops", var (stops) } }));
+          const var s1 = ss.json.getProperty ("result", var()).getProperty ("stacks", var())[0].getProperty ("stops", var())[1];
+          check (okJ (added) && okJ (ss) && s1.getProperty ("scope", var()).getProperty ("lanes", var())[0].toString() == "closed_hat" && (bool) s1.getProperty ("takeNotes", false) && ! (bool) s1.getProperty ("blendInstrument", true),
+                 "a snapshot of the library given to the draft, and a stack knob's stops set by lane name (closed_hat, N)"); }
+
+        // ---- 7. into the library
+        const Answer preSave = cmd ("getParameter", J ({ { "target", "ctl:bass.sy_cutoff" } }));
+        std::printf ("  (before the save: %s)\n", preSave.text.substring (0, 700).toRawUTF8());
+        const Answer saved = post ("drafts/" + draftId + "/save", J ({ { "requestId", "req-test-1" }, { "snapshot", J ({ { "name", "bridge made" } }) }, { "module", J ({ { "name", "bridge module" } }) }, { "keepMacros", var (juce::Array<var> { var (1) }) } }));
+        const var sv = saved.json.getProperty ("saved", var());
+        savedModule = sv.getProperty ("moduleId", "").toString(); savedSnap = sv.getProperty ("snapshotUid", "").toString();
+        const auto* sn = ses.exchangeSnapByUid (savedSnap);
+        bool modThere = false; for (auto& m : ses.modules) if (m.id == savedModule && m.name == "BRIDGE MODULE") modThere = true;
+        check (okJ (saved) && (bool) saved.json.getProperty ("persisted", false) && sn != nullptr && sn->name == "BRIDGE MADE" && modThere && ses.keptKnobs.size() == 1 && ses.moduleAt == chassisWas && e.target (cutoff) == cutoffWas,
+               "save: the draft's sound is a snapshot of the library, its module a module, fader 1's macro kept by itself; written to the disk; and the set plays what it played (" + saved.text.substring (0, 200) + ")");
+        check (sn != nullptr && std::abs (sn->values[(size_t) cutoff] - 0.05f) < 0.01f, "the snapshot saved holds the sound under the macro (the filter shut), with the fader at full when it was taken (" + String (sn != nullptr ? sn->values[(size_t) cutoff] : -1.0f, 3) + ")");
+        const auto libNow = ses.library.size(), modsNow = ses.modules.size();
+        const Answer twice = post ("drafts/" + draftId + "/save", J ({ { "requestId", "req-test-1" }, { "snapshot", J ({ { "name", "bridge made" } }) }, { "module", J ({ { "name", "bridge module" } }) } }));
+        const Answer op = get ("operations/req-test-1");
+        check (okJ (twice) && (bool) twice.json.getProperty ("repeated", false) && ses.library.size() == libNow && ses.modules.size() == modsNow && op.status == 200 && get ("operations/req-none").status == 404,
+               "the same save asked again by its id: answered as it was, nothing made twice; what it came to can be asked for");
+        cmd ("setFader", J ({ { "fader", 1 }, { "value", 0.5 } }));
+        const Answer resave = post ("drafts/" + draftId + "/save", J ({ { "module", true } }));
+        check (okJ (resave) && (int) resave.json.getProperty ("saved", var()).getProperty ("moduleRev", 0) == 2 && ses.modules.size() == modsNow, "saved again: the same module, at its second revision");
+        const Answer zip = ask ("POST", "/api/v1/drafts/" + draftId + "/export", S (J ({ { "container", "zip" } })), with ({ { "Content-Type", "application/json" } }), true);
+        check (zip.status == 200 && zip.text == "504b0304" && zip.head.contains ("application/zip"), "the draft out as a .sf000.zip");
+
+        // ---- 8. the rig killed: the draft is kept, and given back
+        std::atomic<int> states { 0 };
+        rig.killForTests();
+        const bool lost = run (8000.0, [&] { return ! rig.up(); });
+        const Answer during = cmd ("setFader", J ({ { "fader", 1 }, { "value", 0.2 } }));
+        const bool back = run (30000.0, [&] { const var d = bridge->authoring().draftInfo(); return rig.up() && d.getProperty ("state", "").toString() == "ready"; });
+        const Answer m1 = cmd ("getMacro", J ({ { "fader", 1 } }));
+        check (lost && during.status == 503 && back && m1.json.getProperty ("result", var()).getProperty ("ties", var()).size() == 2 && std::abs ((double) m1.json.getProperty ("result", var()).getProperty ("value", 0.0) - 0.5) < 0.001,
+               "the second rig killed: asks are answered AUDIO_UNAVAILABLE, the set goes on, and when the rig is back the draft is as it was (its macro, its fader)");
+        juce::ignoreUnused (states);
+
+        // ---- 9. kept for later, recovered
+        const Answer closed = ask ("DELETE", "/api/v1/drafts/" + draftId + "?keep=1", {}, with());
+        const Answer listed = get ("drafts");
+        const String keptId = listed.json.getProperty ("result", var()).getProperty ("recoverable", var())[0].getProperty ("id", "").toString();
+        check (okJ (closed) && ! rig.draftHeld() && ! e.auditionOnMain() && keptId == draftId && listed.json.getProperty ("result", var()).getProperty ("active", var()).isVoid(), "closed and kept: the rig is a cue's again, the route let go, and the draft is listed to be recovered");
+        lease.clear();
+        const Answer rec = post ("drafts", J ({ { "recover", keptId } }));
+        lease = rec.json.getProperty ("result", var()).getProperty ("lease", "").toString();
+        const Answer m1b = cmd ("getMacro", J ({ { "fader", 1 } }));
+        check (okJ (rec) && m1b.json.getProperty ("result", var()).getProperty ("ties", var()).size() == 2, "recovered: made again from what it began as and what was asked of it");
+        check (okJ (ask ("DELETE", "/api/v1/drafts/" + draftId, {}, with())) && get ("drafts").json.getProperty ("result", var()).getProperty ("recoverable", var()).size() == 0, "closed: nothing is kept of it");
+        lease.clear();
+
+        {
+            // a draft whose owner has gone quiet for ten seconds is another caller's to take; the first one's lease is then no good
+            const Answer o2 = post ("drafts", J ({ { "source", J ({ { "snapshotUid", uidA } }) }, { "module", J ({ { "from", "@chassis" } }) } }));
+            draftId = o2.json.getProperty ("result", var()).getProperty ("id", "").toString();
+            const String firstLease = o2.json.getProperty ("result", var()).getProperty ("lease", "").toString();
+            const Answer other = ask ("POST", "/api/v1/pair", S (J ({ { "secret", bridge->nativeSecretForTests() } })), {});
+            juce::StringPairArray oh; oh.set ("Authorization", "Bearer " + other.json.getProperty ("token", "").toString()); oh.set ("Content-Type", "application/json");
+            listening = false;                      // (the owner's events are shut too: it has gone)
+            evThread.join();
+            run (10600.0);
+            const Answer takes = ask ("POST", "/api/v1/drafts/" + draftId + "/takeover", "{}", oh);
+            const String newLease = takes.json.getProperty ("result", var()).getProperty ("lease", "").toString();
+            lease = firstLease;
+            const Answer stale = cmd ("status", J ({}));
+            oh.set ("X-SF-Lease", newLease);
+            const Answer fresh = ask ("POST", "/api/v1/drafts/" + draftId + "/commands", S (J ({ { "op", "status" }, { "args", J ({}) } })), oh);
+            check (okJ (o2) && o2.json.getProperty ("result", var()).getProperty ("module", var()).getProperty ("id", "").toString() != chassisWas && okJ (takes) && newLease.isNotEmpty() && newLease != firstLease && code (stale) == "LEASE_EXPIRED" && okJ (fresh),
+                   "a draft on a copy of the module in the chassis (an id of its own); its owner quiet for ten seconds, another caller takes it, and the first lease is refused (LEASE_EXPIRED)");
+            check (okJ (ask ("DELETE", "/api/v1/drafts/" + draftId, {}, oh)), "and closes it");
+            lease.clear();
+        }
+
+        // ---- 10. the library's files through the door
+        { juce::Array<var> roots; roots.add (J ({ { "kind", "module" }, { "id", savedModule } }));
+          const Answer ex = post ("library/export", J ({ { "roots", var (roots) } }));
+          const var bundle = ex.json.getProperty ("result", var());
+          const Answer plan = post ("library/plan", J ({ { "bundle", bundle } }));
+          var forged = bundle.clone(); forged.getProperty ("native", var()).getProperty ("modules", var())[0].getDynamicObject()->setProperty ("name", "ANOTHER NAME");
+          const Answer conflict = post ("library/import", J ({ { "bundle", forged } }));
+          const Answer asCopy = post ("library/import", J ({ { "bundle", forged }, { "options", J ({ { "onConflict", "copy" } }) }, { "requestId", "req-test-2" } }));
+          check (okJ (ex) && (bool) plan.json.getProperty ("ok", false) && conflict.status == 409 && ! (bool) conflict.json.getProperty ("applied", true) && (bool) asCopy.json.getProperty ("applied", false) && ses.modules.size() == modsNow + 1,
+                 "the library out and in through the bridge: a plan, a conflict refused whole (409), and taken as a copy"); }
+        bridge = nullptr;
+        check (! tmp.getChildFile ("authoring").getChildFile ("bridge.json").existsAsFile(), "the bridge gone: its file is gone with it");
+        ses.save();
+    }
+    {
+        // the library opened again from its file: what was saved is there, as it was saved
+        Engine e; e.prepare (48000.0, 256);
+        Session ses (e, true);
+        bool mod = false; int ties = 0;
+        for (auto& m : ses.modules) if (m.id == savedModule) { mod = true; const var k0 = m.knobs[0]; ties = k0.getProperty ("links", var()).size() + k0.getProperty ("cfg", var()).size(); }
+        check (mod && ties == 2 && ses.exchangeSnapByUid (savedSnap) != nullptr, "the library opened again from its file: the module saved is there with its macro's two ties, and the snapshot");
+    }
+    Session::stateFileForTests = juce::File();
+    tmp.deleteRecursively();
+    std::printf ("%s\n", bad == 0 ? "ALL BRIDGE CHECKS PASSED" : "BRIDGE CHECKS FAILED");
+    return bad;
+}
+
+// --bridgeserve SECONDS [--library DIR] [--port N]: the bridge with no audio hardware, for trying a tool against it (and for
+// the checks of the reference page and the SDKs). The instrument's parts as --bridgetest has them, a device made up here,
+// a library in DIR (given a short loop and two snapshots if it has none of its own). Says where the page is, let in once.
+static int bridgeServe (const juce::StringArray& args)
+{
+    using namespace sf0;
+    auto opt = [&] (const char* name, const juce::String& or_) { const int i = args.indexOf (name); return i >= 0 && i + 1 < args.size() ? args[i + 1].unquoted() : or_; };
+    const int at = args.indexOf ("--bridgeserve");
+    const double seconds = at + 1 < args.size() ? args[at + 1].getDoubleValue() : 60.0;
+    const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (opt ("--library", juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000_bridge_serve").getFullPathName()));
+    dir.createDirectory();
+    Session::stateFileForTests = dir.getChildFile ("session.json");
+    {
+        constexpr int kBuf = 256;
+        constexpr double kRate = 48000.0;
+        Engine e; e.prepare (kRate, kBuf);
+        Session ses (e, true);
+        CueRig rig (e, ses);
+        ses.cueRigPlay = [&rig] (juce::int64 id, juce::uint32 lanes, bool notes) { return rig.play (id, lanes, notes); };
+        ses.cueRigStop = [&rig] { rig.quiet(); };
+        int made = 0; for (auto& s : ses.library) if (s.id > 1000000) ++made;
+        if (made == 0)
+        {
+            int hat = 0, bass = 0;
+            for (int l = 0; l < kLanes; ++l) { const juce::String sl (lanes()[(size_t) l].slug); if (sl == "closed_hat") hat = l; if (sl == "bass") bass = l; }
+            Pattern p; p.length = 16;
+            for (int i = 0; i < 16; i += 2) { p.steps[(size_t) i].on = true; p.steps[(size_t) i].octave = lanes()[(size_t) bass].octave; p.steps[(size_t) i].note = (i % 8 == 6) ? 7 : 0; }
+            ses.setPattern (bass, p);
+            Pattern h; h.length = 16; for (int i = 2; i < 16; i += 4) h.steps[(size_t) i].on = true;
+            ses.setPattern (hat, h);
+            ses.rename (ses.take(), "SERVE ONE");
+            ses.userSet (e.find ("bass.sy_cutoff"), 0.8f);
+            ses.rename (ses.take(), "SERVE TWO");
+            ses.save();
+        }
+        Bridge bridge (e, ses, rig, dir.getChildFile ("authoring"), opt ("--port", "0").getIntValue());
+        if (! bridge.up()) { std::printf ("THE BRIDGE COULD NOT OPEN A PORT\n"); return 1; }
+        std::printf ("BRIDGE %s\nFILE %s\nLAUNCH %s\n", bridge.url().toRawUTF8(), dir.getChildFile ("authoring").getChildFile ("bridge.json").getFullPathName().toRawUTF8(), bridge.launchUrl().toRawUTF8());
+        std::fflush (stdout);
+        juce::AudioBuffer<float> b (2, kBuf);
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        juce::int64 done = 0;
+        while (juce::Time::getMillisecondCounterHiRes() - t0 < seconds * 1000.0)
+        {
+            const auto due = (juce::int64) ((juce::Time::getMillisecondCounterHiRes() - t0) * kRate / 1000.0 / kBuf);
+            for (int k = 0; done < due && k < 6; ++k, ++done) e.render (b);
+            if (done < due - 40) done = due;
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+        }
+        ses.save();
+    }
+    Session::stateFileForTests = juce::File();
     return 0;
 }
 
@@ -23242,7 +24163,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 174)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -23493,6 +24414,12 @@ public:
         cueNote.setJustificationType (juce::Justification::topLeft);
         radio (cueRigKey, "THE RIG", 3,    [this] { if (onCue) onCue (true); timerCallback(); });
         radio (cueClipKey, "THE CLIPS", 3, [this] { if (onCue) onCue (false); timerCallback(); });
+        // (the hundred and seventy-seventh build) TOOLS: the reference tool's page opened in the browser, let in for this once
+        addAndMakeVisible (toolsKey);
+        toolsKey.setButtonText ("OPEN TOOLS");
+        toolsKey.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff4D514E));
+        toolsKey.setColour (juce::TextButton::textColourOffId, juce::Colour (0xffE8E5E1));
+        toolsKey.onClick = [this] { if (onTools) onTools(); };
         // the clock is sent, followed, or neither
         radio (off, "OFF", 1,       [this] { midi.setFollowsClock (false); midi.setSendsClock (false); show(); });
         radio (send, "SEND", 1,     [this] { midi.setFollowsClock (false); midi.setSendsClock (true); show(); });
@@ -23626,6 +24553,7 @@ public:
             auto cr = r.removeFromTop (26);
             cueLabel.setBounds (cr.removeFromLeft (110));
             for (auto* b : { &cueRigKey, &cueClipKey }) { b->setBounds (cr.removeFromLeft (147)); cr.removeFromLeft (6); }
+            toolsKey.setBounds (cr.removeFromRight (147));
             cueNote.setBounds (r.removeFromTop (32));
             r.removeFromTop (2);
         }
@@ -23705,6 +24633,8 @@ public:
     // the cue's row: which way is chosen, what choosing does, and what the second rig says of itself
     std::function<void (bool rig)> onCue;
     std::function<juce::String()> cueSays;
+    std::function<void()> onTools;                  // OPEN TOOLS pressed
+    std::function<juce::String()> toolsSays;        // (its tip: where tools reach the instrument)
     void setCue (bool rig) { (rig ? cueRigKey : cueClipKey).setToggleState (true, juce::dontSendNotification); timerCallback(); }
     // the look row: where its knobs stand, and what turning them or pressing FULL SCREEN does
     std::function<void (float hue, float bright, float pulse)> onGlow;
@@ -23751,6 +24681,7 @@ private:
                           + (lateN == 0 ? juce::String ("NO BUFFER HAS RUN LATE") : "RUN LATE (EACH A GAP IN THE SOUND): " + juce::String (lateN))
                           + (dropped > 0 ? ", DROPPED: " + juce::String (dropped) : juce::String()),
                       juce::dontSendNotification);
+        if (toolsSays) toolsKey.setTooltip (toolsSays());
         cueNote.setText (cueClipKey.getToggleState() ? juce::String ("A CUE IS THE FOUR BARS KEPT WHEN THE SNAPSHOT WAS TAKEN: THAT DAY'S NOTES AND TEMPO, ALL OF THE RIG.")
                                                      : cueSays ? cueSays() : juce::String(),
                          juce::dontSendNotification);
@@ -23792,7 +24723,7 @@ private:
     juce::Label laneOutLabel, laneOutNote;
     juce::TextButton laneOutKey;
     juce::ComboBox pcBox, slotA, slotB;
-    juce::TextButton off, send, follow, onBeat, withNotes, cueRigKey, cueClipKey;
+    juce::TextButton off, send, follow, onBeat, withNotes, cueRigKey, cueClipKey, toolsKey;
     // (the hundred and forty-fifth build) NOTES IN: the lanes' own channels, or one channel that follows NOTE REC and LIVE INPUT
     juce::Label notesInLabel;
     juce::TextButton notesFixed, notesFollow;
@@ -24776,7 +25707,7 @@ public:
     // (one instrument at a time. The cue's rig is this program started again by the instrument itself: that one may be.
     // So may a render for SF-000 Analysis (--render): it has no screen and no sound device, and if it counted as the
     // instrument, the instrument started while one ran would be turned away.)
-    bool moreThanOneInstanceAllowed() override          { return sf0::CueWorker::wanted (getCommandLineParameters()) || getCommandLineParameters().contains ("--render "); }
+    bool moreThanOneInstanceAllowed() override          { return sf0::CueWorker::wanted (getCommandLineParameters()) || getCommandLineParameters().contains ("--render ") || getCommandLineParameters().contains ("--authoring ") || getCommandLineParameters().contains ("--bridgeserve "); }      // (and a tool's command: it reads a library, or writes one the instrument has not got open)
 
     void initialise (const juce::String& cmd) override
     {
@@ -25479,6 +26410,9 @@ public:
             setApplicationReturnValue (sampleCheck (args, i + 1 < args.size() ? args[i + 1].unquoted() : juce::String()));
             quit(); return;
         }
+        if (args.contains ("--authoring")) { setApplicationReturnValue (sf0::authoringCli (args)); quit(); return; }      // (docs/authoring/CLI.md)
+        if (args.contains ("--bridgetest")) { setApplicationReturnValue (bridgeTest()); quit(); return; }
+        if (args.contains ("--bridgeserve")) { setApplicationReturnValue (bridgeServe (args)); quit(); return; }
         if (args.contains ("--uitest")) { setApplicationReturnValue (uiTest()); quit(); return; }
         if (args.contains ("--fxfuzz")) { const int at = args.indexOf ("--fxfuzz"); setApplicationReturnValue (fxFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
         if (args.contains ("--rigfuzz")) { const int at = args.indexOf ("--rigfuzz"); setApplicationReturnValue (rigFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
@@ -25598,6 +26532,10 @@ public:
         if (args.contains ("--e16")) { const int i = args.indexOf ("--e16"); setApplicationReturnValue (writeScene (i + 1 < args.size() ? args[i + 1].unquoted() : juce::String ("SF-000.oxie16"))); quit(); return; }
 
         sf0::Session::settlePlaces();        // where the library is this time (a folder chosen in SETUP is taken up here)
+        // (the hundred and seventy-fifth build) one writer to a library: held while the instrument has it open, so a tool's
+        // command that would write to it (--authoring import) is turned away, and waited for if one is writing now
+        libraryLock = std::make_unique<juce::InterProcessLock> (sf0::Session::libraryLockName (sf0::Session::libraryDir()));
+        libraryLock->enter (4000);
         const double startedAt = juce::Time::getMillisecondCounterHiRes();
         const sf0::watch::Doing opening ("the instrument opening (its session, the window, the stage started)");
         engine = std::make_unique<sf0::Engine>();
@@ -25655,6 +26593,10 @@ public:
             if (juce::SystemStats::getEnvironmentVariable ("SF000_CUE_CLIPS", {}).isNotEmpty()) cueRigWanted = false;
         }
         if (cueRigWanted) { cueRig->start(); if (startWatch != nullptr) startWatch->note ("the cue rig started"); }
+        // (the hundred and seventy-seventh build) THE BRIDGE (Bridge.h): tools outside the instrument reach it here, from this
+        // computer only, each let in by a secret made for it. It costs nothing until one calls. SF000_NO_BRIDGE=1: not started.
+        if (std::getenv ("SF000_NO_BRIDGE") == nullptr)
+            bridge = std::make_unique<sf0::Bridge> (*engine, *session, *cueRig, sf0::Session::homeDir().getChildFile ("authoring"));
         // ONLINE: snapshots go to the library on the web as they are taken (if it is lit and set up)
         online = std::make_unique<sf0::Online> (*session);
         session->onLibrary = [this] { if (online != nullptr) online->poke(); };
@@ -25774,6 +26716,7 @@ public:
             devices.removeAudioCallback (engine.get());
             devices.closeAudioDevice();
         }
+        bridge = nullptr;                   // (before the rig and the session it asks)
         if (session != nullptr) { session->cueRigPlay = nullptr; session->cueRigStop = nullptr; }
         cueRig = nullptr;                   // the second rig goes with the instrument (the audio has stopped: nothing reads its memory now)
         juce::Desktop::getInstance().setKioskModeComponent (nullptr, false);
@@ -25832,6 +26775,8 @@ private:
         // Set once, before the set: which interface, which outputs, the buffer size.
         auto* sel = new SetupPanel (devices, *engine, *midi);
         sel->cueSays = [this] { return cueRig != nullptr ? cueRig->says() : juce::String(); };
+        sel->onTools = [this] { if (bridge != nullptr) bridge->openInBrowser(); };
+        sel->toolsSays = [this] { return bridge != nullptr ? bridge->says() : juce::String ("THE BRIDGE FOR TOOLS IS OFF (SF000_NO_BRIDGE)"); };
         sel->onCue = [this] (bool rig) { setCueRig (rig); };
         sel->setCue (cueRigWanted);
         if (auto* screen = window != nullptr ? dynamic_cast<sf0::Screen*> (window->getContentComponent()) : nullptr)
@@ -25899,7 +26844,9 @@ private:
     std::unique_ptr<sf0::Midi> midi;
     std::unique_ptr<sf0::Recorder> recorder;
     std::unique_ptr<sf0::CueRig> cueRig;
+    std::unique_ptr<sf0::Bridge> bridge;
     std::unique_ptr<sf0::CueWorker> cueWorker;
+    std::unique_ptr<juce::InterProcessLock> libraryLock;
     bool cueRigWanted = true;
     std::unique_ptr<MainWindow> window;
     StageGuard stageGuard;

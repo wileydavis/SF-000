@@ -1,0 +1,593 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://strangefrequencies.fm/sf000/schemas/exchange.schema.json",
+  "title": "SF-000 exchange file (sf000.exchange, version 1)",
+  "description": "The envelope of an exchange file. Payloads under `native` are the native session objects described in FORMAT.md; this schema checks their identity fields and shape, not every native value. The instrument's own validator (`--authoring validate`, or the bridge's /library/plan) is authoritative.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "native"
+  ],
+  "properties": {
+    "format": {
+      "const": "sf000.exchange"
+    },
+    "version": {
+      "const": 1
+    },
+    "bundleId": {
+      "type": "string"
+    },
+    "producer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "build": {
+          "type": "integer"
+        }
+      }
+    },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "nativeSessionFormat": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "moduleLayout": {
+          "const": 3
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "macro.panel-links.v1",
+              "macro.config-links.v1",
+              "macro.step-velocity.v2",
+              "macro.banks.v1",
+              "stack.scopes.v1",
+              "stack.velocity-morph.v1",
+              "stack.instrument-blend.v1",
+              "pattern.rest.v1",
+              "module.motion.v1",
+              "arrangement.native.v1",
+              "performance.descriptor.v1"
+            ]
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "roots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "snapshot",
+              "macro",
+              "stack",
+              "knob",
+              "palette",
+              "module",
+              "arrangement",
+              "performance"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "sourceLibraryId": {
+      "type": "string"
+    },
+    "snapshotIds": {
+      "type": "object",
+      "description": "Snapshot number used in this file -> the snapshot's uid.",
+      "propertyNames": {
+        "pattern": "^[0-9]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "native": {
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/snapshot"
+          }
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/module"
+          }
+        },
+        "keptKnobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/keptKnob"
+          }
+        },
+        "stacks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/palette"
+          }
+        },
+        "arrangements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/arrangement"
+          }
+        },
+        "defs": {
+          "type": "object"
+        }
+      }
+    },
+    "performances": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/performance"
+      }
+    },
+    "assets": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^samples/[0-9a-f]{8}/[^/]+$",
+            "description": "Library-relative path."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "ext": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "snapshot": {
+      "type": "object",
+      "required": [
+        "id",
+        "uid",
+        "values",
+        "patterns"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Its number inside this file."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "values": {
+          "type": "object"
+        },
+        "patterns": {
+          "type": "array"
+        },
+        "ext": {
+          "type": "object"
+        }
+      }
+    },
+    "knob": {
+      "type": "object",
+      "description": "A knob as FORMAT.md keeps one.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "depth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "snaps": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "c",
+              "d"
+            ],
+            "properties": {
+              "c": {
+                "type": "string"
+              },
+              "d": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "cfg": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "k",
+              "id",
+              "d"
+            ],
+            "properties": {
+              "k": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "l": {
+                "type": "string"
+              },
+              "s": {
+                "type": "integer"
+              },
+              "fx": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "d": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "bank": {
+          "type": "object",
+          "properties": {
+            "up": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "slots": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "knob"
+                    ],
+                    "properties": {
+                      "knob": {
+                        "$ref": "#/$defs/knob"
+                      },
+                      "at": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "module": {
+      "type": "object",
+      "required": [
+        "id",
+        "knobs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "knobs": {
+          "type": "array",
+          "minItems": 16,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/knob"
+          }
+        },
+        "motion": {},
+        "ext": {
+          "type": "object"
+        }
+      }
+    },
+    "keptKnob": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "knob"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "macro",
+            "stack"
+          ]
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "knob": {
+          "$ref": "#/$defs/knob"
+        },
+        "ext": {
+          "type": "object"
+        }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "required": [
+        "id",
+        "snaps"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "snaps": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "ext": {
+          "type": "object"
+        }
+      }
+    },
+    "part": {
+      "type": "object",
+      "properties": {
+        "snap": {
+          "type": "integer"
+        },
+        "bars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "morph": {
+          "enum": [
+            0,
+            0.25,
+            0.5,
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64,
+            128,
+            256
+          ]
+        },
+        "lanes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "boolean"
+        },
+        "fill": {
+          "enum": [
+            0,
+            1,
+            2,
+            4
+          ]
+        },
+        "transIn": {
+          "enum": [
+            0,
+            1,
+            2
+          ]
+        },
+        "transHit": {
+          "enum": [
+            0,
+            1,
+            2
+          ]
+        },
+        "inFile": {
+          "type": "string"
+        },
+        "hitFile": {
+          "type": "string"
+        },
+        "inDb": {
+          "type": "integer",
+          "minimum": -24,
+          "maximum": 12
+        },
+        "hitDb": {
+          "type": "integer",
+          "minimum": -24,
+          "maximum": 12
+        },
+        "break": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "edited": {},
+        "ext": {
+          "type": "object"
+        }
+      }
+    },
+    "arrangement": {
+      "type": "object",
+      "required": [
+        "id",
+        "arrangement"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "arrangement": {
+          "type": "object",
+          "required": [
+            "parts"
+          ],
+          "properties": {
+            "parts": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/$defs/part"
+              }
+            }
+          }
+        },
+        "ext": {
+          "type": "object"
+        }
+      }
+    },
+    "performance": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "moduleId": {
+          "type": "string"
+        },
+        "arrangementId": {
+          "type": "string"
+        },
+        "initialSnapshotUid": {
+          "type": "string"
+        },
+        "context": {
+          "type": "object"
+        },
+        "ext": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

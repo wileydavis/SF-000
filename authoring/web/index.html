@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SF-000 reference tool</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>SF-000 reference tool</h1>
+  <span id="conn" class="badge">connecting</span>
+  <span id="draftBadge" class="badge off">no draft</span>
+  <span id="build" class="muted"></span>
+</header>
+<div id="banner" class="banner hidden"></div>
+<main>
+  <section id="colLibrary">
+    <h2>1. Choose a snapshot</h2>
+    <input id="q" type="search" placeholder="Filter snapshots by name" autocomplete="off">
+    <div id="snapshots" class="list" role="listbox" aria-label="Snapshots"></div>
+    <label class="row">Module
+      <select id="moduleChoice"></select>
+    </label>
+    <button id="open" class="primary" disabled>Open draft</button>
+    <div id="recoverable"></div>
+
+    <h2>Library files</h2>
+    <label class="col">Import a .sf000.zip or .sf000.json
+      <input id="importFile" type="file" accept=".zip,.json">
+    </label>
+    <div id="importPlan" class="result"></div>
+    <button id="importGo" disabled>Import into the library</button>
+  </section>
+
+  <section id="colEdit">
+    <h2>2. Hear it</h2>
+    <div class="row">
+      <button id="play" disabled>Play</button>
+      <button id="stop" disabled>Stop</button>
+      <label><input type="radio" name="route" value="cue" id="routeCue"> Cue outputs 3/4</label>
+      <label><input type="radio" name="route" value="main" id="routeMain"> Main outputs 1/2 (added to the set)</label>
+    </div>
+    <div id="auditionSays" class="muted">Open a draft to hear it.</div>
+
+    <h2>3. Edit</h2>
+    <div id="lanes" class="chips"></div>
+    <div class="tabs">
+      <button data-tab="panel" class="tab on">Panel</button>
+      <button data-tab="config" class="tab">CONFIG a macro can learn</button>
+      <button data-tab="steps" class="tab">Step velocity</button>
+      <input id="paramFilter" type="search" placeholder="Filter" autocomplete="off">
+    </div>
+    <div id="params"></div>
+  </section>
+
+  <section id="colModule">
+    <h2>4. Macros</h2>
+    <div id="learnBar" class="banner hidden"></div>
+    <div id="faders"></div>
+    <h2>Stack knobs</h2>
+    <div class="row">
+      <select id="stackPick"></select>
+      <input id="stackKnob" type="range" min="0" max="1" step="0.001" value="0" disabled>
+    </div>
+    <div id="stops"></div>
+    <div class="row wrap" id="stopLanes"></div>
+    <div class="row">
+      <label><input type="checkbox" id="stopN"> N: take notes</label>
+      <label><input type="checkbox" id="stopM"> M: blend instrument</label>
+    </div>
+    <div class="row">
+      <button id="stopAdd" disabled>Add the selected snapshot as a stop</button>
+      <button id="stopClear" disabled>Clear this stack</button>
+    </div>
+
+    <h2>5. Save</h2>
+    <label class="row"><input type="checkbox" id="saveSnap" checked> Sound as a new snapshot <input id="snapName" type="text" placeholder="name" maxlength="32"></label>
+    <label class="row"><input type="checkbox" id="saveMod" checked> Module <input id="modName" type="text" placeholder="name" maxlength="24"></label>
+    <div class="row" id="keepMacros">Also keep as separate macros:</div>
+    <div class="row">
+      <button id="save" class="primary" disabled>Save to the library</button>
+      <button id="export" disabled>Export draft as .sf000.zip</button>
+    </div>
+    <div class="row">
+      <button id="closeDraft" disabled>Close draft</button>
+      <button id="closeKeep" disabled>Close and keep for later</button>
+    </div>
+    <div id="saveResult" class="result"></div>
+    <h2>Log</h2>
+    <div id="log" class="log"></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

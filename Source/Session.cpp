@@ -1819,7 +1819,7 @@ int Session::indexOf (juce::int64 id) const
 Snapshot Session::capture() const
 {
     Snapshot s;
-    s.id = juce::Time::currentTimeMillis();
+    s.id = takeIdNext > 0 ? takeIdNext : juce::Time::currentTimeMillis();
     while (findSnap (s.id) != nullptr) ++s.id;
     s.time = juce::Time::getCurrentTime();
     s.values.assign ((size_t) cx::kCount, -1.0f);
@@ -3825,9 +3825,14 @@ static var patternToVar (const Pattern& p)
     // (the hundred and seventy-third build) "rest": the dark steps that hold something (a step a hand put out keeps its note,
     // octave, gate, ratchet and velocity), written as a lit one is. Not written where there are none; a build from before
     // does not read it, and has those steps dark and empty, as it always had.
+    // (the hundred and seventy-fifth build: one that holds nothing but another octave is written too. A dark step that holds
+    // nothing has the lane's octave, which is the octave most of them have.)
+    int octs[16] = {}; int usual = Step().octave, most = 0;
+    for (int i = 0; i < kMaxSteps; ++i) if (const auto& s = p.steps[(size_t) i]; ! s.on && ! restHolds (s)) ++octs[juce::jlimit (0, 15, s.octave)];
+    for (int o2 = 0; o2 < 16; ++o2) if (octs[o2] > most) { most = octs[o2]; usual = o2; }
     juce::Array<var> rest;
     for (int i = 0; i < kMaxSteps; ++i)
-        if (const auto& s = p.steps[(size_t) i]; restHolds (s))
+        if (const auto& s = p.steps[(size_t) i]; restHolds (s) || (! s.on && s.octave != usual))
         { juce::Array<var> a; a.add (i); a.add (s.vel); a.add (s.gate); a.add (s.ratchet); a.add (s.note); a.add (s.octave); rest.add (var (a)); }
     if (! rest.isEmpty()) o->setProperty ("rest", rest);
     // (what its steps have learnt: a step, a control's place in the lane, the difference; and the steps whose LOCK is on.
@@ -3873,6 +3878,24 @@ static Pattern patternFromVar (const var& v, int octave)
     if (auto* on = v.getProperty ("locked", var()).getArray())
         for (auto& e : *on) if (const int i = (int) e; i >= 0 && i < kMaxSteps) p.steps[(size_t) i].lock = true;
     return p;
+}
+
+var Session::wrapperMore (const var& wrapper, std::initializer_list<const char*> known)
+{
+    auto* w = wrapper.getDynamicObject();
+    if (w == nullptr) return {};
+    auto* o = new juce::DynamicObject(); var out (o);
+    for (auto& p : w->getProperties())
+    {
+        bool is = false;
+        for (auto* k : known) is = is || p.name == juce::Identifier (k);
+        if (! is) o->setProperty (p.name, p.value);
+    }
+    return o->getProperties().isEmpty() ? var() : out;
+}
+void Session::wrapperPut (juce::DynamicObject& o, const var& more)
+{
+    if (auto* m = more.getDynamicObject()) for (auto& p : m->getProperties()) o.setProperty (p.name, p.value);
 }
 
 var Session::testPatternVar (const Pattern& p)                    { return patternToVar (p); }
@@ -4514,7 +4537,7 @@ float Session::stepVelPush (int lane, int step) const
 float Session::stepVelPlayed (int lane, int step) const
 {
     if (lane < 0 || lane >= kLanes || step < 0 || step >= kMaxSteps) return 0.0f;
-    const auto& st = pattern (lane).steps[(size_t) step];
+    const Step st = pattern (lane).steps[(size_t) step];        // (a copy: pattern() hands back one of its own, gone at the end of the line. The hundred and seventy-fifth build)
     const float v = juce::jlimit (0.0f, 1.0f, (st.on ? st.vel : 0.0f) + stepVelPush (lane, step));      // (a dark step: one at no velocity)
     return v < 0.005f ? 0.0f : v;
 }
@@ -6596,6 +6619,7 @@ var Session::stateVar (bool withChips)
         {
             const bool here = m.id == moduleAt;
             auto* o = new juce::DynamicObject();
+            wrapperPut (*o, m.more);
             o->setProperty ("id", m.id); o->setProperty ("name", m.name);
             o->setProperty ("knobs", here ? moduleKnobsNow() : m.knobs);
             o->setProperty ("motion", here ? moduleMotionNow() : m.motion);
@@ -6609,6 +6633,7 @@ var Session::stateVar (bool withChips)
         for (auto& kk : keptKnobs)
         {
             auto* o = new juce::DynamicObject();
+            wrapperPut (*o, kk.more);
             o->setProperty ("id", kk.id); o->setProperty ("kind", kk.stack ? "stack" : "macro"); o->setProperty ("knob", kk.knob);
             kv.add (var (o));
         }
@@ -6634,7 +6659,9 @@ var Session::stateVar (bool withChips)
     if (knobsAside.size() > 0) root->setProperty ("knobsAside", knobsAside);
     if (knobsUnseated.size() > 0) root->setProperty ("knobsUnseated", knobsUnseated);
     if (! arrangement.empty() || arrMore.size() > 0) root->setProperty ("arrangement", arrToVar());
-    if (arrs.size() > 1 || (arrs.size() == 1 && arrs[0].name != "ARRANGEMENT 1"))
+    // (the hundred and seventy-fifth build: and the one a set begins with, once it has parts or a tool's notes, so that its id
+    // is the same the next time the library is opened: a tool names it by that)
+    if (arrs.size() > 1 || (arrs.size() == 1 && (arrs[0].name != "ARRANGEMENT 1" || ! arrangement.empty() || arrs[0].more.isObject())))
     {
         // the arrangements kept: the one on the page as it stands now (it is "arrangement" too, for a build from before
         // these), the others as they were left. (One alone that was never named is not written: it is "arrangement".)
@@ -6642,6 +6669,7 @@ var Session::stateVar (bool withChips)
         for (auto& a : arrs)
         {
             auto* o = new juce::DynamicObject();
+            wrapperPut (*o, a.more);
             o->setProperty ("id", a.id); o->setProperty ("name", a.name);
             o->setProperty ("arrangement", a.id == arrAtId ? arrToVar() : a.parts);
             av.add (var (o));
@@ -6668,6 +6696,7 @@ var Session::stateVar (bool withChips)
         root->setProperty ("stacks", sv);
     }
     if (stacksGone.size() > 0) root->setProperty ("stacksGone", stacksGone);
+    if (! performances.empty()) { juce::Array<var> pv; for (auto& p : performances) pv.add (p); root->setProperty ("performances", pv); }
     root->setProperty ("workspace", kWorkspace);
     if (! favs.empty() || ! chipsArchived.empty() || ! thingsArchived.empty())
     {
@@ -6891,7 +6920,7 @@ void Session::takeState (const var& root)
 {
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
-    static const char* const known[] = { "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack", "workspace", "workbench" };
+    static const char* const known[] = { "performances", "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack", "workspace", "workbench" };
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {
@@ -6915,6 +6944,7 @@ void Session::takeState (const var& root)
         {
             KeptArr a;
             a.id = v.getProperty ("id", "").toString(); a.name = v.getProperty ("name", "").toString(); a.parts = v.getProperty ("arrangement", var());
+            a.more = wrapperMore (v, { "id", "name", "arrangement" });
             if (a.id.isNotEmpty()) arrs.push_back (a);
         }
     stacks.clear();
@@ -6994,6 +7024,7 @@ void Session::takeState (const var& root)
         {
             KeptKnob kk;
             kk.id = v.getProperty ("id", "").toString(); kk.stack = v.getProperty ("kind", "").toString() == "stack"; kk.knob = v.getProperty ("knob", var());
+            kk.more = wrapperMore (v, { "id", "kind", "knob" });
             if (kk.id.isNotEmpty() && kk.knob.isObject()) keptKnobs.push_back (kk);
         }
     modules.clear(); moduleAt = root.getProperty ("moduleAt", "").toString();
@@ -7003,8 +7034,12 @@ void Session::takeState (const var& root)
             Module m;
             m.id = v.getProperty ("id", "").toString(); m.name = v.getProperty ("name", "").toString();
             m.knobs = v.getProperty ("knobs", var()); m.motion = v.getProperty ("motion", var());
+            m.more = wrapperMore (v, { "id", "name", "knobs", "motion" });
             if (m.id.isNotEmpty()) modules.push_back (m);
         }
+    performances.clear();
+    if (auto* pv = root.getProperty ("performances", var()).getArray())
+        for (auto& v : *pv) if (v.isObject() && v.getProperty ("id", "").toString().isNotEmpty()) performances.push_back (v);
     stackCue = (bool) root.getProperty ("stackCue", false);
     pendingTake = {}; readyCue = {};                // (a session loaded gives up a TAKE waiting)
     std::vector<float> fold;                        // (what the knobs of a session from before the two kinds were adding to the scene)
@@ -7355,4 +7390,18 @@ std::array<Session::LaneOut, kLanes> Session::laneOutsFromVar (const juce::var& 
     return outs;
 }
 
+} // namespace sf0
+
+namespace sf0
+{
+// (the hundred and seventy-fifth build) A snapshot's JSON as this build would write it back after reading it, without what
+// may differ between two libraries that hold the same snapshot: its id here, its name, when it was taken in, other tools'
+// notes. Two snapshots are the same snapshot if these are the same text.
+var Session::normalSnapshot (const var& snap, const Engine& e)
+{
+    if (! snap.isObject()) return {};
+    var v = snapToVar (snapFromVar (snap, e), e).clone();        // (a copy: a snapshot kept as it was read is the caller's own)
+    if (auto* o = v.getDynamicObject()) { for (auto* k : { "id", "name", "ext", "time" }) o->removeProperty (k); }
+    return v;
+}
 } // namespace sf0
