@@ -2330,6 +2330,11 @@ show it.
   had the step, the length and the generator come then: they cannot travel). Turned back, the
   steps go back the same way, to the bottom of the turn (OFF), where they are as the knob
   found them. **N out**: the steps are left alone, as before.
+- **A chip's keys 1 to 11 are the mixer's lanes** (the hundred and seventy-fourth build): 1 KICK,
+  2 RUMBLE, 3 CLOSED HAT, 4 OPEN HAT, 5 CLAP, 6 PERC, 7 BASS, 8 LEAD, 9 CHORD, 10 PAD, 11 VOICE,
+  left to right, on every card that has them (the snapshot in hand, a stack's row and column,
+  an arrangement's part). They were in the order the lanes are kept in, so 2 was CLOSED HAT.
+  Nothing kept changed: every chip takes the lanes it took.
 - **THE EDITOR** (the hundred and seventy-first build): **MODULE**, in the bar, and a macro
   knob's place pressed. Under the face, every thing the knob is tied to has a row of its own: a
   knob of the rig, a CONFIG value, a step's velocity. **Drag its figure** up or down to change

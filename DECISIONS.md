@@ -8041,6 +8041,17 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
        before: there was nothing on the way back to bring them).
      - Left for now: step locks on THE RIG (PARAM), by his word.
 
+## A chip's keys in the mixer's order (Dec 16): the hundred and seventy-fourth build
+
+869. Wiley's handoff, Dec 16 ("make chip lane numbers match the mixer"; "go"): a chip's keys for the lanes said 1 to 11 in the
+     order the lanes are kept in, so the key marked 2 was CLOSED HAT (the mixer's 3) and none marked 3 was lit on his METAL
+     chips, which take CLOSED HAT. As the handoff has it: **nothing kept is changed** (a mask's bit is the lane's place in
+     the list; 32770 is M and CLOSED HAT still); a key's place on the card and what it says are the lane's number; its hit
+     says the kept bit, so the presses' handlers are as they were. The snapshot in hand, a stack's row, the read-only
+     cards, a stack knob's column, an arrangement's part and the note after an arrangement edit; a key's tip says the lane
+     (LANE 3 CLOSED HAT). R, B, K, N and M are where they were.
+     - *Mine*: the tips of all four kinds of key name the lane, not the row's alone.
+
 ## Not verified
 
 - **The simpler page (856)** is checked on the drawn screen and its presses (the places; the strips and their order,

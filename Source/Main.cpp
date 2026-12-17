@@ -17709,6 +17709,36 @@ static int uiTest()
             const bool later = snapsAre (0, { bb, id3, live }) && sc.testRowSel() == 2;
             carry (rowCard (0), slotAt (3));                                    // carried along the row, to its end
             const bool along = snapsAre (0, { id3, live, bb }) && sc.testRowSel() == 2;
+            // (the hundred and seventy-fourth build) a chip's keys are in the mixer's order: left to right, the lanes numbered 1 to
+            // 11 (KICK, RUMBLE, CLOSED HAT ...), each key's hit the lane's own bit, as kept. The third from the left is CLOSED
+            // HAT's: pressed, that bit alone changes; pressed again, the mask is as it was. The second is RUMBLE's, the seventh
+            // BASS's. laneAtNumber (laneNumber (l)) is l for every lane.
+            {
+                auto keysOf = [&] (int stack, int chip) { return ses.stacks[(size_t) stack].keysAt ((size_t) chip); };
+                std::vector<std::pair<float, int>> keys;
+                for (auto& h : sc.testHits()) for (int b = 0; b < kLanes; ++b) if (Screen::testIsRowKey (h, 1, b)) keys.push_back ({ h.r.getX(), b });
+                std::sort (keys.begin(), keys.end());
+                bool order = (int) keys.size() == kLanes, round = true;
+                for (int n = 0; n < kLanes && order; ++n) order = keys[(size_t) n].second == laneOrder()[(size_t) n];
+                for (int l = 0; l < kLanes; ++l) round = round && laneAtNumber (laneNumber (l)) == l;
+                auto bitOf = [] (const char* slug) { for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == slug) return l; return -1; };
+                juce::String wrong;
+                const struct { int number; const char* slug; } cases[] = { { 3, "closed_hat" }, { 2, "rumble" }, { 7, "bass" } };
+                for (auto& c : cases)
+                {
+                    if (! order) break;
+                    const auto was = keysOf (0, 1);
+                    const auto pt = juce::Point<float> (keys[(size_t) c.number - 1].first + 4.0f, 0.0f);
+                    juce::Point<float> where; for (auto& h : sc.testHits()) if (Screen::testIsRowKey (h, 1, keys[(size_t) c.number - 1].second) ) where = h.r.getCentre();
+                    juce::ignoreUnused (pt);
+                    click (where); draw();
+                    const auto now = keysOf (0, 1);
+                    click (where); draw();
+                    if ((was ^ now) != (1u << bitOf (c.slug)) || keysOf (0, 1) != was) wrong << " " << c.number;
+                }
+                if (! (order && round && wrong.isEmpty())) std::printf ("    (order %d round %d wrong%s)\n", (int) order, (int) round, wrong.toRawUTF8());
+                check (order && round && wrong.isEmpty(), "a chip's keys are in the mixer's order, 1 to 11 left to right, each the lane's own kept bit; the third pressed changes CLOSED HAT's bit alone, the second RUMBLE's, the seventh BASS's, and pressed again the mask is as it was");
+            }
             int nBit = 0; while ((1u << nBit) != Session::kNotesKey) ++nBit;
             click (at ([&] (const Screen::TestHit& h) { return Screen::testIsRowKey (h, 1, nBit); })); draw();      // N on the second: a knob coming to it brings its notes
             click (at ([&] (const Screen::TestHit& h) { return Screen::testIsRowKey (h, 1, 0); })); draw();         // and its first part put out
@@ -23212,7 +23242,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD 173)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000  (BUILD 174)", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

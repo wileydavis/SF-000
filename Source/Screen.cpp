@@ -13,6 +13,18 @@
 
 namespace sf0
 {
+// (the hundred and seventy-fourth build) A CHIP'S KEYS ARE IN THE MIXER'S ORDER. A chip's keys for the lanes said 1 to 11 in
+// the order the lanes are kept in (KICK, CLOSED HAT, OPEN HAT ...), not the mixer's (KICK, RUMBLE, CLOSED HAT ...): the key
+// marked 2 was CLOSED HAT, which the mixer numbers 3 (Wiley's handoff, Dec 16: "make chip lane numbers match the mixer").
+// What is kept is not changed: a mask's bit is the lane's place in the list, as it was, and a key's hit says that bit. A
+// key's place on the card is the lane's number, and so is what it says. R, B, K, N and M are where they were.
+static int scopePartAt (int place)      { return place >= 0 && place < kLanes ? laneOrder()[(size_t) place] : place; }       // (a key's place on a card -> its bit)
+static juce::String scopePartName (int part)
+{
+    static const char* const rest[] = { "R", "B", "K", "N", "M" };
+    return part < kLanes ? juce::String (laneNumber (part)) : part - kLanes < 5 ? juce::String (rest[part - kLanes]) : juce::String();
+}
+
 // What the M key of a stack chip says (on the open stack's row and on a knob's column).
 static const char* const kBlendKeySays = "LIT: AS A KNOB TURNS TOWARD THIS CHIP, EACH LANE IT TAKES BLENDS FROM THE INSTRUMENT IT HAS TO THIS CHIP'S: ITS MODEL, ITS SAMPLE, THE REST OF ITS CONFIG. BOTH SOUND, MIXED BY HOW FAR THE KNOB HAS COME, AS A RECALL WITH GLIDE CROSSES THEM OVER; AT THE CHIP IT IS THE CHIP'S ALONE, AND TURNED BACK IT RETURNS. OUT: THE LANES KEEP THE MODELS AND SAMPLES THEY HAVE, AND THE SOUND KNOBS ALONE FOLLOW THE TURN. A PRESS ON THE CHIP BRINGS THEM EITHER WAY.";
 using juce::Colour;
@@ -970,7 +982,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             body = "PRESSED: IN HAND, AND HEARD IN THE HEADPHONES WITH THE PARTS IT TAKES HERE. CARRIED ALONG THE ROW: MOVED. OFF THE ROW: OUT OF THIS STACK (IT STAYS IN THE BIN). ONTO ANOTHER POCKET: INTO THAT STACK TOO. TWICE, QUICKLY: TO THE SET.";
             break;
         case hRowKey:
-            t.title = h.b < kLanes ? "LANE " + String (h.b + 1) : h.b == kLanes ? String ("R: THE RETURNS") : h.b == kLanes + 1 ? String ("B: THE DRUM BUS") : h.b == kLanes + 2 ? String ("K: THE KEY") : h.b == kLanes + 3 ? String ("N: ITS NOTES") : String ("M: ITS MODELS AND SAMPLES");
+            t.title = h.b < kLanes ? "LANE " + String (laneNumber (h.b)) + " " + lanes()[(size_t) h.b].name : h.b == kLanes ? String ("R: THE RETURNS") : h.b == kLanes + 1 ? String ("B: THE DRUM BUS") : h.b == kLanes + 2 ? String ("K: THE KEY") : h.b == kLanes + 3 ? String ("N: ITS NOTES") : String ("M: ITS MODELS AND SAMPLES");
             body = h.b == kLanes + 4 ? kBlendKeySays
                  : h.b == kLanes + 3 ? "LIT: A KNOB COMING TO THIS CHIP BRINGS ITS NOTES. OUT: THE SOUND ALONE, AND EVERY SEQUENCER STAYS AS IT IS."
                                      : "LIT: THIS CHIP TAKES THAT PART OF THE RIG IN THIS STACK. OUT: THE PART STAYS AS IT IS. HEARD AT ONCE, IF IT IS THE ONE IN THE HEADPHONES.";
@@ -997,7 +1009,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             body = "A FILL INTO THIS PART: THE LAST QUARTER, HALF OR WHOLE BAR BEFORE ITS BAR LINE, THE RIG PLAYS EACH LANE'S FILL (ROLL, DOUBLE, STUTTER, DROP: THE PLATE IN THE LANE'S SEQUENCER STRIP; A LANE ON NONE PLAYS ON). PRESSED: NONE, 1/4, 1/2, 1 BAR. PRINT PLAYS IT TOO.";
             break;
         case hArrKey:
-            t.title = "A PART OF THE RIG";
+            t.title = h.b < kLanes ? "LANE " + String (laneNumber (h.b)) + " " + lanes()[(size_t) h.b].name : String ("A PART OF THE RIG");
             body = "BLACK: WHEN THE ARRANGEMENT REACHES THIS PART, THIS PART OF THE RIG COMES FROM ITS SNAPSHOT. AN EMPTY FRAME: IT STAYS AS IT IS THEN. 1 TO 11 ARE THE LANES, R THE RETURNS, B THE DRUM BUS, K THE KEY. N IS THE PART'S NOTES: BLACK, EACH LANE'S SEQUENCER IS GIVEN WHAT THE LANE WAS PLAYING IN THE SNAPSHOT; EMPTY, THE SEQUENCERS STAY AS THEY ARE. (THE LIBRARY'S NOTES KEY DOES NOT DECIDE THIS: IT IS FOR A RECALL MADE BY HAND.) HEARD AT ONCE WHILE THE PART IS IN THE HEADPHONES. PRINT TAKES IT THE SAME WAY.";
             break;
         case hSlot:
@@ -1005,7 +1017,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             body = "PRESSED: HEARD IN THE HEADPHONES WITH THE PARTS IT TAKES HERE (AMBER: NOT ALL OF THEM), AND THE PLACE IS CHOSEN, SO ITS STACK IS IN THE COLUMN: ITS KEYS, ITS ORDER AND TAKING IT OFF ARE THERE.";
             break;
         case hPickKey:
-            t.title = "A PART OF THE RIG";
+            t.title = h.b < kLanes ? "LANE " + String (laneNumber (h.b)) + " " + lanes()[(size_t) h.b].name : String ("A PART OF THE RIG");
             body = "ON THE SNAPSHOT IN HAND (THE ONE LAST PRESSED): BLACK, THIS PART GOES WITH IT WHEN IT IS RECALLED, ADDED TO A STACK OR PUT IN THE ARRANGEMENT; AN EMPTY FRAME, IT DOES NOT (AND STAYS AS IT IS NOW). 1 TO 11 ARE THE LANES, R THE RETURNS, B THE DRUM BUS, K THE KEY. HEARD AT ONCE WHILE IT IS IN THE HEADPHONES.";
             break;
         case hFind:
@@ -1022,7 +1034,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             body = "KEEPS THE CHOSEN KNOB WITH THE KNOBS KEPT: A NEW ONE, AS IT IS NOW, UNDER A NAME OF ITS OWN (A NAME ALREADY KEPT IS FOLLOWED BY A NUMBER: NOTHING IS WRITTEN OVER). A MACRO KNOB WITH EVERY KNOB IT IS TIED TO AND HOW FAR IT TAKES EACH; A STACK KNOB WITH ITS SNAPSHOTS AND THEIR PARTS. THE INSPECTOR'S UPDATE WRITES OVER THE KNOB KEPT IT CAME FROM.";
             break;
         case hColKey:
-            t.title = h.b == kLanes + 4 ? "M: ITS MODELS AND SAMPLES" : h.b == kLanes + 3 ? "N: ITS NOTES" : "A PART OF THE RIG";
+            t.title = h.b == kLanes + 4 ? String ("M: ITS MODELS AND SAMPLES") : h.b == kLanes + 3 ? String ("N: ITS NOTES") : h.b < kLanes ? "LANE " + String (laneNumber (h.b)) + " " + lanes()[(size_t) h.b].name : String ("A PART OF THE RIG");
             body = h.b == kLanes + 4 ? kBlendKeySays
                  : h.b == kLanes + 3 ? "BLACK: WHEN THE KNOB COMES TO THIS SNAPSHOT (OR IS PRESSED ON IT), EACH LANE IT TAKES IS GIVEN WHAT THAT LANE WAS PLAYING IN THE SNAPSHOT, ON THE NEXT BAR LINE: AS A PART OF THE ARRANGEMENT WITH N LIT. AN EMPTY FRAME: THE NOTES STAY AS THEY ARE, AND ONLY THE SOUND FOLLOWS THE KNOB."
                                      : "BLACK: THIS SNAPSHOT TAKES THIS PART OF THE RIG WHEN THE KNOB COMES TO IT, IS PRESSED ON IT, OR PLAYS IT IN THE HEADPHONES. AN EMPTY FRAME: THE PART STAYS AS IT IS. 1 TO 11 ARE THE LANES, R THE RETURNS, B THE DRUM BUS, K THE KEY.";
@@ -4830,7 +4842,7 @@ void Screen::drawSnapCard (G& g, const Snapshot& s, int index, R r, bool selecte
     // (on every page the one in hand has a key for every part of the rig where the others draw their sound: what is heard of
     // it, and what goes with it when it is recalled, added to a stack or put in the arrangement)
     const bool inHand = s.id == handId && (hitKind == hPick || hitKind == hCard);
-    if (inHand) for (int p = 0; p < kLanes + 3; ++p) hit (R (x0 + (float) p * 18.6f, y0 + 30, 17.0f, 24), hPickKey, index, p);
+    if (inHand) for (int p = 0; p < kLanes + 3; ++p) hit (R (x0 + (float) p * 18.6f, y0 + 30, 17.0f, 24), hPickKey, index, scopePartAt (p));
     if (! vis (g, r)) return;
     card (g, r, selected || inHand);
     const String num (index + 1);
@@ -4846,12 +4858,13 @@ void Screen::drawSnapCard (G& g, const Snapshot& s, int index, R r, bool selecte
     else text (g, s.time.formatted ("%b %d  %H:%M").toUpperCase(), R (r.getRight() - 110, y0, 104, 24), fLbl, col::black, juce::Justification::centredRight);
     if (inHand)
     {
-        static const char* const partName[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "R", "B", "K" };
         for (int p = 0; p < kLanes + 3; ++p)
         {
             const R kr (x0 + (float) p * 18.6f, y0 + 30, 17.0f, 24);
-            if (((handParts >> p) & 1u) != 0) { window (g, kr, col::black); text (g, partName[p], kr, fNote, col::lit); }
-            else { g.setColour (tone (col::sea)); g.drawRect (kr.reduced (0.5f), 1.0f); textRaw (g, partName[p], kr, fNote, tone (col::black).withAlpha (0.45f)); }
+            const int part = scopePartAt (p);
+            const String name = scopePartName (part);
+            if (((handParts >> part) & 1u) != 0) { window (g, kr, col::black); text (g, name, kr, fNote, col::lit); }
+            else { g.setColour (tone (col::sea)); g.drawRect (kr.reduced (0.5f), 1.0f); textRaw (g, name, kr, fNote, tone (col::black).withAlpha (0.45f)); }
         }
         return;
     }
@@ -5380,7 +5393,6 @@ void Screen::stackKey (G& g, R kr, const char* name, bool lit, bool ownKey)
 // the row it is moved, off the row it is taken out of this stack.
 void Screen::drawRowCard (G& g, R r, int i, juce::int64 id, juce::uint32 lanes, bool can)
 {
-    static const char* const partName[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "R", "B", "K", "N", "M" };
     const auto* sn = ses.findSnap (id);
     hit (r, hRowCard, i, 0);
     nameAt (1, id, -1, {}, chipNameRect (r, i + 1));
@@ -5399,8 +5411,9 @@ void Screen::drawRowCard (G& g, R r, int i, juce::int64 id, juce::uint32 lanes, 
     for (int p = 0; p < kLanes + 5; ++p)
     {
         const R kr = stackKeyRect (x0, y0 + 30, p);
-        if (vis (g, kr)) stackKey (g, kr, partName[p], ((lanes >> p) & 1u) != 0, p >= kLanes + 3);
-        if (can) hit (kr, hRowKey, i, p);
+        const int part = scopePartAt (p);
+        if (vis (g, kr)) stackKey (g, kr, scopePartName (part).toRawUTF8(), ((lanes >> part) & 1u) != 0, p >= kLanes + 3);
+        if (can) hit (kr, hRowKey, i, part);
     }
 }
 
@@ -5481,7 +5494,6 @@ float Screen::drawStackRow (G& g, float top)
 // arrangement): its card, with the parts it takes there lit, or a line about it. Pressed, it is heard with those parts.
 void Screen::drawSeenCard (G& g, R r, juce::int64 id, int num, juce::uint32 keys, const String& note)
 {
-    static const char* const partName[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "R", "B", "K", "N", "M" };
     const auto* sn = ses.findSnap (id);
     const int at = sn != nullptr ? ses.indexOf (id) : -1;
     if (at >= 0) { hit (r, hBenchChip, at, (int) (keys & Session::kAllKeys)); nameAt (1, id, -1, {}, chipNameRect (r, num)); }
@@ -5498,7 +5510,8 @@ void Screen::drawSeenCard (G& g, R r, juce::int64 id, int num, juce::uint32 keys
     if (note.isNotEmpty()) { text (g, note, R (x0, y0 + 30, r.getWidth() - 12, 24), fLbl, col::black, juce::Justification::centredLeft); return; }
     for (int p = 0; p < kLanes + 5; ++p)
     {
-        stackKey (g, stackKeyRect (x0, y0 + 30, p), partName[p], ((keys >> p) & 1u) != 0, p >= kLanes + 3);
+        const int part = scopePartAt (p);
+        stackKey (g, stackKeyRect (x0, y0 + 30, p), scopePartName (part).toRawUTF8(), ((keys >> part) & 1u) != 0, p >= kLanes + 3);
     }
 }
 
@@ -7105,7 +7118,6 @@ void Screen::drawColumn (G& g)
         g.setColour (tone (col::black)); g.setFont (fLbl);
         g.drawFittedText ("NO CHIPS ON IT. CARRY ONE HERE FROM THE RACK AT THE RIGHT, OR PRESS A CHIP THERE AND THEN ADD, TO BEGIN ITS PILE.", juce::Rectangle<int> ((int) x + 6, (int) kColY + 6, 260, 56), juce::Justification::topLeft, 3, 1.0f);
     }
-    static const char* const partName[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "R", "B", "K", "N", "M" };
     for (int row = 0; row < rows; ++row)
     {
         const int i = colScroll + row;
@@ -7134,8 +7146,9 @@ void Screen::drawColumn (G& g)
         for (int p = 0; p < kLanes + 5; ++p)
         {
             const R kr = stackKeyRect (x0, y0 + 30, p);
-            if (vis (g, kr)) stackKey (g, kr, partName[p], ((lanes >> p) & 1u) != 0, p >= kLanes + 3);
-            hit (kr, hColKey, i, p);
+            const int part = scopePartAt (p);
+            if (vis (g, kr)) stackKey (g, kr, scopePartName (part).toRawUTF8(), ((lanes >> part) & 1u) != 0, p >= kLanes + 3);
+            hit (kr, hColKey, i, part);
         }
     }
     if (n > rows && vis (g, R (x, kColY + (float) rows * 74 - 4.0f, 272, 40)))
@@ -7349,18 +7362,19 @@ void Screen::drawArrange (G& g)
         const float x0 = r.getX() + 6, y0 = r.getY() + 6;
         const R br (x0, y0 + 54, 66, 40), mr (x0 + 70, y0 + 54, 96, 40);
         if (i > 0 || true) { hit (br, hArrBars, i, 0); if (i > 0) hit (mr, hArrMorph, i, 0); }
-        for (int k = 0; k < kLanes + 4; ++k) hit (R (x0 + (float) k * 17.4f, y0 + 27, 16.0f, 24), hArrKey, i, k);      // (the last: N, its notes)
+        for (int k = 0; k < kLanes + 4; ++k) hit (R (x0 + (float) k * 17.4f, y0 + 27, 16.0f, 24), hArrKey, i, scopePartAt (k));      // (the last: N, its notes)
         hit (R (x0 + 166, y0 + 75, 46, 20), hArrTrans, i, 0); hit (R (x0 + 214, y0 + 75, 46, 20), hArrTrans, i, 1);      // (its IN and its HIT: pressed, what it plays; dragged, how loud)
         if (i > 0) hit (R (x0 + 166, y0 + 53, 60, 20), hArrFill, i, 0);     // (its FILL: pressed, stepped)
         if (! vis (g, r)) continue;
         card (g, r, i == selPart);
         {
-            static const char* const partName[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "R", "B", "K", "N" };
             for (int k = 0; k < kLanes + 4; ++k)
             {
                 const R kr (x0 + (float) k * 17.4f, y0 + 27, 16.0f, 24);
-                if (k == kLanes + 3 ? p.notes : ((p.lanes >> k) & 1u) != 0) { window (g, kr, col::black); text (g, partName[k], kr, fNote, col::lit); }
-                else { g.setColour (tone (col::sea)); g.drawRect (kr.reduced (0.5f), 1.0f); textRaw (g, partName[k], kr, fNote, tone (col::black).withAlpha (0.45f)); }
+                const int part = scopePartAt (k);
+                const String name = scopePartName (part);
+                if (k == kLanes + 3 ? p.notes : ((p.lanes >> part) & 1u) != 0) { window (g, kr, col::black); text (g, name, kr, fNote, col::lit); }
+                else { g.setColour (tone (col::sea)); g.drawRect (kr.reduced (0.5f), 1.0f); textRaw (g, name, kr, fNote, tone (col::black).withAlpha (0.45f)); }
             }
         }
         const String num (i + 1);
@@ -7567,8 +7581,7 @@ void Screen::act (int a)
             if (const auto* sn = ses.findSnap (id))
             {
                 String lit;
-                static const char* const partName[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "R", "B", "K" };
-                for (int k = 0; k < kLanes + 3; ++k) if ((ses.arrEditLit >> k) & 1u) lit << (lit.isEmpty() ? "" : " ") << partName[k];
+                for (int k = 0; k < kLanes + 3; ++k) if ((ses.arrEditLit >> scopePartAt (k)) & 1u) lit << (lit.isEmpty() ? "" : " ") << scopePartName (scopePartAt (k));
                 ses.printNote = "PART " + String (part + 1) + " IS NOW " + sn->name + ", A NEW SNAPSHOT IN THE LIBRARY." + (lit.isNotEmpty() ? "  KEYS LIT FOR WHAT WAS CHANGED: " + lit + "." : String());
             }
             selPart = part;
