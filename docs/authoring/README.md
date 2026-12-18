@@ -9,11 +9,11 @@ independently of it. This folder is the contract between the two.
 
 | Document | What it covers | Since |
 | --- | --- | --- |
-| [QUICKSTART.md](QUICKSTART.md) | Start the instrument, open the reference page, learn a macro, save, export. | Build 175 |
+| [QUICKSTART.md](QUICKSTART.md) | Start the instrument, open the reference page, learn a macro, save, export; keep things as `.sf000` files and bring them back by drop or double-click. | Build 175; files, 176 |
 | [INTEGRATION.md](INTEGRATION.md) | The short contract for a new tool: connect, browse, draft, audition, Learn, build a module, save, recover. | Build 175 |
 | [PROTOCOL.md](PROTOCOL.md) | The local bridge: HTTP endpoints, the event stream, draft commands, errors. | Build 175 |
 | [CATALOG.md](CATALOG.md) | The parameter catalog: target ids, bindings, what a macro can learn, scopes. | Build 175 |
-| [EXCHANGE.md](EXCHANGE.md) | The exchange file format and import rules. | Build 175 |
+| [EXCHANGE.md](EXCHANGE.md) | The exchange file format, its file names, the ways a file gets into the instrument, and import rules. | Build 175; `.sf000`, drop and open, 176 |
 | [CLI.md](CLI.md) | `SF-000 --authoring …` commands and exit codes. | Build 175 |
 | [RESULTS.md](RESULTS.md) | What was measured, known limits, capabilities left off. | Build 175 |
 
@@ -33,7 +33,9 @@ reference client are in [`authoring/`](../../authoring).
 
 1. A tool never writes to a library folder. It changes a library only through
    the bridge of a running instrument or through `--authoring import` on a
-   library that is not open.
+   library that is not open. A tool that only produces files needs neither:
+   the user drops the `.sf000` on the instrument or double-clicks it, and the
+   instrument asks before installing.
 2. An import is validated completely before anything is installed. If any
    part is refused, nothing is installed.
 3. A snapshot's content never changes under its `uid`.

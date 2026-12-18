@@ -55,7 +55,24 @@ async function loadLibrary() {
   mc.append(h('option', { value: 'new', text: 'A new, empty module' }));
   for (const m of state.library.modules) mc.append(h('option', { value: m.id, text: `A copy of ${m.name}${m.inChassis ? ' (in the chassis)' : ''}` }));
   if ([...mc.options].some((o) => o.value === was)) mc.value = was;
+  // what can be exported as a file: everything the library holds by an id, and the selected snapshot
+  const ep = $('exportPick'); const epWas = ep.value; ep.replaceChildren();
+  const add = (kind, list, label) => { for (const x of list || []) ep.append(h('option', { value: kind + ':' + x.id, text: `${label}: ${x.name || x.id}` })); };
+  add('module', state.library.modules, 'Module');
+  add('arrangement', state.library.arrangements, 'Arrangement');
+  add('macro', state.library.macros, 'Macro');
+  add('stack', state.library.stackKnobs, 'Stack knob');
+  add('palette', state.library.palettes, 'Palette');
+  add('performance', state.library.performances, 'Performance');
+  ep.append(h('option', { value: 'snapshot:', text: 'The snapshot selected above' }));
+  if ([...ep.options].some((o) => o.value === epWas)) ep.value = epWas;
+  $('exportLib').disabled = false;
   renderLibrarySelection();
+}
+function download(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+  const a = h('a', { href: url, download: (name || 'export').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.sf000' });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 function renderLibrarySelection() {
   for (const it of $('snapshots').children) it.classList.toggle('sel', it.firstChild && it.firstChild.textContent === state.selectedName && !!state.selectedUid);
@@ -305,18 +322,20 @@ function wire() {
       out.textContent = `${e.code}: ${e.message}` + (e.body && e.body.plan ? '\n' + e.body.plan.errors.map((x) => `· ${x.code} ${x.path || ''} ${x.message}`).join('\n') : '');
     }
   }));
-  $('export').addEventListener('click', act('export', async () => {
-    const bytes = await state.draft.export({ container: 'zip' });
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
-    const a = h('a', { href: url, download: ($('modName').value || 'draft').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.sf000.zip' });
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  // A .sf000 is the .sf000.zip bundle under the name the Finder gives to the instrument: double-click it, or drop it on the instrument.
+  $('export').addEventListener('click', act('export', async () => { download(await state.draft.export({ container: 'zip' }), $('modName').value || 'draft'); }));
+  $('exportLib').addEventListener('click', act('export', async () => {
+    const pick = $('exportPick'); const [kind, ...rest] = pick.value.split(':'); let id = rest.join(':');
+    if (kind === 'snapshot') { if (!state.selectedUid) throw new Error('Select a snapshot in the list first.'); id = state.selectedUid; }
+    const label = kind === 'snapshot' ? state.selectedName : pick.options[pick.selectedIndex].text.replace(/^[^:]+: /, '');
+    download(await state.sf.exportLibrary([{ kind, id }], { container: 'zip' }), label);
   }));
   $('closeDraft').addEventListener('click', act('close', async () => { await state.draft.close(); await setDraft(null); }));
   $('closeKeep').addEventListener('click', act('close', async () => { await state.draft.close({ keep: true }); await setDraft(null); }));
   $('importFile').addEventListener('change', act('plan', async (ev) => {
     const file = ev.target.files[0]; const out = $('importPlan'); $('importGo').disabled = true; state.importPending = null;
     if (!file) { out.textContent = ''; return; }
-    const payload = file.name.endsWith('.zip') ? await file.arrayBuffer() : JSON.parse(await file.text());
+    const payload = file.name.toLowerCase().endsWith('.json') ? JSON.parse(await file.text()) : await file.arrayBuffer();
     const plan = await state.sf.plan(payload);
     const count = (list, a) => list.filter((x) => x.action === a).length;
     out.className = 'result ' + (plan.ok ? 'ok' : 'bad');

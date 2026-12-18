@@ -8179,7 +8179,58 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      given to a draft that the library has not got, an arrangement worked on as a draft (it goes in and out as a file),
      and MOTION's curves drawn from outside (their amounts and rates are CONFIG values and are reached).
 
+## Files kept anywhere, and taken in (Dec 17): the hundred and seventy-sixth build
+
+880. Wiley, Dec 17, by voice, of what the hundred and seventy-fifth build left a module or an arrangement to be: "as I
+     create various modules and things, it'd be nice to be able to store them kind of as files wherever I want and then
+     bring them into the instrument in the most convenient way possible." Offered a file dropped on the window, shown,
+     confirmed, and perhaps the file opened from the Finder: "Yes, please."
+881. **A file dropped on the instrument is taken into the library.** Anywhere on the window. The instrument reads it,
+     says what is in it by kind and name, how many snapshots and audio files are new and how many it has already, and
+     asks: TAKE IT IN, or CANCEL. Taken in, the top bar says what came. Several dropped together are asked about one
+     after another.
+     - *Mine*: it asks first. A file is somebody's work coming into the library for good, and a drop is easy to make by
+       accident. One press more, once.
+     - *Mine*: nothing that is loaded or playing changes. A module that came in is in LIBRARY, MODULES, to be put INTO
+       THE CHASSIS when it is wanted; the import is not the moment to change the set (873 said so of every import, and a
+       file dropped mid-set is the case it was said for).
+     - All of it in the library already: said so, and nothing to press but OK.
+     - *Mine*: the library has a thing by the same identity and it is not the same: said, with what differs, and AS
+       COPIES offered: what comes in gets identities and names of its own and the library's own are left as they are.
+       The copies are then shown and asked about like any other file. Replacing what the library holds is not offered
+       from a drop; that stays a tool's deliberate act (the bridge and the command line have it).
+     - A file that cannot be taken in (a version or capability this build has not got, a snapshot or audio file missing,
+       content that is not sound) says why, and nothing changes.
+882. **`.sf000` is the file, and the Finder opens it with the instrument.** Double-clicked, or `open name.sf000`: the
+     instrument starts if it is not running, and asks as for a drop.
+     - *Mine*: `.sf000` is the same bundle as `.sf000.zip`, byte for byte, under a name of its own. It has to be: macOS
+       reads `name.sf000.zip` as a zip whatever comes before, and opens it with the Archive Utility. Both names stay.
+     - *Mine*: a file is known by what it is, not by what it is called. It begins as a zip begins, or it is the JSON.
+       Renaming one to the other changes nothing, and a bundle whose name lost its ending still goes in.
+     - What the instrument writes follows: the command line's export writes the bundle for any name but one ending
+       `.json`; the reference page's downloads are `.sf000`.
+     - Dropped, a file is taken for an exchange file when its name ends `.sf000`, `.sf000.zip` or `.sf000.json`. Any
+       other zip or JSON dropped is none of the instrument's business, as before.
+883. **Out of the library as a file, from the reference page** (Library files, Export as .sf000): a module, an
+     arrangement, a kept macro or stack knob, a palette, a performance, or the snapshot selected, each with every
+     snapshot and audio file it needs. The command line had this (874); the page had only the draft's own export.
+     - The Python SDK reads and writes the same names by the same rule.
+884. *Mine*: no IMPORT key on the instrument, and no file chooser. A drop and a double-click reach every case a key
+     would, with nothing added to the screen, and the instrument was to stay as it is.
+
 ## Not verified
+
+- **A file taken in (881 to 884)** is checked on Linux: the reading of a bundle under either name, what the panel says
+  for a new file, one all here already, one in conflict and one refused, and what the bar says after (exchangeTest); a
+  drop on the screen handed over and an audio file not (--uitest); the page's export of a module and that file given
+  back to it (page_test.py); the command line writing and reading `.sf000`; what the Finder hands over, read for its
+  files (exchangeTest). The panel itself was seen once, by hand: the instrument started on Linux with a file's name,
+  the panel up, TAKE IT IN pressed by a made-up mouse, the module and its snapshots in the library and on the disk
+  after, the bar saying so. No check does that. **Nothing of it has run on the Mac, and nothing of the Finder has run
+  anywhere** (on Linux one start of the instrument cannot hand a file to another). That
+  macOS gives `.sf000` to SF-000 rests on the document type in the app's Info.plist, which CMake writes
+  (DOCUMENT_EXTENSIONS) and which has not been built on a Mac; the Finder may need the app opened once, or moved, before
+  it learns of it. A drop on the window does not depend on any of that.
 
 - **Tools outside the instrument (870 to 879)** are checked on Linux, with no audio hardware: as rules (exchangeTest,
   authoringTest); through the door (--bridgetest: forty-six checks with a real second rig and a device made up, the

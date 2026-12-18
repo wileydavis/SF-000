@@ -3,14 +3,14 @@
 
 Reads a catalog and the snapshots of an exported bundle, builds a module with
 macros on all four faders (two of them with more than one bank slot) and two
-stack knobs with scoped stops, validates it and writes a .sf000.zip.
+stack knobs with scoped stops, validates it and writes a .sf000 bundle.
 
-    python3 build_module.py [SOURCE.sf000.zip] [CATALOG.json] [OUT.sf000.zip]
+    python3 build_module.py [SOURCE.sf000] [CATALOG.json] [OUT.sf000]
 
 With no arguments it uses the fixtures that ship with the SDK. Then:
 
-    SF-000 --authoring validate OUT.sf000.zip      # the instrument's own check
-    SF-000 --authoring import   OUT.sf000.zip      # into a library that is not open
+    SF-000 --authoring validate OUT.sf000      # the instrument's own check
+    SF-000 --authoring import   OUT.sf000      # into a library that is not open
 """
 import json
 import sys
@@ -23,7 +23,7 @@ here = Path(__file__).resolve().parent
 fixtures = here.parent / "fixtures"
 source = Path(sys.argv[1]) if len(sys.argv) > 1 else fixtures / "04-full-module.sf000.zip"
 catalog = sf000.Catalog.load(sys.argv[2] if len(sys.argv) > 2 else fixtures / "catalog.json")
-out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path("built-module.sf000.zip")
+out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path("built-module.sf000")
 
 b = sf000.BundleBuilder(catalog, producer={"id": "example.build_module", "version": "1"})
 uids = b.add_snapshots_from(source)          # every snapshot in the source bundle, with its audio

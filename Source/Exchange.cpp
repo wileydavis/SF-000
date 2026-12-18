@@ -265,6 +265,84 @@ var Session::exchangeList() const
     return out;
 }
 
+// A plan (exchangePlan) in the instrument's own words, for the panel that asks before a file dropped on it is taken in:
+// what would come in, what is here already, and, refused, whether that is only because the library has other things by
+// the same ids (which can be taken as copies) or because the file is not sound.
+Session::ExchangeSays Session::exchangePlanSays (const var& plan)
+{
+    ExchangeSays out;
+    out.ok = (bool) plan.getProperty ("ok", false);
+    auto count = [&] (const char* list, const char* action) { int n = 0; if (auto* a = plan.getProperty (list, var()).getArray()) for (auto& x : *a) if (x.getProperty ("action", "").toString() == action) ++n; return n; };
+    auto plural = [] (int n, const char* one, const char* many) { return String (n) + " " + (n == 1 ? one : many); };
+    juce::StringArray lines;
+    int things = 0;
+    if (auto* objs = plan.getProperty ("objects", var()).getArray())
+        for (auto& o : *objs)
+        {
+            const String action = o.getProperty ("action", "").toString();
+            if (action != "new" && action != "copy" && action != "update") continue;
+            const String kind = o.getProperty ("kind", "").toString(), name = o.getProperty ("name", "").toString().toUpperCase();
+            const String what = kind == "module" ? "MODULE" : kind == "arrangement" ? "ARRANGEMENT" : kind == "macro" ? "MACRO" : kind == "stack" ? "STACK KNOB" : kind == "palette" ? "PALETTE" : kind == "performance" ? "PERFORMANCE" : kind.toUpperCase();
+            if (lines.size() < 12) lines.add (what + (name.isNotEmpty() ? " " + name : String()) + (action == "copy" ? " (AS A COPY)" : String()));
+            ++things;
+        }
+    if (things > 12) lines.add ("AND " + String (things - 12) + " MORE");
+    const int snapNew = count ("snapshots", "new") + count ("snapshots", "copy"), snapHere = count ("snapshots", "reuse");
+    const int here = count ("objects", "reuse"), audio = count ("assets", "copy");
+    if (snapNew > 0) lines.add (plural (snapNew, "SNAPSHOT", "SNAPSHOTS") + (snapHere > 0 ? " (" + String (snapHere) + " MORE THAT IT NAMES " + (snapHere == 1 ? "IS" : "ARE") + " HERE ALREADY)" : String()));
+    if (audio > 0) lines.add (plural (audio, "AUDIO FILE", "AUDIO FILES"));
+    out.nothingNew = out.ok && things == 0 && snapNew == 0;
+    if (out.ok)
+    {
+        if (out.nothingNew)
+        {
+            out.title = "ALL OF IT IS IN THE LIBRARY ALREADY";
+            out.text = "NOTHING IN THIS FILE IS NEW TO THE LIBRARY, AND NOTHING IS CHANGED.";
+            return out;
+        }
+        out.title = "TAKE THIS INTO THE LIBRARY?";
+        out.text = lines.joinIntoString ("\n");
+        if (here > 0) out.text << "\n(" << plural (here, "THING IN THE FILE IS", "THINGS IN THE FILE ARE") << " HERE ALREADY, AND LEFT AS " << (here == 1 ? "IT IS" : "THEY ARE") << ")";
+        out.text << "\n\nNOTHING THAT IS LOADED OR PLAYING IS CHANGED. A MODULE IS THEN IN LIBRARY, MODULES; AN ARRANGEMENT AMONG THE ARRANGEMENTS KEPT; SNAPSHOTS IN THE LIBRARY'S LIST.";
+        return out;
+    }
+    // refused: by what?
+    juce::StringArray whys; bool onlyConflicts = true; int conflicts = 0;
+    if (auto* errs = plan.getProperty ("errors", var()).getArray())
+        for (auto& e : *errs)
+        {
+            const String code = e.getProperty ("code", "").toString();
+            if (code == "IDENTITY_CONFLICT") ++conflicts; else onlyConflicts = false;
+            if (whys.size() < 5) whys.add (e.getProperty ("message", "").toString().toUpperCase());
+        }
+    out.conflictsOnly = onlyConflicts && conflicts > 0;
+    if (out.conflictsOnly)
+    {
+        out.title = "THE LIBRARY HAS SOME OF THIS, AND NOT THE SAME";
+        out.text = plural (conflicts, "THING IN THE FILE HAS", "THINGS IN THE FILE HAVE") + " THE NAME OF SOMETHING THE LIBRARY HOLDS, AND " + (conflicts == 1 ? "IS" : "ARE") + " NOT WHAT THE LIBRARY HOLDS:\n\n"
+                 + whys.joinIntoString ("\n") + "\n\nTAKEN IN AS COPIES, THE FILE'S COME IN BESIDE THE LIBRARY'S, AND THE LIBRARY'S ARE LEFT AS THEY ARE.";
+        return out;
+    }
+    out.title = "THIS FILE CANNOT BE TAKEN IN";
+    out.text = whys.joinIntoString ("\n") + "\n\nNOTHING WAS CHANGED.";
+    return out;
+}
+
+// what was taken in, for the top bar
+String Session::exchangeDoneSays (const var& result)
+{
+    juce::StringArray names; int snaps = 0;
+    if (auto* objs = result.getProperty ("objects", var()).getArray())
+        for (auto& o : *objs)
+            if (const String a = o.getProperty ("action", "").toString(); a == "new" || a == "copy" || a == "update")
+                if (names.size() < 3) names.add ((o.getProperty ("kind", "").toString() + " " + o.getProperty ("name", "").toString()).trim().toUpperCase());
+    if (auto* sn = result.getProperty ("snapshots", var()).getArray()) for (auto& x : *sn) if (x.getProperty ("action", "").toString() != "reuse") ++snaps;
+    String s = "TAKEN IN";
+    if (names.size() > 0) s << ": " << names.joinIntoString (", ");
+    if (snaps > 0) s << (names.size() > 0 ? ", " : ": ") << snaps << (snaps == 1 ? " SNAPSHOT" : " SNAPSHOTS");
+    return s;
+}
+
 juce::StringArray Session::exchangeCapabilities()
 {
     juce::StringArray out;
@@ -485,7 +563,11 @@ var Session::exchangeReadFile (const juce::File& from, juce::File& assetsRoot, S
 {
     error.clear();
     if (! from.existsAsFile()) { error = "NO SUCH FILE: " + from.getFullPathName(); return {}; }
-    if (from.hasFileExtension ("zip"))
+    // (the hundred and seventy-sixth build: a bundle is known by what it is, not by what it is called. .sf000 is the same
+    // file under the name the Finder gives to the instrument.)
+    bool isZip = false;
+    { juce::FileInputStream in (from); char magic[4] = { 0, 0, 0, 0 }; isZip = in.openedOk() && in.read (magic, 4) == 4 && magic[0] == 'P' && magic[1] == 'K' && magic[2] == 3 && magic[3] == 4; }
+    if (isZip)
     {
         juce::ZipFile zip (from);
         if (zip.getNumEntries() <= 0 || zip.getNumEntries() > kMaxAssets + 1) { error = "NOT A BUNDLE (OR IT HOLDS TOO MANY FILES)"; return {}; }

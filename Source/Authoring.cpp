@@ -1174,7 +1174,7 @@ int authoringCli (const juce::StringArray& args)
         "SF-000 --authoring catalog  [--library DIR] [--out FILE]\n"
         "SF-000 --authoring list     [--library DIR]\n"
         "SF-000 --authoring validate FILE [--library DIR] [--on-conflict fail|copy|replace] [--expect ID=REV ...]\n"
-        "SF-000 --authoring export   OUT.sf000.zip|OUT.sf000.json --root KIND:ID [--root KIND:ID ...] [--library DIR]\n"
+        "SF-000 --authoring export   OUT.sf000|OUT.sf000.zip|OUT.sf000.json --root KIND:ID [--root KIND:ID ...] [--library DIR]\n"
         "SF-000 --authoring import   FILE [--library DIR] [--on-conflict fail|copy|replace] [--expect ID=REV ...]\n"
         "SF-000 --authoring bridge   (where the running instrument's bridge is: docs/authoring/QUICKSTART.md)\n"
         "SF-000 --authoring open     (the reference tool's page, opened in the browser and let in)\n"
@@ -1293,7 +1293,9 @@ int authoringCli (const juce::StringArray& args)
         if (why.isNotEmpty()) return problem (2, "INVALID_TARGET", why);
         const auto f = juce::File::getCurrentWorkingDirectory().getChildFile (outName);
         bool wrote = false;
-        if (f.getFileName().endsWithIgnoreCase (".zip")) wrote = ses->exchangeWriteZip (bundle, f, why);
+        // (a name ending .json is the file alone; any other is the bundle with its audio: .sf000, .sf000.zip)
+        const bool asZip = ! f.getFileName().endsWithIgnoreCase (".json");
+        if (asZip) wrote = ses->exchangeWriteZip (bundle, f, why);
         else wrote = f.replaceWithText (juce::JSON::toString (bundle));
         if (! wrote) return problem (4, "PERSISTENCE_FAILED", why.isNotEmpty() ? why : "Could not write " + f.getFullPathName() + ".");
         var o = newObject();
@@ -1301,7 +1303,7 @@ int authoringCli (const juce::StringArray& args)
         obj (o).setProperty ("snapshots", bundle.getProperty ("native", var()).getProperty ("library", var()).size());
         obj (o).setProperty ("assets", bundle.getProperty ("assets", var()));
         obj (o).setProperty ("requires", bundle.getProperty ("requires", var()));
-        if (! f.getFileName().endsWithIgnoreCase (".zip") && bundle.getProperty ("assets", var()).size() > 0)
+        if (! asZip && bundle.getProperty ("assets", var()).size() > 0)
             obj (o).setProperty ("note", "A .json holds no audio: the files listed in \"assets\" must be beside it at those paths, or already in the library it goes into. A .sf000.zip carries them.");
         put (o);
         return 0;

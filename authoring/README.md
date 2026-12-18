@@ -19,7 +19,8 @@ TypeScript declarations, copy `sf000.js` and `sf000.d.ts` into your project.
 
 Made by the instrument itself (`SF-000 --authoring fixtures authoring/fixtures`)
 from its own sounds, so they are free to redistribute. Their library id and
-snapshot uids are fixed (`f1c7a5e5f1c7a5e5-…`).
+snapshot uids are fixed (`f1c7a5e5f1c7a5e5-…`). They keep the `.sf000.zip` name; each is the same
+bundle a `.sf000` is and can be dropped on the instrument's window as it is.
 
 | File | Shows |
 | --- | --- |

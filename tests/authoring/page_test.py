@@ -94,7 +94,17 @@ with sync_playwright() as p:
     with pg.expect_download(timeout=20000) as dl:
         pg.click('#export')
     path = dl.value.path()
-    check(open(path, 'rb').read(2) == b'PK', 'Export: a .sf000.zip is downloaded (' + dl.value.suggested_filename + ')')
+    check(open(path, 'rb').read(2) == b'PK' and dl.value.suggested_filename.endswith('.sf000'), 'Export: the draft is downloaded as a .sf000 (' + dl.value.suggested_filename + ')')
+    # the library's own things out as files, and one of them back in through the page
+    pg.select_option('#exportPick', label='Module: PAGE MODULE')
+    with pg.expect_download(timeout=20000) as dl2:
+        pg.click('#exportLib')
+    lib_path = '/tmp/pw/' + dl2.value.suggested_filename
+    dl2.value.save_as(lib_path)
+    check(open(lib_path, 'rb').read(2) == b'PK' and dl2.value.suggested_filename == 'page-module.sf000', 'a module of the library exported as a file (' + dl2.value.suggested_filename + ')')
+    pg.set_input_files('#importFile', lib_path)
+    expect(pg.locator('#importPlan')).to_contain_text('Can be imported', timeout=15000)
+    check('here already' in pg.inner_text('#importPlan'), 'that file given back to the page: ' + pg.inner_text('#importPlan')[:120])
     pg.screenshot(path='/tmp/pw/reference.png', full_page=False)
     pg.click('#closeDraft')
     expect(pg.locator('#draftBadge')).to_have_text('no draft', timeout=10000)

@@ -27,8 +27,12 @@
     <div id="recoverable"></div>
 
     <h2>Library files</h2>
-    <label class="col">Import a .sf000.zip or .sf000.json
-      <input id="importFile" type="file" accept=".zip,.json">
+    <label class="col">Export from the library
+      <select id="exportPick"></select>
+    </label>
+    <button id="exportLib" disabled>Export as .sf000</button>
+    <label class="col">Import a .sf000, .sf000.zip or .sf000.json
+      <input id="importFile" type="file" accept=".sf000,.zip,.json">
     </label>
     <div id="importPlan" class="result"></div>
     <button id="importGo" disabled>Import into the library</button>
@@ -81,7 +85,7 @@
     <div class="row" id="keepMacros">Also keep as separate macros:</div>
     <div class="row">
       <button id="save" class="primary" disabled>Save to the library</button>
-      <button id="export" disabled>Export draft as .sf000.zip</button>
+      <button id="export" disabled>Export draft as .sf000</button>
     </div>
     <div class="row">
       <button id="closeDraft" disabled>Close draft</button>

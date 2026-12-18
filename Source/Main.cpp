@@ -9157,7 +9157,32 @@ static void exchangeTest (int& bad)
             juce::File zr;
             const var zipped = Session::exchangeReadFile (outDir.getChildFile ("test.sf000.zip"), zr, err);
             const var plan = ses.exchangePlan (zipped, zr, var());
+            // (the hundred and seventy-sixth build) the same file under the name the Finder gives to the instrument: read by what
+            // it is, not by what it is called. And the plan in the instrument's words, for the panel that asks.
+            {
+                const auto asDoc = outDir.getChildFile ("test.sf000");
+                outDir.getChildFile ("test.sf000.zip").copyFileTo (asDoc);
+                juce::File dr; String derr;
+                const var doc = Session::exchangeReadFile (asDoc, dr, derr);
+                check (doc.isObject() && derr.isEmpty() && dr.getChildFile ("bundle.sf000.json").existsAsFile() && Session::exchangeNamed (asDoc) && Session::exchangeNamed (outDir.getChildFile ("X.SF000.ZIP")) && ! Session::exchangeNamed (outDir.getChildFile ("hit.wav")) && ! Session::exchangeNamed (outDir.getChildFile ("a.zip")),
+                       "the bundle named .sf000 is read as the bundle it is; a file is an exchange file by its name's end (.sf000, .sf000.zip, .sf000.json)");
+                if (dr.getFileName().startsWith ("sf000-exchange-")) dr.deleteRecursively();
+                // (what the Finder hands over: each file's whole path, in quotes where it has a space in it)
+                const auto spaced = outDir.getChildFile ("warehouse set.sf000");
+                asDoc.copyFileTo (spaced);
+                const auto named = Session::exchangeFilesIn (spaced.getFullPathName().quoted() + " " + asDoc.getFullPathName() + " --library " + outDir.getChildFile ("nothing.sf000").getFullPathName() + " test.sf000 " + outDir.getChildFile ("ex_bundle.json").getFullPathName());
+                check (named.size() == 2 && named[0] == spaced && named[1] == asDoc, "the files handed over by the Finder are found in what it says: whole paths, quoted or not, that are there and are exchange files; nothing else");
+                spaced.deleteFile();
+                const auto says = Session::exchangePlanSays (plan);
+                check (says.ok && ! says.nothingNew && says.title == "TAKE THIS INTO THE LIBRARY?" && says.text.contains ("MODULE ") && says.text.contains ("8 SNAPSHOTS") && says.text.contains ("1 AUDIO FILE") && says.text.contains ("PERFORMANCE"),
+                       "the plan said for the panel that asks: what would come in, by kind and name (" + says.text.upToFirstOccurrenceOf ("\n\n", false, false).replace ("\n", ", ") + ")");
+            }
             const var done = ses.exchangeImport (zipped, zr, var());
+            {
+                const auto after = Session::exchangePlanSays (ses.exchangePlan (zipped, zr, var()));
+                check (after.ok && after.nothingNew && after.title == "ALL OF IT IS IN THE LIBRARY ALREADY" && Session::exchangeDoneSays (done).startsWith ("TAKEN IN: ") && Session::exchangeDoneSays (done).contains ("8 SNAPSHOTS"),
+                       "taken in, the bar says what (" + Session::exchangeDoneSays (done) + "); asked again, all of it is here already");
+            }
             dump ("plan", plan); dump ("done", done);
             const bool copied = dirB.getChildFile ("samples").findChildFiles (juce::File::findFiles, true, "hit.wav").size() == 1;
             check ((bool) plan.getProperty ("ok", false) && ses.changes > chWas && (bool) done.getProperty ("applied", false) && (bool) done.getProperty ("persisted", false)
@@ -9187,6 +9212,15 @@ static void exchangeTest (int& bad)
             const var conflict = ses.exchangeImport (forged, juce::File(), var());
             check (has (conflict, "IDENTITY_CONFLICT") && ! (bool) conflict.getProperty ("applied", true) && ses.library.size() == libWas && ses.changes == chWas,
                    "a snapshot's uid with other content: IDENTITY_CONFLICT, and nothing is changed");
+            {
+                const auto says = Session::exchangePlanSays (conflict);
+                var gone = juce::JSON::parse (juce::JSON::toString (bundle, true));
+                if (auto* lib = gone.getProperty ("native", var()).getProperty ("library", var()).getArray()) lib->clear();
+                gone.getDynamicObject()->setProperty ("version", 9);
+                const auto no = Session::exchangePlanSays (ses.exchangePlan (gone, juce::File(), var()));
+                check (! says.ok && says.conflictsOnly && says.text.contains ("AS COPIES") && ! no.ok && ! no.conflictsOnly && no.title == "THIS FILE CANNOT BE TAKEN IN",
+                       "refused only because the library has other things by the same names: said so, with copies offered; a file that is not sound is not offered that");
+            }
             auto* copyOpt = new juce::DynamicObject(); copyOpt->setProperty ("onConflict", "copy");
             const var asCopy = ses.exchangeImport (forged, juce::File(), var (copyOpt));
             check ((bool) asCopy.getProperty ("applied", false) && ses.library.size() == libWas + 1 && ses.exchangeSnapByUid (uidA) != nullptr, "the same, as a copy: one snapshot more, under a uid of its own, and the first is as it was");
@@ -19992,6 +20026,18 @@ static int uiTest()
         sc9.filesDropped (juce::StringArray (ir.getFullPathName()), (int) at.x, (int) at.y);
         check (e9.laneFile (10).isNotEmpty(), "dropped on VOICE's CONFIG it goes to VOICE");
 
+        // (the hundred and seventy-sixth build) an exchange file dropped anywhere is handed over to be asked about, and is no lane's sample
+        {
+            juce::StringArray got;
+            sc9.onExchangeFile = [&got] (const juce::File& f) { got.add (f.getFileName()); };
+            const juce::String fileWas = e9.laneFile (10);
+            sc9.filesDropped (juce::StringArray ("/tmp/warehouse.sf000.zip", "/tmp/set.sf000"), (int) at.x, (int) at.y);
+            const int after = got.size();
+            sc9.filesDropped (juce::StringArray (ir.getFullPathName()), (int) at.x, (int) at.y);
+            check (after == 2 && got[0] == "warehouse.sf000.zip" && got[1] == "set.sf000" && got.size() == 2 && e9.laneFile (10) == fileWas, "exchange files dropped on the instrument are handed over, each, to be asked about; an audio file is not");
+            sc9.onExchangeFile = nullptr;
+        }
+
         // CONFIG open: the panel it is for stands right beside it
         std::vector<Engine::Target> all;
         for (int l = 0; l < kLanes; ++l) all.push_back ({ 0, l, 0 });
@@ -25707,6 +25753,12 @@ public:
     // (one instrument at a time. The cue's rig is this program started again by the instrument itself: that one may be.
     // So may a render for SF-000 Analysis (--render): it has no screen and no sound device, and if it counted as the
     // instrument, the instrument started while one ran would be turned away.)
+    // (the hundred and seventy-sixth build) a file handed to the instrument that is running: opened from the Finder (.sf000), or
+    // the program started again with a file's name. An exchange file is asked about and taken in; anything else is let go.
+    void anotherInstanceStarted (const juce::String& commandLine) override
+    {
+        for (auto& f : sf0::Session::exchangeFilesIn (commandLine)) takeFile (f);
+    }
     bool moreThanOneInstanceAllowed() override          { return sf0::CueWorker::wanted (getCommandLineParameters()) || getCommandLineParameters().contains ("--render ") || getCommandLineParameters().contains ("--authoring ") || getCommandLineParameters().contains ("--bridgeserve "); }      // (and a tool's command: it reads a library, or writes one the instrument has not got open)
 
     void initialise (const juce::String& cmd) override
@@ -26617,6 +26669,9 @@ public:
             juce::Timer::callAfterDelay (400, [safe = juce::Component::SafePointer<sf0::Screen> (screen)] { if (safe != nullptr) safe->grabKeyboardFocus(); });
         };
         screen->onLeaveFullScreen = [this] { if (window != nullptr && window->isFullScreen()) window->setFullScreen (false); };
+        // (the hundred and seventy-sixth build) an exchange file dropped on the instrument: asked about, then taken into the library
+        screenUp = screen;
+        screen->onExchangeFile = [this] (const juce::File& f) { takeFile (f); };
         // The look last chosen (L: the lit skin or the flat drawing; D: its dark instrument) is kept between runs.
         {
             const juce::var look = juce::JSON::parse (lookFile());
@@ -26695,6 +26750,10 @@ public:
         screen->grabKeyboardFocus();
         if (session->notSavingWhy.isNotEmpty())
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "NOTHING WILL BE SAVED THIS TIME", session->notSavingWhy);
+        // (a file the instrument was opened with: by its name on the command line, or handed over by the Finder before the window was up)
+        for (auto& arg : args) if (! arg.startsWith ("--")) if (const auto f = juce::File::getCurrentWorkingDirectory().getChildFile (arg.unquoted()); f.existsAsFile() && sf0::Session::exchangeNamed (f)) toTake.push_back (f);
+        opened = true;
+        takeNext();
         // the library's folder: moved, or not found this time
         if (const auto& p = sf0::Session::places(); p.note.isNotEmpty())
             juce::AlertWindow::showMessageBoxAsync (p.libraryMissing ? juce::MessageBoxIconType::WarningIcon : juce::MessageBoxIconType::InfoIcon,
@@ -26845,6 +26904,89 @@ private:
     std::unique_ptr<sf0::Recorder> recorder;
     std::unique_ptr<sf0::CueRig> cueRig;
     std::unique_ptr<sf0::Bridge> bridge;
+    // ---- a file taken into the library from outside (the hundred and seventy-sixth build): dropped on the window, opened
+    // from the Finder (.sf000), or named when the instrument was started. One at a time: what is in it is said and asked
+    // about first (Session::exchangePlanSays), and nothing that is loaded or playing is changed by it.
+    juce::Component::SafePointer<sf0::Screen> screenUp;
+    std::vector<juce::File> toTake;
+    bool opened = false, asking = false;
+
+    void takeFile (const juce::File& f)
+    {
+        toTake.push_back (f);
+        takeNext();
+    }
+
+    void takeNext()
+    {
+        if (! opened || asking || toTake.empty() || session == nullptr) return;
+        const juce::File f = toTake.front();
+        toTake.erase (toTake.begin());
+        asking = true;
+        auto done = [this] { asking = false; juce::MessageManager::callAsync ([this] { takeNext(); }); };
+        auto tidy = [] (const juce::File& root) { if (root.getFileName().startsWith ("sf000-exchange-")) root.deleteRecursively(); };
+        juce::File assetsRoot; juce::String why;
+        const juce::var bundle = sf0::Session::exchangeReadFile (f, assetsRoot, why);
+        if (! bundle.isObject())
+        {
+            tidy (assetsRoot);
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("THIS FILE CANNOT BE TAKEN IN")
+                                              .withMessage (f.getFileName() + "\n\n" + (why.isNotEmpty() ? why : juce::String ("IT COULD NOT BE READ."))).withButton ("OK"), [done] (int) { done(); });
+            return;
+        }
+        ask (f, bundle, assetsRoot, false, done);
+    }
+
+    void ask (const juce::File& f, const juce::var& bundle, const juce::File& assetsRoot, bool asCopies, std::function<void()> done)
+    {
+        auto tidy = [assetsRoot] { if (assetsRoot.getFileName().startsWith ("sf000-exchange-")) assetsRoot.deleteRecursively(); };
+        juce::var options (new juce::DynamicObject());
+        if (asCopies) options.getDynamicObject()->setProperty ("onConflict", "copy");
+        const juce::var plan = session->exchangePlan (bundle, assetsRoot, options);
+        const auto says = sf0::Session::exchangePlanSays (plan);
+        auto box = juce::MessageBoxOptions().withTitle (says.title).withMessage (f.getFileName() + "\n\n" + says.text);
+        if (says.ok && ! says.nothingNew)
+        {
+            juce::AlertWindow::showAsync (box.withIconType (juce::MessageBoxIconType::QuestionIcon).withButton ("TAKE IT IN").withButton ("CANCEL"),
+                [this, bundle, assetsRoot, options, tidy, done] (int chose)
+                {
+                    if (chose == 1 && session != nullptr)
+                    {
+                        const juce::var result = session->exchangeImport (bundle, assetsRoot, options);
+                        tidy();
+                        if (! (bool) result.getProperty ("applied", false))
+                        {
+                            // (the library changed between the asking and the answer)
+                            const auto now = sf0::Session::exchangePlanSays (result);
+                            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle (now.title).withMessage (now.text).withButton ("OK"), [done] (int) { done(); });
+                            return;
+                        }
+                        if (screenUp != nullptr) screenUp->sayOnBar (sf0::Session::exchangeDoneSays (result));
+                        if (! (bool) result.getProperty ("persisted", false))
+                        {
+                            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("TAKEN IN, AND NOT YET WRITTEN TO THE DISK")
+                                                              .withMessage ("IT IS IN THE LIBRARY AS THE INSTRUMENT RUNS. THE SESSION FILE COULD NOT BE WRITTEN: " + session->notSavingWhy).withButton ("OK"), [done] (int) { done(); });
+                            return;
+                        }
+                    }
+                    else tidy();
+                    done();
+                });
+            return;
+        }
+        if (says.conflictsOnly && ! asCopies)
+        {
+            juce::AlertWindow::showAsync (box.withIconType (juce::MessageBoxIconType::QuestionIcon).withButton ("AS COPIES").withButton ("CANCEL"),
+                [this, f, bundle, assetsRoot, tidy, done] (int chose)
+                {
+                    if (chose == 1 && session != nullptr) { ask (f, bundle, assetsRoot, true, done); return; }
+                    tidy(); done();
+                });
+            return;
+        }
+        tidy();
+        juce::AlertWindow::showAsync (box.withIconType (says.ok ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon).withButton ("OK"), [done] (int) { done(); });
+    }
     std::unique_ptr<sf0::CueWorker> cueWorker;
     std::unique_ptr<juce::InterProcessLock> libraryLock;
     bool cueRigWanted = true;

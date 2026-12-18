@@ -75,6 +75,7 @@ public:
     Eye eye() const;
     void setEye (const Eye&);
     void refreshNow() { cancelPendingUpdate(); refreshStage(); }       // the stage brought up to date at once (tests, screenshots)
+    std::function<void (const juce::File&)> onExchangeFile;     // an exchange file (.sf000, .sf000.zip, .sf000.json) was dropped anywhere on the instrument
     std::function<void()> onLook;               // the look was changed from the keyboard or by the hand: keep it for next time
     // The 3D stage is about to be started; and: it is up and has drawn a picture, or has said why
     // it is not, or was put away. (The app keeps a note between the two: see StageGuard.)

@@ -138,10 +138,19 @@ class Catalog:
 
 
 # --------------------------------------------------------------------------- reading files
+def _is_zip(path: Path) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"PK\x03\x04"
+    except OSError:
+        return False
+
+
 def read_bundle(path: os.PathLike) -> Dict[str, Any]:
-    """An exchange file's envelope, from a .sf000.json or a .sf000.zip."""
+    """An exchange file's envelope, from a .sf000, a .sf000.zip or a .sf000.json. A bundle is known by what it is (a zip),
+    not by its name: .sf000 is the same zip under the name macOS opens with SF-000."""
     path = Path(path)
-    if path.suffix == ".zip":
+    if _is_zip(path):
         with zipfile.ZipFile(path) as z:
             return json.loads(z.read("bundle.sf000.json").decode("utf-8"))
     return json.loads(path.read_text(encoding="utf-8"))
@@ -496,10 +505,10 @@ class BundleBuilder:
         return bundle
 
     def write(self, path: os.PathLike, bundle: Optional[Dict[str, Any]] = None) -> Path:
-        """Write a .sf000.json (envelope only) or a .sf000.zip (with every asset that can be found)."""
+        """Write a .sf000.json (envelope only), or for any other name (.sf000, .sf000.zip) the zip with every asset that can be found."""
         path = Path(path)
         bundle = bundle or self.build()
-        if path.suffix != ".zip":
+        if path.suffix == ".json":
             path.write_text(json.dumps(bundle, indent=1), encoding="utf-8")
             return path
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
@@ -515,7 +524,7 @@ class BundleBuilder:
         src = self.asset_sources.get(rel)
         if src is None:
             return None
-        if src.suffix == ".zip":
+        if src.is_file() and _is_zip(src):
             with zipfile.ZipFile(src) as z:
                 try:
                     return z.read(rel)
@@ -794,7 +803,7 @@ def validate(bundle: Dict[str, Any], catalog: Optional[Catalog] = None, library_
 
 
 def _read_asset(root: Path, rel: str) -> Optional[bytes]:
-    if root.is_file() and root.suffix == ".zip":
+    if root.is_file() and _is_zip(root):
         with zipfile.ZipFile(root) as z:
             try:
                 return z.read(rel)
@@ -1045,7 +1054,7 @@ def _http(method: str, url: str, body: Any = None, headers: Optional[Dict[str, s
 def _main(argv: List[str]) -> int:
     usage = ("sf000.py inspect FILE\n"
              "sf000.py validate FILE [--catalog CATALOG.json] [--library-list LIST.json]\n"
-             "sf000.py pack BUNDLE.sf000.json OUT.sf000.zip     (assets are read from beside the .json)\n")
+             "sf000.py pack BUNDLE.sf000.json OUT.sf000         (assets are read from beside the .json; OUT may also end .sf000.zip)\n")
     if len(argv) < 3:
         sys.stdout.write(usage)
         return 1

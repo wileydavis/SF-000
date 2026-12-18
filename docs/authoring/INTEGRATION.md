@@ -126,7 +126,7 @@ const r = await draft.save({
 });
 // r.saved { snapshotUid, moduleId, moduleRev, macroIds, performanceId }   r.persisted
 
-const zip = await draft.export({ container: 'zip' });   // ArrayBuffer: a .sf000.zip, without saving
+const zip = await draft.export({ container: 'zip' });   // ArrayBuffer: the zip bundle (save it as name.sf000), without saving
 ```
 
 All or nothing. On refusal the error is the first problem and
@@ -155,7 +155,7 @@ With the instrument closed, a tool works on files:
    snapshots and a catalog.
 2. `authoring/sdk/python/sf000.py` builds modules, stacks, arrangements and
    performances by name (`BundleBuilder`), validates structure and packs a
-   `.sf000.zip`.
+   `.sf000` bundle.
 3. `SF-000 --authoring validate` is the authoritative check;
    `--authoring import` installs into a library that is not open.
 

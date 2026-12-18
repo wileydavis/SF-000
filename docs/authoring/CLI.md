@@ -21,7 +21,7 @@ On Linux it is `build/SF000_artefacts/Release/SF-000`.
 | `--authoring catalog [--out FILE]` | library | `FILE` only | The parameter catalog for the rig as the library last saved it ([CATALOG.md](CATALOG.md)). |
 | `--authoring list` | library | nothing | What the library holds: snapshots, modules, kept macros and stack knobs, palettes, arrangements, performances, each with its stable identity. |
 | `--authoring validate FILE` | library, `FILE` | nothing | The import plan for an exchange file: what would be added, reused, copied or refused. |
-| `--authoring export OUT --root KIND:ID …` | library | `OUT` only | Writes an exchange file (`.sf000.zip` with audio, or `.sf000.json` without). |
+| `--authoring export OUT --root KIND:ID …` | library | `OUT` only | Writes an exchange file: the zip bundle with audio for a name ending `.sf000` or `.sf000.zip`, the envelope alone for a name ending `.sf000.json`. |
 | `--authoring import FILE` | library, `FILE` | **library** | Installs an exchange file, all or nothing. |
 | `--authoring bridge` | — | nothing | Prints where the running instrument's bridge is listening. |
 | `--authoring open` | — | nothing | Opens the reference tool in the browser, paired with the running instrument. |
@@ -73,13 +73,16 @@ Import into a running instrument through its bridge instead
 $SF --authoring list | python3 -m json.tool | less
 
 # Export a module with everything it needs
-$SF --authoring export ~/Desktop/warehouse.sf000.zip --root module:mod48xpf0llsgu01
+$SF --authoring export ~/Desktop/warehouse.sf000 --root module:mod48xpf0llsgu01
 
 # Check a file against a library without changing anything
-$SF --authoring validate ~/Desktop/warehouse.sf000.zip --library ~/sf-test-library
+$SF --authoring validate ~/Desktop/warehouse.sf000 --library ~/sf-test-library
 
 # Install it into a library that is not open
-$SF --authoring import ~/Desktop/warehouse.sf000.zip --library ~/sf-test-library
+$SF --authoring import ~/Desktop/warehouse.sf000 --library ~/sf-test-library
+
+# Hand it to the instrument that is running (macOS): the instrument asks, then installs
+open ~/Desktop/warehouse.sf000
 
 # Export the catalog for offline tools
 $SF --authoring catalog --out ~/Desktop/sf000-catalog.json

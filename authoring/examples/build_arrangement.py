@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build an arrangement and a performance descriptor offline.
 
-    python3 build_arrangement.py [SOURCE.sf000.zip] [CATALOG.json] [OUT.sf000.zip]
+    python3 build_arrangement.py [SOURCE.sf000] [CATALOG.json] [OUT.sf000]
 
 The arrangement repeats a snapshot, has a BREAK of three quarter-bars, a part
 that takes only two lanes without notes, and a fill. Validate the result with
-`SF-000 --authoring validate OUT.sf000.zip`.
+`SF-000 --authoring validate OUT.sf000`.
 """
 import json
 import sys
@@ -18,7 +18,7 @@ here = Path(__file__).resolve().parent
 fixtures = here.parent / "fixtures"
 source = Path(sys.argv[1]) if len(sys.argv) > 1 else fixtures / "05-arrangement.sf000.zip"
 catalog = sf000.Catalog.load(sys.argv[2] if len(sys.argv) > 2 else fixtures / "catalog.json")
-out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path("built-arrangement.sf000.zip")
+out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path("built-arrangement.sf000")
 
 b = sf000.BundleBuilder(catalog, producer={"id": "example.build_arrangement", "version": "1"})
 uids = b.add_snapshots_from(source)

@@ -1,6 +1,6 @@
 # Results, limits and what was not tested
 
-Build 175. This page says what was measured, where, and how far each of the
+Builds 175 and 176. This page says what was measured, where, and how far each of the
 acceptance tests was taken. Read the "Not tested" column before relying on
 anything on stage.
 
@@ -21,11 +21,11 @@ introduced, but the authoring additions have not executed on that platform.
 
 | Check | Count | What it exercises |
 | --- | --- | --- |
-| `--test`: exchangeTest | 18 | Export closure, plan, import into a fresh library, re-export equality, reopen equality, every refusal leaving the library untouched, unknown-field preservation. |
+| `--test`: exchangeTest | 23 | Export closure, plan, import into a fresh library, re-export equality, reopen equality, every refusal leaving the library untouched, unknown-field preservation. |
 | `--test`: authoringTest | 29 | The catalog against the engine's own learnability test; every draft operation; Learn begin / capture / sweep at 0, 0.5, 1 / cancel; bank switching; stack scopes by name; capture under the macros; whole-rig checkpoint and restore. |
 | `--bridgetest` | 46 | The complete workflow over HTTP with a real second-rig process (table below). |
 | `--authoring fixtures` | 28 | Each fixture planned into an empty library, imported, re-planned as a no-op; negative fixtures refused with the expected codes. |
-| `tests/authoring/page_test.py` | 15 | The reference page in headless Chrome 158 under its Content-Security-Policy. |
+| `tests/authoring/page_test.py` | 17 | The reference page in headless Chrome 158 under its Content-Security-Policy. |
 | SDK examples | 4 | `build_module.py` and `build_arrangement.py` outputs validated and imported by the instrument and exported back intact; `learn_macro.py` and `learn_macro.mjs` against a running bridge. |
 | JSON Schemas | 3 | The fixtures and the exported catalog validate; the protocol schema accepts and rejects sample requests. |
 | The instrument's existing suite | all | Screen, stage, MIDI and engine checks, with sample-accurate render comparison against the previous build: unchanged. |
@@ -93,6 +93,17 @@ SETUP's CUE line reports the second rig's load on the real machine.
 figure on macOS; main-set underruns with and without an active draft. The
 main audio callback's contact with a draft is unchanged from the existing
 cue: it reads a block of shared memory and never waits.
+
+## Files dropped on or opened with the instrument (build 176)
+
+| Part | Status | Evidence | Not tested |
+| --- | --- | --- | --- |
+| Reading a bundle by content | **Passed.** | exchangeTest: the same zip under `.sf000` reads identically; the CLI and the Python SDK read and write `.sf000`. | — |
+| What the panel says | **Passed.** | exchangeTest: text and outcome for a new file, a file already in the library, a file in conflict (copies offered) and an unsupported file. | — |
+| A drop reaches the import path | **Passed.** | `--uitest`: `.sf000` and `.sf000.zip` names dropped on the screen are handed over one by one; an audio file dropped at the same place is not. | A real drag from Finder. |
+| The panel, end to end | **Run once by hand on Linux.** | The instrument started with a `.sf000` argument under a virtual display: the panel appeared, a synthetic click on TAKE IT IN installed the module and three snapshots, the top bar reported it, and `session.json` held them. | Not an automated check. Not run on macOS. |
+| Opening from Finder | **Not tested.** | The path list macOS passes is parsed by a tested function (quoted paths with spaces, several files). The association is declared with CMake's `DOCUMENT_EXTENSIONS`. | Whether Finder associates `.sf000` with the built app, double-click with the app closed, double-click with it running. None of this exists on Linux: JUCE does not pass files between instances there. |
+| Library export from the page | **Passed.** | `page_test.py`: a module exported as `page-module.sf000` and given back to the page plans as already present. | Safari, Firefox. |
 
 ## Known limits
 

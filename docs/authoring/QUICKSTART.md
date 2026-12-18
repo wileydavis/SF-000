@@ -81,15 +81,40 @@ the selected snapshot as a stop**. Sweep the knob with the slider.
 3. On the instrument: **LIBRARY → MODULES**. The module is there. Put it
    **INTO THE CHASSIS** to play it. The new snapshot is in the library list.
 4. Quit and restart the instrument: both are still there.
-5. **Export draft as .sf000.zip** downloads the module with every snapshot
+5. **Export draft as .sf000** downloads the module with every snapshot
    and audio file it needs.
 6. **Close draft** when done. **Close and keep for later** leaves it
    recoverable; it is listed on this page next time.
 
-To import a file someone gave you: **Library files → Import**, choose the
-file, read the plan, press **Import into the library**.
+## 7. Keep things as files, and bring them back
 
-## 7. The same from a script
+Anything in the library can be a file kept anywhere: a folder per project, a
+drive, a message to someone.
+
+**Out.** On the page, under **Library files**: pick a module, arrangement,
+macro, stack knob, palette or performance (or select a snapshot in the list
+and pick "The snapshot selected above") and press **Export as .sf000**. The
+file holds that thing, every snapshot it needs and every audio file those
+snapshots use.
+
+**In.** Any of these, whichever is nearest to hand:
+
+- Drag the file from Finder onto the instrument's window. The instrument
+  shows what the file holds and asks; press **TAKE IT IN**.
+- Double-click the `.sf000` file. SF-000 starts if it is not running, then
+  asks the same way.
+- On the page: **Library files → Import**, choose the file, read the plan,
+  press **Import into the library**.
+
+Importing never loads anything and never changes what is playing. A module
+that came in is under **LIBRARY → MODULES**; put it **INTO THE CHASSIS** to
+play it. An arrangement is under **LIBRARY → ARRANGEMENTS**.
+
+If the library already has the same thing, nothing is added twice. If it has
+something by the same identity with different content, the instrument says
+so and offers **AS COPIES**.
+
+## 8. The same from a script
 
 Python (standard library only):
 
@@ -107,17 +132,18 @@ node learn_macro.mjs "SNAP 008" --route main
 Both read `~/Library/Application Support/SF-000/authoring/bridge.json` to
 find and pair with the running instrument.
 
-## 8. With the instrument closed
+## 9. With the instrument closed
 
 ```sh
 $SF --authoring list                                   # what the library holds
 $SF --authoring catalog --out ~/Desktop/catalog.json   # every target, by name
-$SF --authoring export ~/Desktop/mine.sf000.zip --root module:<id from list>
+$SF --authoring export ~/Desktop/mine.sf000 --root module:<id from list>
 
 cd /Users/wiley/Developer/SF-000/authoring/examples
-python3 build_module.py ~/Desktop/mine.sf000.zip ~/Desktop/catalog.json ~/Desktop/built.sf000.zip
-$SF --authoring validate ~/Desktop/built.sf000.zip     # the instrument's own check; changes nothing
-$SF --authoring import   ~/Desktop/built.sf000.zip     # installs it (the instrument must not be running)
+python3 build_module.py ~/Desktop/mine.sf000 ~/Desktop/catalog.json ~/Desktop/built.sf000
+$SF --authoring validate ~/Desktop/built.sf000     # the instrument's own check; changes nothing
+$SF --authoring import   ~/Desktop/built.sf000     # installs it (the instrument must not be running)
+# or, with the instrument running: drop built.sf000 on its window
 ```
 
 With no arguments the example scripts use the fixtures in

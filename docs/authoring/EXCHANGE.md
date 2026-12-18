@@ -15,16 +15,55 @@ re-describe what a knob or a pattern means.
 
 Machine-readable schema: [`schemas/exchange.schema.json`](../../schemas/exchange.schema.json).
 
-## Two containers
+## Two containers, three names
 
 | Container | What it is | When to use it |
 | --- | --- | --- |
+| `name.sf000` | A zip with `bundle.sf000.json` at its root and each audio file at its library-relative path (`samples/<8 hex>/<name>`). | The file to keep, send and open. macOS opens this name with SF-000 (double-click, or `open name.sf000`). |
+| `name.sf000.zip` | The same zip, byte for byte, under a name every other program recognises as a zip. | When something else needs to look inside it. Finder treats it as an archive, so it cannot be opened with SF-000 by double-click; drop it on the instrument instead. |
 | `name.sf000.json` | The envelope alone. | Content with no audio files, or audio already in the destination library, or audio placed beside the file at the paths listed in `assets`. |
-| `name.sf000.zip` | A zip with `bundle.sf000.json` at its root and each audio file at its library-relative path (`samples/<8 hex>/<name>`). | Anything that needs to be self-contained. |
 
-When a `.json` is read, the folder it is in is searched for its assets. When a
-`.zip` is read, it is checked (entry count, sizes, no absolute or `..` paths)
-and unpacked to a temporary folder first.
+A reader decides which container it has from the content, not from the name:
+a file that begins with the zip signature (`PK\x03\x04`) is the bundle,
+anything else is read as the JSON envelope. Renaming between `.sf000` and
+`.sf000.zip` changes nothing. A writer produces the envelope for a name ending
+`.json` and the zip for any other name.
+
+When a JSON envelope is read, the folder it is in is searched for its assets.
+When a zip is read, it is checked (entry count, sizes, no absolute or `..`
+paths) and unpacked to a temporary folder first.
+
+## Bringing a file into the instrument
+
+There are four ways in. All four run the same plan and the same all-or-nothing
+install, and none of them loads anything or changes what is playing: the
+content lands in the library (LIBRARY → MODULES, ARRANGEMENTS, the snapshot
+list).
+
+| Way | Instrument | What happens |
+| --- | --- | --- |
+| Drop the file on the instrument's window | running | The instrument reads it, shows what it holds and asks. **TAKE IT IN** installs it. The top bar then says what came in. |
+| Double-click a `.sf000` in Finder, or `open name.sf000` | running or not | The same panel. If the instrument is not running it starts first. |
+| The reference page: **Library files → Import** | running | The plan is shown on the page; **Import into the library** installs it. |
+| `SF-000 --authoring import FILE` | not running | Installs it and prints the result ([CLI.md](CLI.md)). |
+
+The panel shows the file's name and what would come in, by kind and name
+(modules, macros, stack knobs, palettes, arrangements, performances), then
+how many snapshots and audio files are new and how many the library already
+has. Its other outcomes:
+
+- **Everything is in the library already.** Nothing to do; one button.
+- **The library has something under the same identity with different
+  content.** The panel names what differs and offers **AS COPIES**: the
+  incoming things get new identities and names and the library's own are left
+  as they are (the `copy` conflict policy below). A second panel then shows
+  that plan before anything is installed.
+- **The file cannot be installed** (unsupported version or capability, a
+  missing dependency or audio file, invalid content). The panel lists why;
+  nothing is changed.
+
+Several files dropped together are asked about one after another. A file
+dropped while a panel is up waits its turn.
 
 ## Envelope
 

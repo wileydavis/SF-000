@@ -793,6 +793,24 @@ public:
     }
     juce::var exchangeList() const;                                                    // what the library holds, for a tool to choose from
     bool exchangeWriteZip (const juce::var& bundle, const juce::File& to, juce::String& error) const;                    // the file and the audio it needs
+    // (the hundred and seventy-sixth build) a plan in the instrument's own words, for the panel that asks before a file dropped
+    // on the instrument is taken in; and what was taken in, for the top bar
+    struct ExchangeSays { juce::String title, text; bool ok = false, nothingNew = false, conflictsOnly = false; };
+    static ExchangeSays exchangePlanSays (const juce::var& plan);
+    static juce::String exchangeDoneSays (const juce::var& result);
+    static bool exchangeNamed (const juce::File& f)        { const auto n = f.getFileName().toLowerCase(); return n.endsWith (".sf000") || n.endsWith (".sf000.zip") || n.endsWith (".sf000.json"); }
+    // (the exchange files named in what another start of the instrument, or the Finder, hands over: each a whole path, in quotes where it has a space)
+    static juce::Array<juce::File> exchangeFilesIn (const juce::String& commandLine)
+    {
+        juce::Array<juce::File> out;
+        for (auto& arg : juce::StringArray::fromTokens (commandLine, true))
+        {
+            const auto path = arg.unquoted();
+            if (path.startsWith ("--") || ! juce::File::isAbsolutePath (path)) continue;
+            if (const juce::File f (path); f.existsAsFile() && exchangeNamed (f)) out.add (f);
+        }
+        return out;
+    }
     static juce::var exchangeReadFile (const juce::File& from, juce::File& assetsRoot, juce::String& error);            // a .sf000.json or .sf000.zip (unpacked to a place of its own)
     static juce::var normalSnapshot (const juce::var& snap, const Engine&);            // a snapshot's JSON as this build writes it back, without its id, name and notes: what two are compared by
     static juce::var wrapperMore (const juce::var& wrapper, std::initializer_list<const char*> known);                  // a wrapper's keys this build does not read

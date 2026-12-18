@@ -2790,7 +2790,7 @@ What it has instead is described in `docs/authoring/`, in plain technical Englis
 - **The bridge** (`PROTOCOL.md`): while the instrument runs, a tool on this computer opens a **draft** (a copy of a
   snapshot and a module, in the second rig), hears it, turns it, teaches it macros by the instrument's own LEARN, and
   saves what comes of it into the library, whole or not at all. The set that is playing is not touched.
-- **The exchange file** (`EXCHANGE.md`): things of the library out as one `.sf000.zip` and in again, with every
+- **The exchange file** (`EXCHANGE.md`): things of the library out as one `.sf000` file and in again, with every
   snapshot and audio file they need.
 - **The catalog** (`CATALOG.md`): everything there is to turn, by a name a tool uses, with what each may do.
 - **The command line** (`CLI.md`): `SF-000 --authoring list | export | validate | import | catalog`, for a library
@@ -2801,6 +2801,15 @@ the instrument itself, that does all of the above with a mouse. `docs/authoring/
 While a draft is open the second rig is the draft's, and a snapshot's CUE is its clip; SET UP's CUE line says so.
 A device with one pair of outputs has no cue outputs: the page's "Main outputs 1/2" puts the draft on the main pair,
 added to the set, until the draft is closed.
+
+**A file taken in** (hundred and seventy-sixth build). A module, an arrangement, a macro, a stack knob, a palette or a
+snapshot is a `.sf000` file, kept wherever it is wanted. To bring one in, **drop it on the instrument's window**, or
+**double-click it** in the Finder (the instrument starts if it is not running). The instrument says what is in the
+file and asks: **TAKE IT IN**. It goes into the library and nowhere else: nothing loaded or playing changes, and a
+module that came in waits in LIBRARY, MODULES to be put INTO THE CHASSIS. What the library has already is not added
+twice. Where the library has a thing by the same identity that is not the same, it says so and offers **AS COPIES**.
+To make a file: the reference page's **Library files, Export as .sf000**, or `SF-000 --authoring export`. A
+`.sf000.zip` is the same file under a zip's name; it drops in the same, and the Finder opens it as an archive.
 
 `authoring/` holds the page, the SDKs (JavaScript and Python, a file each, nothing to install), examples and example
 files; `schemas/` the formats. A tool of your own is a folder in `authoring/tools/` of the instrument's data folder.

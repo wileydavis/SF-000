@@ -9318,6 +9318,13 @@ void Screen::filesDropped (const juce::StringArray& files, int x, int y)
     if (files.size() == 0) return;
     // (the hundred and thirty-eighth build) a SONG file (the analysis made it of a track's stems), dropped anywhere: its chips
     // into the library, the song a new arrangement
+    // (the hundred and seventy-sixth build) an exchange file (a module, an arrangement, snapshots: docs/authoring/EXCHANGE.md),
+    // dropped anywhere: the instrument says what is in it and asks before it is taken into the library. Each of several, in turn.
+    {
+        bool any = false;
+        for (auto& f : files) if (Session::exchangeNamed (juce::File (f))) { any = true; if (onExchangeFile) onExchangeFile (juce::File (f)); }
+        if (any) return;
+    }
     if (juce::File (files[0]).hasFileExtension ("sfsong"))
     {
         recNote = ses.importSong (juce::File (files[0]));
