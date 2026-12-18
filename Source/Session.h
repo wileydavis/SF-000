@@ -764,6 +764,16 @@ public:
     static juce::var authoringDoneWith (const juce::var& read);
     juce::String authoringLaneModel (int lane) const;
     juce::String authoringBinding (int kind, int lane, int slot) const;
+    // (the hundred and seventy-seventh build) what a thing a macro reaches is called, in full: the place it belongs to (a lane
+    // by its number and name, a return, the master), what of that place it is part of (an insert and its effect, a CONFIG
+    // group, the EQ), its own name, and the three together as one line a person can read with nothing else beside it.
+    struct AuthorName { juce::String place, section, label, full; };
+    static juce::String authoringDot();
+    static AuthorName authoringNamed (const juce::String& place, const juce::String& section, const juce::String& label);
+    AuthorName authoringNameCtl (int i) const;
+    AuthorName authoringNameCfg (Engine::Target, const juce::String& group, const juce::String& label, const juce::String& fxWas = {}) const;
+    AuthorName authoringNameTie (const MacroKnob::CfgLink&) const;
+    static juce::String cfgGrouped (const juce::String& group, const juce::String& label);
     AuthorCtl authoringCtl (int i) const;
     juce::var authoringCtlVar (int i, bool values) const;
     juce::var authoringCfgVar (Engine::Target, const Engine::SetupParam&, bool values) const;

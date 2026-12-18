@@ -8218,8 +8218,39 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
 884. *Mine*: no IMPORT key on the instrument, and no file chooser. A drop and a double-click reach every case a key
      would, with nothing added to the screen, and the instrument was to stay as it is.
 
+## What a macro reaches, by name (Dec 17): the hundred and seventy-seventh build
+
+885. Wiley, Dec 17: "On the sf-000 macro edit page, I need to see the meaningful names. as it stands i have no idea what
+     any of the labels mean. I need the parameter names."
+     - *Mine*: taken to be the tools page (OPEN TOOLS), where a macro's ties were listed by the knob's short name and
+       nothing else. A macro that closes six lanes' filters read FILTER six times over; MOTION 1's AMOUNT on the bass read
+       BASS AMOUNT. The instrument's own editor (the hundred and seventy-second build) had the lanes over them already,
+       and was looked at again with his session of Dec 15: its ties read by lane and name. If it was another page he
+       meant, this is not yet the answer to it.
+886. **Everything a macro can reach has a name in full**, and a tool is given it: the place it belongs to (a lane by its
+     number and name, RETURN A, RETURN B, MASTER, THE RIG, THE MODULE), what of that place it is part of where it is
+     part of something (EQ, INSERT 2 DELAY, GENERATOR, POCKET, GROOVE, DRUM BUS, a CONFIG group), and its own name;
+     and the three as one line: `7 BASS · CONFIG · MOTION 1 · AMOUNT`, `3 CLOSED HAT · STEPS · STEP 7 VELOCITY`,
+     `7 BASS · INSERT 2 DELAY · TIME`. In the catalog (`place`, `section`, `fullName`) and on every tie of a macro
+     read. No two of the catalog's are the same (checked: 2270 of them).
+     - *Mine*: the short name stays what it was (`label`), so nothing written against it changes.
+887. **The tools page lists a macro's ties as the instrument's editor does**: under the place each belongs to, in the
+     rig's order, each by its section and name. A row's full name and its target id are under the pointer. The lists
+     of 3. Edit say what each row is part of (EQ, INSERT 1, GENERATOR, POCKET, GROOVE) in place of the catalog's own
+     word for it (panel.model, mixer), which was never meant to be read. A stack's stops name their lanes by number
+     and name.
+888. **A CONFIG tie says its group** on the instrument too, in the editor and in the line of what a knob moves, where
+     the name alone could be another group's: AMP ATTACK and NOTE ENVELOPE ATTACK, MOTION 1 AMOUNT and MOTION 2 AMOUNT.
+     Not where the name says it already (ECHO PROB).
+889. *Mine*: `--shot ... --state FILE` draws a session as it was saved, from a copy of the file. Made to look at his own
+     macros in the editor before changing anything.
+
 ## Not verified
 
+- **Names in full (886 to 888)** are checked as rules (authoringTest) and on the page in Chrome (page_test.py: the ties
+  of a macro under 3 CLOSED HAT and 7 BASS). **Which page Wiley meant is a guess (885).** Not seen: a CONFIG tie's longer
+  name in the instrument's editor row (it has some 270 points to fit in; no picture was made of one), and the page in
+  Safari.
 - **A file taken in (881 to 884)** is checked on Linux: the reading of a bundle under either name, what the panel says
   for a new file, one all here already, one in conflict and one refused, and what the bar says after (exchangeTest); a
   drop on the screen handed over and an audio file not (--uitest); the page's export of a module and that file given

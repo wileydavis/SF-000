@@ -167,7 +167,7 @@ function paramRow(p) {
       onchange: (ev) => { const gg = g || state.draft.turn(p.id, { binding: p.binding }); g = null; gg.end(Number(ev.target.value)).then(after, (e) => showError(e, p.id)); } });
   }
   return h('div', { class: 'param' + (p.can.macroLearn ? ' learn' : ''), title: p.id + (p.can.macroLearn ? '' : '\n' + (p.notLearnableReason || '')) },
-    h('span', { class: 'name' }, p.label || p.id, h('small', { text: p.group || p.domain })), control, valEl);
+    h('span', { class: 'name', title: (p.fullName || p.label || '') + '\n' + p.id }, p.label || p.id, h('small', { text: p.group || p.section || '' })), control, valEl);
 }
 async function renderParams() {
   const el = $('params'); el.replaceChildren();
@@ -231,9 +231,15 @@ function renderModule() {
              h('button', { class: 'small', text: 'Cancel', onclick: act('cancel', async () => { await state.draft.learnCancel(); await afterLearn(); }) })]
           : [h('button', { class: 'small', text: 'Learn', disabled: !!learning, title: 'Teach a new macro (replaces what this slot has)', onclick: act('learn', async () => { await state.draft.learnBegin(f.fader, { mode: 'new' }); await afterLearn(); }) }),
              h('button', { class: 'small', text: 'Extend', disabled: !!learning || !macro.ties.length, title: 'Teach it more, keeping what it has', onclick: act('learn', async () => { await state.draft.learnBegin(f.fader, { mode: 'extend' }); await afterLearn(); }) })]));
-    for (const t of macro.ties) {
-      card.append(h('div', { class: 'tie', title: t.target },
-        h('span', { class: 't' }, t.label || t.target, ' ', h('small', { text: t.reaches === false ? '(waits)' : t.clamped ? '(clamped)' : '' })),
+    // The ties under the place each belongs to (a lane by number and name, a return, the master), in the rig's order,
+    // as the instrument's own macro editor lists them. Each row: the section of that place if it has one, and the name.
+    const order = (t) => { const n = parseInt(t.place, 10); return Number.isFinite(n) ? n : ({ 'RETURN A': 100, 'RETURN B': 101, 'MASTER': 102 })[t.place] || 103; };
+    const ties = macro.ties.map((t, i) => ({ t, i })).sort((a, b) => order(a.t) - order(b.t) || a.i - b.i).map((x) => x.t);
+    let place = null;
+    for (const t of ties) {
+      if ((t.place || '') !== place) { place = t.place || ''; card.append(h('div', { class: 'place', text: place || 'Unknown place' })); }
+      card.append(h('div', { class: 'tie', title: (t.fullName || t.label || '') + '\n' + t.target },
+        h('span', { class: 't' }, t.section ? h('small', { class: 'sec', text: t.section + ' · ' }) : '', t.label || t.target, ' ', h('small', { text: t.reaches === false ? '(waits)' : t.clamped ? '(clamped)' : '' })),
         h('input', { type: 'number', min: -1, max: 1, step: 0.01, value: Math.round(t.amount * 100) / 100, disabled: !!learning, onchange: act('tie', async (ev) => { await state.draft.setMacroTie(f.fader, t.target, Number(ev.target.value)); await loadModule(); }) }),
         h('span', { class: 'muted', text: t.atFull !== undefined ? '→ ' + t.atFull.toFixed(2) : '' }),
         h('button', { class: 'small', text: '×', title: 'Remove this tie', disabled: !!learning, onclick: act('tie', async () => { await state.draft.removeMacroTie(f.fader, t.target); await loadModule(); }) })));
@@ -246,6 +252,7 @@ function renderModule() {
 async function afterLearn() { await state.draft.refresh(); renderBadge(); await loadModule(); await loadCatalog(); }
 
 // ---------------------------------------------------------------- stacks
+function laneName(slug) { const l = state.catalog && state.catalog.lanes.find((x) => x.slug === slug); return l ? `${l.number} ${l.name}` : slug; }
 function renderStack() {
   const m = state.module; if (!m || !state.catalog) return;
   const pick = $('stackPick');
@@ -257,7 +264,7 @@ function renderStack() {
   s.stops.forEach((st, i) => {
     const sc = st.scope; const whole = sc.lanes.length === state.catalog.lanes.length && sc.returns && sc.bus && sc.master;
     el.append(h('div', { class: 'stopRow' }, h('strong', { text: String(i + 1) }), h('span', { text: st.name || st.snapshotUid }),
-      h('span', { class: 'muted', text: (whole ? 'whole rig' : [...sc.lanes, sc.returns && 'returns', sc.bus && 'bus', sc.master && 'master'].filter(Boolean).join(', ')) + (st.takeNotes ? ' · N' : '') + (st.blendInstrument ? ' · M' : '') })));
+      h('span', { class: 'muted', text: (whole ? 'whole rig' : [...sc.lanes.map(laneName), sc.returns && 'returns', sc.bus && 'drum bus', sc.master && 'master'].filter(Boolean).join(', ')) + (st.takeNotes ? ' · N' : '') + (st.blendInstrument ? ' · M' : '') })));
   });
   if (!s.stops.length) el.append(h('div', { class: 'muted', text: 'No stops. Select a snapshot in the library and add it.' }));
   const ln = $('stopLanes');

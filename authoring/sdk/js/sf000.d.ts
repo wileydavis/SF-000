@@ -35,6 +35,8 @@ export interface Parameter {
   owner: { lane?: LaneSlug; model?: string; insert?: number; effect?: string; return?: 'dub' | 'space'; bus?: boolean; master?: string };
   native: Record<string, unknown>;
   label: string; group?: string;
+  /** Names for people. place: "7 BASS", "RETURN A", "MASTER". section: what of that place ("EQ", "INSERT 2 DELAY", "CONFIG · MOTION 1"). fullName: place, section and label as one line, unambiguous on its own. */
+  place: string; section?: string; fullName: string;
   kind: 'knob' | 'bipolar' | 'list' | 'toggle' | 'hold';
   choices?: string[];
   default: number; value?: number; text?: string; base?: number; motion?: number; macro?: number;
@@ -49,7 +51,7 @@ export interface CatalogLane { slug: LaneSlug; name: string; number: number; pit
 export interface Catalog { format: 'sf000.catalog'; version: 1; fingerprint: string; lanes: CatalogLane[]; effects: string[]; modulePositions: any[]; scope: any; stepVelocity: any; limits: any; parameters: Parameter[]; }
 export interface CatalogFilter { lane?: LaneSlug; domain?: string; learnable?: boolean; values?: boolean; }
 
-export interface Tie { index: number; target: TargetId; label: string; lane?: LaneSlug; amount: number; base?: number; atFull?: number; clamped?: boolean; reaches?: boolean; binding?: string; }
+export interface Tie { index: number; target: TargetId; label: string; place: string; section?: string; fullName: string; lane?: LaneSlug; amount: number; base?: number; atFull?: number; clamped?: boolean; reaches?: boolean; binding?: string; }
 export interface Macro { fader: number; slot: number; active: boolean; name: string; depth: number; value: number; ties: Tie[]; learning?: boolean; moves?: number; }
 export interface ModuleView {
   id: string; name: string;

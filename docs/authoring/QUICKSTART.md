@@ -59,7 +59,9 @@ the draft runs on its own.
    sliders, **CONFIG a macro can learn**, or drag steps on the **Step
    velocity** tab (drag a dark step up to bring it in).
 4. Press **Capture**. The macro's ties are listed under the fader with their
-   amounts.
+   amounts, grouped under the lane (or return, or master) each belongs to:
+   **7 BASS** then `FILTER`, **3 CLOSED HAT** then `STEPS · STEP 7 VELOCITY`,
+   `CONFIG · MOTION 1 · AMOUNT`. Hover a row for its full name and target id.
 5. Drag the fader from 0 to 1 and listen. Edit an amount, or remove a tie
    with ×.
 6. **Cancel** instead of Capture puts everything back as it was before Learn.

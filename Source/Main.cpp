@@ -9347,6 +9347,32 @@ static void authoringTest (int& bad)
     check (okOf (r) && ties.size() == 4 && std::abs (tieAmount (cut) - (0.85 - (double) cutBase)) < 0.002 && std::abs (tieAmount (cfgTarget) - (double) (cfgTo - cfgWas)) < 0.002
            && std::abs (tieAmount ("step:closed_hat:6:velocity") - 0.7) < 0.002 && std::abs (tieAmount ("step:closed_hat:4:velocity") + (double) p.steps[4].vel) < 0.002,
            "learnCapture: four ties, each by its target's name and by how far it went (a knob, a CONFIG value, a dark step up, a lit step to nothing) " + juce::JSON::toString (ties, true).substring (0, 900));
+    {
+        // (the hundred and seventy-seventh build) each tie says what it is in full: the place it belongs to, what of that
+        // place, its own name. Two FILTERs of two lanes are not the same line, nor two AMOUNTs of two MOTIONs.
+        auto named = [&] (const String& target, const char* field) { if (auto* a = ties.getArray()) for (auto& t : *a) if (t.getProperty ("target", "").toString() == target) return t.getProperty (field, "").toString(); return String(); };
+        const String bassPlace = String (laneNumber (bass)) + " BASS", hatPlace = String (laneNumber (hat)) + " CLOSED HAT", dot = Session::authoringDot();
+        const var catCut = run ("getParameter", args ({ { "target", cut } })).getProperty ("result", var()), catCfg = run ("getParameter", args ({ { "target", cfgTarget } })).getProperty ("result", var());
+        const auto other = ses.authoringNameCtl (cx::lane (kick, 2));
+        check (named (cut, "place") == bassPlace && named (cut, "fullName") == bassPlace + dot + named (cut, "label") && named (cut, "label").isNotEmpty()
+               && named (cfgTarget, "place") == catCfg.getProperty ("place", "?").toString() && named (cfgTarget, "place").getIntValue() >= 1 && named (cfgTarget, "section").startsWith ("CONFIG") && named (cfgTarget, "fullName").startsWith (named (cfgTarget, "place") + dot + "CONFIG") && named (cfgTarget, "fullName").endsWith (named (cfgTarget, "label"))
+               && named ("step:closed_hat:6:velocity", "fullName") == hatPlace + dot + "STEPS" + dot + "STEP 7 VELOCITY"
+               && catCut.getProperty ("fullName", "").toString() == named (cut, "fullName") && catCfg.getProperty ("fullName", "").toString() == named (cfgTarget, "fullName")
+               && other.place == String (laneNumber (kick)) + " KICK" && other.full != named (cut, "fullName"),
+               "each tie is named in full, and the catalog names the same thing the same way (" + named (cut, "fullName") + "; " + named (cfgTarget, "fullName") + "; " + named ("step:closed_hat:6:velocity", "fullName") + ")");
+        {
+            // no two things of the catalog are called the same in full
+            const var whole = ses.authoringCatalog (false, var());
+            std::set<String> fulls; int n = 0, unnamed = 0;
+            if (auto* ps = whole.getProperty ("parameters", var()).getArray())
+                for (auto& q : *ps) { ++n; const String f = q.getProperty ("fullName", "").toString(); if (f.isEmpty() || q.getProperty ("place", "").toString().isEmpty()) ++unnamed; fulls.insert (f); }
+            check (n > 1000 && unnamed == 0 && (int) fulls.size() == n, "every one of the catalog's " + String (n) + " parameters has a place and a full name, and no two full names are the same");
+        }
+        const String motionTie = ses.cfgName (ses.cfgLinkOf ({ 0, bass, 0 }, "m1_depth"));
+        check (motionTie.contains ("BASS") && motionTie.contains ("MOTION 1") && motionTie.contains ("AMOUNT"), "the instrument's own macro editor says the same of a CONFIG tie: the lane, the group, the name (" + motionTie + ")");
+        check (Session::cfgGrouped ("AMP", "ATTACK") == "AMP ATTACK" && Session::cfgGrouped ("NOTE ENVELOPE", "ATTACK") == "NOTE ENVELOPE ATTACK" && Session::cfgGrouped ("ECHO", "ECHO PROB") == "ECHO PROB" && Session::cfgGrouped ("LANE", "VEL SENS") == "VEL SENS" && Session::cfgGrouped ("", "GAIN") == "GAIN",
+               "a CONFIG value's name carries its group where the name alone could be another group's, and not where it says it already");
+    }
     const auto after6 = ses.pattern (hat).steps[6], after4 = ses.pattern (hat).steps[4];
     check (! after6.on && after6.note == 7 && after4.on && std::abs (after4.vel - p.steps[4].vel) < 1.0e-6f, "and the pattern underneath is as it was: the dark step dark with its note, the lit step lit");
     auto at = [&] (double v)
@@ -20203,7 +20229,17 @@ static int shot (const juce::StringArray& args)
     auto arg = [&] (const char* name, juce::String def) { const int i = args.indexOf (name); return i >= 0 && i + 1 < args.size() ? args[i + 1].unquoted() : def; };
     Engine e;
     e.prepare (48000.0, 512);
-    Session ses (e, false);
+    // (--state FILE: the picture of a session as it was saved, read from a copy of it; the file itself is not touched)
+    const bool given = arg ("--state", "").isNotEmpty();
+    if (given)
+    {
+        const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sf000-shot-state");
+        tmp.deleteRecursively(); tmp.createDirectory();
+        juce::File (arg ("--state", "")).copyFileTo (tmp.getChildFile ("session.json"));
+        Session::stateFileForTests = tmp.getChildFile ("session.json");
+    }
+    Session ses (e, given);
+    if (given) ses.load();
     ses.activeLane = juce::jlimit (0, kLanes - 1, arg ("--lane", "8").getIntValue() - 1);
     if (ses.activeLane != 7) ses.selStep = -1;
     e.setRunning (true);

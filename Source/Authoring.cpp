@@ -120,6 +120,106 @@ Session::AuthorCtl Session::authoringCtl (int i) const
     return a;
 }
 
+// ------------------------------------------------------------------------------------------------- what a thing is called
+String Session::authoringDot() { return String (juce::CharPointer_UTF8 (" \xc2\xb7 ")); }
+
+Session::AuthorName Session::authoringNamed (const String& place, const String& section, const String& label)
+{
+    AuthorName n; n.place = place; n.section = section; n.label = label;
+    n.full = place;
+    if (section.isNotEmpty()) n.full << (n.full.isEmpty() ? String() : authoringDot()) << section;
+    if (label.isNotEmpty()) n.full << (n.full.isEmpty() ? String() : authoringDot()) << label;
+    return n;
+}
+
+// a CONFIG value's name with the group it stands in, where the name alone could be another group's (AMP's ATTACK and the
+// NOTE ENVELOPE's; MOTION 1's AMOUNT and MOTION 2's). Not where the name says the group already, or the group is the lane.
+String Session::cfgGrouped (const String& group, const String& label)
+{
+    if (group.isEmpty() || group == "LANE" || label.startsWithIgnoreCase (group)) return label;
+    return group + " " + label;
+}
+
+Session::AuthorName Session::authoringNameCtl (int i) const
+{
+    if (i < 0 || i >= cx::kCount) return {};
+    const auto& c = engine.control (i);
+    const AuthorCtl a = authoringCtl (i);
+    String label = c.label.isNotEmpty() ? c.label : c.id.toUpperCase();
+    if (i < cx::kRet)
+    {
+        const int k = i % cx::kPerLane;
+        const String place = String (laneNumber (a.lane)) + " " + lanes()[(size_t) a.lane].name;
+        String section;
+        if (a.domain == "eq") section = "EQ";
+        else if (a.domain == "insert")
+        {
+            const int ty = engine.insertType (a.lane, a.slot);
+            section = "INSERT " + String (a.slot + 1) + (ty >= 0 ? " " + String (effects()[(size_t) ty].name) : String (" (EMPTY)"));
+            if (k >= cx::kInsMS) label = (k - cx::kInsMS) % 2 == 0 ? "MUTE" : "SOLO";
+            else if (c.label.isEmpty()) label = "KNOB " + String ((k - cx::kIns) % kCells + 1);
+        }
+        else if (a.domain == "generator") section = "GENERATOR";
+        else if (a.domain == "pocket") section = "POCKET";
+        else if (a.domain == "groove") section = "GROOVE";
+        else if (k == cx::kMute) label = "MUTE";
+        else if (k == cx::kSolo) label = "SOLO";
+        else if (k == cx::kSeqMute) label = "SEQUENCER MUTE";
+        return authoringNamed (place, section, label);
+    }
+    if (a.domain == "return")
+    {
+        if (a.ret == 0) return authoringNamed ("RETURN A", {}, label);       // (its knobs are DUB TIME, DUB FDBK ...: they say what they are)
+        return authoringNamed ("RETURN B", String (spaceModelName ((i - cx::kRet - 4) / 4)), label);
+    }
+    if (a.domain == "bus") return authoringNamed ("MASTER", "DRUM BUS", label);
+    if (a.domain == "pocket") return authoringNamed ("MASTER", "POCKETS", label);
+    if (a.domain == "mixer") return authoringNamed (a.ret == 0 ? "RETURN A" : "RETURN B", {}, (i - cx::kRetMS) % 2 == 0 ? "MUTE" : "SOLO");
+    if (a.domain == "master") return authoringNamed ("MASTER", {}, label);
+    if (a.domain == "transport") return authoringNamed ("THE RIG", {}, label);
+    if (a.domain == "moduleMotion") return authoringNamed ("THE MODULE", "MOTION " + String ((i - cx::kMot) / cx::kMotKnobs + 1), label);
+    const int k = i - cx::kSnap;
+    return authoringNamed ("THE MODULE", {}, c.label.isNotEmpty() ? c.label : k < 4 ? "FADER " + String (k + 1) : "KNOB " + String (k + 1));
+}
+
+Session::AuthorName Session::authoringNameCfg (Engine::Target t, const String& group, const String& label, const String& fxWas) const
+{
+    String place, section;
+    if (t.kind <= 1)
+    {
+        place = String (laneNumber (t.lane)) + " " + lanes()[(size_t) t.lane].name;
+        if (t.kind == 1)
+        {
+            const int ty = engine.insertType (t.lane, t.slot);
+            section = "INSERT " + String (t.slot + 1) + " " + (fxWas.isNotEmpty() ? fxWas : ty >= 0 ? String (effects()[(size_t) ty].name) : String ("(EMPTY)")) + authoringDot();
+        }
+    }
+    else if (t.kind == 2) { place = t.slot == 0 ? "RETURN A" : "RETURN B"; section = (t.slot == 0 ? String ("DUB DELAY") : fxWas.isNotEmpty() ? fxWas : "SPACE " + String (spaceModelName (engine.spaceModel()))) + authoringDot(); }
+    else if (t.kind == 3) { place = "MASTER"; section = "DRUM BUS" + authoringDot(); }
+    else { place = "MASTER"; section = "COMPRESSOR" + authoringDot(); }
+    section << "CONFIG";
+    if (group.isNotEmpty() && group != "LANE") section << authoringDot() << group;
+    return authoringNamed (place, section, label);
+}
+
+// a macro's tie to a CONFIG value or a step, named: as far as can be told when what it was taught on is not there now
+Session::AuthorName Session::authoringNameTie (const MacroKnob::CfgLink& c) const
+{
+    int lane = -1;
+    for (int l = 0; l < kLanes; ++l) if (c.lane == lanes()[(size_t) l].slug) lane = l;
+    if (c.kind == MacroKnob::kStepVel)
+        return authoringNamed (lane >= 0 ? String (laneNumber (lane)) + " " + lanes()[(size_t) lane].name : c.lane.toUpperCase(), "STEPS", "STEP " + String (c.slot + 1) + " VELOCITY");
+    Engine::Target t { juce::jlimit (0, 4, c.kind), juce::jmax (0, lane), c.slot };
+    String group, label = c.id.toUpperCase();
+    if (Engine::Target here; cfgTarget (c, here))
+    {
+        t = here;
+        for (auto& sp : engine.setupParams (here)) if (sp.id == c.id) { label = sp.name; group = sp.group; break; }
+    }
+    if ((c.kind == 0 || c.kind == 1) && lane < 0) { auto n = authoringNameCfg (t, group, label, c.fx); return authoringNamed (c.lane.toUpperCase(), n.section, label); }
+    return authoringNameCfg (t, group, label, c.fx);
+}
+
 var Session::authoringCtlVar (int i, bool values) const
 {
     const auto& c = engine.control (i);
@@ -142,6 +242,7 @@ var Session::authoringCtlVar (int i, bool values) const
     obj (native).setProperty ("control", c.id); obj (native).setProperty ("index", i);
     obj (p).setProperty ("native", native);
     obj (p).setProperty ("label", c.label);
+    { const auto n = authoringNameCtl (i); obj (p).setProperty ("place", n.place); if (n.section.isNotEmpty()) obj (p).setProperty ("section", n.section); obj (p).setProperty ("fullName", n.full); }
     obj (p).setProperty ("kind", kindName (c.kind));
     if (c.kind == Kind::List) { juce::Array<var> ch; for (auto& s : c.choices) ch.add (s); obj (p).setProperty ("choices", ch); }
     obj (p).setProperty ("default", c.def);
@@ -205,6 +306,7 @@ var Session::authoringCfgVar (Engine::Target t, const Engine::SetupParam& sp, bo
     obj (p).setProperty ("native", native);
     obj (p).setProperty ("label", sp.name);
     if (sp.group.isNotEmpty()) obj (p).setProperty ("group", sp.group);
+    { const auto n = authoringNameCfg (t, sp.group, sp.name); obj (p).setProperty ("place", n.place); obj (p).setProperty ("section", n.section); obj (p).setProperty ("fullName", n.full); }
     obj (p).setProperty ("kind", kindName (sp.kind));
     if (sp.kind == Kind::List) { juce::Array<var> ch; for (auto& s : sp.choices) ch.add (s); obj (p).setProperty ("choices", ch); }
     obj (p).setProperty ("default", sp.def);
@@ -540,6 +642,7 @@ var Session::authoringMacro (int f, int slot) const
         const bool is = l.ctl >= 0 && l.ctl < cx::kCount;
         obj (t).setProperty ("target", is ? "ctl:" + engine.control (l.ctl).id : String());
         obj (t).setProperty ("label", is ? engine.control (l.ctl).label : String());
+        if (is) { const auto n = authoringNameCtl (l.ctl); obj (t).setProperty ("label", n.label); obj (t).setProperty ("place", n.place); if (n.section.isNotEmpty()) obj (t).setProperty ("section", n.section); obj (t).setProperty ("fullName", n.full); }
         if (is) { const auto a = authoringCtl (l.ctl); if (a.lane >= 0) obj (t).setProperty ("lane", lanes()[(size_t) a.lane].slug); obj (t).setProperty ("binding", a.binding); }
         obj (t).setProperty ("amount", l.amount);
         if (is && slot == bankUp[(size_t) f])
@@ -578,7 +681,7 @@ var Session::authoringMacro (int f, int slot) const
             if (c.kind <= 1) obj (t).setProperty ("lane", c.lane);
             if (c.fx.isNotEmpty()) obj (t).setProperty ("needs", c.fx);
         }
-        obj (t).setProperty ("label", cfgName (c));
+        { const auto n = authoringNameTie (c); obj (t).setProperty ("label", n.label); obj (t).setProperty ("place", n.place); obj (t).setProperty ("section", n.section); obj (t).setProperty ("fullName", n.full); }
         obj (t).setProperty ("amount", c.amount);
         obj (t).setProperty ("reaches", reach);
         if (! reach) obj (t).setProperty ("waitsBecause", "What it was taught on is not at that place now (another effect or model): it waits, and reaches when that is there again.");

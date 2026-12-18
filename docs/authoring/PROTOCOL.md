@@ -276,9 +276,17 @@ Target ids, bindings and scopes are defined in [CATALOG.md](CATALOG.md).
 A tie in `getMacro`:
 
 ```json
-{ "index": 0, "target": "ctl:bass.sy_cutoff", "label": "CUTOFF", "lane": "bass", "binding": "bass=SYNTH",
-  "amount": 0.6, "base": 0.25, "atFull": 0.85, "clamped": false }
+{ "index": 0, "target": "ctl:bass.sy_cutoff", "label": "CUTOFF", "place": "7 BASS", "fullName": "7 BASS · CUTOFF",
+  "lane": "bass", "binding": "bass=SYNTH", "amount": 0.6, "base": 0.25, "atFull": 0.85, "clamped": false }
 ```
+
+Every tie carries `label`, `place`, `fullName` and, where it applies,
+`section`, with the same meaning as in the catalog ([CATALOG.md](CATALOG.md)):
+`3 CLOSED HAT · STEPS · STEP 7 VELOCITY`, `7 BASS · CONFIG · MOTION 1 · AMOUNT`,
+`7 BASS · INSERT 2 DELAY · TIME`. A macro commonly ties the same `label` on
+several lanes (six FILTERs), so list ties under their `place`, or by
+`fullName`. A tie that is waiting for an effect or model that is not there
+now is named as far as it can be: its place, and its id in capitals.
 
 `amount` is a signed offset in normalized travel at the fader's full turn.
 `base` is the value under it now, `atFull` where the full turn puts it, and

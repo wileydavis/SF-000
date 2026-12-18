@@ -2798,6 +2798,9 @@ What it has instead is described in `docs/authoring/`, in plain technical Englis
 
 **OPEN TOOLS** (SET UP, at the right of the CUE row) opens the reference tool in the browser: a small page, served by
 the instrument itself, that does all of the above with a mouse. `docs/authoring/QUICKSTART.md` walks through it.
+A macro's ties are listed there as in the instrument's own editor, under the lane, return or master each belongs to,
+by name (7 BASS: FILTER; CONFIG, MOTION 1, AMOUNT; STEP 7 VELOCITY), and a tool is given the same names in full
+(hundred and seventy-seventh build).
 While a draft is open the second rig is the draft's, and a snapshot's CUE is its clip; SET UP's CUE line says so.
 A device with one pair of outputs has no cue outputs: the page's "Main outputs 1/2" puts the draft on the main pair,
 added to the set, until the draft is closed.

@@ -47,6 +47,8 @@ storage order is not the mixer order.
   "owner": { "lane": "kick", "model": "KICK FORGE" },
   "native": { "control": "kick.sy_cutoff", "index": 2 },
   "label": "IMPACT",
+  "place": "1 KICK",
+  "fullName": "1 KICK · IMPACT",
   "kind": "knob",
   "default": 0.5,
   "binding": "kick=KICK FORGE",
@@ -64,7 +66,8 @@ storage order is not the mixer order.
 | `domain` | `panel.model` (the eight sound knobs, which belong to the lane's current model), `panel.lane` (DECAY/GATE, DENSITY, FILTER, LEVEL), `send`, `eq`, `insert`, `generator`, `mixer`, `pocket`, `groove`, `fill`, `return`, `bus`, `master`, `transport`, `moduleMotion`, `moduleKnob`, `config`. |
 | `owner` | Lane slug, model, insert slot and effect, or return, as applicable. |
 | `native` | The exact serialized binding: for a control, its id and table index; for a CONFIG value, the `k/l/s/fx/id` a macro tie stores. |
-| `label`, `group` | What the instrument calls it **now**. |
+| `label`, `group` | What the instrument calls it **now**. `label` is the short name printed under the knob. It is not unique: every lane has a FILTER, and a lane's CONFIG has an ATTACK in more than one group. |
+| `place`, `section`, `fullName` | Names for people (build 177). `place` is where it belongs: a lane by its number and name (`7 BASS`), `RETURN A`, `RETURN B`, `MASTER`, `THE RIG`, `THE MODULE`. `section` is what of that place it is part of, when it is part of something: `EQ`, `INSERT 2 DELAY`, `GENERATOR`, `POCKET`, `GROOVE`, `DRUM BUS`, `CONFIG · MOTION 1`. `fullName` joins the three (`7 BASS · CONFIG · MOTION 1 · AMOUNT`) and is unambiguous on its own. **Show `fullName`, or `label` under a `place` heading, wherever parameters from more than one place are listed together** (a macro's ties, a search result). Never show the target id as a name. |
 | `kind` | `knob`, `bipolar` (centre is neutral), `list`, `toggle`, `hold`. |
 | `choices` | For a list: its choices in order. Set a list with `"choice": "NAME"` or `"choice": index`. Do not compute fractions. |
 | `default`, `value` | Normalized 0–1 travel. |

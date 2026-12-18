@@ -1,6 +1,6 @@
 # Results, limits and what was not tested
 
-Builds 175 and 176. This page says what was measured, where, and how far each of the
+Builds 175 to 177. This page says what was measured, where, and how far each of the
 acceptance tests was taken. Read the "Not tested" column before relying on
 anything on stage.
 
@@ -22,10 +22,10 @@ introduced, but the authoring additions have not executed on that platform.
 | Check | Count | What it exercises |
 | --- | --- | --- |
 | `--test`: exchangeTest | 23 | Export closure, plan, import into a fresh library, re-export equality, reopen equality, every refusal leaving the library untouched, unknown-field preservation. |
-| `--test`: authoringTest | 29 | The catalog against the engine's own learnability test; every draft operation; Learn begin / capture / sweep at 0, 0.5, 1 / cancel; bank switching; stack scopes by name; capture under the macros; whole-rig checkpoint and restore. |
+| `--test`: authoringTest | 33 | The catalog against the engine's own learnability test; every draft operation; Learn begin / capture / sweep at 0, 0.5, 1 / cancel; bank switching; stack scopes by name; capture under the macros; whole-rig checkpoint and restore. |
 | `--bridgetest` | 46 | The complete workflow over HTTP with a real second-rig process (table below). |
 | `--authoring fixtures` | 28 | Each fixture planned into an empty library, imported, re-planned as a no-op; negative fixtures refused with the expected codes. |
-| `tests/authoring/page_test.py` | 17 | The reference page in headless Chrome 158 under its Content-Security-Policy. |
+| `tests/authoring/page_test.py` | 18 | The reference page in headless Chrome 158 under its Content-Security-Policy. |
 | SDK examples | 4 | `build_module.py` and `build_arrangement.py` outputs validated and imported by the instrument and exported back intact; `learn_macro.py` and `learn_macro.mjs` against a running bridge. |
 | JSON Schemas | 3 | The fixtures and the exported catalog validate; the protocol schema accepts and rejects sample requests. |
 | The instrument's existing suite | all | Screen, stage, MIDI and engine checks, with sample-accurate render comparison against the previous build: unchanged. |

@@ -67,6 +67,8 @@ with sync_playwright() as p:
     expect(pg.locator('#faders .fader >> nth=0 >> .tie')).to_have_count(2, timeout=10000)
     ties = pg.locator('#faders .fader >> nth=0 >> .tie').all_inner_texts()
     check(len(ties) == 2, 'Capture: the macro has its ties: ' + ' | '.join(t.replace('\n', ' ') for t in ties))
+    places = pg.locator('#faders .fader >> nth=0 >> .place').all_inner_texts()
+    check(places == ['3 CLOSED HAT', '7 BASS'] and 'FILTER' in ties[1] and 'STEP' in ties[0], 'each tie stands under the lane it belongs to, in the rig\'s order, by its parameter name: ' + ' / '.join(places))
     slide('#faders .fader >> nth=0 >> input[type=range]', 0.0); pg.wait_for_timeout(300)
     slide('#faders .fader >> nth=0 >> input[type=range]', 1.0); pg.wait_for_timeout(300)
     # a stack stop from the other snapshot, scoped to the closed hat with N
@@ -74,7 +76,7 @@ with sync_playwright() as p:
     pg.check("#stopLanes input[data-lane='closed_hat']"); pg.check('#stopN')
     pg.click('#stopAdd')
     expect(pg.locator('#stops .stopRow')).to_have_count(1, timeout=10000)
-    check('closed_hat' in pg.inner_text('#stops') and 'N' in pg.inner_text('#stops'), 'a stack stop added by lane name: ' + pg.inner_text('#stops').replace('\n', ' '))
+    check('3 CLOSED HAT' in pg.inner_text('#stops') and 'N' in pg.inner_text('#stops'), 'a stack stop added by lane name: ' + pg.inner_text('#stops').replace('\n', ' '))
     pg.fill('#modName', 'PAGE MODULE'); pg.fill('#snapName', 'PAGE SOUND')
     pg.check("#keepMacros input[data-fader='1']")
     pg.click('#save')

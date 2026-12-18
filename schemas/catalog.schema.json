@@ -197,6 +197,18 @@
           "group": {
             "type": "string"
           },
+          "place": {
+            "type": "string",
+            "description": "The place it belongs to, as a person reads it: a lane by number and name (7 BASS), RETURN A, RETURN B, MASTER, THE RIG, THE MODULE."
+          },
+          "section": {
+            "type": "string",
+            "description": "What of that place it is part of, when it is part of something: EQ, INSERT 2 DELAY, GENERATOR, CONFIG · MOTION 1."
+          },
+          "fullName": {
+            "type": "string",
+            "description": "place, section and label as one line. Unambiguous on its own; show this wherever a parameter appears outside its lane."
+          },
           "kind": {
             "enum": [
               "knob",

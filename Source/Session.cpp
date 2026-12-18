@@ -4561,9 +4561,11 @@ juce::String Session::cfgName (const MacroKnob::CfgLink& c) const
     else if (c.kind == 2) where = c.slot == 0 ? "RETURN A" : (c.fx.isNotEmpty() ? c.fx : juce::String ("SPACE"));
     else if (c.kind == 3) where = "DRUM BUS";
     else where = "MASTER COMP";
+    // (the hundred and seventy-seventh build) with the CONFIG group it stands in, where the name alone could be another's:
+    // AMP's ATTACK and the NOTE ENVELOPE's, MOTION 1's AMOUNT and MOTION 2's
     juce::String label = c.id.toUpperCase();
     if (Engine::Target here; cfgTarget (c, here))
-        for (auto& sp : engine.setupParams (here)) if (sp.id == c.id) { label = sp.name; break; }
+        for (auto& sp : engine.setupParams (here)) if (sp.id == c.id) { label = cfgGrouped (sp.group, sp.name); break; }
     return where + "  " + label;
 }
 
