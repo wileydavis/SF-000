@@ -9368,6 +9368,31 @@ static void authoringTest (int& bad)
                 for (auto& q : *ps) { ++n; const String f = q.getProperty ("fullName", "").toString(); if (f.isEmpty() || q.getProperty ("place", "").toString().isEmpty()) ++unnamed; fulls.insert (f); }
             check (n > 1000 && unnamed == 0 && (int) fulls.size() == n, "every one of the catalog's " + String (n) + " parameters has a place and a full name, and no two full names are the same");
         }
+        {
+            // (the hundred and seventy-eighth build) a MOTION that the lane's CONFIG page is not showing: its values are named all
+            // the same. Wiley's GRAIN macro read CONFIG M4_R4_AMT, M4_R3_AMT, M4_R2_AMT: MOTION 4's amounts to its targets, on a
+            // lane whose page stood on another MOTION. A route's amount is called by what it goes to.
+            const Engine::Target bt { 0, bass, 0 };
+            const int selWas = e.motionSel (bass);
+            e.setMotionSel (bass, 0);
+            Engine::SetupParam tp; String targetName;
+            if (e.setupParamOf (bt, "m4_r3_target", tp) && tp.choices.size() > 2) { e.setSetup (bt, "m4_r3_target", 2.0f / (float) (tp.choices.size() - 1)); targetName = tp.choices[2].toUpperCase(); }
+            const bool shownNot = [&] { for (auto& sp : e.setupParams (bt)) if (sp.id == "m4_r3_amt") return false; return true; }();
+            const String tie3 = ses.cfgName (ses.cfgLinkOf (bt, "m4_r3_amt")), tie2 = ses.cfgName (ses.cfgLinkOf (bt, "m4_r2_amt")), depth4 = ses.cfgName (ses.cfgLinkOf (bt, "m4_depth")), amp = ses.cfgName (ses.cfgLinkOf (bt, "sy_release"));
+            const auto full = ses.authoringNameTie (ses.cfgLinkOf (bt, "m4_r3_amt"));
+            const var got = run ("getParameter", args ({ { "target", "cfg:lane:bass:0:m4_r3_amt" } }));
+            const var set = run ("setParameter", args ({ { "target", "cfg:lane:bass:0:m4_r3_amt" }, { "value", 0.75 } }));
+            const var whole = ses.authoringCatalog (false, args ({ { "lane", "bass" } }));
+            int m3 = 0, m4 = 0;
+            if (auto* ps = whole.getProperty ("parameters", var()).getArray()) for (auto& q : *ps) { const String id = q.getProperty ("id", "").toString(); if (id.contains (":m3_")) ++m3; if (id.contains (":m4_")) ++m4; }
+            check (shownNot && targetName.isNotEmpty() && tie3 == "BASS  MOTION 4 TO " + targetName && ! tie3.containsIgnoreCase ("m4_r3") && tie2.contains ("MOTION 4 ROUTE 2 AMOUNT (NO TARGET)") && depth4 == "BASS  MOTION 4 AMOUNT"
+                   && full.full == String (laneNumber (bass)) + " BASS" + Session::authoringDot() + "CONFIG" + Session::authoringDot() + "MOTION 4" + Session::authoringDot() + "ROUTE 3 TO " + targetName,
+                   "a tie to a MOTION the lane's page is not showing is named: " + tie3 + "; " + tie2 + "; " + depth4 + "; " + amp + " (in full: " + full.full + ")");
+            check (okOf (got) && okOf (set) && got.getProperty ("result", var()).getProperty ("fullName", "").toString() == full.full && std::abs (e.cfgGet (bt, "m4_r3_amt") - 0.75f) < 1.0e-4f && m3 >= 20 && m4 >= 20 && m3 == m4,
+                   "and a tool reads and turns it by its name, and the catalog has every MOTION's whichever is shown (" + String (m3) + " of MOTION 3's, " + String (m4) + " of MOTION 4's)");
+            e.setSetup (bt, "m4_r3_amt", 0.5f); e.setSetup (bt, "m4_r3_target", 0.0f);
+            e.setMotionSel (bass, selWas);
+        }
         const String motionTie = ses.cfgName (ses.cfgLinkOf ({ 0, bass, 0 }, "m1_depth"));
         check (motionTie.contains ("BASS") && motionTie.contains ("MOTION 1") && motionTie.contains ("AMOUNT"), "the instrument's own macro editor says the same of a CONFIG tie: the lane, the group, the name (" + motionTie + ")");
         check (Session::cfgGrouped ("AMP", "ATTACK") == "AMP ATTACK" && Session::cfgGrouped ("NOTE ENVELOPE", "ATTACK") == "NOTE ENVELOPE ATTACK" && Session::cfgGrouped ("ECHO", "ECHO PROB") == "ECHO PROB" && Session::cfgGrouped ("LANE", "VEL SENS") == "VEL SENS" && Session::cfgGrouped ("", "GAIN") == "GAIN",
@@ -20302,6 +20327,21 @@ static int shot (const juce::StringArray& args)
     }
     const auto page = arg ("--page", "main");
     sc.setPage (page == "library" ? Screen::pLibrary : page == "macros" ? Screen::pMacros : page == "pockets" ? Screen::pPockets : page == "arrange" ? Screen::pArrange : Screen::pMain);
+    if (const int k = juce::jlimit (0, 15, arg (page == "library" ? "--modknob" : "--knob", "1").getIntValue() - 1); args.contains ("--cfgties") && ! Session::isStack (k))
+    {
+        // (--cfgties: the knob tied as well to CONFIG values of the PAD, three of them a MOTION's amounts to its targets
+        // and that MOTION not the one its page shows, to see how the editor says them)
+        int pad = 0;
+        for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "pad") pad = l;
+        const Engine::Target pt { 0, pad, 0 };
+        e.setMotionSel (pad, 0);
+        Engine::SetupParam tp;
+        for (int r = 2; r <= 4; ++r)
+            if (e.setupParamOf (pt, "m4_r" + juce::String (r) + "_target", tp) && tp.choices.size() > 8) e.setSetup (pt, "m4_r" + juce::String (r) + "_target", (float) (r * 2) / (float) (tp.choices.size() - 1));
+        static const char* const ids[] = { "m4_r4_amt", "m4_r3_amt", "m4_r2_amt", "m4_depth", "sy_release", "env_release", "sy_wdepth" };
+        float amt = 0.12f;
+        for (auto* id : ids) { auto c = ses.cfgLinkOf (pt, id); c.amount = amt; amt = -amt * 0.8f; ses.knobs[(size_t) k].cfg.push_back (c); }
+    }
     if ((page == "library" || page == "macros") && arg ("--libtab", "").isNotEmpty())
     {
         // (the rack, on the library or as the designer's third, with some of each kind kept)

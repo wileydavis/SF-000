@@ -198,6 +198,13 @@ void Screen::text (G& g, const String& s, R r, const juce::Font& f, Colour c, ju
     textRaw (g, s, r, f, c == col::black ? tone (c) : c, j);
 }
 
+// a font for a line that has to be read whole in the room it has: as it is where the line fits, narrower where it does not
+juce::Font Screen::fitted (const juce::Font& f, const String& s, float room) const
+{
+    const float w = juce::GlyphArrangement::getStringWidth (f, s);
+    return w > room && w > 0.0f ? f.withHorizontalScale (f.getHorizontalScale() * std::max (0.6f, room / w)) : f;
+}
+
 void Screen::onGlass (G& g, const String& s, R r, const juce::Font& f, Colour glassOf, Colour asked, juce::Justification j)
 {
     textRaw (g, s, r, f, inkOn (glass (glassOf), asked), j);
@@ -5549,10 +5556,30 @@ void Screen::drawKnobHolds (G& g, float top, const MacroKnob& kn, bool stack)
         {
             String where, label; const char* what = nullptr;
             if (! cfgTie) describe (kn.links[(size_t) i].ctl, where, label, what);
-            else { const auto& c = kn.cfg[(size_t) i - kn.links.size()]; Engine::Target t; label = (c.kind == MacroKnob::kStepVel ? "" : "CONFIG ") + ses.cfgName (c) + (ses.cfgTarget (c, t) ? "" : " (WAITING)"); }
+            else
+            {
+                // (the hundred and seventy-eighth build) a CONFIG tie or a step's as a knob's is: the lane by its number and name,
+                // then what of it. And a line too long for its tile is drawn narrower, whole, not cut.
+                const auto& c = kn.cfg[(size_t) i - kn.links.size()];
+                Engine::Target t;
+                const bool here = ses.cfgTarget (c, t);
+                String name = ses.cfgName (c);
+                int l = -1;
+                if (c.kind == 0 || c.kind == 1 || c.kind == MacroKnob::kStepVel) for (int q2 = 0; q2 < kLanes; ++q2) if (c.lane == lanes()[(size_t) q2].slug) l = q2;
+                if (l >= 0)
+                {
+                    where = String (laneNumber (l)) + " " + lanes()[(size_t) l].name;
+                    if (name.startsWith (lanes()[(size_t) l].name)) name = name.substring ((int) String (lanes()[(size_t) l].name).length()).trim();
+                    label = (c.kind == 0 ? "CONFIG " : "") + name;
+                }
+                else label = "CONFIG " + name;
+                if (! here) label << " (WAITING)";
+            }
             const bool chosen = can && i == tieSel;
             window (g, r, chosen ? col::green : col::white);
-            onGlass (g, (where.isNotEmpty() ? where + "  " : String()) + label, r.reduced (8.0f, 0.0f).withTrimmedRight (52.0f), fNote, chosen ? col::green : col::white, col::black, juce::Justification::centredLeft);
+            const String line = (where.isNotEmpty() ? where + "  " : String()) + label;
+            const R lineAt = r.reduced (8.0f, 0.0f).withTrimmedRight (52.0f);
+            onGlass (g, line, lineAt, fitted (fNote, line, lineAt.getWidth()), chosen ? col::green : col::white, col::black, juce::Justification::centredLeft);
             // (how far the full turn takes it: a figure, light on dark, as every number that is dragged is)
             tag (g, R (r.getRight() - 50.0f, r.getY() + 2.0f, 48.0f, r.getHeight() - 4.0f), (amount >= 0.0f ? "+" : "") + String (juce::roundToInt (amount * 100.0f)));
         }
@@ -6755,7 +6782,7 @@ void Screen::drawKnobDetail (G& g, R r)
             hit (out, hTieEd, i, 1);
             if (! vis (g, rr)) continue;
             window (g, rr, col::white);
-            onGlass (g, at[(size_t) n]->label, rr.reduced (8.0f, 0.0f).withTrimmedRight (84.0f), fNote, col::white, col::black, juce::Justification::centredLeft);
+            onGlass (g, at[(size_t) n]->label, rr.reduced (8.0f, 0.0f).withTrimmedRight (84.0f), fitted (fNote, at[(size_t) n]->label, rr.getWidth() - 16.0f - 84.0f), col::white, col::black, juce::Justification::centredLeft);
             tag (g, fig, (amount >= 0.0f ? "+" : "") + String (juce::roundToInt (amount * 100.0f)));
             key (g, out, col::red, 2.0f);
             textRaw (g, "X", out, fNote, inkOn (cap (col::red), col::black));

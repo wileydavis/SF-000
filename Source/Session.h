@@ -774,6 +774,10 @@ public:
     AuthorName authoringNameCfg (Engine::Target, const juce::String& group, const juce::String& label, const juce::String& fxWas = {}) const;
     AuthorName authoringNameTie (const MacroKnob::CfgLink&) const;
     static juce::String cfgGrouped (const juce::String& group, const juce::String& label);
+    // (the hundred and seventy-eighth build) a CONFIG value by what it is called, whichever MOTION its page shows: its group
+    // and its name; a MOTION's amount to one of its targets by that target (MOTION 4, ROUTE 3 TO PITCH SPREAD). false: what
+    // it is of is not there now, and the name is its id.
+    bool cfgNamed (Engine::Target, const juce::String& id, juce::String& group, juce::String& name) const;
     AuthorCtl authoringCtl (int i) const;
     juce::var authoringCtlVar (int i, bool values) const;
     juce::var authoringCfgVar (Engine::Target, const Engine::SetupParam&, bool values) const;

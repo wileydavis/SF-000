@@ -214,7 +214,7 @@ Session::AuthorName Session::authoringNameTie (const MacroKnob::CfgLink& c) cons
     if (Engine::Target here; cfgTarget (c, here))
     {
         t = here;
-        for (auto& sp : engine.setupParams (here)) if (sp.id == c.id) { label = sp.name; group = sp.group; break; }
+        cfgNamed (here, c.id, group, label);
     }
     if ((c.kind == 0 || c.kind == 1) && lane < 0) { auto n = authoringNameCfg (t, group, label, c.fx); return authoringNamed (c.lane.toUpperCase(), n.section, label); }
     return authoringNameCfg (t, group, label, c.fx);
@@ -306,7 +306,16 @@ var Session::authoringCfgVar (Engine::Target t, const Engine::SetupParam& sp, bo
     obj (p).setProperty ("native", native);
     obj (p).setProperty ("label", sp.name);
     if (sp.group.isNotEmpty()) obj (p).setProperty ("group", sp.group);
-    { const auto n = authoringNameCfg (t, sp.group, sp.name); obj (p).setProperty ("place", n.place); obj (p).setProperty ("section", n.section); obj (p).setProperty ("fullName", n.full); }
+    {
+        // (a MOTION's amount to one of its targets is called by the target: ROUTE 3 TO PITCH SPREAD)
+        String group = sp.group, name = sp.name;
+        int m = 0, r = 0; String tid;
+        if (Engine::motionRouteAmount (sp.id, m, r, tid) || (Engine::isMotionId (sp.id) && sp.id.contains ("_r") && sp.id.endsWith ("_target"))) cfgNamed (t, sp.id, group, name);
+        const auto n = authoringNameCfg (t, group, name);
+        obj (p).setProperty ("label", name);
+        if (group.isNotEmpty()) obj (p).setProperty ("group", group);
+        obj (p).setProperty ("place", n.place); obj (p).setProperty ("section", n.section); obj (p).setProperty ("fullName", n.full);
+    }
     obj (p).setProperty ("kind", kindName (sp.kind));
     if (sp.kind == Kind::List) { juce::Array<var> ch; for (auto& s : sp.choices) ch.add (s); obj (p).setProperty ("choices", ch); }
     obj (p).setProperty ("default", sp.def);
@@ -452,7 +461,7 @@ var Session::authoringCatalog (bool values, const var& filter) const
         for (auto& t : authoringPlaces())
         {
             if (onlyLane.isNotEmpty() && (t.kind > 1 || t.lane != only)) continue;
-            for (auto& sp : engine.setupParams (t)) { const var p = authoringCfgVar (t, sp, values); if (wanted (p)) params.add (p); }
+            for (auto& sp : engine.setupParamsAll (t)) { const var p = authoringCfgVar (t, sp, values); if (wanted (p)) params.add (p); }
         }
     obj (out).setProperty ("parameters", params);
 
@@ -507,7 +516,7 @@ bool Session::authoringTarget (const String& id, AuthorTarget& t, var& error) co
         if (kind == 2) { if (slot < 0 || slot > 1) { error = fail ("INVALID_TARGET", "The returns are 0 (DUB) and 1 (SPACE).", "target"); return false; } t.place.slot = slot; }
         t.cfgId = parts.joinIntoString (":", 3);
         t.binding = authoringBinding (kind, t.place.lane, t.place.slot);
-        for (auto& sp : engine.setupParams (t.place)) if (sp.id == t.cfgId) { if (sp.away) break; return true; }
+        if (Engine::SetupParam sp; engine.setupParamOf (t.place, t.cfgId, sp) && ! sp.away) return true;
         error = fail ("TARGET_CONTEXT_CHANGED", "Nothing called " + t.cfgId + " is at that place now (" + t.binding + ").", "target");
         return false;
     }
@@ -724,7 +733,7 @@ var Session::authoringDo (const String& op, const var& args)
         AuthorTarget t;
         if (! authoringTarget (args.getProperty ("target", "").toString(), t, error)) return error;
         if (t.what == 1) return done (authoringCtlVar (t.ctl, true), false);
-        if (t.what == 2) { for (auto& sp : engine.setupParams (t.place)) if (sp.id == t.cfgId) return done (authoringCfgVar (t.place, sp, true), false); }
+        if (t.what == 2) { Engine::SetupParam sp; if (engine.setupParamOf (t.place, t.cfgId, sp)) return done (authoringCfgVar (t.place, sp, true), false); }
         if (t.what == 3)
         {
             const Step st = pattern (t.lane).steps[(size_t) t.step];
@@ -835,8 +844,8 @@ var Session::authoringDo (const String& op, const var& args)
         }
         if (t.what == 2)
         {
-            for (auto& sp : engine.setupParams (t.place))
-                if (sp.id == t.cfgId)
+            // (whichever MOTION the lane's page shows: every one of them is turned by its name)
+            if (Engine::SetupParam sp; engine.setupParamOf (t.place, t.cfgId, sp))
                 {
                     if (! valueOf (args, sp.kind, sp.choices, v, error)) return error;
                     int expect = -1;
@@ -845,7 +854,7 @@ var Session::authoringDo (const String& op, const var& args)
                         return fail ("NOT_LEARNABLE", String (sp.onPanel ? "A knob of the panel is this value: turn that (a ctl: target). " : "This CONFIG value is editable, and a macro is not taught it. ")
                                      + "While a macro is being taught, an edit it cannot learn is refused. Finish or cancel first, or send \"outsideLearn\": true.", "target");
                     setupByHand (t.place, sp.id, v);
-                    for (auto& now : engine.setupParams (t.place)) if (now.id == t.cfgId) return done (authoringCfgVar (t.place, now, true));
+                    if (Engine::SetupParam now; engine.setupParamOf (t.place, t.cfgId, now)) return done (authoringCfgVar (t.place, now, true));
                     return done();      // (it is no longer on the page: the change took it off)
                 }
             return fail ("TARGET_CONTEXT_CHANGED", "Nothing called " + t.cfgId + " is at that place now.", "target");

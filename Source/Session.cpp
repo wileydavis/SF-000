@@ -4563,10 +4563,42 @@ juce::String Session::cfgName (const MacroKnob::CfgLink& c) const
     else where = "MASTER COMP";
     // (the hundred and seventy-seventh build) with the CONFIG group it stands in, where the name alone could be another's:
     // AMP's ATTACK and the NOTE ENVELOPE's, MOTION 1's AMOUNT and MOTION 2's
+    // (the hundred and seventy-eighth build) and whichever MOTION the lane's page shows now; a MOTION's amount to one of its
+    // targets by the target: MOTION 4 TO PITCH SPREAD, where M4_R3_AMT stood
     juce::String label = c.id.toUpperCase();
     if (Engine::Target here; cfgTarget (c, here))
-        for (auto& sp : engine.setupParams (here)) if (sp.id == c.id) { label = cfgGrouped (sp.group, sp.name); break; }
+    {
+        juce::String group, name;
+        if (cfgNamed (here, c.id, group, name))
+        {
+            int m = 0, r = 0; juce::String tid;
+            label = Engine::motionRouteAmount (c.id, m, r, tid) && name.startsWith ("ROUTE ") && name.contains (" TO ") ? group + name.fromFirstOccurrenceOf (" TO ", true, false) : cfgGrouped (group, name);
+        }
+    }
     return where + "  " + label;
+}
+
+bool Session::cfgNamed (Engine::Target t, const juce::String& id, juce::String& group, juce::String& name) const
+{
+    group = {}; name = id.toUpperCase();
+    Engine::SetupParam sp;
+    if (! engine.setupParamOf (t, id, sp)) return false;
+    group = sp.group; name = sp.name;
+    int m = 0, r = 0; juce::String tid;
+    if (Engine::motionRouteAmount (id, m, r, tid))
+    {
+        Engine::SetupParam to;
+        const juce::String target = engine.setupParamOf (t, tid, to) ? to.text.toUpperCase() : juce::String();
+        group = "MOTION " + juce::String (m + 1);
+        name = "ROUTE " + juce::String (r) + (target.isEmpty() || target == "OFF" ? juce::String (" AMOUNT (NO TARGET)") : " TO " + target);
+    }
+    else if (id.length() > 11 && id[0] == 'm' && id[1] >= '1' && id[1] <= '4' && id.substring (2).startsWith ("_r") && id.endsWith ("_target"))
+    {
+        // (a route's TARGET, by the same numbers: the page calls some TARGET 2 and some M4 ROUTE 5 TARGET)
+        group = "MOTION " + id.substring (1, 2);
+        name = "ROUTE " + id.substring (4).upToLastOccurrenceOf ("_target", false, false) + " TARGET";
+    }
+    return true;
 }
 
 void Session::cfgLaws()

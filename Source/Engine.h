@@ -714,7 +714,7 @@ public:
         static constexpr int kPages = 4, kCols = 8, kRows = 4;
         bool hasView (int v) const { return v >= 0 && v < kCfgGrids / 2 && (title[v * 2].isNotEmpty() || title[v * 2 + 1].isNotEmpty()); }
     };
-    SetupPage setupPage (Target) const;
+    SetupPage setupPage (Target, int motionAs = -1) const;      // (motionAs: the page as it would be with that MOTION chosen, 0 to 3; -1, the one that is)
     // MOTION: the two modulators every instrument has (the suite's own): a wave, a speed, one of
     // the instrument's knobs to move, and how far. Set in a lane's CONFIG, kept in snapshots.
     static bool isMotionId (const juce::String& id);
@@ -810,6 +810,13 @@ public:
     bool lanePlaysNotes (int lane) const;       // its PLAYS, in CONFIG, is NOTES: its steps' notes are played (the hundred and twelfth build; any thread)
     void playsMoved (int lane);                 // PLAYS turned: the ninth knob is named for what it now is (DECAY, GATE)
     std::vector<SetupParam> setupParams (Target) const;
+    // (the hundred and seventy-eighth build) every CONFIG value of a place, whichever MOTION its page shows now: a lane's page
+    // lists the chosen MOTION's pair and the chosen one's routes, and the other MOTIONs' are as real, are taught to macro
+    // knobs, and have to be named. And one of them by its id, named and grouped as its page would have it.
+    std::vector<SetupParam> setupParamsAll (Target) const;
+    bool setupParamOf (Target, const juce::String& id, SetupParam& out) const;
+    // a MOTION's amount to one of its targets (m2_r3_amt): which MOTION (0 to 3), which route (from 1), and the id of that route's TARGET
+    static bool motionRouteAmount (const juce::String& id, int& motion, int& route, juce::String& targetId);
     void setSetup (Target, const juce::String& id, float v);
     SetupState getSetup (Target) const;
     void applySetup (Target, const SetupState&);

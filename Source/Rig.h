@@ -9,7 +9,7 @@
 
 namespace sf0
 {
-constexpr int kBuildNumber = 177;   // which build this is: the window's title says, and so does what a tool is told (Authoring.cpp)
+constexpr int kBuildNumber = 178;   // which build this is: the window's title says, and so does what a tool is told (Authoring.cpp)
 constexpr int kLanes = 11;
 constexpr int kLaneKnobs = 12;    // 8 sound places, then DECAY or GATE, DENSITY, FILTER, LEVEL
 constexpr int kSlots = 3;         // insert effects per lane

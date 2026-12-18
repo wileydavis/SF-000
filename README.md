@@ -2345,7 +2345,11 @@ show it.
   returns and the master; in the rig's order, down one column and on to the next. More than
   the bench has columns for go by under the wheel, a column at a time. LEARN is as it was and adds to the
   list. It is the macro on the knob now that is edited: one parked in a fader's bank is edited
-  when it is the one up.
+  when it is the one up. **A CONFIG tie says what it is** (the hundred and seventy-seventh and
+  seventy-eighth builds): with its group where the name alone could be another's (AMP RELEASE, NOTE
+  ENVELOPE RELEASE), and whichever MOTION the lane's CONFIG page is showing. A MOTION's amount to one
+  of its targets is called by the target: **MOTION 4 TO PITCH SPREAD**; with no target chosen,
+  MOTION 4 ROUTE 3 AMOUNT (NO TARGET). A line too long for its row is drawn narrower, whole.
 - **One tie is changed, or taken out, in the library too**: MODULES, the module's pocket, the
   macro knob. Drag a tie's figure; press a tie and TAKE OUT (see The rack, above).
 - **Pressed** (double-click; its knob's press on the E16), knobs 1 to 3 land on the nearer end

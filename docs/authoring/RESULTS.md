@@ -1,6 +1,6 @@
 # Results, limits and what was not tested
 
-Builds 175 to 177. This page says what was measured, where, and how far each of the
+Builds 175 to 178. This page says what was measured, where, and how far each of the
 acceptance tests was taken. Read the "Not tested" column before relying on
 anything on stage.
 
@@ -22,7 +22,7 @@ introduced, but the authoring additions have not executed on that platform.
 | Check | Count | What it exercises |
 | --- | --- | --- |
 | `--test`: exchangeTest | 23 | Export closure, plan, import into a fresh library, re-export equality, reopen equality, every refusal leaving the library untouched, unknown-field preservation. |
-| `--test`: authoringTest | 33 | The catalog against the engine's own learnability test; every draft operation; Learn begin / capture / sweep at 0, 0.5, 1 / cancel; bank switching; stack scopes by name; capture under the macros; whole-rig checkpoint and restore. |
+| `--test`: authoringTest | 35 | The catalog against the engine's own learnability test; every draft operation; Learn begin / capture / sweep at 0, 0.5, 1 / cancel; bank switching; stack scopes by name; capture under the macros; whole-rig checkpoint and restore. |
 | `--bridgetest` | 46 | The complete workflow over HTTP with a real second-rig process (table below). |
 | `--authoring fixtures` | 28 | Each fixture planned into an empty library, imported, re-planned as a no-op; negative fixtures refused with the expected codes. |
 | `tests/authoring/page_test.py` | 18 | The reference page in headless Chrome 158 under its Content-Security-Policy. |
@@ -107,7 +107,10 @@ cue: it reads a block of shared memory and never waits.
 
 ## Known limits
 
-- **Catalog size.** The whole catalog takes over a second to build and is
+- **Catalog size.** Since build 178 the catalog lists all four MOTIONs of every
+  lane (about 2,900 entries, up from 2,270) and gathering them costs more: measured here over HTTP on the main rig, one
+  lane (`?lane=bass`, about 260 entries) in 0.28 to 0.43 s and the whole
+  catalog in 4.1 s. It is
   built on the instrument's interface thread (main rig) or blocks the draft
   rig's command queue (draft). Ask for one lane (`?lane=bass`): a couple of
   hundred entries. The reference page does.

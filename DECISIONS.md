@@ -8245,8 +8245,34 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
 889. *Mine*: `--shot ... --state FILE` draws a session as it was saved, from a copy of the file. Made to look at his own
      macros in the editor before changing anything.
 
+## A macro's ties, by name, in the instrument's own editor (Dec 17): the hundred and seventy-eighth build
+
+890. Wiley, Dec 17, of 885: "the macro editor in the modules page in sf-000", and a picture of it: his knob GRAIN, tied to
+     eight things, three of them reading CONFIG M4_R4_AMT, CONFIG M4_R3_AMT, CONFIG M4_R2_AMT, and one CONFIG RELEASE.
+     885 guessed the wrong page. What it made of the tools page stands; this is the answer to what he asked.
+891. **A CONFIG tie is named whichever MOTION the lane's CONFIG page is showing.** The page lists the chosen MOTION's pair
+     and the chosen one's routes; a tie to another MOTION's was looked for on the page, not found, and written as its id.
+     Every MOTION's values are named now as their own page would name them.
+892. **A MOTION's amount to one of its targets is called by the target**: MOTION 4 TO PITCH SPREAD, where M4_R3_AMT stood;
+     with no target chosen, MOTION 4 ROUTE 3 AMOUNT (NO TARGET). The MOTION's own AMOUNT is MOTION 4 AMOUNT.
+     - *Mine*: by the target as it stands now. Chosen again, the tie's name follows; the tie is to the route, as it was.
+     - With 888: his CONFIG RELEASE reads AMP RELEASE, or NOTE ENVELOPE RELEASE, whichever it is.
+893. **In LIBRARY, MODULES, a knob's ties**: a CONFIG tie or a step's begins with the lane's number and name, as a panel
+     knob's does (10 PAD  CONFIG MOTION 4 TO DRIVE). *Mine*: in both lists a line too long for its place is drawn
+     narrower and whole, not cut off.
+894. **A tool is given every MOTION's values too.** The catalog listed, and a tool could read and turn, only what the
+     lane's page showed: MOTIONS 3 and 4 were out of its reach unless one of them was chosen on the instrument. All four
+     are in the catalog now whichever is chosen (some six hundred values more over the eleven lanes), a route's amount
+     and target by the route's number under the MOTION's name.
+     - *Mine*: `--shot ... --cfgties` ties the knob drawn to CONFIG values of the PAD, a MOTION's routes among them, to
+       see how the editor says them.
+
 ## Not verified
 
+- **A CONFIG tie's name (891 to 893)** is checked as a rule (authoringTest: a tie to MOTION 4's route on a lane whose page
+  shows MOTION 1) and looked at in both lists in a picture made here, with ties of the kind his picture shows. **Not seen
+  with his own GRAIN macro**: his session of today is not here. If a tie there still reads as an id, what it is tied to
+  is something other than a MOTION's (the name falls back to the id only where the lane has no such value now).
 - **Names in full (886 to 888)** are checked as rules (authoringTest) and on the page in Chrome (page_test.py: the ties
   of a macro under 3 CLOSED HAT and 7 BASS). **Which page Wiley meant is a guess (885).** Not seen: a CONFIG tie's longer
   name in the instrument's editor row (it has some 270 points to fit in; no picture was made of one), and the page in

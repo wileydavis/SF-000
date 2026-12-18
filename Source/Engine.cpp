@@ -2354,6 +2354,38 @@ juce::String Engine::mixText (float place)
 
 std::vector<Engine::SetupParam> Engine::setupParams (Target t) const { return setupPage (t).list; }
 
+std::vector<Engine::SetupParam> Engine::setupParamsAll (Target t) const
+{
+    auto all = setupPage (t).list;
+    if (t.kind != 0) return all;
+    for (int k = 0; k < 4; ++k)
+    {
+        if (k == motionSel (t.lane)) continue;
+        for (auto& sp : setupPage (t, k).list)
+            if (isMotionId (sp.id) && std::none_of (all.begin(), all.end(), [&] (const SetupParam& q) { return q.id == sp.id; })) all.push_back (sp);
+    }
+    return all;
+}
+
+bool Engine::setupParamOf (Target t, const juce::String& id, SetupParam& out) const
+{
+    for (auto& sp : setupPage (t).list) if (sp.id == id) { out = sp; return true; }
+    if (t.kind == 0 && isMotionId (id) && id.length() > 2 && id[0] == 'm' && id[1] >= '1' && id[1] <= '4')
+        for (auto& sp : setupPage (t, (int) (id[1] - '1')).list) if (sp.id == id) { out = sp; return true; }
+    return false;
+}
+
+bool Engine::motionRouteAmount (const juce::String& id, int& motion, int& route, juce::String& targetId)
+{
+    // m<k>_r<r>_amt
+    if (id.length() < 9 || id[0] != 'm' || id[1] < '1' || id[1] > '4' || ! id.substring (2).startsWith ("_r") || ! id.endsWith ("_amt")) return false;
+    const juce::String r = id.substring (4).upToLastOccurrenceOf ("_amt", false, false);
+    if (r.isEmpty() || ! r.containsOnly ("0123456789")) return false;
+    motion = (int) (id[1] - '1'); route = r.getIntValue();
+    targetId = id.substring (0, 2) + (route == 1 ? juce::String ("_target") : "_r" + r + "_target");
+    return route >= 1;
+}
+
 // Where a control stands on its CONFIG page (the ninety-fourth build). Wiley, Nov 19: "Every config page needs to be broken
 // down into a 4x4 grids. each grid position can contain a knob or a button. Any knob that's shared between lane configs
 // should always be in exactly the same place." One table: a control's cell is its own on every page that has it, whatever
@@ -2450,7 +2482,7 @@ const CfgCell kBusCells[]  = { { "damp", 0 }, { "boom_tune", 1 }, { "boom_decay"
 template <size_t N> int cfgCellIn (const CfgCell (&table)[N], const juce::String& id) { for (auto& c : table) if (id == c.id) return c.cell; return -1; }
 }
 
-Engine::SetupPage Engine::setupPage (Target t) const
+Engine::SetupPage Engine::setupPage (Target t, int motionAs) const
 {
     SetupPage page;
     std::vector<SetupParam>& out = page.list;
@@ -2581,7 +2613,7 @@ Engine::SetupPage Engine::setupPage (Target t) const
         // third, as before; on the fourth the chosen one's EDGE, POLARITY and routes 2 to 4. Its route 1's AMOUNT and routes 5
         // to 8 are the display's TARGETS list's (listed, with no cell). Wiley's handoff, Dec 13: "Keep M1/M2's existing mappings
         // where feasible. Use explicit source-pair or route-page selection for more controls"
-        const int mSel = motionSel (t.lane), mA = mSel / 2 * 2;
+        const int mSel = motionAs >= 0 ? juce::jlimit (0, 3, motionAs) : motionSel (t.lane), mA = mSel / 2 * 2;
         std::vector<std::string> mIds;
         std::vector<Slot> mSlots;
         {

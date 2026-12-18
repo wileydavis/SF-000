@@ -654,6 +654,7 @@ private:
     int benchScroll = 0;                        // what an open knob, module or arrangement holds, when it is more than the bench has room for: the first line shown
     R benchArea;                                // (as last drawn: where that is, for the wheel)
     // Type on a plate's glass: black on a light glass (yellow and green are light on either instrument), the instrument's own ink on a dark one.
+    juce::Font fitted (const juce::Font&, const juce::String&, float room) const;
     void onGlass (G&, const juce::String&, R, const juce::Font&, juce::Colour glassOf, juce::Colour asked, juce::Justification = juce::Justification::centred);
     // ---- RENAME: one key, in the same place on every page that has it, for the thing last pressed that has a name: a chip, a
     // knob of the module, a stack, a knob kept, a module, an arrangement. With nothing pressed on the page yet, the page's own:
