@@ -1819,6 +1819,12 @@ int Session::indexOf (juce::int64 id) const
 Snapshot Session::capture() const
 {
     Snapshot s;
+    for(int l=0;l<kLanes;l++){
+        auto& row=s.rabbitLanes[l];
+        row.from=engine.rh[l].source.load();
+        row.gate=engine.rh[l].gate.load();
+        for(int j=0;j<6;j++)row.xy[j]=engine.rh[l].val[j].load();
+    }
     s.id = takeIdNext > 0 ? takeIdNext : juce::Time::currentTimeMillis();
     while (findSnap (s.id) != nullptr) ++s.id;
     s.time = juce::Time::getCurrentTime();
@@ -2762,6 +2768,7 @@ juce::String Session::samplePlain (int lane)
 
 void Session::newTrack()
 {
+    for(auto& r:engine.rh)r.source=-1;
     ensureCleanSlate();
     cue (0);
     if (learning >= 0) learnDrop();
@@ -3110,6 +3117,14 @@ void Session::sweepSlots (const Held& toward, float f, float g0, float g1)
 
 void Session::applySnapshot (const Snapshot& s, double glide, const std::array<bool, kLanes>* notes)
 {
+    for(int l=0;l<kLanes;l++){
+        const auto& row=s.rabbitLanes[l];
+        auto& ctl=engine.rh[l];
+        const int src=row.from;
+        for(int j=0;j<6;j++)ctl.val[j]=row.xy[j];
+        ctl.gate=row.gate;
+        ctl.source=src>=0 && src<kLanes && src!=l && s.rabbitLanes[src].from<0?src:-1;
+    }
     // What can travel, travels: sound knobs glide to their places. What cannot (an effect put in or
     // taken out, a model, a menu, a switch) is crossed over instead, over the same time: the one
     // that was there carries on as it is and fades out while the new one arrives beside it.
@@ -3254,6 +3269,7 @@ void Session::recall (juce::int64 id, const Scope& scope)
         if (! notes[(size_t) l]) keep (cx::gen (l, 0), cx::gen (l, 0) + 4);
         if (scope.lane[(size_t) l]) continue;
         keep (l * cx::kPerLane, (l + 1) * cx::kPerLane);
+        m.rabbitLanes[l]=now.rabbitLanes[l];
         m.inserts[(size_t) l] = now.inserts[(size_t) l];
         if (m.hasSetup) { m.setup[(size_t) l] = now.setup[(size_t) l]; m.insSetup[(size_t) l] = now.insSetup[(size_t) l]; }
         if (m.hasInsFiles) m.insFiles[(size_t) l] = now.insFiles[(size_t) l];
@@ -3688,7 +3704,7 @@ juce::File Session::libraryFolderFor (const juce::File& chosen)
 
 juce::String Session::chooseLibrary (const juce::File& chosen)
 {
-    if (homeForTests == juce::File()) return "GRID EDITION USES A PRIVATE LIBRARY. USE THE COPY TOOL BEFORE FIRST LAUNCH.";
+    if (homeForTests == juce::File()) return "GRID FOLLOWS SF-000. CHANGE LIBRARY LOCATION IN SF-000 WITH GRID CLOSED.";
     if (stateFileForTests != juce::File()) return {};
     if (! chosen.isDirectory()) return "THAT IS NOT A FOLDER";
     const juce::File to = libraryFolderFor (chosen), cur = libraryDir();
@@ -3982,6 +3998,14 @@ static var snapToVar (const Snapshot& s, const Engine& e)
     if (s.kept.isObject()) return s.kept;           // as it was read: nothing in it is lost (Session.h)
     auto* o = new juce::DynamicObject();
     o->setProperty ("id", s.id);
+    juce::Array<var> wet;
+    for(int l=0;l<kLanes;l++){
+        const auto& state=s.rabbitLanes[l];if(state.from<0)continue;
+        juce::Array<var> row;row.add(l);row.add(state.from);row.add(state.gate);
+        for(float v:state.xy)row.add(double(v));
+        wet.add(var(row));
+    }
+    if(!wet.isEmpty())o->setProperty("gridRh1",var(wet));
     o->setProperty ("lists", Session::kListsNow);   // (which lists of models, and which knobs of theirs, it was taken on: fromListsBefore)
     if (s.uid.isNotEmpty()) o->setProperty ("uid", s.uid);
     o->setProperty ("name", s.name);
@@ -6357,6 +6381,16 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
 {
     Snapshot s;
     s.kept = v;
+    auto wet=v.getProperty("gridRh1",var());
+    for(int i=0;i<std::min(kLanes,wet.size());i++){
+        auto row=wet[i];if(row.size()!=9)continue;
+        int l=int(row[0]),src=int(row[1]);
+        if(l<0||l>=kLanes||src<0||src>=kLanes||src==l)continue;
+        auto& state=s.rabbitLanes[l];state.from=src;state.gate=bool(row[2]);
+        for(int j=0;j<6;j++){
+            float x=float(row[j+3]);if(std::isfinite(x))state.xy[j]=juce::jlimit(0.f,1.f,x);
+        }
+    }
     s.id = (juce::int64) v.getProperty ("id", 0);
     s.uid = v.getProperty ("uid", "").toString();
     s.made = v.getProperty ("made", var());
@@ -6567,11 +6601,46 @@ bool Session::writeApart (const var& root, const std::vector<Snapshot>& lib, con
 
 // Everything the session file holds, as it stands now (the file is this, written out; a print's
 // own rig is made from it).
+// Read only bounded numeric features from a v0.5 reference export.
+bool Engine::loadRhProfile(int p,const juce::var& model)
+{
+    if(p<0||p>=4||!model.isObject())return false;
+    auto ref=model.getProperty("ref",juce::var());
+    if(!ref.isObject())return false;
+    auto grid=ref.getProperty("grid",juce::var());
+    auto env=ref.getProperty("envelopes",juce::var());
+    auto knobs=ref.getProperty("knobs",juce::var());
+    auto valid=[](const juce::var& x){
+        return (x.isDouble()||x.isInt()||x.isInt64()) && std::isfinite(double(x)) && double(x)>=0 && double(x)<=1;
+    };
+    float amount=0;
+    if(env.size()==4 && env[3].size()==5 && knobs.size()>=3){
+        if(!valid(env[3][0])||!valid(env[3][2])||!valid(knobs[2]))return false;
+        float x=juce::jlimit(0.f,1.f,(.326f-float(env[3][0])*.58f-float(env[3][2])*.42f)/.273f);
+        amount=x*x*(3-2*x)*float(knobs[2]);
+    }else if(grid.size()!=256)return false;
+    if(grid.size()!=0 && grid.size()!=256)return false;
+    for(int i=0;i<grid.size();i++)if(!valid(grid[i]))return false;
+    auto& pr=rhProfile[p];
+    pr.preset(0);
+    pr.memory=amount;
+    for(int i=0;i<grid.size();i++)pr.steps[i]=float(grid[i]);
+    rhNames[p]=model.getProperty("title","Learned").toString().substring(0,22);
+    return true;
+}
+
 var Session::stateVar (bool withChips)
 {
     sign();
     auto* root = new juce::DynamicObject();
     root->setProperty ("sf000", kFormat);
+    juce::Array<var> profiles;
+    for(int p=0;p<4;p++){
+        juce::Array<var> row;row.add(engine.rhNames[p]);row.add(double(engine.rhProfile[p].memory.load()));
+        for(auto& v:engine.rhProfile[p].steps)row.add(double(v.load()));
+        profiles.add(var(row));
+    }
+    root->setProperty("gridRhProfiles1",var(profiles));
     {
         auto* w = new juce::DynamicObject();
         w->setProperty ("app", juce::String (JUCE_APPLICATION_VERSION_STRING) + " " + SF000_COMMIT);
@@ -6960,6 +7029,14 @@ void Session::takeState (const var& root)
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
     static const char* const known[] = { "performances", "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack", "workspace", "workbench" };
+    auto profiles=root.getProperty("gridRhProfiles1",var());
+    auto norm=[](const var& v){float f=float(v);return std::isfinite(f)?juce::jlimit(0.f,1.f,f):0.f;};
+    if(profiles.size()==4)for(int p=0;p<4;p++){
+        auto row=profiles[p];if(row.size()!=258)continue;
+        engine.rhNames[p]=row[0].toString().substring(0,22);
+        engine.rhProfile[p].memory=norm(row[1]);
+        for(int j=0;j<256;j++)engine.rhProfile[p].steps[j]=norm(row[j+2]);
+    }
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {

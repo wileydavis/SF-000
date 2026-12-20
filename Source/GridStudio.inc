@@ -40,7 +40,7 @@ void Screen::gridKey(G& g,R r,const String& label,int a,int b,bool on,Colour col
         g.setColour(on?colr:gs::line);g.drawRoundedRectangle(r.reduced(.5f),5,1.0f);
         gridText(g,r.reduced(3,0),label,r.getHeight()>36?21:17,on?gs::black:colr);
     }
-    if(kind==hAct&&a==aClearKnob&&holdFill(a)>0){
+    if(kind==hAct&&(a==aClearKnob||a==aNewTrack)&&holdFill(a)>0){
         g.setColour(gs::red);g.fillRect(r.withTop(r.getBottom()-5).withWidth(r.getWidth()*holdFill(a)));
     }
     if(kind>0)hit(r,kind,a,b);
@@ -187,8 +187,10 @@ void Screen::gridBar(G& g)
     const R top(16,6,2184,72);
     if(off(g,top))return;
     gridPad(g,top,base);
-    gridText(g,R(32,12,126,44),"SF-000",39,paper,-1);
-    gridText(g,R(34,49,116,22),"G R I D    /    R3",15,fire,-1);
+    gridText(g,R(21,12,79,40),"SF-000",22,paper,-1);
+    gridText(g,R(21,46,79,22),"GRID R4",15,fire,-1);
+    if(ses.learning<0&&ses.arrEdit<0&&desk==dClosed)
+        gridKey(g,R(100,19,64,46),"NEW",aNewTrack,0,false,dim,hAct);
     float x=173;
     for(auto label:{"PERFORM","DESIGN","MODULES","ARRANGE"}){
         int op=sPerform+(int)((x-173)/120);
@@ -258,7 +260,7 @@ void Screen::gridMix(G& g,R r)
                 hit(dial,hMixFader,Engine::kMixDub,1);
             }
             R nameR=a.withY(dial.getBottom()).withHeight(small?32:42).reduced(3,0);
-            gridKey(g,nameR,master?String("MASTER"):String(lanes()[(size_t)l].name),l,0,sel,c,hMixSel);
+            gridKey(g,nameR,master?String("MASTER"):eng.rh[l].source.load()>=0?String("RH ")+two(laneNumber(eng.rh[l].source.load())):String(lanes()[(size_t)l].name),l,0,sel,c,hMixSel);
             const float bh=small?29:38;
             R tr=a.withTop(nameR.getBottom()+5).withBottom(a.getBottom()-bh-5);
             const int index=master?Engine::kMixFaders:l;
@@ -513,6 +515,8 @@ void Screen::gridOutput(G& g,R r)
     r.removeFromTop(24);
     gridKey(g,r.removeFromTop(45),"RESET LOUDNESS",aLufsReset,0,false,dim,hAct);
 }
+#include "RabbitPanel.inc"
+
 void Screen::gridDesign(G& g,R r,int sd)
 {
     using namespace gs;
@@ -530,7 +534,14 @@ void Screen::gridDesign(G& g,R r,int sd)
         gridKey(g,h.removeFromRight(111),wide?"RESTORE":"EXPAND",sWide,sd,wide,hue(sd));
         gridKey(g,h.removeFromRight(111).reduced(4,0),"GROOVE",sGr,sd,lowView&&eqSide==sd,hue(sd));
         gridKey(g,h.removeFromRight(72).reduced(4,0),"EQ",sEq,sd,!dualMeter&&!lowView&&eqSide==sd,hue(sd));
-        gridText(g,h,gs::title(bk.target),25,hue(sd),-1);
+        int l=bk.target;
+        gridKey(g,h.removeFromRight(86).reduced(3,0),rhOpen[l]?"CONFIG":"RH",sRhEdit,l,
+                rhOpen[l]||eng.rh[l].source.load()>=0,ice);
+        gridText(g,h,gs::title(l),21,hue(sd),-1);
+        if(rhOpen[l]){
+            cfgRect={};cfgDisplay={};bankCfgRect[(size_t)sd]={};
+            r.removeFromTop(7);rabbitPanel(g,r,l);return;
+        }
     }
     r.removeFromTop(7);
     auto config=r.removeFromTop(wide?850.f:608.f);
@@ -930,6 +941,33 @@ void Screen::gridAction(int a,int b)
         auto sc=Session::scopeOf(grKeys&Session::kAllLanes);sc.notes=(grKeys&Session::kNotesKey)!=0;return sc;
     };
     switch(a){
+        case sRhEdit:rhOpen[b]=!rhOpen[b];break;
+        case sRhTab:rhMode[b/2]=b%2;break;
+        case sRhGate:eng.rh[b].gate=!eng.rh[b].gate.load();ses.touch();break;
+        case sRhOff:eng.rh[b].source=-1;ses.touch();break;
+        case sRhSource:{
+            int l=b/kLanes,src=b%kLanes;
+            bool feeding=false;
+            for(auto& v:eng.rh)if(v.source.load()==l)feeding=true;
+            if(feeding||l==src||eng.rh[src].source.load()>=0){
+                gridNotice("THIS LANE IS A SOURCE. BYPASS ITS RH DESTINATIONS FIRST.");break;
+            }
+            eng.rh[l].source=src;ses.touch();break;
+        }
+        case sRhLoad:{
+            rhPicker=std::make_unique<juce::FileChooser>("Load Rabbit Hole v0.5 reference profile",juce::File(),"*.json");
+            juce::Component::SafePointer<Screen> safe(this);
+            rhPicker->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
+                [safe,b](const juce::FileChooser& picker){
+                    auto file=picker.getResult();
+                    if(!safe||!file.existsAsFile())return;
+                    if(file.getSize()<=2000000 && safe->eng.loadRhProfile(b,juce::JSON::parse(file))){
+                        safe->ses.touch();safe->gridNotice("REFERENCE LOADED FOR ALL RH LANES");
+                    }else safe->gridNotice("USE A RABBIT HOLE REFERENCE MODEL EXPORT");
+                    safe->repaint();
+                });
+            break;
+        }
         case sPerform:case sDesign:case sModules:case sArrange:afterAdd=dClosed;gridChoose(a);break;
         case sLibrary:afterAdd=dClosed;if(studioMode==sLibrary)gridChoose(previousWorkspace);else goLibrary();break;
         case sInsert:afterAdd=desk;goLibrary();if(afterAdd==dSong)gridOpen(dBrowser);break;
@@ -1120,6 +1158,17 @@ int Screen::gridCheck()
     keypress(sSlot,0);
     keypress(sDesign);draw();
     check(!find(hEq,-1).isEmpty() && !find(hInsHead,2,l+1).isEmpty(),"Design exposes the real EQ and three inserts");
+    keypress(sRhEdit,l);
+    keypress(sRhSource,l*kLanes+r);
+    check(eng.rh[l].source.load()==r,"Higher lane feeds an earlier wet lane");
+    keypress(sRhTab,l*2+1);
+    click(hStudio,sRhPad,l*6+2,40);
+    keypress(sRhGate,l);
+    auto savedRh=ses.capture();
+    check(savedRh.rabbitLanes[l].gate && savedRh.rabbitLanes[l].xy[3]>.5f,"RH square drag and gate captured");
+    keypress(sRhOff,l);
+    check(eng.rh[l].source.load()<0,"RH bypass restores the lane voice");
+    keypress(sRhEdit,l);
     keypress(sWide,0);sideTo(0);
     check(cfgDisplay.getWidth()>1000 && studioSidebar[1].isEmpty(),"Expanded graphical editor replaces the other column");
     click(hAct,aCfgView1+1);sideTo(0);
@@ -1322,6 +1371,37 @@ int Screen::gridCheck()
     keypress(sPerform);
     keypress(sTools);keypress(sOriginal);keyPressed(juce::KeyPress(juce::KeyPress::F6Key));draw();
     check(studioOn(),"F6 still recovers from the original surface");
+    {
+        auto model=juce::JSON::parse(R"({"title":"Air","ref":{"knobs":[1,1,1],"envelopes":[[],[],[],[0.05,0,0.06,0,1]]}})");
+        check(eng.loadRhProfile(0,model) && eng.rhProfile[0].memory.load()>.95f,"RH reads exported sustain");
+        check(!eng.loadRhProfile(0,juce::var()),"RH rejects missing profile");
+        eng.rh[l].source=r;eng.rh[l].val[0]=.63f;eng.rh[l].gate=true;
+        auto saved=juce::JSON::parse(juce::JSON::toString(ses.stateVar()));
+        eng.rh[l].source=-1;eng.rh[l].val[0]=0;eng.rh[l].gate=false;
+        ses.takeState(saved);
+        check(eng.rh[l].source.load()==r && eng.rh[l].gate.load() && std::abs(eng.rh[l].val[0].load()-.63f)<.001f,
+              "RH routing, gate and pad survive JSON round trip");
+        ses.newTrack();
+        check(eng.rh[l].source.load()==-1,"NEW clears RH");
+    }
+    {
+        auto audio=std::make_unique<Engine>();
+        audio->prepare(48000.,256);
+        float signal[256]{};
+        audio->setLiveInputForTests(signal,signal);
+        audio->setLaneIn(r,3,false,0.f);
+        audio->setMixFader(r,0.f);
+        audio->rh[l].source=r;audio->rh[l].val[0]=.5f;
+        audio->solo=l;
+        juce::AudioBuffer<float> out(2,256);
+        bool finite=true;
+        for(int i=0;i<135;i++){
+            for(int j=0;j<256;j++)signal[j]=.15f*std::sin((i*256+j)*.03f);
+            audio->render(out);
+            for(int j=0;j<256;j++)finite &= std::isfinite(out.getSample(0,j));
+        }
+        check(finite && audio->laneSq[l]>.001 && audio->laneSq[r]==0,"RH audible with silent source fader and destination soloed");
+    }
     std::printf("GRID CHECK   %d passed, %d failed\n",passed,failures);
     return failures?1:0;
 }

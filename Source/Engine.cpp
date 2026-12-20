@@ -371,6 +371,7 @@ void Engine::applyBind (const Bind& b, float v)
 
 Engine::Engine()
 {
+    for(int i=0;i<4;i++)rhProfile[i].preset(i);
     SFProcessor::keyFromHost = true;        // KEY is this rig's own: the modules follow it with no SF CONTROL running
     for (auto& a : liveCloseAtA) a.store (-1.0);
     liveWasOpen.fill (true);
@@ -3989,6 +3990,8 @@ void Engine::prepare (double rate, int block)
     transBuf.setSize (2, maxBlock, false, true, true); trans.prepare (sr); punch.prepare (sr);
     for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry, &postBuf }) b->setSize (2, maxBlock, false, true, false);
     for (auto& b : heldBuf) b.setSize (2, maxBlock, false, true, false);
+    rhTap.setSize(2*kLanes,maxBlock);
+    for(int i=0;i<kLanes;i++)rhVoice[i].last=-1;
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
     cueBuf.clear(); cueNow = nullptr; cueGain = 0.0f; cuePos = 0.0; splitGain = 0.0f;
@@ -4676,8 +4679,20 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const int soloNow = solo.load();
     // Every lane is played into its own pair of channels first: POCKETS hears them all together
     // before any of them reaches the mix.
-    for (int l = 0; l < kLanes; ++l)
+    // Latch topology once. Render ordinary lanes first so any numbered lane
+    // can feed any number of wet lanes without feedback or a block of delay.
+    int routes[kLanes],order[kLanes],count=0;
+    bool tapped[kLanes]{};
+    for(int i=0;i<kLanes;i++)routes[i]=rh[i].source.load();
+    for(int i=0;i<kLanes;i++){
+        int src=routes[i];
+        if(src<0)order[count++]=i;
+        else if(src<kLanes && routes[src]<0)tapped[src]=true;
+    }
+    for(int i=0;i<kLanes;i++)if(routes[i]>=0)order[count++]=i;
+    for(int li=0;li<count;li++)
     {
+        const int l=order[li];
         auto& ln = lane[(size_t) l];
         juce::AudioBuffer<float> b2 (laneBuf.getArrayOfWritePointers() + 2 * l, 2, n);
         if (! run && ln.patWait.load()) { ln.patWait = false; ln.patDirty = true; }      // the clock stopped: nothing to wait for
@@ -4896,15 +4911,24 @@ void Engine::render (juce::AudioBuffer<float>& out)
             else if (m.isNoteOff()) { auto& k = keys[(size_t) m.getNoteNumber()]; if (k > 0) { --k; --held; } }
             else if (m.isAllNotesOff() || m.isAllSoundOff()) { keys.fill (0); held = 0; }
         };
-        if (const int src = laneInSrc[(size_t) l].load (std::memory_order_relaxed); src > 0)
+        auto& rhv=rhVoice[l];
+        int from=routes[l];
+        if(pan||starting||again||from<0)rhv.last=-1;
+        if(from>=0){
+            if(from>=kLanes || routes[from]>=0 || pan){ b2.clear();rhv.last=-1; }
+            else rhv.process(*rhPlan,rhProfile,rh[l],l,from,
+                rhTap.getReadPointer(2*from),rhTap.getReadPointer(2*from+1),
+                b2.getWritePointer(0),b2.getWritePointer(1),n,sr,ppq,run?beats:0.);
+        }
+        if (const int src = laneInSrc[(size_t) l].load (std::memory_order_relaxed); src > 0 || from>=0)
         {
             // (the hundred and thirty-sixth build) LANE IN: what comes in, in the instrument's place. Through the lane's notes'
             // gate, if it has one (open in 2 ms, closed over 60 ms), and its level; nothing in (offline, or no input open):
             // silence.
-            const float* a = src == 2 ? liveR : liveL;
-            const float* c = src == 1 ? liveL : src == 2 ? liveR : (liveR != nullptr ? liveR : liveL);
-            const bool gate = laneInGate[(size_t) l].load (std::memory_order_relaxed);
-            const float g1 = juce::Decibels::decibelsToGain (laneInDb[(size_t) l].load (std::memory_order_relaxed)), g0 = laneInGainWas[(size_t) l];
+            const float* a = from>=0 ? b2.getReadPointer(0) : src == 2 ? liveR : liveL;
+            const float* c = from>=0 ? b2.getReadPointer(1) : src == 1 ? liveL : src == 2 ? liveR : (liveR != nullptr ? liveR : liveL);
+            const bool gate = from>=0 ? rh[l].gate.load() : laneInGate[(size_t) l].load (std::memory_order_relaxed);
+            const float g1 = from>=0 ? 1.f : juce::Decibels::decibelsToGain (laneInDb[(size_t) l].load (std::memory_order_relaxed)), g0 = from>=0 ? 1.f : laneInGainWas[(size_t) l];
             laneInGainWas[(size_t) l] = g1;
             float env = laneInEnv[(size_t) l];
             const float up = 1.0f - std::exp (-1.0f / (0.002f * (float) sr)), down = 1.0f - std::exp (-1.0f / (0.06f * (float) sr));
@@ -5013,6 +5037,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
             eqCostDb[cs] = cost;
             if (eqWatch[1 - cs].load (std::memory_order_relaxed) == l) eqCostDb[1 - cs] = cost;     // (both sides on the one lane)
         }
+        if(tapped[l])for(int ch=0;ch<2;ch++)rhTap.copyFrom(2*l+ch,0,b2,ch,0,n);
         // the pocket, where the lane has it after its effects (and its shape, for the lane being watched)
         postPocket (l, b2, n, false);
         for (int ch = 0; ch < 2; ++ch)

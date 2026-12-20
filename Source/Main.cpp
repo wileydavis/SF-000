@@ -24307,7 +24307,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000 Grid  /  PRIVATE SET  (BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000 Grid  /  SHARED LIBRARY   /   R4  (BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -26690,29 +26690,55 @@ public:
         }
         if (args.contains ("--e16")) { const int i = args.indexOf ("--e16"); setApplicationReturnValue (writeScene (i + 1 < args.size() ? args[i + 1].unquoted() : juce::String ("SF-000.oxie16"))); quit(); return; }
 
-        // Probe, then release immediately. Never keep a lock that could prevent the
-        // original instrument from starting. No audio or MIDI has been opened yet.
+        // Only a normal interactive launch shares main's session. Tests, renders
+        // and offline tools above keep their original isolated directories.
+        auto refuse=[](const juce::String& why){
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"SF-000 Grid",why,
+                "Close",nullptr,juce::ModalCallbackFunction::create([](int){juce::JUCEApplication::getInstance()->quit();}));
+        };
+        productionLock=std::make_unique<juce::InterProcessLock>("juceAppLock_SF-000");
+        if(!productionLock->enter(0)){refuse("Quit SF-000 before opening Grid.");return;}
+        auto mainHome=sf0::Session::homeDir().getSiblingFile("SF-000");
+        auto placesFile=mainHome.getChildFile("places.json");
+        auto places=juce::JSON::parse(placesFile);
+        if(placesFile.exists() && (!places.isObject() ||
+            (places.hasProperty("library") && !places.getProperty("library",juce::var()).isString()))){
+            refuse("Unable to read SF-000 library settings. Check places.json in SF-000.");return;
+        }
+        auto path=places.getProperty("library",juce::var()).toString();
+        if(places.getProperty("libraryNext",juce::var()).toString().isNotEmpty()){
+            refuse("Open SF-000 once to finish its pending library move, then quit it and restart Grid.");return;
+        }
+        if(path=="(home)")path.clear();
+        if(path.isNotEmpty() && !juce::File::isAbsolutePath(path)){refuse("Invalid SF-000 library path.");return;}
+        auto shared=path.isEmpty()?mainHome:juce::File(path);
+        if(!shared.isDirectory() || !shared.hasWriteAccess()){
+            refuse("Reconnect the writable SF-000 library or run SF-000 once first. Grid will not create a replacement.");return;
+        }
+        libraryLock=std::make_unique<juce::InterProcessLock>(sf0::Session::libraryLockName(shared));
+        if(!libraryLock->enter(4000)){refuse("Shared library is busy. Close the other writer first.");return;}
+        auto original=shared.getChildFile("session.json");
+        auto backup=shared.getChildFile("session-before-grid-r4.json");
+        if(!original.existsAsFile() || original.isSymbolicLink()){
+            refuse("No regular session.json in the SF-000 library. Check its location in SF-000 first.");return;
+        }
         {
-            juce::InterProcessLock production ("juceAppLock_SF-000");
-            const bool available = production.enter(0);
-            if (available) production.exit();
-            const auto dir = sf0::Session::homeDir();
-            if (!available || dir.isSymbolicLink() || sf0::Session::usualRecordingsDir().isSymbolicLink()
-                || dir.getChildFile("session.json").isSymbolicLink() || dir.getChildFile("clips").isSymbolicLink()
-                || dir.getChildFile("samples").isSymbolicLink() || dir.getChildFile(".copying").exists())
-            {
-                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"SF-000 Grid",
-                    available ? "Check the Grid data folder. A copy is unfinished or one of its paths is a symbolic link."
-                              : "Quit SF-000 before testing Grid. The two apps use the same physical controllers and audio interface.",
-                    "Close", nullptr, juce::ModalCallbackFunction::create([](int){ juce::JUCEApplication::getInstance()->quit(); }));
-                return;
+            auto state=juce::JSON::parse(original);
+            if(!state.isObject() || int(state.getProperty("sf000",0))!=sf0::Session::kExchangeFormat()){
+                refuse("Cannot read this session version. The shared file has not been changed.");return;
             }
         }
-        sf0::Session::settlePlaces();
-        // (the hundred and seventy-fifth build) one writer to a library: held while the instrument has it open, so a tool's
-        // command that would write to it (--authoring import) is turned away, and waited for if one is writing now
-        libraryLock = std::make_unique<juce::InterProcessLock> (sf0::Session::libraryLockName (sf0::Session::libraryDir()));
-        if (!libraryLock->enter (4000)) { std::fprintf(stderr,"Grid library busy. Try again after the other writer finishes.\n"); setApplicationReturnValue(1); quit(); return; }
+        if(!backup.exists()){
+            juce::TemporaryFile tmp(backup);
+            if(!original.copyFileTo(tmp.getFile()) || !tmp.getFile().hasIdenticalContentTo(original)
+                || !tmp.overwriteTargetFileWithTemporary()){
+                refuse("Could not verify the pre-Grid session backup. Check free space and permissions.");return;
+            }
+        }
+        if(!backup.existsAsFile() || backup.isSymbolicLink() || backup.getSize()==0){
+            refuse("Check session-before-grid-r4.json before launching Grid.");return;
+        }
+        sf0::Session::placeForRig(shared);
         const double startedAt = juce::Time::getMillisecondCounterHiRes();
         const sf0::watch::Doing opening ("the instrument opening (its session, the window, the stage started)");
         engine = std::make_unique<sf0::Engine>();
@@ -27113,7 +27139,7 @@ private:
         juce::AlertWindow::showAsync (box.withIconType (says.ok ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon).withButton ("OK"), [done] (int) { done(); });
     }
     std::unique_ptr<sf0::CueWorker> cueWorker;
-    std::unique_ptr<juce::InterProcessLock> libraryLock;
+    std::unique_ptr<juce::InterProcessLock> productionLock, libraryLock;
     bool cueRigWanted = true;
     std::unique_ptr<MainWindow> window;
     StageGuard stageGuard;

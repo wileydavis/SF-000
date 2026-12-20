@@ -322,6 +322,7 @@ Snapshot Session::arrStateAt (int part, std::array<bool, kLanes>& notes) const
             if (! sc.lane[(size_t) l]) continue;
             // the lane's sound: all it stores but its generator's four knobs, which go with its notes
             take (l * cx::kPerLane, cx::gen (l, 0)); take (cx::gen (l, 0) + 4, (l + 1) * cx::kPerLane);
+            acc.rabbitLanes[l]=s->rabbitLanes[l];
             acc.inserts[(size_t) l] = s->inserts[(size_t) l];
             if (s->hasSetup) { acc.setup[(size_t) l] = s->setup[(size_t) l]; acc.insSetup[(size_t) l] = s->insSetup[(size_t) l]; }
             if (s->hasInsFiles) acc.insFiles[(size_t) l] = s->insFiles[(size_t) l];

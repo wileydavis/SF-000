@@ -10,7 +10,13 @@ private:
         sStackKey,sStopPick,sStackMove,sStackDelete,sTarget,sCue,sStackAppend,sDrill,sLock,sStep,sEdit,sExit,
         sVisible,sBoth,sTools,sBackGrid,sDone,sTab,sDrawerPage,sSearch,sClearQuery,sFilter,sFav,
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
-        sPaste,sSequenceOp,sScopeSet,sFocusPart };
+        sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhPad };
+    int rhMode[kLanes]{},rhDrag=-1;
+    bool rhOpen[kLanes]{};
+    R rhArea;
+    std::unique_ptr<juce::FileChooser> rhPicker;
+    void rabbitPanel(G&,R,int);
+    void rabbitMove(juce::Point<float>);
     enum Desk { dClosed, dBrowser, dRack, dSong, dSpace, dTools };
     Desk desk=dClosed, afterAdd=dClosed, afterEdit=dClosed;
     bool gridVisited=false, searchFocus=false, followPart=false;

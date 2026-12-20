@@ -8031,6 +8031,7 @@ void Screen::mouseDown (const juce::MouseEvent& e)
     if (h && h->kind == hStudio && (studioOn() || h->a==sBackGrid) && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown())
     {
         const auto cmd = *h;
+        if(cmd.a==sRhPad){rhDrag=cmd.b;rhArea=cmd.r;rabbitMove(p);return;}
         if(cmd.a!=sSearch)searchFocus=false;
         gridAction (cmd.a, cmd.b);
         return;
@@ -8487,6 +8488,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
 
 void Screen::mouseDrag (const juce::MouseEvent& e)
 {
+    if(rhDrag>=0){rabbitMove(where(e));return;}
     if (eyeDrag != 0)
     {
         if (stage != nullptr)
@@ -8761,6 +8763,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
 
 void Screen::mouseUp (const juce::MouseEvent& e)
 {
+    if(rhDrag>=0){rhDrag=-1;return;}
     if (eyeDrag != 0)
     {
         eyeDrag = 0;

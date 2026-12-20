@@ -12,6 +12,12 @@ namespace sf0
 {
 struct Snapshot
 {
+    struct RabbitState {
+        int from=-1;
+        std::array<float,6> xy{{.5f,.5f,0,1,1,.65f}};
+        bool gate=false;
+    };
+    std::array<RabbitState,kLanes> rabbitLanes{};
     juce::int64 id = 0;
     juce::String name;
     juce::Time time;

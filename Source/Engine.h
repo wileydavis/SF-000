@@ -1,5 +1,6 @@
 #pragma once
 #include <bitset>
+#include "Rabbit.h"
 // SF-000 engine: one clock, eleven lanes of the suite's instruments, three inserts a lane, two
 // returns, a built-in lane EQ and master chain, in one fixed graph with delay compensation.
 // Every screen control is a Control with a stable id and a value from 0 to 1; the engine glides
@@ -87,6 +88,10 @@ float tempoToValue (double bpm);
 class Engine : public juce::AudioIODeviceCallback, private juce::AudioPlayHead
 {
 public:
+    rabbit::Control rh[kLanes];
+    rabbit::Profile rhProfile[4];
+    juce::String rhNames[4] {"Atmosphere","Scatter","Orbit","Drive"};
+    bool loadRhProfile(int, const juce::var&);
     Engine();
     ~Engine() override;
 
@@ -1125,6 +1130,9 @@ private:
     juce::SpinLock patLock;
 
     double sr = 48000.0;
+    std::unique_ptr<rabbit::Plan> rhPlan = std::make_unique<rabbit::Plan>();
+    std::unique_ptr<rabbit::Voice[]> rhVoice = std::make_unique<rabbit::Voice[]>(kLanes);
+    juce::AudioBuffer<float> rhTap;
     int maxBlock = 512;
     bool prepared = false;
     juce::AudioBuffer<float> buf, mix, sendA, sendB, work, pre, ghost, busBuf, busDry, transBuf;

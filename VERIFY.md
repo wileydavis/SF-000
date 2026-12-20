@@ -1,3 +1,7 @@
+# Grid R4 contributor notes
+
+Read START-HERE.md. Develop on topic branches from grid and review changes before merging. Keep main stable. Do not commit audio libraries, user sessions or model exports. Test with temporary sessions. R4 now uses the main library for interactive launches. The R3 isolation notes below are historical.
+
 # Grid R3 evaluation notes
 
 ## Scope

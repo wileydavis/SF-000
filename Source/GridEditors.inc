@@ -503,8 +503,8 @@ void Screen::gridTools(G& g,R r)
         gridKey(g,view.removeFromTop(82).reduced(0,6),eyeLocked?"VIEW LOCKED     /     K":"FREE CAMERA     /     K",sRigOption,'K',eyeLocked,ice);
         gridKey(g,view.removeFromTop(82).reduced(0,6),"FOLLOW CONTROLS     /     M",sRigOption,'M',eyeFollow,ice);
     }
-    item(view,"GRID DATA","PRIVATE REHEARSAL SET");
-    item(view,"INTERFACE","R3   /   BUILD 178");
+    item(view,"GRID DATA","SHARED WITH SF-000");
+    item(view,"INTERFACE","R4   /   BUILD 178");
     gridKey(g,view.removeFromBottom(66),"FULL SCREEN",aFull,0,false,paper,hAct);
     auto q=section(live.removeFromTop(484),"03    /    CUE  +  TAKE",green);
     auto* cued=ses.cueStackAt(ses.cueCursor);

@@ -1,15 +1,37 @@
-# SF-000 Grid R3
+# SF-000 Grid R4 · Rabbit Hole
 
-**Native rehearsal build for Apple silicon** · Derived from [SF-000 Build 178](https://github.com/wileydavis/SF-000/tree/5f4bdd0b94ea3ee0abe07fb499119f089dc105e1)
+Grid R4 is a rehearsal build on the grid branch. It adds a native stereo lane source based on Rabbit Hole 0.5's live Cloud and Passage. All audio stays inside SF-000. No loopback devices, standalone process or MIDI clock configuration are needed.
 
-This source tree builds a second application named **SF-000 Grid**. Keep the original application installed. Close one before opening the other because they can address the same audio device and Grid hardware. Use the original for shows until the new build has passed a rehearsal on your Mac.
+## Install and update on Mac
 
-## Updating from Grid R1 or R2
+Quit SF-000 and Grid. Use Xcode command line tools, CMake 3.22+ and a writable checkout of the grid branch. Run `bash "Build Grid.command"` in that checkout. The first build downloads JUCE 8.0.4. Finder selects the app after offline checks. For updates in the same clean checkout, run `git pull --ff-only` and rebuild.
 
-1. Quit both instruments. Keep the old app until you have rehearsed with R3. Unzip this archive in a **new folder**.
-2. Run **Build Grid.command**. If Finder will not open it, use `bash "Build Grid.command"` from Terminal in the extracted folder.
-3. Open the app selected in Finder. The upper left reads **GRID / R3**. It opens in Grid even if you quit in Banks. **Skip Copy Test Set.command**. This app picks up your existing private Grid set, settings and recordings. All Grid releases share that set. Back it up if you want a frozen R2 copy. Older builds cannot reproduce a nonzero Kick Forge attack. The original SF-000 has its own separate set.
+**R4 opens the main SF-000 library and saves directly into it.** It follows the active SF-000 library setting including external locations. The session, snapshots, samples and clips are shared. Grid keeps device, controller and recording preferences separate. Keep only one instrument open. Close the application before switching versions. Finish pending library moves in main first.
 
+Before its first normal launch in each library, Grid verifies a one-time copy of session.json named session-before-grid-r4.json in that directory. This is a session backup only. Keep your usual media backups. If the shared file or drive is missing, launch stops. To restore, close both applications, preserve the current session file and copy the backup to session.json. This rolls back subsequent session edits.
+
+The old private Grid session and clips stay in the SF-000 Grid support folder. R4 does not merge them. Keep R3 available for accessing any work saved only there. Do not run the old copy script. Build 178 cannot play a Rabbit Hole voice and can replace the working state if you open and save there. Capture a Grid snapshot before switching back.
+
+## First sound
+
+1. Play a short, repeating sound on lane 3. Select a different, unused destination such as lane 4. In Design (F2), choose **RH** in that lane's header. Opening the editor leaves the sound alone.
+2. Select **03** under Source. This replaces lane 4's audible instrument, keeping its original voice available with Bypass. Lower lane 3's mixer fader to hear just the derived layer. Leave lane 3's sequencer running.
+3. In **Passage**, move horizontally from the original through Cloud at the centre to a rhythmic Return on the right. Vertical movement changes spectral emphasis and the relative timing of the four bands. Gravity controls Return depth. The clock follows SF's internal beat position over four bars. The centre cloud builds over a 4096-sample analysis window.
+4. **Model Morph** blends four profiles. Start at the upper left for Atmosphere. Move toward the other corners, then try the right half of Passage to hear rhythm changes. The two pads remember independent positions. In the centre cloud, profiles with similar sustain will sound similar.
+5. Turn on **Seq Gate** to articulate the wet layer with its own sequencer. Add steps on the destination. With the gate off, no steps are required. EQ, inserts, mix, sends and master remain available. Press Config to return to ordinary editing.
+6. Capture a snapshot. Source, gate, both pad positions, gravity and level follow destination lane selection in snapshot recall and arrangements. Include the source lane too if you want to recall the sound feeding it. Holding **NEW** in the top bar resets the track and clears RH assignments.
+
+Multiple destination lanes may share an input. The tap follows the source inserts and EQ, before its fader, mute and solo. A lane feeding another cannot become an RH destination. Bypass its dependents first. Turning on Bypass restores the destination's previous instrument, which may already be playing. Start with low levels.
+
+## Reference models
+
+The four built-in rhythm patterns are starting points. The Atmosphere corner uses full spectral memory. To replace a corner, select A (upper left), B (upper right), C (lower left) or D (lower right) and choose a Rabbit Hole 0.5 reference export such as preferences.json. Use Export Model after training on reference audio. Grid reads sustain measurements and the optional 4 × 64 rhythm grid. Beatless profiles get a fallback pulse. Vote-only exports have no reference and are rejected.
+
+Corner contents are shared across RH lanes and saved in the working session. Snapshots store coordinates, so changing a corner changes the result of older snapshots. Keep the original exports. There is no in-Grid training, model revision pinning, generation history, full standalone edit-map search, freeze, gesture recording or ZONA binding in this build. Switching sources or bypass can interrupt sound. Test on your system before performing.
+
+## Checks
+
+The Mac build command runs --gridcheck. For an independent DSP check run `c++ -std=c++17 -O3 tests/rabbit-dsp.cpp -o /tmp/rh-test && /tmp/rh-test`. For hardware rehearsal verify transport restart, muted source, mixed dry and wet lanes, profile changes, session reopen, and audio load with multiple active lanes.
 ## Kick Forge Attack
 
 In **Design**, select a lane using **Kick Forge**. Open **3 Shape → AMP**. Turn **Attack** or drag the white dot at the top of the yellow rise horizontally. Hold Shift for fine movement. The lower white point controls Decay or Gate. Expand the lane for a larger graph.
@@ -22,31 +44,6 @@ In **Design**, select a lane using **Kick Forge**. Open **3 Shape → AMP**. Tur
 - For a playable macro, set Attack to zero, select a PBF4 slot in **Modules**, press **Learn**, drag the peak to 65 ms and press **Keep**. Pull the fader down to restore the sharp transient. This uses the existing hardware map.
 
 Listen to **Verification/SF-000-Grid-R3-Attack.wav**. The six bars have two hits each at 0, 10, 65, 220 and 500 ms, then a legacy snapshot with no Attack value. The first note in each bar is one sixteenth after the change so you can hear the kick clear of the snapshot crossfade.
-
-## First Grid install only
-
-1. Unzip the folder somewhere outside your SF-000 checkout. Use a normal writable folder, such as a new folder under Documents.
-2. On an Apple silicon Mac, install the Xcode command line tools and CMake 3.22 or later if needed. The Terminal commands are `xcode-select --install` and, with Homebrew, `brew install cmake`. Git and Python 3 come with the command line tools.
-3. Quit SF-000 and any running copy of Grid. Double-click **Build Grid.command**. If Finder does not run the script, open Terminal in the extracted folder and use `bash "Build Grid.command"`. The first build fetches JUCE 8.0.4 from GitHub, applies the repository's CoreAudio patch, compiles locally and runs the Grid interface checks. Finder selects the new app when the build passes.
-4. **Before the first launch**, choose a fresh set or a copy. For a fresh set, open the selected app. For a copy, run **Copy Test Set.command** first, then open the app. A copy needs space for all clips and samples.
-5. The app is in `build-grid/SF000_artefacts/Release/SF-000 Grid.app`. It can stay there. Use Setup in Grid to select your audio interface, sample rate, buffer, headphone pair and controller ports. Start with low monitor gain. Check the original Grid profiles before changing any controller configuration.
-
-If the original library lives on another drive, connect it before copying. The copy script reads the original library selection from places.json. To select a source explicitly, use `bash "Copy Test Set.command" "/path/to/folder containing session.json"`. Only a fresh Grid data folder is accepted. If you have already launched Grid, quit it, preserve its entire private folder elsewhere under a different name and run the copy script again. The script never merges sets or writes back.
-
-## What stays separate
-
-| Item | Grid behavior |
-| --- | --- |
-| App | SF-000 Grid.app with the separate identifier `fm.strangefrequencies.sf000.gridstudio`. The app does not register to open .sf000 documents by default. |
-| Source and build | Separate project folder, local JUCE checkout and build-grid output. No installer replaces the original. |
-| Settings and library | `~/Library/Application Support/SF-000 Grid/`. Library redirects in Setup are disabled in this edition. |
-| Recordings | `~/Music/SF-000 Grid/`. Explicit exports still go to the location you choose. Give test exports their own folder. |
-| Optional copy | Reads session.json, clips and samples. Copies regular files only, rebases managed media paths and removes saved lane input and output routes from the copy. Existing external sample references can still be read. |
-| Online and authoring | No production login, library identity, upload history or device preferences are copied. Leave online sync unconfigured for rehearsals. The authoring bridge starts only with SF000_GRID_BRIDGE=1. |
-| Running processes | Grid checks the original application's JUCE lock before opening devices. It releases that lock immediately. The original can still start while Grid is running. Grid uses a private analysis bus. |
-| Rollback | Quit Grid and reopen the original. No migration or restore is required. F6 changes the screen within Grid and keeps its private session. |
-
-Avoid symlinks, manually redirected folders and sharing exported files between sets during evaluation. This separation is a safeguard for ordinary use. It does not sandbox arbitrary command-line tools, exported files, hardware setup or a deliberately shared online account.
 
 ## Play
 
@@ -66,7 +63,7 @@ Avoid symlinks, manually redirected folders and sharing exported files between s
 | Tools · B or F6 | Open the tools and editors from Grid. Original views are grouped in the lower right. On those screens, use the cyan **< GRID** button at the top left or F6 to get back. On a Mac with media keys use Fn + F6. |
 | 3D | Toggle the native stage. If startup fails, leave it off for the next launch. The included screenshots use the native flat renderer, without a GPU capture. |
 
-## Working in R3
+## Working in Grid
 
 - **Mixer and PBF4**. Cap positions follow the target, including during a glide. A mouse drag covers one track travel. Shift-drag makes the movement five times finer. The physical PBF4 faders still use pickup. A fader that has yet to catch its target is different from a delayed screen update. GLIDE still controls audible travel where assigned. For a response comparison set it to Off temporarily.
 - **Design**. Empty inserts suggest drive and dynamics, color and movement, or time effects in signal order. Any effect fits any slot. Choose All Effects or click an installed effect name to change it. Empty removes it. The graphical sample, envelope, wavetable and motion editors still use the instrument’s native controls. Expand the active side for detail.
@@ -76,9 +73,3 @@ Avoid symlinks, manually redirected folders and sharing exported files between s
 - **Arrangement**. Full Arrangement shows the whole piece in proportion to bars. Press a timeline segment or part number to select without cueing. Press its name to audition. Each row has its own lane, return, bus, master and note switches. Follow pages along with playback. Use + Snapshot to insert after the selected part and come back to the timeline. Copy Before or After opens the deck in Edit. Drop discards the copy. Keep captures a new chip. Save a variant with Copy Current. In the left column, select an entry and press Open Selection to load it.
 - **Pockets and Tools**. Pockets keeps the 28-band maps with drag editing for Home and Width. Hold and Yield are draggable at the right. Tools combines cue-stack navigation, Take Cue, armed transitions and camera controls. The top transport, Master and recording controls stay available in every expanded Grid editor.
 - **Original views**. The online library, advanced rack operations, original drag-and-drop workbench and classic view remain accessible through Tools. Device setup, file dialogs and some detailed editors retain their native presentation. Grid profiles, MIDI assignments, library paths and feedback rates stay as they were.
-
-## Check it before relying on it
-
-**Verify Grid.command** runs additional offline checks and renders a disposable two-part arrangement twice. Run it with both applications closed. See [VERIFY.md](VERIFY.md) for what was tested here, outstanding failures and Mac checks.
-
-The original README, controller documentation and history are included for reference. Use the instructions on this page to build and run Grid. In particular, the original app name and storage paths in older documents do not apply to this edition.
