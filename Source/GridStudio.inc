@@ -1158,7 +1158,16 @@ int Screen::gridCheck()
     keypress(sSlot,0);
     keypress(sDesign);draw();
     check(!find(hEq,-1).isEmpty() && !find(hInsHead,2,l+1).isEmpty(),"Design exposes the real EQ and three inserts");
-    keypress(sRhEdit,l);
+    sideTo(0);
+    auto chooseVoice=[&](bool wet){
+        for(int i=0;i<(int)cfgParams.size();++i)if(cfgParams[i].id=="model"){
+            const auto& sp=cfgParams[i];
+            int choice=wet?sp.choices.size():juce::roundToInt(sp.value*(sp.choices.size()-1));
+            openCfgMenu(i); chooseCfgMenu(choice); draw(); return;
+        }
+    };
+    chooseVoice(true);
+    check(rhOpen[l] && eng.rh[l].source.load()<0,"Model menu opens Rabbit Hole without routing before a source is selected");
     keypress(sRhSource,l*kLanes+r);
     check(eng.rh[l].source.load()==r,"Higher lane feeds an earlier wet lane");
     keypress(sRhTab,l*2+1);
@@ -1166,6 +1175,10 @@ int Screen::gridCheck()
     keypress(sRhGate,l);
     auto savedRh=ses.capture();
     check(savedRh.rabbitLanes[l].gate && savedRh.rabbitLanes[l].xy[3]>.5f,"RH square drag and gate captured");
+    keypress(sRhEdit,l);sideTo(0);
+    chooseVoice(false);
+    check(!rhOpen[l] && eng.rh[l].source.load()<0,"Choosing a normal model leaves Rabbit Hole");
+    keypress(sRhEdit,l);keypress(sRhSource,l*kLanes+r);
     keypress(sRhOff,l);
     check(eng.rh[l].source.load()<0,"RH bypass restores the lane voice");
     keypress(sRhEdit,l);

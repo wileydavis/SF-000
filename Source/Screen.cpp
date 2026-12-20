@@ -2636,7 +2636,9 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
                 g.setColour (tone (col::white)); g.fillRoundedRectangle (mr, 3.0f);
                 g.setColour (tone (col::black).withAlpha (cfgMenuOf == i ? 0.9f : 0.45f)); g.drawRoundedRectangle (mr.reduced (0.5f), 3.0f, 1.0f);
                 g.setColour (tone (col::black)); g.setFont (fLbl);
-                g.drawFittedText (sp.text.toUpperCase(), mr.reduced (7.0f, 0.0f).withTrimmedRight (12.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.55f);
+                const bool rabbitActive = studioOn() && cfg.kind == 0 && sp.id == "model"
+                    && juce::isPositiveAndBelow(cfg.lane,kLanes) && eng.rh[cfg.lane].source.load() >= 0;
+                g.drawFittedText (rabbitActive ? String("RABBIT HOLE") : sp.text.toUpperCase(), mr.reduced (7.0f, 0.0f).withTrimmedRight (12.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.55f);
                 juce::Path chev; const float tx = mr.getRight() - 13.0f, ty = mr.getCentreY() - 2.0f;
                 chev.startNewSubPath (tx, ty); chev.lineTo (tx + 4.0f, ty + 4.0f); chev.lineTo (tx + 8.0f, ty);
                 g.strokePath (chev, juce::PathStrokeType (1.4f));
@@ -2810,17 +2812,33 @@ void Screen::openCfgMenu (int i)
     const int at = nc > 1 ? juce::jlimit (0, nc - 1, (int) std::lround (sp.value * (float) (nc - 1))) : 0;
     juce::PopupMenu m;
     m.setLookAndFeel (&menuLook);
-    for (int c = 0; c < nc; ++c) m.addItem (c + 1, sp.choices[c].toUpperCase(), true, c == at);
+    // Keep the original normalized three-model parameter intact for legacy snapshots.
+    const bool laneMenu = studioOn() && cfg.kind == 0 && sp.id == "model" && juce::isPositiveAndBelow(cfg.lane,kLanes);
+    const bool wet = laneMenu && eng.rh[cfg.lane].source.load() >= 0;
+    for (int c = 0; c < nc; ++c) m.addItem (c + 1, sp.choices[c].toUpperCase(), true, !wet && c == at);
+    if (laneMenu) m.addItem (nc + 1, "RABBIT HOLE", true, wet);
     const int cols = std::max (1, (nc + 15) / 16);
     juce::Component::SafePointer<Screen> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumNumColumns (cols).withMaximumNumColumns (cols).withStandardItemHeight (22),
-                     [safe] (int r) { if (safe != nullptr) { if (r > 0) safe->chooseCfgMenu (r - 1); else { safe->cfgMenuOf = -1; safe->repaint(); } } });
+                     [safe, laneMenu, lane=cfg.lane, side=cfgSide] (int r) { if (safe != nullptr) { if (r > 0 && (!laneMenu || (safe->studioOn() && safe->cfgSide==side && safe->cfg.lane==lane && safe->cfg.kind==0))) safe->chooseCfgMenu (r - 1); else { safe->cfgMenuOf = -1; safe->repaint(); } } });
 }
 void Screen::chooseCfgMenu (int choice)
 {
     if (cfgMenuOf >= 0 && cfgMenuOf < (int) cfgParams.size())
     {
         const auto& sp = cfgParams[(size_t) cfgMenuOf];
+        if (studioOn() && cfg.kind==0 && sp.id=="model" && juce::isPositiveAndBelow(cfg.lane,kLanes))
+        {
+            if (choice == sp.choices.size())
+            {
+                cfgMenuOf=-1;
+                rhOpen[cfg.lane]=true;
+                hits.clear(); kbStale=true; repaint();
+                return;
+            }
+            eng.rh[cfg.lane].source=-1;
+        }
+        if (!juce::isPositiveAndBelow(choice,sp.choices.size())) { cfgMenuOf=-1; repaint(); return; }
         cfgName = sp.id;
         ses.setupByHand (cfg, sp.id, sp.choices.size() > 1 ? (float) choice / (float) (sp.choices.size() - 1) : 0.0f);
         cfgStale = true; ses.touch();
@@ -8594,6 +8612,8 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
                 const int nc = sp.choices.size();
                 const float v = sp.kind == Kind::List && nc > 1 ? drag.v0 + std::round (dy / (nc > 24 ? 4.0f : 14.0f)) / (float) (nc - 1)
                                                                : drag.v0 + dy / (e.mods.isShiftDown() ? 800.0f : 160.0f);
+                if(studioOn() && cfg.kind==0 && sp.id=="model" && juce::isPositiveAndBelow(cfg.lane,kLanes)
+                   && eng.rh[cfg.lane].source.load()>=0) break;
                 ses.setupByHand (cfg, sp.id, v);
                 cfgStale = true;
                 ses.touch();

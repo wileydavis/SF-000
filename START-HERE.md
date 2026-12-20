@@ -14,7 +14,7 @@ The old private Grid session and clips stay in the SF-000 Grid support folder. R
 
 ## First sound
 
-1. Play a short, repeating sound on lane 3. Select a different, unused destination such as lane 4. In Design (F2), choose **RH** in that lane's header. Opening the editor leaves the sound alone.
+1. Play a short, repeating sound on lane 3. Select a different, unused destination such as lane 4. In Design (F2), choose **Setup → Model → Rabbit Hole** or **RH** in that lane’s header. Selecting an ordinary model restores the underlying instrument. Opening the editor leaves the sound alone.
 2. Select **03** under Source. This replaces lane 4's audible instrument, keeping its original voice available with Bypass. Lower lane 3's mixer fader to hear just the derived layer. Leave lane 3's sequencer running.
 3. In **Passage**, move horizontally from the original through Cloud at the centre to a rhythmic Return on the right. Vertical movement changes spectral emphasis and the relative timing of the four bands. Gravity controls Return depth. The clock follows SF's internal beat position over four bars. The centre cloud builds over a 4096-sample analysis window.
 4. **Model Morph** blends four profiles. Start at the upper left for Atmosphere. Move toward the other corners, then try the right half of Passage to hear rhythm changes. The two pads remember independent positions. In the centre cloud, profiles with similar sustain will sound similar.
