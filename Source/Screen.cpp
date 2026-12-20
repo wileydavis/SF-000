@@ -1,3 +1,4 @@
+#include "RabbitWorker.h"
 #include "Screen.h"
 #include "Watch.h"
 #include "Groove.h"

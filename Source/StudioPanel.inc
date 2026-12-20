@@ -10,13 +10,18 @@ private:
         sStackKey,sStopPick,sStackMove,sStackDelete,sTarget,sCue,sStackAppend,sDrill,sLock,sStep,sEdit,sExit,
         sVisible,sBoth,sTools,sBackGrid,sDone,sTab,sDrawerPage,sSearch,sClearQuery,sFilter,sFav,
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
-        sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhPad };
-    int rhMode[kLanes]{},rhDrag=-1;
+        sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad };
+    int rhCorner=0;bool rhBusy=false;juce::String rhStatus;int rhMode[kLanes]{},rhDrag=-1;
+    int rhTiming=0;bool rhStore=false,rhPanelOff[kLanes]{};
+    Snapshot::RabbitState rhPins[kLanes][4];
+    std::vector<std::string> rhPast[kLanes];
     bool rhOpen[kLanes]{};
     R rhArea;
     std::unique_ptr<juce::FileChooser> rhPicker;
     void rabbitPanel(G&,R,int);
     void rabbitMove(juce::Point<float>);
+    void rabbitTask(int,int);
+    void rabbitWork(int,int,juce::Array<juce::File>);
     enum Desk { dClosed, dBrowser, dRack, dSong, dSpace, dTools };
     Desk desk=dClosed, afterAdd=dClosed, afterEdit=dClosed;
     bool gridVisited=false, searchFocus=false, followPart=false;

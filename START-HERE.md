@@ -1,37 +1,36 @@
-# SF-000 Grid R4 · Rabbit Hole
+# SF-000 Grid R5 · Rabbit Hole
 
-Grid R4 is a rehearsal build on the grid branch. It adds a native stereo lane source based on Rabbit Hole 0.5's live Cloud and Passage. All audio stays inside SF-000. No loopback devices, standalone process or MIDI clock configuration are needed.
+Grid R5 is a rehearsal build on the grid branch. It adds a native stereo lane source based on Rabbit Hole 0.5's live Cloud and Passage. All audio stays inside SF-000. No loopback devices, standalone process or MIDI clock configuration are needed.
 
 ## Install and update on Mac
 
 Quit SF-000 and Grid. Use Xcode command line tools, CMake 3.22+ and a writable checkout of the grid branch. Run `bash "Build Grid.command"` in that checkout. The first build downloads JUCE 8.0.4. Finder selects the app after offline checks. For updates in the same clean checkout, run `git pull --ff-only` and rebuild.
 
-**R4 opens the main SF-000 library and saves directly into it.** It follows the active SF-000 library setting including external locations. The session, snapshots, samples and clips are shared. Grid keeps device, controller and recording preferences separate. Keep only one instrument open. Close the application before switching versions. Finish pending library moves in main first.
+**R5 opens the main SF-000 library and saves directly into it.** It follows the active SF-000 library setting including external locations. The session, snapshots, samples and clips are shared. Grid keeps device, controller and recording preferences separate. Keep only one instrument open. Close the application before switching versions. Finish pending library moves in main first.
 
 Before its first normal launch in each library, Grid verifies a one-time copy of session.json named session-before-grid-r4.json in that directory. This is a session backup only. Keep your usual media backups. If the shared file or drive is missing, launch stops. To restore, close both applications, preserve the current session file and copy the backup to session.json. This rolls back subsequent session edits.
 
-The old private Grid session and clips stay in the SF-000 Grid support folder. R4 does not merge them. Keep R3 available for accessing any work saved only there. Do not run the old copy script. Build 178 cannot play a Rabbit Hole voice and can replace the working state if you open and save there. Capture a Grid snapshot before switching back.
+The old private Grid session and clips stay in the SF-000 Grid support folder. Grid does not merge them. Keep R3 available for accessing any work saved only there. Do not run the old copy script. Build 178 cannot play a Rabbit Hole voice and can replace the working state if you open and save there. Capture a Grid snapshot before switching back.
 
 ## First sound
 
 1. Play a short, repeating sound on lane 3. Select a different, unused destination such as lane 4. In Design (F2), choose **Setup → Model → Rabbit Hole** or **RH** in that lane’s header. Selecting an ordinary model restores the underlying instrument. Opening the editor leaves the sound alone.
 2. Select **03** under Source. This replaces lane 4's audible instrument, keeping its original voice available with Bypass. Lower lane 3's mixer fader to hear just the derived layer. Leave lane 3's sequencer running.
-3. In **Passage**, move horizontally from the original through Cloud at the centre to a rhythmic Return on the right. Vertical movement changes spectral emphasis and the relative timing of the four bands. Gravity controls Return depth. The clock follows SF's internal beat position over four bars. The centre cloud builds over a 4096-sample analysis window.
-4. **Model Morph** blends four profiles. Start at the upper left for Atmosphere. Move toward the other corners, then try the right half of Passage to hear rhythm changes. The two pads remember independent positions. In the centre cloud, profiles with similar sustain will sound similar.
-5. Turn on **Seq Gate** to articulate the wet layer with its own sequencer. Add steps on the destination. With the gate off, no steps are required. EQ, inserts, mix, sends and master remain available. Press Config to return to ordinary editing.
-6. Capture a snapshot. Source, gate, both pad positions, gravity and level follow destination lane selection in snapshot recall and arrangements. Include the source lane too if you want to recall the sound feeding it. Holding **NEW** in the top bar resets the track and clears RH assignments.
+3. Choose **Broken** if an old snapshot shows R4. Select the destination in Perform or Design. The square Evolution pad moves from input through eight generations horizontally. Move vertically through Air, Bloom, Drift, Roll and Lock. Start at **03 / Bloom**. Mix blends this with the input. The ring shows the last four bars of output peaks and the moving dot follows Motion.
+4. Move **Continuity** independently of the pad. Start at Origin to hear the pad mix, move to 50 for Cloud and reach 100 for Return. Choose a rhythm and set Gravity for Return depth. Auto 16 performs one sweep. Origin (button) resets both Evolution and Continuity.
+5. After four bars press **Freeze** to generate a playable map from the input. Use **Sustain** on Air and Bloom at low Continuity to blend grains into sustained voices. **Branch** generates a new map from four bars of processed sound. Wait four bars after changing a sound if you want only the new sound. Back revisits the previous bank. Live releases the freeze. Import uses audio from a file. Keep a source lane selected for playback.
+6. Turn on Seq Gate if you want the destination pattern to articulate the layer. In Perform use LANE to access normal controls and RH to return. In Design close the RH editor to reach Motion. Pick RH EVOLUTION and RH VARIANT for the pad, RH CONTINUITY for the passage and RH SUSTAIN for frozen Air/Bloom. Other targets are model X/Y, gravity, level and mix. R4 is a compatibility mode for old patches. Use a new rhythm to enable R5 processing and Motion.
 
-Multiple destination lanes may share an input. The tap follows the source inserts and EQ, before its fader, mute and solo. A lane feeding another cannot become an RH destination. Bypass its dependents first. Turning on Bypass restores the destination's previous instrument, which may already be playing. Start with low levels.
+## Reference models and snapshots
 
-## Reference models
+Choose a corner A–D. **Train** accepts one or more reference audio files, with Auto BPM, SF BPM or Free timing. Load accepts a standalone v0.5 reference JSON. Export saves a model. Model Morph blends the four corners for live Cloud memory and the Model rhythm. Freeze and Branch generate voices using the selected letter. Apply regenerates the frozen bank with that letter. Keep and Pass provide preference feedback. A profile change does not regenerate previously rendered voices automatically.
 
-The four built-in rhythm patterns are starting points. The Atmosphere corner uses full spectral memory. To replace a corner, select A (upper left), B (upper right), C (lower left) or D (lower right) and choose a Rabbit Hole 0.5 reference export such as preferences.json. Use Export Model after training on reference audio. Grid reads sustain measurements and the optional 4 × 64 rhythm grid. Beatless profiles get a fallback pulse. Vote-only exports have no reference and are rejected.
+Snapshots save routing, gate, both pads, rhythm, continuous controls, shared models and the frozen bank reference. Include the source lane to recall its live sound. All RH lanes share the four model slots, so recalling them affects other lanes as well. Back history and Store 01–04 are temporary. The Auto 16 transport position is not saved. Keep the library's rh-banks directory with session.json. Each generated bank at 132 BPM uses about 80 MB on disk and stays in RAM once opened until quit. First recall and saving can pause the display. Rehearse with banks loaded before a show.
 
-Corner contents are shared across RH lanes and saved in the working session. Snapshots store coordinates, so changing a corner changes the result of older snapshots. Keep the original exports. There is no in-Grid training, model revision pinning, generation history, full standalone edit-map search, freeze, gesture recording or ZONA binding in this build. Switching sources or bypass can interrupt sound. Test on your system before performing.
+## Checks and rollback
 
-## Checks
+Based on grid af6d54d. Run the build script for --gridcheck and compile tests/rabbit-dsp.cpp with C++17. On Mac check training, freeze, audio device changes, Motion, Grid hardware and CPU at your show buffer size. ZONA hardware binding is pending. To return to R4, quit both apps and build a separate checkout with git worktree add --detach ../Grid-R4-rollback af6d54d. Back up the current shared session before opening an older build. R4 cannot read R5 frozen states. Use a pre-update session backup to restore the old working set.
 
-The Mac build command runs --gridcheck. For an independent DSP check run `c++ -std=c++17 -O3 tests/rabbit-dsp.cpp -o /tmp/rh-test && /tmp/rh-test`. For hardware rehearsal verify transport restart, muted source, mixed dry and wet lanes, profile changes, session reopen, and audio load with multiple active lanes.
 ## Kick Forge Attack
 
 In **Design**, select a lane using **Kick Forge**. Open **3 Shape → AMP**. Turn **Attack** or drag the white dot at the top of the yellow rise horizontally. Hold Shift for fine movement. The lower white point controls Decay or Gate. Expand the lane for a larger graph.

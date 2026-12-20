@@ -2757,6 +2757,7 @@ Engine::SetupPage Engine::setupPage (Target t, int motionAs) const
             for (int i = 0; i < p->numModuleParams(); ++i)
             {
                 const juce::String id (specs[(size_t) i].id);
+                if(id.startsWith("rh_"))continue;
                 if (specs[(size_t) i].hidden || std::any_of (std::begin (away), std::end (away), [&] (const char* a) { return id == a; })) continue;
                 const bool engines = id.startsWith ("sp_") || id.startsWith ("sy_") || id.startsWith ("fg_");
                 if (engines && ! id.startsWith (eng)) continue;
@@ -3209,7 +3210,7 @@ std::vector<int> Engine::motionOrder (Target t, SFProcessor& p, const std::vecto
         }
     // (then the rest of what is shown; and what this MOTION moves now, shown or not, so that the list says what it is)
     for (size_t c = 0; c < targets.size(); ++c)
-        if ((int) c + 1 == keep || std::find (seen.begin(), seen.end(), targets[c]) != seen.end()) add ((int) c + 1, juce::String (specs[(size_t) targets[c]].name));
+        if ((t.kind==0 && specs[(size_t)targets[c]].id.rfind("rh_",0)==0) || (int) c + 1 == keep || std::find (seen.begin(), seen.end(), targets[c]) != seen.end()) add ((int) c + 1, juce::String (specs[(size_t) targets[c]].name));
     return order;
 }
 
@@ -3295,7 +3296,7 @@ const std::vector<LaneList>* laneListsOf (const juce::String& module)
     static const std::vector<std::pair<juce::int64, std::vector<std::string>>> growth {
         { 1795455480, { "plays" } },
         { 1795634280, { "sy_span", "sy_scan_sync", "sy_frames" } },
-        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack" } } };  // exclude Grid Attack from all pre-123 lists
+        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix" } } };  // exclude Grid Attack from all pre-123 lists
     std::vector<LaneList> lists;
     for (size_t upTo = 0; upTo <= growth.size(); ++upTo)      // (upTo: how many of the additions it had)
     {
@@ -3991,7 +3992,7 @@ void Engine::prepare (double rate, int block)
     for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry, &postBuf }) b->setSize (2, maxBlock, false, true, false);
     for (auto& b : heldBuf) b.setSize (2, maxBlock, false, true, false);
     rhTap.setSize(2*kLanes,maxBlock);
-    for(int i=0;i<kLanes;i++)rhVoice[i].last=-1;
+    for(int i=0;i<kLanes;i++){rhVoice[i].last=-1;rhVoice[i].stream.prepare(rate);}
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
     cueBuf.clear(); cueNow = nullptr; cueGain = 0.0f; cuePos = 0.0; splitGain = 0.0f;
@@ -4916,9 +4917,13 @@ void Engine::render (juce::AudioBuffer<float>& out)
         if(pan||starting||again||from<0)rhv.last=-1;
         if(from>=0){
             if(from>=kLanes || routes[from]>=0 || pan){ b2.clear();rhv.last=-1; }
-            else rhv.process(*rhPlan,rhProfile,rh[l],l,from,
+            else {
+                float offsets[10]{};
+                if(voice)for(int j=0;j<10;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-10+j);
+                rhv.play(*rhPlan,rhProfile,rh[l],l,from,
                 rhTap.getReadPointer(2*from),rhTap.getReadPointer(2*from+1),
-                b2.getWritePointer(0),b2.getWritePointer(1),n,sr,ppq,run?beats:0.);
+                b2.getWritePointer(0),b2.getWritePointer(1),n,sr,ppq,run?beats:0.,blockBpm,offsets);
+            }
         }
         if (const int src = laneInSrc[(size_t) l].load (std::memory_order_relaxed); src > 0 || from>=0)
         {

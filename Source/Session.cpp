@@ -1823,7 +1823,13 @@ Snapshot Session::capture() const
         auto& row=s.rabbitLanes[l];
         row.from=engine.rh[l].source.load();
         row.gate=engine.rh[l].gate.load();
-        for(int j=0;j<6;j++)row.xy[j]=engine.rh[l].val[j].load();
+        row.pattern=engine.rh[l].pattern.load();row.asset=engine.rh[l].asset;
+        if(row.from>=0){
+            juce::Array<var> models;
+            for(auto& model:engine.rhModels)models.add(model);
+            row.models=var(models);
+        }
+        for(int j=0;j<10;j++)row.xy[j]=engine.rh[l].val[j].load();
     }
     s.id = takeIdNext > 0 ? takeIdNext : juce::Time::currentTimeMillis();
     while (findSnap (s.id) != nullptr) ++s.id;
@@ -3121,7 +3127,14 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
         const auto& row=s.rabbitLanes[l];
         auto& ctl=engine.rh[l];
         const int src=row.from;
-        for(int j=0;j<6;j++)ctl.val[j]=row.xy[j];
+        ctl.pattern=row.pattern;ctl.tour=false;
+        if(!engine.openRh(l,row.asset)){ctl.source=-1;continue;}
+        if(src>=0 && row.models.size()==4)for(int p=0;p<4;p++){
+            if(row.models[p].isObject())engine.loadRhProfile(p,row.models[p]);
+            else {engine.rhModels[p]=var();engine.rhProfile[p].preset(p);
+                static const char* names[]={"Atmosphere","Scatter","Orbit","Drive"};engine.rhNames[p]=names[p];}
+        }
+        for(int j=0;j<10;j++)ctl.val[j]=row.xy[j];
         ctl.gate=row.gate;
         ctl.source=src>=0 && src<kLanes && src!=l && s.rabbitLanes[src].from<0?src:-1;
     }
@@ -4003,6 +4016,7 @@ static var snapToVar (const Snapshot& s, const Engine& e)
         const auto& state=s.rabbitLanes[l];if(state.from<0)continue;
         juce::Array<var> row;row.add(l);row.add(state.from);row.add(state.gate);
         for(float v:state.xy)row.add(double(v));
+        row.add(state.pattern);row.add(juce::String(state.asset));row.add(state.models);
         wet.add(var(row));
     }
     if(!wet.isEmpty())o->setProperty("gridRh1",var(wet));
@@ -6383,11 +6397,15 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
     s.kept = v;
     auto wet=v.getProperty("gridRh1",var());
     for(int i=0;i<std::min(kLanes,wet.size());i++){
-        auto row=wet[i];if(row.size()!=9)continue;
+        auto row=wet[i];if(row.size()!=9 && row.size()!=16)continue;
         int l=int(row[0]),src=int(row[1]);
         if(l<0||l>=kLanes||src<0||src>=kLanes||src==l)continue;
         auto& state=s.rabbitLanes[l];state.from=src;state.gate=bool(row[2]);
-        for(int j=0;j<6;j++){
+        state.pattern=5;
+        if(row.size()==16){
+            state.pattern=juce::jlimit(0,5,int(row[13]));state.asset=row[14].toString().toStdString();state.models=row[15];
+        }
+        for(int j=0;j<(row.size()==9?6:10);j++){
             float x=float(row[j+3]);if(std::isfinite(x))state.xy[j]=juce::jlimit(0.f,1.f,x);
         }
     }
@@ -6601,6 +6619,41 @@ bool Session::writeApart (const var& root, const std::vector<Snapshot>& lib, con
 
 // Everything the session file holds, as it stands now (the file is this, written out; a print's
 // own rig is made from it).
+// Immutable, session-local four-bar renders. Playback retains the backing
+// storage for the engine lifetime, including across asynchronous recalls.
+bool Engine::openRh(int l,const std::string& id){
+    auto& c=rh[l];
+    if(id.empty()){c.frozen=nullptr;c.asset.clear();return true;}
+    if(id.size()!=32 || id.find_first_not_of("0123456789abcdef")!=std::string::npos)return false;
+    if(!rhBanks.count(id)){
+        auto f=Session::libraryDir().getChildFile("rh-banks").getChildFile(juce::String(id)+".rhb");
+        juce::FileInputStream in(f);
+        if(!in.openedOk() || in.readInt()!=0x52483531)return false;
+        int n=in.readInt();
+        auto b=std::make_shared<rabbit::Bank>();
+        if(n<480 || n>768000 || f.getSize()!=juce::int64(8+sizeof(b->cov)+228*n))return false;
+        b->pcm.resize(114*n);
+        if(in.read(b->cov,sizeof(b->cov))!=sizeof(b->cov) || in.read(b->pcm.data(),228*n)!=228*n)return false;
+        for(float f0:b->cov)if(!std::isfinite(f0) || std::abs(f0)>1.e18f)return false;
+        rhBanks[id]=b;
+    }
+    c.asset=id;c.frozen=rhBanks[id].get();return true;
+}
+bool Engine::saveRh(int l,std::shared_ptr<rabbit::Bank> b){
+    auto id=juce::Uuid().toString();
+    auto dir=Session::libraryDir().getChildFile("rh-banks");
+    if(!dir.createDirectory())return false;
+    auto file=dir.getChildFile(id+".rhb");
+    juce::TemporaryFile tmp(file);
+    {
+        juce::FileOutputStream out(tmp.getFile());
+        if(!out.openedOk()||!out.writeInt(0x52483531)||!out.writeInt(b->frames())||
+           !out.write(b->cov,sizeof(b->cov))||!out.write(b->pcm.data(),2*b->pcm.size()))return false;
+        out.flush();if(out.getStatus().failed())return false;
+    }
+    if(!tmp.overwriteTargetFileWithTemporary())return false;
+    rhBanks[id.toStdString()]=b;return openRh(l,id.toStdString());
+}
 // Read only bounded numeric features from a v0.5 reference export.
 bool Engine::loadRhProfile(int p,const juce::var& model)
 {
@@ -6615,7 +6668,8 @@ bool Engine::loadRhProfile(int p,const juce::var& model)
     };
     float amount=0;
     if(env.size()==4 && env[3].size()==5 && knobs.size()>=3){
-        if(!valid(env[3][0])||!valid(env[3][2])||!valid(knobs[2]))return false;
+        auto envelope=[](const juce::var& x){return (x.isInt()||x.isDouble()||x.isInt64()) && double(x)>=0 && double(x)<100;};
+        if(!envelope(env[3][0])||!envelope(env[3][2])||!valid(knobs[2]))return false;
         float x=juce::jlimit(0.f,1.f,(.326f-float(env[3][0])*.58f-float(env[3][2])*.42f)/.273f);
         amount=x*x*(3-2*x)*float(knobs[2]);
     }else if(grid.size()!=256)return false;
@@ -6625,6 +6679,7 @@ bool Engine::loadRhProfile(int p,const juce::var& model)
     pr.preset(0);
     pr.memory=amount;
     for(int i=0;i<grid.size();i++)pr.steps[i]=float(grid[i]);
+    rhModels[p]=model;
     rhNames[p]=model.getProperty("title","Learned").toString().substring(0,22);
     return true;
 }
@@ -6638,7 +6693,7 @@ var Session::stateVar (bool withChips)
     for(int p=0;p<4;p++){
         juce::Array<var> row;row.add(engine.rhNames[p]);row.add(double(engine.rhProfile[p].memory.load()));
         for(auto& v:engine.rhProfile[p].steps)row.add(double(v.load()));
-        profiles.add(var(row));
+        row.add(engine.rhModels[p]);profiles.add(var(row));
     }
     root->setProperty("gridRhProfiles1",var(profiles));
     {
@@ -7032,7 +7087,8 @@ void Session::takeState (const var& root)
     auto profiles=root.getProperty("gridRhProfiles1",var());
     auto norm=[](const var& v){float f=float(v);return std::isfinite(f)?juce::jlimit(0.f,1.f,f):0.f;};
     if(profiles.size()==4)for(int p=0;p<4;p++){
-        auto row=profiles[p];if(row.size()!=258)continue;
+        auto row=profiles[p];if(row.size()!=258&&row.size()!=259)continue;
+        if(row.size()==259)engine.rhModels[p]=row[258];
         engine.rhNames[p]=row[0].toString().substring(0,22);
         engine.rhProfile[p].memory=norm(row[1]);
         for(int j=0;j<256;j++)engine.rhProfile[p].steps[j]=norm(row[j+2]);

@@ -108,9 +108,10 @@ void Screen::setStudio(bool on,String workspace)
             if(workspace=="library"&&!ses.library.empty())grChip=ses.library.back().id;
             if(workspace=="seq"){ses.seqSet(0,true);ses.seqSet(1,true);}
             if(workspace=="output"){gridMaster(true);studioMode=sDesign;}
-            if(workspace=="motion" || workspace=="shape" || workspace=="attack" || workspace=="source"){
+            if(workspace=="rabbit" || workspace=="motion" || workspace=="shape" || workspace=="attack" || workspace=="source"){
                 studioMode=sDesign;
                 wideSide=0;spread=1.f;syncBanks();sideTo(0);
+                if(workspace=="rabbit"){int dest=ses.banks[0].target;if(dest>=0 && dest<kLanes)rhOpen[dest]=true;}
                 cfgView=workspace=="motion"?3:workspace=="source"?1:2;
                 if(workspace=="attack") ses.setupByHand(cfg,"fg_attack",eng.plainPlace(cfg,"fg_attack",65.f));
                 cfgSeek=-1;
@@ -168,6 +169,12 @@ void Screen::gridTickUI()
     }
     if(++gridTick%2==0){
         dirty(R(665,8,965,68));
+        if(desk==dClosed && (studioMode==sPerform||studioMode==sDesign))
+            for(int i=0;i<2;i++){
+                int l=ses.banks[i].target;
+                if(l>=0&&l<kLanes && (studioMode==sPerform?eng.rh[l].source.load()>=0&&!rhPanelOff[l]:rhOpen[l]))
+                    dirty(studioSidebar[i]);
+            }
         if(desk==dSong && ses.arrPlaying()){
             dirty(R(410,174,1360,186));
             if(gridTick%6==0)dirty(R(410,364,1360,990));
@@ -188,7 +195,7 @@ void Screen::gridBar(G& g)
     if(off(g,top))return;
     gridPad(g,top,base);
     gridText(g,R(21,12,79,40),"SF-000",22,paper,-1);
-    gridText(g,R(21,46,79,22),"GRID R4",15,fire,-1);
+    gridText(g,R(21,46,79,22),"GRID R5",15,fire,-1);
     if(ses.learning<0&&ses.arrEdit<0&&desk==dClosed)
         gridKey(g,R(100,19,64,46),"NEW",aNewTrack,0,false,dim,hAct);
     float x=173;
@@ -376,11 +383,13 @@ void Screen::gridPerform(G& g,R r,int sd)
     auto& bk=ses.banks[(size_t)sd];
     int l=bk.target;
     if(l==kLanes){gridOutput(g,r);return;}
+    if(eng.rh[l].source.load()>=0&&!rhPanelOff[l]){rabbitPanel(g,r,l);return;}
     auto c=hue(sd);
     gridPad(g,r,gs::base);
     r.reduce(12,12);
     auto h=r.removeFromTop(34);
     gridText(g,h,"BANK   /   "+String(sd?"RIGHT":"LEFT"),18,c,-1);
+    if(eng.rh[l].source.load()>=0)gridKey(g,h.removeFromRight(60),"RH",sRhTask,l*32+14,false,ice);
     gridKey(g,h.removeFromRight(76),"EDIT",sDrill,sd,false,c);
     gridText(g,r.removeFromTop(71),gs::title(l),41,paper,-1);
     auto levels=r.removeFromTop(22);
@@ -941,6 +950,9 @@ void Screen::gridAction(int a,int b)
         auto sc=Session::scopeOf(grKeys&Session::kAllLanes);sc.notes=(grKeys&Session::kNotesKey)!=0;return sc;
     };
     switch(a){
+        case sRhTask:rabbitTask(b/32,b%32);break;
+        case sRhPattern:eng.rh[b/6].pattern=b%6;ses.touch();break;
+        case sRhCorner:rhCorner=b;break;
         case sRhEdit:rhOpen[b]=!rhOpen[b];break;
         case sRhTab:rhMode[b/2]=b%2;break;
         case sRhGate:eng.rh[b].gate=!eng.rh[b].gate.load();ses.touch();break;
@@ -955,13 +967,16 @@ void Screen::gridAction(int a,int b)
             eng.rh[l].source=src;ses.touch();break;
         }
         case sRhLoad:{
+            int lane=b/4;b%=4;
             rhPicker=std::make_unique<juce::FileChooser>("Load Rabbit Hole v0.5 reference profile",juce::File(),"*.json");
             juce::Component::SafePointer<Screen> safe(this);
             rhPicker->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
-                [safe,b](const juce::FileChooser& picker){
+                [safe,b,lane](const juce::FileChooser& picker){
                     auto file=picker.getResult();
                     if(!safe||!file.existsAsFile())return;
                     if(file.getSize()<=2000000 && safe->eng.loadRhProfile(b,juce::JSON::parse(file))){
+                        auto& ctl=safe->eng.rh[lane];
+                        ctl.val[2]=float(b&1);ctl.val[3]=float(b<2);ctl.pattern=4;
                         safe->ses.touch();safe->gridNotice("REFERENCE LOADED FOR ALL RH LANES");
                     }else safe->gridNotice("USE A RABBIT HOLE REFERENCE MODEL EXPORT");
                     safe->repaint();
@@ -1171,7 +1186,7 @@ int Screen::gridCheck()
     keypress(sRhSource,l*kLanes+r);
     check(eng.rh[l].source.load()==r,"Higher lane feeds an earlier wet lane");
     keypress(sRhTab,l*2+1);
-    click(hStudio,sRhPad,l*6+2,40);
+    click(hStudio,sRhPad,l*16+2,40);
     keypress(sRhGate,l);
     auto savedRh=ses.capture();
     check(savedRh.rabbitLanes[l].gate && savedRh.rabbitLanes[l].xy[3]>.5f,"RH square drag and gate captured");
@@ -1389,11 +1404,38 @@ int Screen::gridCheck()
         check(eng.loadRhProfile(0,model) && eng.rhProfile[0].memory.load()>.95f,"RH reads exported sustain");
         check(!eng.loadRhProfile(0,juce::var()),"RH rejects missing profile");
         eng.rh[l].source=r;eng.rh[l].val[0]=.63f;eng.rh[l].gate=true;
+        ses.selectTarget(0,l);keypress(sPerform);keypress(sRhTab,l*2+1);draw();
+        check(!find(hStudio,sRhPad,l*16+2).isEmpty(),"Perform exposes Model Morph");
+        keypress(sRhTab,l*2);draw();
+        auto square=find(hStudio,sRhPad,l*16+6);
+        check(!square.isEmpty() && std::abs(square.getWidth()-square.getHeight())<2 &&
+              !find(hStudio,sRhTask,l*32+4).isEmpty(),"Perform exposes square RH pad and Freeze");
+        bool motion=false;
+        for(auto& sp:eng.setupParams({0,l,0}))if(sp.id=="m1_target"){
+            motion=sp.choices.contains("RH EVOLUTION") && sp.choices.contains("RH VARIANT") &&
+                   sp.choices.contains("RH SUSTAIN") && sp.choices.contains("RH CONTINUITY");
+        }
+        check(motion,"RH axes, sustain and continuity available as Motion targets");
+        auto previous=Session::stateFileForTests;
+        auto dir=juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(juce::Uuid().toString());
+        Session::stateFileForTests=dir.getChildFile("session.json");
+        auto bank=std::make_shared<rabbit::Bank>();bank->pcm.resize(114000);bank->pcm[33]=4321;
+        check(eng.saveRh(l,bank),"Save frozen RH bank");
+        eng.rh[l].val[6]=.71f;eng.rh[l].val[7]=.22f;eng.rh[l].val[8]=.32f;eng.rh[l].val[9]=.48f;
+        eng.rh[l].pattern=3;
         auto saved=juce::JSON::parse(juce::JSON::toString(ses.stateVar()));
+        eng.openRh(l,"");eng.rhBanks.clear();eng.rh[l].pattern=0;
+        for(int j=6;j<10;j++)eng.rh[l].val[j]=0;
         eng.rh[l].source=-1;eng.rh[l].val[0]=0;eng.rh[l].gate=false;
         ses.takeState(saved);
         check(eng.rh[l].source.load()==r && eng.rh[l].gate.load() && std::abs(eng.rh[l].val[0].load()-.63f)<.001f,
               "RH routing, gate and pad survive JSON round trip");
+        auto* restored=eng.rh[l].frozen.load();
+        check(restored&&restored->frames()==1000&&restored->pcm[33]==4321&&eng.rh[l].pattern.load()==3&&
+              std::abs(eng.rh[l].val[6].load()-.71f)<.001f&&std::abs(eng.rh[l].val[7].load()-.22f)<.001f&&
+              std::abs(eng.rh[l].val[8].load()-.32f)<.001f&&std::abs(eng.rh[l].val[9].load()-.48f)<.001f,
+              "RH frozen audio, rhythm, axes, sustain and mix survive disk recall");
+        Session::stateFileForTests=previous;dir.deleteRecursively();
         ses.newTrack();
         check(eng.rh[l].source.load()==-1,"NEW clears RH");
     }
@@ -1408,11 +1450,22 @@ int Screen::gridCheck()
         audio->solo=l;
         juce::AudioBuffer<float> out(2,256);
         bool finite=true;
+        auto chooseRh=[&](String id,String value){
+            for(auto& sp:audio->setupParams({0,l,0}))if(sp.id==id && sp.choices.contains(value))
+                audio->setSetup({0,l,0},id,float(sp.choices.indexOf(value))/(sp.choices.size()-1));
+        };
+        chooseRh("m1_src","SINE");chooseRh("m1_rate","1/4");chooseRh("m1_target","RH EVOLUTION");
+        audio->setSetup({0,l,0},"m1_depth",1.f);
+        audio->setRunning(true);
+        float low=1,high=0;
         for(int i=0;i<135;i++){
             for(int j=0;j<256;j++)signal[j]=.15f*std::sin((i*256+j)*.03f);
             audio->render(out);
+            float x=audio->rh[l].shown[6].load();
+            low=std::min(low,x);high=std::max(high,x);
             for(int j=0;j<256;j++)finite &= std::isfinite(out.getSample(0,j));
         }
+        check(high-low>.1f,"Motion drives audible RH evolution during playback");
         check(finite && audio->laneSq[l]>.001 && audio->laneSq[r]==0,"RH audible with silent source fader and destination soloed");
     }
     std::printf("GRID CHECK   %d passed, %d failed\n",passed,failures);

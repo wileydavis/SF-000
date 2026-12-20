@@ -89,6 +89,11 @@ class Engine : public juce::AudioIODeviceCallback, private juce::AudioPlayHead
 {
 public:
     rabbit::Control rh[kLanes];
+    juce::var rhModels[4];
+    std::map<std::string,std::shared_ptr<rabbit::Bank>> rhBanks;
+    rabbit::History& rhHistory(int l){return rhVoice[l].stream.tape;}
+    bool openRh(int l,const std::string& id);
+    bool saveRh(int l,std::shared_ptr<rabbit::Bank> bank);
     rabbit::Profile rhProfile[4];
     juce::String rhNames[4] {"Atmosphere","Scatter","Orbit","Drive"};
     bool loadRhProfile(int, const juce::var&);

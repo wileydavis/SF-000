@@ -14,7 +14,10 @@ struct Snapshot
 {
     struct RabbitState {
         int from=-1;
-        std::array<float,6> xy{{.5f,.5f,0,1,1,.65f}};
+        std::array<float,10> xy{{0,.5f,0,1,1,1,.375f,.25f,1,1}};
+        int pattern=0;
+        std::string asset;
+        juce::var models;
         bool gate=false;
     };
     std::array<RabbitState,kLanes> rabbitLanes{};

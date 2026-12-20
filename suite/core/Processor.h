@@ -96,6 +96,7 @@ public:
     std::atomic<float> bendSt { 0.0f };     // (SF-000) the pitch wheel's bend for this instrument, in semitones: its Ctx's bend
     sf::Module& mod() { return *module; }
     const std::vector<sf::ParamSpec>& allSpecs() const { return specs; }
+    float routeOffset(int i) const { return i>=0 && i<numModParams?modAmt[(size_t)i]:0.f; }
     int numModuleParams() const { return numModParams; }
     const std::vector<int>& motionTargetParams() const { return motionTargets; }     // (SF-000) the module parameter MOTION's TARGET choice k+1 moves
     // (SF-000) MOTION's RANDOM, DRIFT and STEPS are drawn from this. In a plugin it is made at random
