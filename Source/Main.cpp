@@ -5775,7 +5775,7 @@ static void westCoastTest (int& bad)
             }
             return std::make_pair (ids, targets);
         };
-        const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg" };
+        const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack" };
         auto before119 = new123; for (const char* id : { "sy_span", "sy_scan_sync", "sy_frames" }) before119.push_back (id);
         auto as = [&] (const std::pair<std::vector<std::string>, std::vector<int>>& l, const char* id) -> std::pair<float, float>
         {
@@ -7068,6 +7068,27 @@ static void gridTest (int& bad)
         check (laid && stillCaught && atOnce && follows && rumbleMoves && master && masterMoves && again,
                "the mixers' faders are where they stand: on connecting, the mix and MASTER are laid where the caps are; a move is the level at once, never a pickup, the screen's change included; "
                "fader 2 is RUMBLE; fader 12 is the output's MASTER and moves no lane, DUB or anything else");
+    }
+    {
+        auto queue = [&] (int role, int cc, int v) {
+            auto& seq = pseq[(size_t) role];
+            seq = (seq + 1) & 16383;
+            const auto frame = encode (opInput, role, sesOf[(size_t) role], seq, {role, cc, v});
+            g.fromWire (0, frame.data(), (int) frame.size(), t);
+        };
+        const auto outputs = sent.size();
+        queue (rMixLeft, kMoveCc, 81);
+        queue (rMixLeft, kMoveCc, 69);
+        queue (rMixRight, kMoveCc+3, 86);
+        g.serviceFaders();
+        const bool caught = std::abs(e.mixFader(kick)-69.f/127)<1.e-5f && std::abs(e.outputMaster()-86.f/127)<1.e-5f;
+        check (caught && sent.size()==outputs, "Grid R2: a fader sweep delivers the latest mixer and Master positions before the next MIDI tick without sending feedback");
+        queue (rMixLeft, kMoveCc, 79);
+        queue (rMixLeft, kTurnCc, 0);
+        g.serviceFaders();
+        const bool waited = std::abs(e.mixFader(kick)-69.f/127)<1.e-5f;
+        g.service(t);
+        check (waited && std::abs(e.mixFader(kick)-79.f/127)<1.e-5f, "Grid R2: a mixed queue stays in order for the existing MIDI service");
     }
     // 4. G03: presses select, each in its own bank; RIGHT's last is MASTER; held and turned is SEND B
     {
@@ -20755,6 +20776,7 @@ static int shot (const juce::StringArray& args)
         }
         if (args.contains ("--cfgpage")) sc.testCfgScroll (arg ("--cfgpage", "1").getIntValue() - 1);      // (CONFIG scrolled to that row)
         if (args.contains ("--e16cfg")) ses.cfgE16Page = arg ("--e16cfg", "1").getIntValue() - 1;           // (as while the E16 is on that page of CONFIG: its twelve numbered)
+        if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
         if (const double secs = arg ("--play", "0").getDoubleValue(); secs > 0.0)
         {
             // (--play N: the rig played for N seconds with the screen as it stands, its timer run before and after:
@@ -24285,7 +24307,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("SF-000 Grid  /  PRIVATE SET  (BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -25824,7 +25846,7 @@ static void nameTheWindowManagersProperties()
 class SF000App : public juce::JUCEApplication, private juce::ChangeListener
 {
 public:
-    const juce::String getApplicationName() override    { return "SF-000"; }
+    const juce::String getApplicationName() override    { return "SF-000 Grid"; }
     const juce::String getApplicationVersion() override { return "0.1.0"; }
     // (one instrument at a time. The cue's rig is this program started again by the instrument itself: that one may be.
     // So may a render for SF-000 Analysis (--render): it has no screen and no sound device, and if it counted as the
@@ -25839,6 +25861,8 @@ public:
 
     void initialise (const juce::String& cmd) override
     {
+        // A trial rig never joins the production audio analysis bus.
+        sf::Bus::processLocal = true;
         const auto args = juce::StringArray::fromTokens (cmd, true);
         // (the hundred and second build: SYNTH's frames of a recording are made on a thread of their own while the instrument
         // plays; the cue's rig, the checks and every tool on the command line make them at once, so what they render is whole)
@@ -26541,6 +26565,13 @@ public:
         if (args.contains ("--authoring")) { setApplicationReturnValue (sf0::authoringCli (args)); quit(); return; }      // (docs/authoring/CLI.md)
         if (args.contains ("--bridgetest")) { setApplicationReturnValue (bridgeTest()); quit(); return; }
         if (args.contains ("--bridgeserve")) { setApplicationReturnValue (bridgeServe (args)); quit(); return; }
+        if (args.contains ("--gridcheck"))
+        {
+            sf0::Engine e; e.prepare (48000.0,512);
+            sf0::Session ses(e,false);
+            sf0::Screen sc(ses); sc.setSize((int)sf0::Screen::kW,(int)sf0::Screen::kH);
+            setApplicationReturnValue(sc.gridCheck());quit();return;
+        }
         if (args.contains ("--uitest")) { setApplicationReturnValue (uiTest()); quit(); return; }
         if (args.contains ("--fxfuzz")) { const int at = args.indexOf ("--fxfuzz"); setApplicationReturnValue (fxFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
         if (args.contains ("--rigfuzz")) { const int at = args.indexOf ("--rigfuzz"); setApplicationReturnValue (rigFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
@@ -26659,11 +26690,29 @@ public:
         }
         if (args.contains ("--e16")) { const int i = args.indexOf ("--e16"); setApplicationReturnValue (writeScene (i + 1 < args.size() ? args[i + 1].unquoted() : juce::String ("SF-000.oxie16"))); quit(); return; }
 
-        sf0::Session::settlePlaces();        // where the library is this time (a folder chosen in SETUP is taken up here)
+        // Probe, then release immediately. Never keep a lock that could prevent the
+        // original instrument from starting. No audio or MIDI has been opened yet.
+        {
+            juce::InterProcessLock production ("juceAppLock_SF-000");
+            const bool available = production.enter(0);
+            if (available) production.exit();
+            const auto dir = sf0::Session::homeDir();
+            if (!available || dir.isSymbolicLink() || sf0::Session::usualRecordingsDir().isSymbolicLink()
+                || dir.getChildFile("session.json").isSymbolicLink() || dir.getChildFile("clips").isSymbolicLink()
+                || dir.getChildFile("samples").isSymbolicLink() || dir.getChildFile(".copying").exists())
+            {
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"SF-000 Grid",
+                    available ? "Check the Grid data folder. A copy is unfinished or one of its paths is a symbolic link."
+                              : "Quit SF-000 before testing Grid. The two apps use the same physical controllers and audio interface.",
+                    "Close", nullptr, juce::ModalCallbackFunction::create([](int){ juce::JUCEApplication::getInstance()->quit(); }));
+                return;
+            }
+        }
+        sf0::Session::settlePlaces();
         // (the hundred and seventy-fifth build) one writer to a library: held while the instrument has it open, so a tool's
         // command that would write to it (--authoring import) is turned away, and waited for if one is writing now
         libraryLock = std::make_unique<juce::InterProcessLock> (sf0::Session::libraryLockName (sf0::Session::libraryDir()));
-        libraryLock->enter (4000);
+        if (!libraryLock->enter (4000)) { std::fprintf(stderr,"Grid library busy. Try again after the other writer finishes.\n"); setApplicationReturnValue(1); quit(); return; }
         const double startedAt = juce::Time::getMillisecondCounterHiRes();
         const sf0::watch::Doing opening ("the instrument opening (its session, the window, the stage started)");
         engine = std::make_unique<sf0::Engine>();
@@ -26723,7 +26772,7 @@ public:
         if (cueRigWanted) { cueRig->start(); if (startWatch != nullptr) startWatch->note ("the cue rig started"); }
         // (the hundred and seventy-seventh build) THE BRIDGE (Bridge.h): tools outside the instrument reach it here, from this
         // computer only, each let in by a secret made for it. It costs nothing until one calls. SF000_NO_BRIDGE=1: not started.
-        if (std::getenv ("SF000_NO_BRIDGE") == nullptr)
+        if (juce::SystemStats::getEnvironmentVariable ("SF000_GRID_BRIDGE", "") == "1" && std::getenv ("SF000_NO_BRIDGE") == nullptr)
             bridge = std::make_unique<sf0::Bridge> (*engine, *session, *cueRig, sf0::Session::homeDir().getChildFile ("authoring"));
         // ONLINE: snapshots go to the library on the web as they are taken (if it is lit and set up)
         online = std::make_unique<sf0::Online> (*session);
@@ -26731,6 +26780,7 @@ public:
         online->startSending();
 
         auto* screen = new sf0::Screen (*session);
+        screen->onGridFaders = [this] { if (midi != nullptr) midi->surface().serviceFaders(); };
         screen->recorder = recorder.get();
         screen->onAudioSetup = [this] { audioSetup(); };
         screen->online = online.get();
@@ -26757,7 +26807,7 @@ public:
             if (look.isObject())
             {
                 screen->setLit ((bool) look.getProperty ("lit", true));
-                screen->setDark ((bool) look.getProperty ("dark", false));
+                screen->setDark ((bool) look.getProperty ("dark", true));
                 three = (bool) look.getProperty ("three", true);
                 if (const juce::var v = look.getProperty ("eye", juce::var()); v.isObject())
                 {
@@ -26789,7 +26839,8 @@ public:
                 o->setProperty ("lit", screen->isLit());
                 o->setProperty ("dark", screen->isDark());
                 o->setProperty ("three", screen->threeWanted() || screen->threeNote().isNotEmpty());     // (asked for, even if it could not start this time, or put by for THE BANKS)
-                o->setProperty ("banks", screen->banksView());
+                o->setProperty ("banks", true);
+                o->setProperty ("gridStudio", true);
                 const auto e = screen->eye();
                 auto* v = new juce::DynamicObject();
                 v->setProperty ("view", e.pose.view); v->setProperty ("turn", e.pose.turn); v->setProperty ("tilt", e.pose.tilt); v->setProperty ("away", e.pose.away);
@@ -26809,9 +26860,8 @@ public:
             stageGuard.settled();
             screen->onThreeStarting = [this] { stageGuard.starting(); };
             screen->onThreeSettled = [this] { stageGuard.settled(); if (startWatch != nullptr) startWatch->note ("the 3D stage is up and has drawn"); };
-            // (the hundred and forty-third build) THE BANKS, the main page as the two hands have it (B: the rig as it was, with its
-            // stage if it had one; the stage is not started under them)
-            const bool banks = look.isObject() ? (bool) look.getProperty ("banks", true) : true;
+            // Legacy views are temporary. Recover even if Grid 1 saved Banks on exit.
+            screen->setStudio (true);
             if (three && died)
             {
                 const juce::String why = "the 3D stage did not finish starting last time: it is left off (3 tries it again)";
@@ -26819,7 +26869,6 @@ public:
                 screen->sayOnBar ("3D DID NOT FINISH STARTING LAST TIME: LEFT OFF.  3 TRIES IT AGAIN");
             }
             else if (three) screen->setThree (true);
-            if (banks) screen->setBanksView (true);
         }
         window = std::make_unique<MainWindow> (screen);
         if (startWatch != nullptr) startWatch->note ("the window is open");
@@ -26911,7 +26960,7 @@ private:
         auto* sel = new SetupPanel (devices, *engine, *midi);
         sel->cueSays = [this] { return cueRig != nullptr ? cueRig->says() : juce::String(); };
         sel->onTools = [this] { if (bridge != nullptr) bridge->openInBrowser(); };
-        sel->toolsSays = [this] { return bridge != nullptr ? bridge->says() : juce::String ("THE BRIDGE FOR TOOLS IS OFF (SF000_NO_BRIDGE)"); };
+        sel->toolsSays = [this] { return bridge != nullptr ? bridge->says() : juce::String ("GRID BRIDGE OFF   /   LAUNCH WITH SF000_GRID_BRIDGE=1 TO ENABLE"); };
         sel->onCue = [this] (bool rig) { setCueRig (rig); };
         sel->setCue (cueRigWanted);
         if (auto* screen = window != nullptr ? dynamic_cast<sf0::Screen*> (window->getContentComponent()) : nullptr)

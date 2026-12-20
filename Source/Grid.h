@@ -51,6 +51,9 @@ public:
     bool isGridEndpoint (int endpoint) const;       // a frame of ours has come from it
     // Message thread: what came in, roles kept or lost, holds, the feedback.
     void service (juce::uint32 nowMs);
+    // Message thread only. Drain a short, fader-only batch before the surface reads the caps.
+    // Mixed input stays together for service(), including presses and releases.
+    void serviceFaders();
     // where frames go: to that endpoint's output (Midi pairs them by name)
     std::function<void (int endpoint, const juce::uint8* data, int size)> send;
     Recorder* recorder = nullptr;                   // SET REC's (none: SET REC is refused)
@@ -71,6 +74,7 @@ public:
 
 private:
     struct Event { int endpoint = 0; gridcodec::Frame f; int version = 1; juce::uint32 at = 0; };
+    void applyAbsoluteMoves();
     static constexpr int kQueue = 1024;
     juce::SpinLock qLock;
     std::array<Event, kQueue> q;

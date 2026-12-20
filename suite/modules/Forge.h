@@ -179,7 +179,7 @@ struct Knobs
 {
     float ch = 0.3f, tone = 0.5f, punch = 0.5f, ptime = 0.5f, decay = 0.5f, click = 0.5f, drive = 0.2f;
     float impact = 0.5f, body = 0.5f, ground = 0.5f, pos = 0.1f, glen = 0.5f, low = 0.0f;
-    float hang = 0.0f, curve = 0.5f, hold = 0.0f, hdec = 0.5f, phase = 0.0f;
+    float attack = 0.0f, hang = 0.0f, curve = 0.5f, hold = 0.0f, hdec = 0.5f, phase = 0.0f;
     float ilen = 0.5f, ipitch = 0.0f, icut = 0.5f, iwidth = 0.5f, vary = 0.5f, solo = 0.0f;
     float gdark = 0.5f, gduck = 0.5f, grec = 0.5f, gwidth = 0.0f;
     bool flip = false;
@@ -201,7 +201,7 @@ struct Hit
     // (the ninety-ninth build) the body's shape (HANG, CURVE's power, HOLD, HARM DECAY's times, POLARITY's sign), the
     // impact's (its end and where it starts fading, its read speed, IMPACT WIDTH's times, a hit that is the same every
     // time and its own noise for that), IMPACT ONLY, and a moment of the impact behind it, for the width it is given
-    float fgHang = 0, fgCurve = 1, fgHold = 0, fgHdec = 1, fgSign = 1, fgImpEnd = 0.09f, fgImpFade0 = 0.07f, fgRate = 0.5f, fgIw = 1;
+    float fgAttack = 0, fgHang = 0, fgCurve = 1, fgHold = 0, fgHdec = 1, fgSign = 1, fgImpEnd = 0.09f, fgImpFade0 = 0.07f, fgRate = 0.5f, fgIw = 1;
     bool fgLock = false, fgSolo = false, fgSide = false;
     Noise fgN;
     float fgDly[64] {}; int fgDi = 0;
@@ -301,7 +301,10 @@ inline void start (const Knobs& k, Hit& v, int gen, const SampleData* smp, const
     // (the ninety-ninth build) the body's shape, built with the hit
     v.fgHang = k.hang;
     v.fgCurve = std::pow (2.0f, (k.curve - 0.5f) * 2.0f);
-    v.fgHold = 0.1f * k.hold * k.hold;
+    // Latch the rise per note. The pitch and impact clocks still start on the beat.
+    // fgHold marks the start of decay, including in low preservation and voice retirement.
+    v.fgAttack = k.attack;
+    v.fgHold = 0.1f * k.hold * k.hold + v.fgAttack;
     v.fgHdec = std::pow (2.0f, (k.hdec - 0.5f) * 4.0f);
     v.fgSign = k.flip ? -1.0f : 1.0f;
     v.phase = 0.25 * (double) k.phase;
@@ -386,7 +389,15 @@ inline float voice (Hit& v, float t, const SampleData* s, float& side, float& gr
     if (hE > 1.0e-4f) body += hE * (0.55f * std::sin (2.0f * w + 0.5f * bend * fund) + 0.30f * std::sin (3.0f * w));
     const float bodyEnv = std::min (1.0f, t / 0.0004f) * std::exp (-(v.fgHold > 0.0f ? std::max (0.0f, t - v.fgHold) : t) / v.decay) * v.fgBody;
     body *= bodyEnv;
-    if (v.fgFeeds) groundIn += body * v.fade * v.mix * v.vel;
+    // Gate only this hit's contribution to the shared ground. Let earlier tails keep ringing.
+    const bool rising = t < v.fgAttack;
+    float gain = 1.0f;
+    if (rising)
+    {
+        const float x = t / v.fgAttack;
+        gain = x * x * (3.0f - 2.0f * x);
+    }
+    if (v.fgFeeds) groundIn += body * v.fade * v.mix * v.vel * gain;
     // LOW PRESERVE: the share of the body's own note that goes round the mids' drive and the clipper, as the falling
     // pitch nears the note. Taken out of the body before the body is split into its lows and mids (that split is gentle,
     // and leaves a third of the note in the mids), and put back after the clipper. The ground has it all.
@@ -457,6 +468,9 @@ inline float voice (Hit& v, float t, const SampleData* s, float& side, float& gr
         if (clean != 0.0f) y += clean * v.fgKeepG;
         side = sideOn ? sd * (std::abs (u) > 1.0e-4f ? sat / u : 1.0f) * v.fgClip * v.fgOut : 0.0f;
     }
+    // Apply after saturation and clean-low restoration so even a driven click follows the rise.
+    // Zero bypasses the added envelope, leaving the original per-layer de-click ramps intact.
+    if (rising) { y *= gain; side *= gain; }
     v.phase += f / osr;
     if (v.phase > 1.0) v.phase -= 1.0;
     v.t += 1.0 / osr;

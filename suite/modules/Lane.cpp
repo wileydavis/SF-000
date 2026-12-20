@@ -84,7 +84,11 @@ public:
             p.push_back (toggle ("pocket_post", "AFTER FX", false).noPreset());      // (the pocket left to the host, after the lane's effects)
         }
         if (role.follows) p.push_back (choice ("source", "SOURCE", { "KICK BUS", "MIDI", "BOTH" }, 0).noPreset().forget());
-        return smp::shapeWith (frg::with (syn::with (smp::with (std::move (p)))));      // (SAMPLE's SHAPE last: the hundred and thirty-ninth build)
+        // Keep the original engine and SAMPLE SHAPE parameter numbers for saved Motion routes.
+        // Read the exact value at note-on. A 30 ms smoothing tail would soften the first hit after reset.
+        auto all = smp::shapeWith (frg::with (syn::with (smp::with (std::move (p)))));
+        all.push_back (knob ("fg_attack", "ATTACK", 0.0f, 500.0f, 0.0f, "ms", 25.0f).quickly().next().engineGroup().noPreset());
+        return all;
     }
 
     bool acceptsFiles() const override { return true; }

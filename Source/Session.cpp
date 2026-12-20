@@ -2624,7 +2624,7 @@ juce::String Session::sampleFrom (int lane, juce::AudioBuffer<float>& audio, dou
 {
     // (a file holds no more than full scale: what ran over it is written that much quieter)
     if (const float peak = audio.getMagnitude (0, audio.getNumSamples()); peak > 0.98f) audio.applyGain (0.98f / peak);
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SF-000 resample");
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SF-000 Grid resample");
     dir.createDirectory();
     const auto file = dir.getChildFile (name + " " + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".wav");
     file.deleteFile();
@@ -3554,12 +3554,15 @@ juce::File Session::homeDir()
    #if JUCE_MAC
     dir = dir.getChildFile ("Application Support");
    #endif
-    return dir.getChildFile ("SF-000");
+    return dir.getChildFile ("SF-000 Grid");
 }
 
 static void readPlaces()
 {
     gPlaces = {}; gPlacesRead = true;
+    // Grid Studio never follows a library redirect, including an inherited places.json.
+    // The test suite uses its own explicitly provided home.
+    if (Session::homeForTests == juce::File()) return;
     if (Session::stateFileForTests != juce::File()) return;
     const var v = juce::JSON::parse (Session::homeFile ("places.json"));
     if (! v.isObject()) return;
@@ -3665,7 +3668,7 @@ juce::File Session::libraryDir()
     return gLibraryDir;
 }
 
-juce::File Session::usualRecordingsDir()    { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SF-000"); }
+juce::File Session::usualRecordingsDir()    { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SF-000 Grid"); }
 juce::File Session::recordingsDir()
 {
     const auto& p = places();
@@ -3685,6 +3688,7 @@ juce::File Session::libraryFolderFor (const juce::File& chosen)
 
 juce::String Session::chooseLibrary (const juce::File& chosen)
 {
+    if (homeForTests == juce::File()) return "GRID EDITION USES A PRIVATE LIBRARY. USE THE COPY TOOL BEFORE FIRST LAUNCH.";
     if (stateFileForTests != juce::File()) return {};
     if (! chosen.isDirectory()) return "THAT IS NOT A FOLDER";
     const juce::File to = libraryFolderFor (chosen), cur = libraryDir();
@@ -3700,6 +3704,7 @@ juce::String Session::chooseLibrary (const juce::File& chosen)
 
 juce::String Session::chooseRecordings (const juce::File& chosen)
 {
+    if (homeForTests == juce::File()) return "GRID EDITION RECORDS TO MUSIC / SF-000 GRID.";
     if (stateFileForTests != juce::File()) return {};
     if (! chosen.isDirectory()) return "THAT IS NOT A FOLDER";
     if (! chosen.hasWriteAccess()) return "SF-000 CANNOT WRITE IN " + said (chosen);

@@ -25,7 +25,7 @@ class SFProcessor : public juce::AudioProcessor, private juce::Timer, private ju
 
 public:
     static constexpr int kChunk = 64;
-    static constexpr int kMaxParams = 128;
+    static constexpr int kMaxParams = 512;   // Lane specs include all three engines, slice markers and four Motion banks.
     // (SF-000, the hundred and fifty-ninth build) four MOTIONs, each moving up to eight targets: its own TARGET (route 1)
     // as before, and seven more, each with an amount of its own. M1 and M2 keep their places; M3 and M4 come after NOTE ENV.
     static constexpr int kMotions = 4;

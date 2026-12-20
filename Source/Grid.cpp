@@ -163,6 +163,47 @@ std::pair<int, int> Grid::fedOf (int r, int e) const
 }
 
 // -------------------------------------------------------------------------------------- service
+void Grid::serviceFaders()
+{
+    // A second chance to consume a sweep on the UI thread, without increasing
+    // the MIDI feedback, port scan, heartbeat or LED transmission rates.
+    constexpr int maxBatch = 64;
+    std::array<Event, maxBatch> got;
+    int count = 0;
+    {
+        const juce::SpinLock::ScopedTryLockType guard (qLock);
+        if (! guard.isLocked() || qN == 0 || qN > maxBatch || overflow.load()) return;
+        for (int i = 0; i < qN; ++i)
+        {
+            const auto& f = q[(size_t) i].f;
+            if (f.op != opInput || f.length != 3 || f.payload[0] != f.role
+                || ! ((f.role >= rMixLeft && f.role <= rMixRight) || f.role == rPerformance)
+                || f.payload[1] < kMoveCc || f.payload[1] >= kMoveCc + 4) return;
+        }
+        count = qN;
+        std::copy_n (q.begin(), count, got.begin());
+        qN = 0;
+    }
+    // The ordinary protocol and soft takeover checks still apply. Nothing is sent.
+    const auto previous = now;
+    for (int i = 0; i < count; ++i) take (got[(size_t) i]);
+    applyAbsoluteMoves();
+    now = previous;
+}
+
+void Grid::applyAbsoluteMoves()
+{
+    // (profile revision 3) a fader's or pot's moves, coalesced: its newest value only, once a service
+    for (int r = 0; r < kRoles; ++r)
+        for (int e = 0; e < 16; ++e)
+            if (auto& c = leases[(size_t) r].ctl[(size_t) e]; c.pendAbs >= 0)
+            {
+                const int v = c.pendAbs;
+                c.pendAbs = -1;
+                if (leases[(size_t) r].held && leases[(size_t) r].ready) absMove (r, e, v);
+            }
+}
+
 void Grid::service (juce::uint32 nowMs)
 {
     now = nowMs == 0 ? 1u : nowMs;
@@ -176,15 +217,7 @@ void Grid::service (juce::uint32 nowMs)
     if (overflow.exchange (false))
         for (int r = 0; r < kRoles; ++r) letGoHolds (r);
     for (auto& ev : got) take (ev);
-    // (profile revision 3) a fader's or pot's moves, coalesced: its newest value only, once a service
-    for (int r = 0; r < kRoles; ++r)
-        for (int e = 0; e < 16; ++e)
-            if (auto& c = leases[(size_t) r].ctl[(size_t) e]; c.pendAbs >= 0)
-            {
-                const int v = c.pendAbs;
-                c.pendAbs = -1;
-                if (leases[(size_t) r].held && leases[(size_t) r].ready) absMove (r, e, v);
-            }
+    applyAbsoluteMoves();
     // (profile revision 3) the PBF4's pots are where the hand left them: another module in the chassis is laid under them
     if (ses.moduleAt != moduleSeen)
     {

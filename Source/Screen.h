@@ -452,7 +452,7 @@ private:
                    // sixteen in SEQ (b: the cell), its ways through (b: 0 / 1 the page, 2 / 3 LENGTH), a field of its chosen step
                    // (b: field * 2 + up)
                    hMixSel, hMixFader, hBankMode, hBankCell, hBankNav, hSeqField, hInsSetup,
-                   hTieEd };       // (the hundred and seventy-first build) a tie of the chosen macro knob, in MODULE (a: which; b: 0 its figure, dragged; 1 its X, pressed: taken out) // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hTieEd, hStudio };       // (the hundred and seventy-first build) a tie of the chosen macro knob, in MODULE (a: which; b: 0 its figure, dragged; 1 its X, pressed: taken out) // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn, aCuePrev, aCueNext, aTakeCue, aCueFrom,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -1049,6 +1049,7 @@ private:
     R cfgDisplay, cfgRect;
     // THE BANKS: the side whose CONFIG is the one above (the screen's own CONFIG state, and the session's cfg), and the other's
     // kept aside; a swap makes the other the one above. Every draw and every hand goes through the side it is for.
+    #include "StudioPanel.inc"
     bool banksOn = false, threeBeforeBanks = false;
     struct SideState
     {

@@ -2417,7 +2417,7 @@ const CfgCell kForgeCells[] = { { "fg_char", 0 }, { "fg_body", 1 }, { "fg_tone",
                                 // (the hundred and second build: the Forge on every lane. Where the lane is not KICK these
                                 // five are the Forge's own, which on KICK are the lane's: PUNCH, PITCH TIME and CLICK at the
                                 // body's foot, TUNE and DRIVE beside them, rings marked ON PANEL while it is the model)
-                                { "fg_punch", 10 }, { "fg_ptime", 11 }, { "fg_click", 12 }, { "fg_tune", 14 }, { "fg_drive", 15 } };
+                                { "fg_punch", 10 }, { "fg_ptime", 11 }, { "fg_click", 12 }, { "fg_attack", 13 }, { "fg_tune", 14 }, { "fg_drive", 15 } };
 // (SF-000, the hundredth build) SAMPLE, the engine every lane has: all of its controls that are not on the panel, on one
 // view, in two grids, the same on every lane and whether it is the model or the layer. SOURCE (the third grid): what of the
 // file, and how it is cut. PLAY (the fourth): how it is read. (Wiley, Nov 21: "keep the config controls as consolidated
@@ -2606,7 +2606,7 @@ Engine::SetupPage Engine::setupPage (Target t, int motionAs) const
             { "fg_drive", 2, 0, 5, 1, false },
             { "fg_hdec", 2, 1, 0, 1, false },
             { "fg_curve", 2, 1, 4, 1, false }, { "fg_ptime", 2, 1, 5, 1, false }, { "fg_hang", 2, 1, 6, 1, false }, { "fg_hold", 2, 1, 7, 1, false },
-            { "decay", 2, 2, 0, 1, false }, { "gate", 2, 2, 0, 1, false },
+            { "fg_attack", 2, 2, 0, 1, false }, { "decay", 2, 2, 1, 1, false }, { "gate", 2, 2, 1, 1, false },
             { "fg_gduck", 2, 2, 4, 1, false }, { "fg_grec", 2, 2, 5, 1, false } };
         // (the hundred and sixtieth build) MOTION's page: the pair the chosen MOTION is in (M1 and M2, or M3 and M4) on its first
         // two rows, each as M1 and M2 always were (WAVE, SPEED, TARGET, AMOUNT) and its PHASE at the end; NOTE ENVELOPE on the
@@ -3294,7 +3294,7 @@ const std::vector<LaneList>* laneListsOf (const juce::String& module)
     static const std::vector<std::pair<juce::int64, std::vector<std::string>>> growth {
         { 1795455480, { "plays" } },
         { 1795634280, { "sy_span", "sy_scan_sync", "sy_frames" } },
-        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg" } } };
+        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack" } } };  // exclude Grid Attack from all pre-123 lists
     std::vector<LaneList> lists;
     for (size_t upTo = 0; upTo <= growth.size(); ++upTo)      // (upTo: how many of the additions it had)
     {

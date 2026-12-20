@@ -42,7 +42,7 @@ private:
         bool active = false;
         int part = 0, startedAt = -1;
         float fadeStep = 0.0f;
-        float level() const { return active ? vel * std::exp (-(float) t / std::max (0.01f, decay)) : 0.0f; }
+        float level() const { return active ? vel * std::exp (-std::max (0.0f, (float) t - fgAttack) / std::max (0.01f, decay)) : 0.0f; }
     };
     struct Pending { int offset; float pitch, vel, gain; int gen, part; };
     void start (const Pending& p, int at);
@@ -67,7 +67,7 @@ private:
     struct Ids
     {
         int ch = -1, tone = -1, punch = -1, ptime = -1, click = -1, drive = -1, tune = -1, impact = -1, body = -1, ground = -1, pos = -1, glen = -1, low = -1;
-        int hang = -1, curve = -1, hold = -1, hdec = -1, phase = -1, flip = -1, ilen = -1, ipitch = -1, icut = -1, iwidth = -1, vary = -1, solo = -1;
+        int attack = -1, hang = -1, curve = -1, hold = -1, hdec = -1, phase = -1, flip = -1, ilen = -1, ipitch = -1, icut = -1, iwidth = -1, vary = -1, solo = -1;
         int gdark = -1, gduck = -1, grec = -1, gwidth = -1;
     } ids;
 };

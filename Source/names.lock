@@ -2253,6 +2253,7 @@ BASS	env_attack
 BASS	env_decay
 BASS	env_release
 BASS	env_sustain
+BASS	fg_attack
 BASS	fg_body
 BASS	fg_char
 BASS	fg_click
@@ -7574,6 +7575,7 @@ KICK	env_attack
 KICK	env_decay
 KICK	env_release
 KICK	env_sustain
+KICK	fg_attack
 KICK	fg_body
 KICK	fg_char
 KICK	fg_click
@@ -8491,6 +8493,7 @@ LEAD	env_attack
 LEAD	env_decay
 LEAD	env_release
 LEAD	env_sustain
+LEAD	fg_attack
 LEAD	fg_body
 LEAD	fg_char
 LEAD	fg_click
@@ -9966,6 +9969,7 @@ PAD	env_attack
 PAD	env_decay
 PAD	env_release
 PAD	env_sustain
+PAD	fg_attack
 PAD	fg_body
 PAD	fg_char
 PAD	fg_click
@@ -10888,6 +10892,7 @@ PERC	env_attack
 PERC	env_decay
 PERC	env_release
 PERC	env_sustain
+PERC	fg_attack
 PERC	fg_body
 PERC	fg_char
 PERC	fg_click
@@ -13587,6 +13592,7 @@ RUMBLE	env_attack
 RUMBLE	env_decay
 RUMBLE	env_release
 RUMBLE	env_sustain
+RUMBLE	fg_attack
 RUMBLE	fg_body
 RUMBLE	fg_char
 RUMBLE	fg_click
@@ -14793,6 +14799,7 @@ STRIKE	env_attack
 STRIKE	env_decay
 STRIKE	env_release
 STRIKE	env_sustain
+STRIKE	fg_attack
 STRIKE	fg_body
 STRIKE	fg_char
 STRIKE	fg_click
@@ -16950,6 +16957,7 @@ VOICE	env_attack
 VOICE	env_decay
 VOICE	env_release
 VOICE	env_sustain
+VOICE	fg_attack
 VOICE	fg_body
 VOICE	fg_char
 VOICE	fg_click
