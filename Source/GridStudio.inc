@@ -158,8 +158,10 @@ void Screen::gridFrame()
         for(int step:{gridHead[sd],next})if(step>=0){
             if(studioMode==sPerform && !ledArea[sd].isEmpty() && !ledCells[sd][step].isEmpty())
                 dirty(ledCells[sd][step].withSizeKeepingCentre(34,34));
-            if(bank.seq&&step/16==bank.seqPage)
-                dirty(encCells[sd][step%16].withSizeKeepingCentre(36,36).translated(0,-43));
+            if(bank.seq&&step/16==std::clamp(bank.seqPage,0,(len-1)/16)){
+                auto cell=encCells[sd][step%16];
+                if(!cell.isEmpty())dirty(cell.expanded(0,10));
+            }
         }
         gridHead[sd]=next;
     }
@@ -1314,6 +1316,60 @@ int Screen::gridCheck()
         keypress(mode);for(int k=0;k<12;k++)eng.render(blocks);
     }
     check(eng.isRunning() && eng.songPos()>t,"The transport continues through all workspace changes");
+    {
+        // Run a complete bar through both 4x4 panels. Inspect the print
+        // texture, including removal of the previous highlight on wrap.
+        Pattern hold;hold.length=16;hold.steps[0].on=true;hold.steps[0].gate=16;
+        LanePlayer player;player.pitched=true;player.pat=hold;
+        const double spb=48000.*60./132.;
+        int attacks=0;bool aligned=true;
+        for(int sample=0;sample<16*spb;sample+=512){
+            juce::MidiBuffer notes;
+            player.render(sample/spb,(sample+512)/spb,spb,512,notes,sample/spb);
+            for(auto event:notes)if(event.getMessage().isNoteOn()){
+                // A non-integral bar boundary lands on the preceding whole sample.
+                aligned &= sample+event.samplePosition==int(std::floor(4*spb*attacks+1.e-6));
+                ++attacks;
+            }
+        }
+        check(aligned&&attacks==5,"A 16-step pitched hold at 132 BPM sends one note-on per bar");
+        Pattern old[2];bool seq[2];
+        for(int sd=0;sd<2;sd++){
+            auto& bank=ses.banks[sd];seq[sd]=bank.seq;
+            old[sd]=ses.pattern(bank.target);ses.setPattern(bank.target,hold);
+            ses.seqSet(sd,true);
+        }
+        draw();
+        juce::Image sheet(juce::Image::ARGB,getWidth(),getHeight(),true,juce::SoftwareImageType());
+        bool sweep=true;int last=-1,changes=0;
+        for(int n=0;n<500 && changes<17;n++){
+            eng.render(blocks);
+            const int at=int(eng.songPos()/kStepBeats)%16;
+            if(at==last)continue;
+            gridFrame();
+            juce::RectangleList<int> clip;
+            for(int sd=0;sd<2;sd++)for(int e:{last,at})
+                if(e>=0)clip.add(toCase(encCells[sd][e].expanded(0,10)).getSmallestIntegerContainer());
+            G ink(sheet);ink.reduceClipRegion(clip);
+            printing=true;collect=false;skin.setMode(Skin::Mode::print);drawAll(ink);
+            skin.setMode(Skin::Mode::pictures);printing=false;collect=true;
+            for(int sd=0;sd<2;sd++){
+                sweep &= gridHead[sd]==at && seqLast[sd]==at;
+                for(int e=0;e<16;e++){
+                    auto cell=encCells[sd][e];
+                    auto pt=toCase(cell.withCentre({cell.getX()+12,cell.getCentreY()+32})).getCentre();
+                    bool bright=sheet.getPixelAt(int(pt.x),int(pt.y)).getBrightness()>.70f;
+                    sweep &= bright==(e==at);
+                }
+            }
+            last=at;++changes;
+        }
+        check(sweep&&changes==17,"Both EN16s illuminate one current step across a held bar and wrap");
+        for(int sd=0;sd<2;sd++){
+            ses.setPattern(ses.banks[sd].target,old[sd]);ses.seqSet(sd,seq[sd]);
+        }
+        draw();
+    }
     keypress(sTools);check(desk==dTools && studioOn(),"Tools keeps Grid in control");
     for(int legacy:{(int)pMain,(int)pLibrary,(int)pMacros,(int)pPockets,(int)pArrange}){
         keypress(sOriginal,legacy);check(!studioOn() && page==legacy,"Explicit original view opens from Tools");

@@ -4,6 +4,7 @@ static String legend(String s){
     s=s.trim();
     if(s.length()<=5)return s;
     static const std::map<String,String> labels={
+        {"POCKET DEPTH","DEPTH"},{"POCKET SHAPE","SHAPE"},{"AFTER FX","POST"},
         {"ATTACK","ATK"},{"CHARACTER","CHAR"},{"RESONANCE","RES"},{"RESONATOR","RESON"},
         {"IMPACT","HIT"},{"STUTTER","STUT"},{"TAPE STOP","TAPE"},{"CUTOFF","CUT"},
         {"RUMBLE","RUM"},{"OPEN HAT","OHH"},{"CLOSED HAT","CHH"},{"PERCUSSION","PERC"},
@@ -318,8 +319,8 @@ void Screen::gridSteps(G& g,R board,int sd,bool compact){
         ledFirst[sd]=std::clamp(ledFirst[sd],0,std::max(0,(len+15)/16-rows));
     }
     int first=compact?ledFirst[sd]*16:0;
-    // Use the step that scheduled the repaint on both surfaces.
-    const int playing=eng.isRunning()?(gridHead[sd]>=0?gridHead[sd]:int(std::floor(eng.songPos()/kStepBeats))%len):-1;
+    // Read the transport at paint time. The invalidation timer can lag playback.
+    const int playing=eng.isRunning()?int(juce::int64(std::floor(eng.songPos()/kStepBeats))%len):-1;
     board.reduce(12,18);
     const float w=board.getWidth()/17.5f,h=board.getHeight()/(rows+(rows/4-1)*.5f);
     for(int i=0;i<rows*16;i++){
@@ -346,7 +347,7 @@ void Screen::gridEncoders(G& g,R body,int sd){
     auto pat=ses.pattern(l);
     int len=std::clamp(pat.length,1,kMaxSteps);
     int pg=std::clamp(bank.seqPage,0,(len-1)/16);
-    const int playing=eng.isRunning()?(gridHead[sd]>=0?gridHead[sd]:int(std::floor(eng.songPos()/kStepBeats))%len):-1;
+    const int playing=eng.isRunning()?int(juce::int64(std::floor(eng.songPos()/kStepBeats))%len):-1;
     seqLast[sd]=playing;
     const float w=body.getWidth()/4,h=body.getHeight()/4;
     for(int e=0;e<16;e++){
@@ -360,6 +361,16 @@ void Screen::gridEncoders(G& g,R body,int sd){
         float v=juce::jlimit(0.f,1.f,(st.on?st.vel:0.f)+ses.stepVelPush(l,i));
         const bool chosen=i==bank.seqChosen;
         if(chosen)gridPad(g,cell.reduced(3,1),gs::hue(sd).withAlpha(.18f));
+        // White ties occupy the whole bar. Keep the playhead distinct even
+        // when every lamp has the same hue or the caps obscure the lamps.
+        const bool hot=i==playing;
+        const auto accent=gs::hue(sd);
+        if(hot&&!recording){
+            auto a=cell.reduced(4,1);
+            g.setGradientFill(juce::ColourGradient(accent.withAlpha(.08f),a.getCentreX(),a.getY(),
+                accent.withAlpha(.40f),a.getCentreX(),a.getBottom(),false));
+            g.fillRoundedRectangle(a,6);
+        }
         float y=cell.getCentreY()-7;
         R dot=cell.withSizeKeepingCentre(24,24).withCentre({cell.getCentreX(),y-36});
         stepLamp(g,dot,pat,sd,i,i==playing);
@@ -369,6 +380,8 @@ void Screen::gridEncoders(G& g,R body,int sd){
         if(st.on && eng.lanePlaysNotes(l))label+=" "+Session::noteSays(st,ses.keyMoves(l));
         else if(st.on)label+=" "+String(juce::roundToInt(100*v));
         if(st.ratchet>1)label+=" x"+String(st.ratchet);
-        gridText(g,{cell.getX(),y+29,w,20},label,17,chosen?gs::hue(sd):gs::paper);
+        R name(cell.getX()+6,y+29,w-12,20);
+        if(hot&&!recording){g.setColour(accent);g.fillRoundedRectangle(name,4);}
+        gridText(g,name,label,17,hot?gs::black:chosen?accent:gs::paper);
     }
 }
