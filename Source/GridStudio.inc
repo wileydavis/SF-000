@@ -2,20 +2,21 @@
 // message timer and Skin / Parts recording path. The layout has no sound model.
 namespace gs
 {
-    const Colour black (0xff0a0c0f), base (0xff16191d), mid (0xff24282d), line (0xff3d4349),
-                 paper (0xfff0eee7), dim (0xffa5adb5), fire (0xffff7841), ice (0xff5cd9ef),
-                 red (0xffff575b), green (0xff99e69c), yellow (0xffffd477);
+    const Colour black (0xff0a0c0f), base (0xff101b21), mid (0xff19242b), line (0xff3d4349),
+                 paper (0xfff0eee7), dim (0xffa5adb5), fire (0xffff921b), ice (0xff2ae4e9),
+                 red (0xffff575b), green (0xff99e69c), yellow (0xffffd84a);
     const Colour slots[4] = {red,fire,yellow,green};
     static Colour hue(int b) { return b == 0 ? fire : ice; }
     static String two(int n) { return String(n).paddedLeft('0',2); }
-    static String title(int l) { return l>=0 && l<kLanes ? two(laneNumber(l)) + "   " + lanes()[(size_t)l].name : String("12   MASTER"); }
+    static String title(int l) { return l>=0 && l<kLanes ? two(laneNumber(l)) + "   " + lanes()[(size_t)l].name : String("12   MSTR"); }
     static juce::uint32 now() { return juce::Time::getMillisecondCounter(); }
     static String db(float v) { return v < -80.0f ? String("-") : String(v,1); }
 }
+#include "Jumbo.inc"
 void Screen::gridText(G& g,R r,const String& s,float ht,Colour c,int pos)
 {
     if (recording || !vis(g,r) || s.isEmpty()) return;
-    auto f = (ht >= 26 ? fFlag : fLegend).withHeight(ht);
+    auto f=face(BinaryData::B612Regular_ttf,BinaryData::B612Regular_ttfSize,ht*.84f,.025f);
     const auto just=pos<0?juce::Justification::centredLeft:pos>0?juce::Justification::centredRight:juce::Justification::centred;
     String t=s;
     if (tw(f,t)>r.getWidth()) f=f.withHeight(std::max(ht*.77f,ht*r.getWidth()/tw(f,t)));
@@ -29,16 +30,22 @@ void Screen::gridText(G& g,R r,const String& s,float ht,Colour c,int pos)
 void Screen::gridPad(G& g,R r,Colour c)
 {
     if(recording||!vis(g,r))return;
-    g.setColour(c);g.fillRoundedRectangle(r,6);
+    g.setGradientFill(juce::ColourGradient(c.brighter(.032f),r.getX(),r.getY(),c.darker(.20f),r.getX(),r.getBottom(),false));g.fillRoundedRectangle(r,6);
     g.setColour(gs::line.withAlpha(.58f));g.drawRoundedRectangle(r.reduced(.5f),6,1);
 }
 void Screen::gridKey(G& g,R r,const String& label,int a,int b,bool on,Colour colr,int kind)
 {
     if (!recording && vis(g,r)) {
-        auto bg=on?colr:gs::mid;
-        g.setColour(bg);g.fillRoundedRectangle(r,5);
-        g.setColour(on?colr:gs::line);g.drawRoundedRectangle(r.reduced(.5f),5,1.0f);
-        gridText(g,r.reduced(3,0),label,r.getHeight()>36?21:17,on?gs::black:colr);
+        auto bg=on?colr:Colour(0xff222322);
+        g.setColour(gs::black.withAlpha(.7f));g.fillRoundedRectangle(r.translated(0,3),6);
+        g.setGradientFill(juce::ColourGradient(bg.brighter(.13f),r.getX(),r.getY(),bg.darker(.24f),r.getX(),r.getBottom(),false));
+        g.fillRoundedRectangle(r,5);
+        g.setColour(on?colr:Colour(0xff53504b));g.drawRoundedRectangle(r.reduced(.75f),5,1);
+        // Preserve user names, entered search terms and live values.
+        const bool data=kind==hArrTrans||kind==hArrPart||kind==hArrMorph||kind==hArrBars||kind==hArrFill||kind==hTieEd||
+            (kind==hStudio&&(a==sSlot||a==sKnob||a==sStopPick||a==sSelectChip||(a==sSearch&&query.isNotEmpty())))||
+            (kind==hAct&&a>=aTransBars&&a<=aTransBars+5);
+        gridText(g,r.reduced(4,0),data?label:gs::legend(label),r.getHeight()>36?20:17,on?gs::black:colr);
     }
     if(kind==hAct&&(a==aClearKnob||a==aNewTrack)&&holdFill(a)>0){
         g.setColour(gs::red);g.fillRect(r.withTop(r.getBottom()-5).withWidth(r.getWidth()*holdFill(a)));
@@ -62,31 +69,18 @@ void Screen::gridFader(G& g,R r,float v,Colour colr)
         g.fillRect(R(mx-(k%5==0?22.f:15.f),p, k%5==0?44.f:30.f,1.5f));
     }
     g.setColour(gs::black);g.fillRoundedRectangle(R(mx-5,y-4,10,b-y+8),4);
-    g.setColour(colr);g.fillRoundedRectangle(R(mx-2,cy,4,b-cy+1),1.5f);
     R capR(mx-23,cy-13,46,26);
     key(g,capR,col::white,2.f);
     g.setColour(gs::black);g.fillRect(R(mx-19,cy-1,38,2));
 }
 void Screen::gridDial(G& g,R r,int ctl,const String& label,Colour c,int size)
 {
-    float mx=r.getCentreX(),my=r.getCentreY()-12;
     const auto& param=eng.control(ctl);
-    const float v=shownOf(ctl);
-    if(vis(g,r)){
-        if(seen(g,r)) lastShown[(size_t)ctl]=v;
-        auto colour=eng.isGliding(ctl)?gs::green:c;
-        const float radius=size/2.f+2;
-        juce::Path arc;
-        arc.addCentredArc(mx,my,radius,radius,0,-2.46f,2.46f,true);
-        g.setColour(gs::black);g.strokePath(arc,juce::PathStrokeType(6.f));
-        float a=param.kind==Kind::Bipolar?.5f:0;
-        arc.clear();arc.addCentredArc(mx,my,radius,radius,0,-2.46f+4.92f*std::min(v,a),-2.46f+4.92f*std::max(v,a),true);
-        g.setColour(colour);g.strokePath(arc,juce::PathStrokeType(4.f));
-        knobCtl=ctl;knobLight=colour;
-        knob(g,mx,my,40,v,param.kind,param.steps(),colour,eng.isGliding(ctl)?eng.target(ctl):-1);
-        knobCtl=-1;
-        gridText(g,R(r.getX(),my+radius+7,r.getWidth(),22),label,18,gs::paper);
-    }
+    float v=shownOf(ctl);
+    if(seen(g,r))lastShown[(size_t)ctl]=v;
+    knobCtl=ctl;knobLight=c;
+    jumboDial(g,r,v,label,eng.isGliding(ctl)?gs::green:c,size!=0);
+    knobCtl=-1;
     hit(r.reduced(3,2),param.kind==Kind::Toggle?hToggle:param.kind==Kind::Hold?hHold:hKnob,ctl,0);
 }
 void Screen::gridNotice(const String& t){gridNote=t;gridNoteAt=gs::now();say(t);}
@@ -168,7 +162,7 @@ void Screen::gridTickUI()
         deskPage=ses.arrPart()/7;hits.clear();repaint();
     }
     if(++gridTick%2==0){
-        dirty(R(665,8,965,68));
+        dirty(R(1140,8,797,68));dirty(R(1376,1301,821,115));
         if(desk==dClosed && (studioMode==sPerform||studioMode==sDesign))
             for(int i=0;i<2;i++){
                 int l=ses.banks[i].target;
@@ -182,60 +176,12 @@ void Screen::gridTickUI()
         if(desk==dTools && gridTick%6==0)dirty(R(755,174,728,850));
         if(desk!=dClosed){if(gridTick%10==0)dirty(R(16,1366,2184,46));return;}
         if(studioMode==sPerform)
-            for(auto& sr:studioSidebar)if(!sr.isEmpty())dirty(sr.withTrimmedTop(116).withHeight(340));
+            for(auto& sr:studioSidebar)if(!sr.isEmpty())dirty(sr);
         if(ses.banks[1].target==kLanes && studioMode!=sDesign)dirty(studioSidebar[1].withTrimmedTop(120).withHeight(130));
         if(studioMode==sArrange && ses.arrPlaying())dirty(studioSidebar[0]);
         if(gridTick%10==0)dirty(R(16,1366,2184,46));
     }
 }
-void Screen::gridBar(G& g)
-{
-    using namespace gs;
-    const R top(16,6,2184,72);
-    if(off(g,top))return;
-    gridPad(g,top,base);
-    gridText(g,R(21,12,79,40),"SF-000",22,paper,-1);
-    gridText(g,R(21,46,79,22),"GRID R5",15,fire,-1);
-    if(ses.learning<0&&ses.arrEdit<0&&desk==dClosed)
-        gridKey(g,R(100,19,64,46),"NEW",aNewTrack,0,false,dim,hAct);
-    float x=173;
-    for(auto label:{"PERFORM","DESIGN","MODULES","ARRANGE"}){
-        int op=sPerform+(int)((x-173)/120);
-        gridKey(g,R(x,19,114,46),label,op,0,studioMode==op,paper);x+=120;
-    }
-    gridKey(g,R(673,19,78,46),eng.isRunning()?"STOP":"PLAY",aRun,0,eng.isRunning(),green,hAct);
-    bool rec=recorder && recorder->recording();
-    gridKey(g,R(759,19,74,46),rec?"HOLD":"REC",aRec,0,rec,red,hAct);
-    if(rec && mouseIsDown && drag.kind==hAct && drag.a==aRec){
-        const auto elapsed=gs::now()-drag.t0;
-        g.setColour(paper);g.fillRect(R(759,67,74.f*juce::jlimit(0.f,1.f,(float)elapsed/700.f),3));
-    }
-    int beat=std::max(0,(int)std::floor(eng.songPos()*4.));
-    gridText(g,R(844,15,113,34),String(beat/16+1).paddedLeft('0',3)+"."+String(beat/4%4+1)+"."+String(beat%4+1),29,paper);
-    gridText(g,R(844,47,113,21),rec?String((int)recorder->seconds())+" s   REC":"POSITION",16,rec?red:dim);
-    for(int i=0;i<3;i++){
-        int id=i==0?cx::kTempo:i==1?cx::kKey:cx::kGlide;
-        R r(963+i*90.f,14,86,56);
-        gridText(g,r.withHeight(19),i==0?"BPM":i==1?"KEY":"GLIDE",15,dim);
-        gridText(g,r.withTrimmedTop(18),eng.valueText(id),24,paper);
-        if(seen(g,r))lastShown[(size_t)id]=shownOf(id);
-        hit(r,hKnob,id,0);
-    }
-    gridKey(g,R(1243,19,83,46),"FILL",aFillRig,0,false,yellow,hAct);
-    gridKey(g,R(1334,19,85,46),"PHONES",aPhones,0,eng.phones(),ice,hAct);
-    gridKey(g,R(1427,19,94,46),"MASTER",sOutput,0,masterVisible(),ice);
-    gridLevel(g,R(1529,18,7,48),eng.peakL.load(),green);
-    gridLevel(g,R(1539,18,7,48),eng.peakR.load(),green);
-    gridText(g,R(1550,14,71,29),gs::db(eng.lufs.load()),21,paper);
-    gridText(g,R(1550,43,71,23),ses.faultLit()?"FAULT":"LUFS",15,ses.faultLit()?red:dim);
-    gridKey(g,R(1630,19,106,46),"CAPTURE",aSnapshot,0,false,paper,hAct);
-    gridKey(g,R(1744,19,102,46),"LIBRARY",sLibrary,0,studioMode==sLibrary,yellow);
-    gridKey(g,R(1854,19,86,46),"SETUP",aAudio,0,false,paper,hAct);
-    gridKey(g,R(1948,19,78,46),"PANIC",aPanic,0,false,red,hAct);
-    gridKey(g,R(2034,19,60,46),"3D",sStage,0,wantThree,paper);
-    gridKey(g,R(2102,19,84,46),desk==dTools?"BACK":"TOOLS",sTools,0,desk==dTools,ice);
-}
-
 void Screen::gridMix(G& g,R r)
 {
     using namespace gs;
@@ -248,7 +194,7 @@ void Screen::gridMix(G& g,R r)
         panel(g,p,col::putty);gridPad(g,p,gs::mid);
         auto h=p.reduced(11,5).withHeight(23);
         gridText(g,h,"EF44    /    MIX   "+two(j+1),16,dim,-1);
-        gridText(g,h,j==0?"LEFT":j==1?"CENTER":"RIGHT",16,j==0?fire:j==2?ice:paper,1);
+        gridText(g,h,"DUB",16,j==0?fire:j==2?ice:paper,1);
         float cw=(w-14)/4;
         for(int i=0;i<4;i++){
             int ix=j*4+i;
@@ -259,11 +205,11 @@ void Screen::gridMix(G& g,R r)
             R a(p.getX()+7+cw*i,p.getY()+32,cw,p.getHeight()-40);
             if(sel){g.setColour(c.withAlpha(.078f));g.fillRoundedRectangle(a,4);}
             R dial=a.withHeight(small?82:104);
-            if(!master)gridDial(g,dial,cx::lane(l,cx::kSendA),"DUB",c,small?42:52);
+            if(!master)gridDial(g,dial,cx::lane(l,cx::kSendA),"",sel?c:line,52);
             else{
                 knobCtl=-1;knobLight=c;
-                knob(g,dial.getCentreX(),dial.getCentreY()-12,40,eng.mixFader(Engine::kMixDub),Kind::Knob,0,c);
-                gridText(g,dial.withTop(dial.getCentreY()+19),"RETURN",17,paper);
+                jumboDial(g,dial,eng.mixFader(Engine::kMixDub),"",line);
+
                 hit(dial,hMixFader,Engine::kMixDub,1);
             }
             R nameR=a.withY(dial.getBottom()).withHeight(small?32:42).reduced(3,0);
@@ -326,7 +272,7 @@ void Screen::gridBank(G& g,R r,int sd)
             int ctl=cx::lane(l,e<kLaneKnobs?e:row4[e-kLaneKnobs]);
             R a(body.getX()+cw*(e%4),body.getY()+rh*(e/4),cw,rh);
             gridDial(g,a,ctl,eng.control(ctl).label,e>=13?paper:c,rh<110?42:58);
-            if(rh>126)gridText(g,a.withTop(a.getBottom()-28),eng.valueText(ctl),16,dim);
+
         }
     }
     rowsClip=oldClip;skin.setClip(nullptr);
@@ -338,7 +284,7 @@ void Screen::gridCenter(G& g,R r)
     panel(g,r,col::putty);gridPad(g,r,gs::mid);
     auto h=r.reduced(10,8).withHeight(32);
     gridKey(g,h.removeFromRight(77),"NOTES",aNotes,0,ses.recallNotes,yellow,hAct);
-    gridText(g,h,"PBF4    /    PERFORMANCE",18,paper,-1);
+    gridText(g,h,"PBF4    /    LIVE",18,paper,-1);
     auto body=r.reduced(8,8).withTrimmedTop(40);
     float cw=body.getWidth()/4;
     bool small=body.getHeight()<490;
@@ -354,18 +300,17 @@ void Screen::gridCenter(G& g,R r)
         const float mx=top.getCentreX(),my=top.getCentreY()-12;
         if(seen(g,top))lastShown[(size_t)(cx::kSnap+k)]=shownOf(cx::kSnap+k);
         knobCtl=-1;knobLight=mc;
-        knob(g,mx,my,40,assigned?eng.shown(cx::kSnap+k):0,Kind::Knob,0,mc);
-        gridText(g,top.withTop(my+24).withHeight(25),assigned?ses.knobs[(size_t)k].name:"STACK "+String(i+1),18,mc);
+        jumboDial(g,top,assigned?eng.shown(cx::kSnap+k):0,assigned?ses.knobs[(size_t)k].name:"S "+String(i+1),mc,false);
         if(assigned)hit(top,hSnapKnob,k,0);else hit(top,hStudio,sKnob,k);
         bool note=seq && i>1;
-        gridKey(g,strip.removeFromBottom(small?38:56),note?(i==2?"NOTE":"OCTAVE"):punches[i],acts[i],0,eng.punchOn(i),note?ice:paper,hAct);
-        strip.removeFromBottom(6);
-        auto label=strip.removeFromBottom(32);
-        bool live=ses.knobLive(i);
-        gridKey(g,label,live?ses.knobs[(size_t)i].name:"MACRO "+String(i+1),sKnob,i,false,live?paper:dim);
-        auto keys=strip.removeFromTop(small?28:34);
+        gridKey(g,strip.removeFromBottom(small?38:52),note?(i==2?"NOTE":"OCT"):punches[i],acts[i],0,eng.punchOn(i),note?ice:paper,hAct);
         int slot=ses.bankUp[(size_t)i];
-        for(int j=0;j<4;j++)gridKey(g,R(keys.getX()+keys.getWidth()*j/4,keys.getY(),keys.getWidth()/4,keys.getHeight()).reduced(1,1),String(j+1),sSlot,4*i+j,j==slot,gs::slots[j]);
+        auto led=strip.removeFromBottom(45);
+        if(!recording)lamp(g,mx,led.getCentreY(),slots[slot]);
+        bool live=ses.knobLive(i);
+        auto label=strip.removeFromTop(33);
+        gridText(g,label,live?gs::legend(ses.knobs[(size_t)i].name):"M "+String(i+1),19,live?paper:dim);
+        hit(label,hStudio,sKnob,i);
         strip.reduce(2,6);
         if(seen(g,strip))lastShown[(size_t)(cx::kSnap+i)]=shownOf(cx::kSnap+i);
         const auto value=gridMacroValue(i);
@@ -384,13 +329,14 @@ void Screen::gridPerform(G& g,R r,int sd)
     int l=bk.target;
     if(l==kLanes){gridOutput(g,r);return;}
     if(eng.rh[l].source.load()>=0&&!rhPanelOff[l]){rabbitPanel(g,r,l);return;}
+    if(!bk.seq){jumboPanel(g,r,sd);return;}
     auto c=hue(sd);
     gridPad(g,r,gs::base);
     r.reduce(12,12);
     auto h=r.removeFromTop(34);
     gridText(g,h,"BANK   /   "+String(sd?"RIGHT":"LEFT"),18,c,-1);
     if(eng.rh[l].source.load()>=0)gridKey(g,h.removeFromRight(60),"RH",sRhTask,l*32+14,false,ice);
-    gridKey(g,h.removeFromRight(76),"EDIT",sDrill,sd,false,c);
+    gridKey(g,h.removeFromRight(76),"EDIT",sExpand,sd,false,c);
     gridText(g,r.removeFromTop(71),gs::title(l),41,paper,-1);
     auto levels=r.removeFromTop(22);
     auto dbs=eng.mixDb[(size_t)l].load();
@@ -399,7 +345,7 @@ void Screen::gridPerform(G& g,R r,int sd)
     auto p=ses.pattern(l);
     r.removeFromTop(22);
     h=r.removeFromTop(38);
-    gridText(g,h,"PATTERN    /    "+String(p.length),19,dim,-1);
+    gridText(g,h, "PAT    /    "+String(p.length),19,dim,-1);
     gridKey(g,h.removeFromRight(96),bk.seq?"KEYS":"SEQ",sd,bk.seq?0:2,bk.seq,c,hBankMode);
     r.removeFromTop(12);
     auto steps=r.removeFromTop(228);
@@ -429,7 +375,7 @@ void Screen::gridPerform(G& g,R r,int sd)
         const bool ok=juce::isPositiveAndBelow(chosen,p.length);
         gridText(g,r.removeFromTop(51),ok?"STEP     /     "+two(chosen+1):String("CHOOSE A STEP"),24,c,-1);
         const Step step=ok?p.steps[(size_t)chosen]:Step();
-        const char* labels[]={"NOTE","OCTAVE","VELOCITY","GATE","RATCHET"};
+        const char* labels[]={"NOTE","OCT","VEL","GATE","RATCH"};
         const String values[]={juce::MidiMessage::getMidiNoteName(step.note,true,false,3),String(step.octave),
             String(juce::roundToInt(step.vel*100))+"%",String(step.gate,2),String(step.ratchet)};
         for(int j=0;j<5;j++){
@@ -440,7 +386,7 @@ void Screen::gridPerform(G& g,R r,int sd)
             gridText(g,row,ok?values[j]:String("-"),21,paper);
         }
         r.removeFromTop(15);
-        gridText(g,r.removeFromTop(35),"PARAMETER LOCK",18,dim,-1);
+        gridText(g,r.removeFromTop(35),"LOCK",18,dim,-1);
         auto lock=r.removeFromTop(53);
         for(int i=0;i<3;i++)gridKey(g,lock.withWidth(lock.getWidth()/3).translated(i*lock.getWidth()/3,0).reduced(2,1),
             i==0?"OFF":i==1?"LEARN":"LOCK",sLock,sd*3+i,ok&&ses.stepLock(l,chosen)==i,i==1?yellow:c);
@@ -459,31 +405,6 @@ void Screen::gridPerform(G& g,R r,int sd)
         gridText(g,r.removeFromTop(38),"SHIFT   TIE     /     DOUBLE TAP   CLEAR",17,dim);
         return;
     }
-    gridText(g,r.removeFromTop(33),"TONE    /    EQ",18,dim,-1);
-    auto eq=r.removeFromTop(124);
-    for(int i=0;i<3;i++) {
-        int ctl=cx::lane(l,cx::kEqLow+i);
-        gridDial(g,eq.withWidth(cw*8/3).translated(cw*8*i/3,0),ctl,i==0?"LOW":i==1?"MID":"HIGH",c,52);
-    }
-    h=r.removeFromTop(46);
-    gridKey(g,h.removeFromLeft(h.getWidth()*.5f).reduced(3,0),"EQ GRAPH",sEq,sd,false,c);
-    gridKey(g,h.reduced(3,0),"GROOVE",sGr,sd,false,c);
-    r.removeFromTop(35);
-    gridText(g,r.removeFromTop(36),"INSERTS    /    SERIAL",18,dim,-1);
-    for(int i=0;i<kSlots;i++){
-        int t=eng.insertType(l,i);
-        auto ir=r.removeFromTop(78).reduced(0,5);
-        gridKey(g,ir,t>=0?String(i+1)+"    "+effects()[(size_t)t].name:String(i+1)+"    +    INSERT",sDrill,2+sd*kSlots+i,false,t>=0?paper:dim);
-    }
-    r.removeFromTop(24);
-    gridText(g,r.removeFromTop(34),"RETURNS",18,dim,-1);
-    r.removeFromBottom(6);
-    for(int i=0;i<2;++i) {
-        int ctl=cx::lane(l,cx::kSendA+i);
-        auto colr=r.withWidth(r.getWidth()*.5f).translated(i*r.getWidth()*.5f,0);
-        gridDial(g,colr,ctl,i?"SPACE":"DUB",c,52);
-        gridText(g,colr.withTop(colr.getBottom()-28),eng.valueText(ctl),16,dim);
-    }
 }
 void Screen::gridOutput(G& g,R r)
 {
@@ -492,12 +413,12 @@ void Screen::gridOutput(G& g,R r)
     gridPad(g,r,gs::base);r.reduce(12,12);
     auto h=r.removeFromTop(40);
     gridKey(g,h.removeFromRight(79),"CLOSE",sOutput,0,false,ice);
-    gridText(g,h,"12    /    OUTPUT",18,ice,-1);
-    gridText(g,r.removeFromTop(72),"MASTER",42,paper,-1);
+    gridText(g,h,"12    /    OUT",18,ice,-1);
+    gridText(g,r.removeFromTop(72),"MSTR",42,paper,-1);
     auto dbs=r.removeFromTop(116);
     gridPad(g,dbs,black);dbs.reduce(12,8);
     for(int i=0;i<2;i++)gridLevel(g,dbs.removeFromRight(16).reduced(3,0),i?eng.peakL.load():eng.peakR.load(),green);
-    gridText(g,dbs.removeFromTop(62),gs::db(eng.lufs.load())+"   LUFS",36,paper,-1);
+    jumboRead(g,dbs.removeFromTop(62),gs::db(eng.lufs.load())+" LUFS");
     gridText(g,dbs,"PEAK    "+gs::db(std::max(eng.peakL.load(),eng.peakR.load()))+"   dB",18,dim,-1);
     r.removeFromTop(20);
     gridKey(g,r.removeFromTop(46),"MIX     /     OUTPUT",sTarget,0,false,ice);
@@ -540,7 +461,9 @@ void Screen::gridDesign(G& g,R r,int sd)
             gridKey(g,h.withWidth(h.getWidth()/5).translated(i*h.getWidth()/5,0).reduced(3,0),names[i],sTarget,i,bk.inspect.kind==kind && (i<3 || bk.inspect.slot==i-3),ice);
         }
     }else{
-        gridKey(g,h.removeFromRight(111),wide?"RESTORE":"EXPAND",sWide,sd,wide,hue(sd));
+        gridKey(g,h.removeFromRight(84),"BACK",sHome,0,false,hue(sd));
+        gridKey(g,h.removeFromRight(76).reduced(3,0),wide?"BOTH":"WIDE",sWide,sd,wide,hue(sd));
+        if(wide)for(int j=3;j>=0;--j)gridKey(g,h.removeFromRight(84).reduced(2,0),"PIN "+String(j+1),sPinPick,bk.target*4+j,false,hue(sd));
         gridKey(g,h.removeFromRight(111).reduced(4,0),"GROOVE",sGr,sd,lowView&&eqSide==sd,hue(sd));
         gridKey(g,h.removeFromRight(72).reduced(4,0),"EQ",sEq,sd,!dualMeter&&!lowView&&eqSide==sd,hue(sd));
         int l=bk.target;
@@ -553,7 +476,7 @@ void Screen::gridDesign(G& g,R r,int sd)
         }
     }
     r.removeFromTop(7);
-    auto config=r.removeFromTop(wide?850.f:608.f);
+    auto config=r.removeFromTop(wide?810.f:550.f);
     bankCfgRect[(size_t)sd]=config;
     {
         const G::ScopedSaveState save(g);g.reduceClipRegion(config.expanded(3).getSmallestIntegerContainer());
@@ -569,7 +492,7 @@ void Screen::gridDesign(G& g,R r,int sd)
         }
         h=r.removeFromTop(53);
         for(int i=0;i<3;i++)gridKey(g,h.withWidth(h.getWidth()/3).translated(i*h.getWidth()/3,0).reduced(3,0),i==0?"FINISH":i==1?"TRIM":"POCKETS",i==0?aFinish:i==1?aTrimHold:aPockets,0,false,paper,hAct);
-        gridText(g,r.removeFromTop(70),"DRUM BUS",22,dim,-1);
+        gridText(g,r.removeFromTop(70),"D-BUS",22,dim,-1);
         for(int i=0;i<kBusKnobs;i++)gridDial(g,r.withWidth(r.getWidth()/4).translated(i*r.getWidth()/4,0),cx::kBus+i,eng.control(cx::kBus+i).label,fire,54);
         return;
     }
@@ -595,7 +518,7 @@ void Screen::gridDesign(G& g,R r,int sd)
     }
     // In the expanded editor, keep all three inserts in signal order beside the controls.
     for(int i=0;i<kSlots;i++){
-        auto ir=wide?R(r.getX()+572,config.getY()+470+i*244.f,r.getWidth()-572,237):
+        auto ir=wide?R(r.getX()+572,config.getY()+435+i*235.f,r.getWidth()-572,228):
                 R(r.getX(),r.getY()+i*203.f,554,198);
         const G::ScopedSaveState save(g);g.reduceClipRegion(ir.expanded(2).getSmallestIntegerContainer());
         const R before=rowsClip;rowsClip=ir;skin.setClip(&rowsClip);
@@ -609,7 +532,7 @@ void Screen::gridDesign(G& g,R r,int sd)
             auto inner=ir.reduced(12,10),header=inner.removeFromTop(42);
             auto c=hue(sd);
             gridKey(g,header.removeFromRight(137),picking?"CANCEL":"ALL EFFECTS",i,lane+1,picking,c,hInsHead);
-            gridText(g,header.removeFromLeft(119),"INSERT   0"+String(i+1),19,c,-1);
+            gridText(g,header.removeFromLeft(119),"INS   0"+String(i+1),19,c,-1);
             gridText(g,header,picking?"CHOOSE EFFECT":i==0?"DRIVE  +  DYNAMICS":i==1?"COLOR  +  MOTION":"DELAY  +  SPACE",17,dim,-1);
             inner.removeFromTop(9);
             static const char* picks[3][4]={{"DISTORTION","COMPRESSOR","CLIP","TAPE"},
@@ -652,7 +575,7 @@ void Screen::gridModules(G& g,R r,int sd)
     if(off(g,r))return;
     gridPad(g,r,gs::base);r.reduce(12,12);
     if(!sd){
-        gridText(g,r.removeFromTop(58),"MODULES",34,paper,-1);
+        gridText(g,r.removeFromTop(58),"MODS",34,paper,-1);
         gridKey(g,r.removeFromTop(47),"OPEN MODULE RACK",sGo,pMacros,false,yellow);
         r.removeFromTop(14);
         for(int i=0;i<4;i++){
@@ -666,7 +589,7 @@ void Screen::gridModules(G& g,R r,int sd)
             }
         }
         r.removeFromTop(19);
-        gridText(g,r.removeFromTop(42),"STACKS     /     MORPH",19,yellow,-1);
+        gridText(g,r.removeFromTop(42),"STACK     /     MORPH",19,yellow,-1);
         int n=0;
         for(int k=4;k<16;k++)if(Session::isStack(k)){
             auto q=R(r.getX()+r.getWidth()/2*(n%2),r.getY()+73*(n/2),r.getWidth()/2,73);
@@ -730,7 +653,7 @@ void Screen::gridArrange(G& g,R r,int sd)
     if(selPart>=n)selPart=n-1;
     if(!sd) {
         auto h=r.removeFromTop(59);
-        gridText(g,h,"ARRANGE",32,paper,-1);
+        gridText(g,h,"ARR",32,paper,-1);
         gridText(g,h,String(n)+"   PARTS",18,dim,1);
         gridKey(g,r.removeFromTop(53),"+    SNAPSHOT",sInsert,0,false,yellow);
         gridScroll[0]=juce::jlimit(0,std::max(0,(n-1)/6),gridScroll[0]);
@@ -768,7 +691,7 @@ void Screen::gridArrange(G& g,R r,int sd)
         gridText(g,q,name,20,dim,-1);
         gridKey(g,q.removeFromRight(174),val,selPart,arg,false,paper,kind);
     };
-    field(p.isBreak()?"LENGTH":"BARS",p.isBreak()?Session::breakName(p.breakQ):String(p.bars),hArrBars);
+    field(p.isBreak()?"LEN":"BARS",p.isBreak()?Session::breakName(p.breakQ):String(p.bars),hArrBars);
     if(!p.isBreak()){
         if(selPart>0){
             field("MORPH",Session::morphName(p.morph),hArrMorph);
@@ -786,8 +709,8 @@ void Screen::gridArrange(G& g,R r,int sd)
     pair("+ BREAK","TAKE OUT",aArrBreak,aArrRemove);
     pair("TO STACK","PRINT",aArrStack,aArrPrint);
     r.removeFromTop(20);
-    gridText(g,r.removeFromTop(32),"R   RETURNS     B   DRUM BUS",17,dim);
-    gridText(g,r.removeFromTop(32),"K   MASTER      N   NOTES",17,dim);
+    gridText(g,r.removeFromTop(32),"R   RTN     B   D-BUS",17,dim);
+    gridText(g,r.removeFromTop(32),"K   MSTR      N   NOTES",17,dim);
 }
 void Screen::gridLibrary(G& g,R r,int sd)
 {
@@ -799,7 +722,7 @@ void Screen::gridLibrary(G& g,R r,int sd)
         std::vector<int> visible;
         for(int i=n-1;i>=0;--i)if(!ses.isArchived(ses.library[(size_t)i].id))visible.push_back(i);
         n=(int)visible.size();
-        gridText(g,r.removeFromTop(61),"SNAPSHOTS",33,paper,-1);
+        gridText(g,r.removeFromTop(61),"SNAPS",33,paper,-1);
         gridKey(g,r.removeFromTop(51),"OPEN FULL LIBRARY",sGo,pLibrary,false,yellow);
         gridScroll[1]=juce::jlimit(0,std::max(0,(n-1)/13),gridScroll[1]);
         gridList(g,r.removeFromBottom(46),1);
@@ -817,11 +740,11 @@ void Screen::gridLibrary(G& g,R r,int sd)
     gridKey(g,r.removeFromTop(48),"BACK",sReturn,0,false,paper);
     auto sn=ses.findSnap(grChip);if(!sn)return;
     gridText(g,r.removeFromTop(98),sn->name,34,paper,-1);
-    gridText(g,r.removeFromTop(41),"INCLUDE",18,dim,-1);
+    gridText(g,r.removeFromTop(41),"INCL",18,dim,-1);
     gridScope(g,r.removeFromTop(129),grKeys,sChipKey,0);
     r.removeFromTop(18);
-    gridText(g,r.removeFromTop(34),"R   RETURNS     B   DRUM BUS",17,dim);
-    gridText(g,r.removeFromTop(34),"K   MASTER      N   NOTES",17,dim);
+    gridText(g,r.removeFromTop(34),"R   RTN     B   D-BUS",17,dim);
+    gridText(g,r.removeFromTop(34),"K   MSTR      N   NOTES",17,dim);
     r.removeFromTop(37);
     gridKey(g,r.removeFromTop(60),ses.cueing()==grChip?"STOP CUE":"CUE IN PHONES",sCue,-1,ses.cueing()==grChip,green);
     r.removeFromTop(14);
@@ -858,19 +781,19 @@ void Screen::gridDraw(G& g)
         }
         gridDesk(g);
     }else{
-    studioDeck=R(395+379*slideNow,90,1426,1264);
-    studioSidebar[0]=R(16,90,365,1264);
-    studioSidebar[1]=R(pairedColumns()?395:1835,90,365,1264);
+    studioDeck=R(395+379*slideNow,90,1426,1200);
+    studioSidebar[0]=R(16,90,365,1200);
+    studioSidebar[1]=R(pairedColumns()?395:1835,90,365,1200);
     studioEq={};
     if(design){
         // The entire controller block moves as one unit. Geometry and picking
         // are computed from the same frame of the transition.
-        studioDeck=R(586+570*spread,90,1044,1264);
-        studioSidebar[0]=spread<0?R():R(16,90,554+572*spread,1264);
-        studioSidebar[1]=spread>0?R():R(1646+572*spread,90,554-572*spread,1264);
-        studioEq=studioDeck.removeFromTop(392);studioDeck.removeFromTop(12);
+        studioDeck=R(586+570*spread,90,1044,1200);
+        studioSidebar[0]=spread<0?R():R(16,90,554+572*spread,1200);
+        studioSidebar[1]=spread>0?R():R(1646+572*spread,90,554-572*spread,1200);
+        studioEq=studioDeck.removeFromTop(347);studioDeck.removeFromTop(12);
     }
-    R mix=studioDeck.removeFromTop(design?383:555);studioDeck.removeFromTop(12);
+    R mix=studioDeck.removeFromTop(design?318:555);studioDeck.removeFromTop(12);
     float cw=(studioDeck.getWidth()-24)/3;
     R center=studioDeck.withWidth(cw).translated(cw+12,0);
     for(int sd=0;sd<2;sd++){
@@ -909,36 +832,8 @@ void Screen::gridDraw(G& g)
     }
     sideTo(was);
     }
-    R foot(16,1366,2184,46);
-    if(off(g,foot))return;
-    gridPad(g,foot,gs::base);foot.reduce(10,4);
-    if(ses.printing())gridKey(g,foot.removeFromRight(190),"CANCEL PRINT",aArrPrint,0,false,red,hAct);
-    if(ses.learning>=0 || ses.arrEdit>=0){
-        const bool learning=ses.learning>=0;
-        gridKey(g,foot.removeFromRight(108),"DROP",sExit,learning?aLearnDrop:aEditDrop,false,red);
-        gridKey(g,foot.removeFromRight(108).reduced(3,0),"KEEP",sExit,learning?aLearnKeep:aEditKeep,true,green);
-        gridText(g,foot.removeFromLeft(267),learning?"LEARN   /   "+two(ses.learning+1):"EDIT PART   /   "+two(ses.arrEdit+1),22,yellow,-1);
-    }
-    else {
-        gridKey(g,foot.removeFromRight(146),"POCKETS",sGo,pPockets,false,dim);
-        gridKey(g,foot.removeFromRight(146).reduced(4,0),"GROOVE",sGr,eqSide,false,dim);
-        gridKey(g,foot.removeFromRight(100).reduced(4,0),"EQ",sEq,eqSide,false,dim);
-        gridKey(g,foot.removeFromRight(116).reduced(4,0),"BOTH",sBoth,eqSide,dualMeter&&design,ice);
-        if(design)gridKey(g,foot.removeFromRight(140).reduced(4,0),pinnedBank==0?"PIN BANK":pinnedBank==1?"PIN LEFT":"PIN RIGHT",sVisible,eqSide,pinnedBank>0,hue(eqSide));
-    }
-    String note=testBarNote();
-    if(note.isEmpty() && gs::now()-gridNoteAt<4300)note=gridNote;
-    if(note.isEmpty() && ses.printNote.isNotEmpty())note=ses.printNote;
-    if(note.isEmpty() && desk!=dClosed)note=desk==dSpace?"POCKETS    /    DRAG ACROSS FOR HOME, UP FOR WIDTH    /    RED SHOWS REDUCTION":
-        desk==dSong?"ARRANGE    /    SELECT BY NUMBER    /    CUE BY NAME    /    DRAG BARS OR MORPH":
-        desk==dRack?"MODULES    /    SELECT A SLOT OR STACK    /    LEARN TARGETS IN DESIGN":
-        desk==dBrowser?"LIBRARY    /    CUE IN PHONES    /    CHOOSE WHAT THE SNAPSHOT BRINGS":"TOOLS    /    ESC TO RETURN";
-    if(note.isEmpty())note=studioMode==sDesign?"DESIGN      /      SELECT A BANK TO FOLLOW ITS EQ      /      EXPAND FOR DETAIL":
-        studioMode==sArrange?"ARRANGE      /      CUE A PART BY NAME      /      DRAG BARS OR MORPH      /      KEYS APPLY TO THIS PART":
-        studioMode==sModules?"MODULES      /      SELECT A SLOT OR STACK      /      LEARN FROM THE INSTRUMENT":
-        studioMode==sLibrary?"LIBRARY      /      SELECT A SNAPSHOT      /      CHOOSE WHAT IT BRINGS":
-        "PERFORM      /      SELECT A LANE TWICE FOR SEQ      /      F1 - F4   VIEWS      /      O   MASTER      /      B   TOOLS";
-    gridText(g,foot.reduced(6,0),note,18,dim,-1);
+    rowsClip={};
+    jumboFoot(g);
 }
 void Screen::gridAction(int a,int b)
 {
@@ -950,6 +845,10 @@ void Screen::gridAction(int a,int b)
         auto sc=Session::scopeOf(grKeys&Session::kAllLanes);sc.notes=(grKeys&Session::kNotesKey)!=0;return sc;
     };
     switch(a){
+        case sAppMenu:jumboMenu();return;
+        case sHome:gridChoose(sPerform);break;
+        case sExpand:gridChoose(sDesign);eqSide=eqBankSeen=ses.eqBank=b;wideSide=b;spreadFrom=0;spreadBegan=gs::now();break;
+        case sPinPick:jumboPinMenu(b/4,b%4);return;
         case sRhTask:rabbitTask(b/32,b%32);break;
         case sRhPattern:eng.rh[b/6].pattern=b%6;ses.touch();break;
         case sRhCorner:rhCorner=b;break;
@@ -983,7 +882,8 @@ void Screen::gridAction(int a,int b)
                 });
             break;
         }
-        case sPerform:case sDesign:case sModules:case sArrange:afterAdd=dClosed;gridChoose(a);break;
+        case sModules:case sArrange:afterAdd=dClosed;gridChoose(studioMode==a?sPerform:a);break;
+        case sPerform:case sDesign:afterAdd=dClosed;gridChoose(a);break;
         case sLibrary:afterAdd=dClosed;if(studioMode==sLibrary)gridChoose(previousWorkspace);else goLibrary();break;
         case sInsert:afterAdd=desk;goLibrary();if(afterAdd==dSong)gridOpen(dBrowser);break;
         case sReturn:gridChoose(previousWorkspace);break;
@@ -1108,12 +1008,30 @@ int Screen::gridCheck()
         };
         mouseDown(ev(start,false));if(dy)mouseDrag(ev(end,true));mouseUp(ev(end,dy!=0));draw();
     };
-    auto keypress=[&](int a,int b=0){click(hStudio,a,b);};
+    auto keypress=[&](int a,int b=0){
+        // Menu actions and keyboard shortcuts have no permanent faceplate keys.
+        if(a==sPerform || a==sDesign || a==sTools || a==sBoth || a==sVisible ||
+           (a==sSlot && desk==dClosed && studioMode==sPerform)){gridAction(a,b);draw();}
+        else click(hStudio,a,b);
+    };
     setStudio(true,"perform");draw();
     int l=ses.banks[0].target,r=ses.banks[1].target;
     check(Session::homeDir().getFileName()=="SF-000 Grid" && Session::libraryDir()==Session::homeDir() &&
           Session::usualRecordingsDir().getFileName()=="SF-000 Grid","Grid uses private state and recording paths");
     check(studioOn() && l==Session::surfaceOrder()[0] && r==Session::surfaceOrder()[6],"Two Grid banks start in surface order");
+    check(!find(hStudio,sLamp,255).isEmpty()&&!find(hStudio,sLamp,511).isEmpty(),"Both LED boards span sixteen rows");
+    if(pinKey(l).contains("_fg_tune_")){
+        click(hStudio,sPin,l*4,24);
+        Engine::SetupParam attack;
+        check(eng.setupParamOf({0,l,0},"fg_attack",attack)&&attack.value>0,"The pinned attack knob changes Forge attack");
+        ses.setupByHand({0,l,0},"fg_attack",0);
+    }
+    keypress(sKill);
+    check(eng.clearTails.load()&&!eng.holdTails.load(),"KILL requests a tail reset and releases its gate");
+    eng.clearTails=false;
+    keypress(sExpand,0);
+    check(wideSide==0&&!find(hStudio,sPinPick,l*4+3).isEmpty(),"EDIT opens all four pin selectors");
+    keypress(sHome);
     bool order=true;float prev=0;
     for(int i=0;i<12;i++){
         auto q=find(hMixSel,i==11?kLanes:Session::surfaceOrder()[(size_t)i]);order&=q.getX()>prev;prev=q.getX();
@@ -1289,6 +1207,10 @@ int Screen::gridCheck()
             check((ses.knobs[4].keysAt((size_t)stop)^mask)==Session::kBlendKey,"Stack chips include the independent M switch");
         }else check(false,"Stack stop added");
     }
+    if(studioMode==sModules){
+        keypress(sModules);
+        check(studioMode==sPerform,"Second MODS tap returns to the deck");
+    }
     keypress(sModules);keypress(sSlot,0);keypress(sControl,aLearn);
     check(ses.learning==0 && studioMode==sDesign,"Macro Learn carries into Design");
     if(ses.learning>=0)keypress(sExit,aLearnDrop);
@@ -1410,6 +1332,10 @@ int Screen::gridCheck()
         auto square=find(hStudio,sRhPad,l*16+6);
         check(!square.isEmpty() && std::abs(square.getWidth()-square.getHeight())<2 &&
               !find(hStudio,sRhTask,l*32+4).isEmpty(),"Perform exposes square RH pad and Freeze");
+        keypress(sRhTask,l*32+14);
+        check(!find(hStudio,sExpand,0).isEmpty(),"RH lane view exposes the lane editor");
+        keypress(sRhTask,l*32+14);
+        check(!find(hStudio,sRhPad,l*16+6).isEmpty(),"RH lane view returns to the square pad");
         bool motion=false;
         for(auto& sp:eng.setupParams({0,l,0}))if(sp.id=="m1_target"){
             motion=sp.choices.contains("RH EVOLUTION") && sp.choices.contains("RH VARIANT") &&
@@ -1423,11 +1349,15 @@ int Screen::gridCheck()
         check(eng.saveRh(l,bank),"Save frozen RH bank");
         eng.rh[l].val[6]=.71f;eng.rh[l].val[7]=.22f;eng.rh[l].val[8]=.32f;eng.rh[l].val[9]=.48f;
         eng.rh[l].pattern=3;
+        const auto firstPin=pinKey(l)+"0";
+        ses.jumboPins.set(firstPin,"#6");
         auto saved=juce::JSON::parse(juce::JSON::toString(ses.stateVar()));
+        ses.jumboPins.clear();
         eng.openRh(l,"");eng.rhBanks.clear();eng.rh[l].pattern=0;
         for(int j=6;j<10;j++)eng.rh[l].val[j]=0;
         eng.rh[l].source=-1;eng.rh[l].val[0]=0;eng.rh[l].gate=false;
         ses.takeState(saved);
+        check(ses.jumboPins[firstPin]=="#6","Custom pins survive a session round trip");
         check(eng.rh[l].source.load()==r && eng.rh[l].gate.load() && std::abs(eng.rh[l].val[0].load()-.63f)<.001f,
               "RH routing, gate and pad survive JSON round trip");
         auto* restored=eng.rh[l].frozen.load();
@@ -1467,6 +1397,26 @@ int Screen::gridCheck()
         }
         check(high-low>.1f,"Motion drives audible RH evolution during playback");
         check(finite && audio->laneSq[l]>.001 && audio->laneSq[r]==0,"RH audible with silent source fader and destination soloed");
+    }
+    {
+        eng.setInsertType(l,0,effectIndex("DELAY"));
+        auto* delay=eng.processorFor({1,l,0});
+        auto* send=eng.processorFor({2,0,0});
+        bool dry=delay && send;
+        juce::AudioBuffer<float> buf(2,512);
+        juce::MidiBuffer midi;
+        for(auto* fx:{delay,send})if(fx){
+            const bool insert=fx==delay;
+            for(int k=0;k<3;++k){
+                for(int ch=0;ch<2;++ch)std::fill_n(buf.getWritePointer(ch),512,.125f);
+                fx->tailGate(k==0,true,insert);
+                fx->processBlock(buf,midi);
+                if(k>0)for(int ch=0;ch<2;++ch)for(int i=0;i<512;++i)
+                    dry &= std::abs(buf.getSample(ch,i)-(insert?.125f:0.f))<.00001f;
+            }
+            fx->tailGate(false,false,insert);
+        }
+        check(dry,"Held KILL passes dry stereo through a delay and silences the return");
     }
     std::printf("GRID CHECK   %d passed, %d failed\n",passed,failures);
     return failures?1:0;

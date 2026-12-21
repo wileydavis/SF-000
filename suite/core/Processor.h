@@ -185,6 +185,12 @@ public:
     std::atomic<int> uiFold { 0 };
 
     // Panic: silence this plugin now (voices, tails, delay lines). SF CONTROL PANIC does it to all.
+    // Audio thread only. Inserts fade to the live dry signal, sends to silence.
+    void tailGate(bool tap,bool held,bool insert) noexcept {
+        tailDry=insert;
+        tailHeld=held;
+        if(tap || (held && tailPos==0)) tailDown=true;
+    }
     void panic() { localPanic = true; }
 
     sf::MeterState outMeter;
@@ -304,6 +310,8 @@ private:
     int panicPos = 240, panicInPos = 240;   // PANIC output / input gain, in samples of the 5 ms ramp
     bool panicDown = false;
     int panicLen = 240;
+    int tailPos=0;
+    bool tailDown=false,tailHeld=false,tailDry=false;
     // SF BUILD's cut (DROP): the bus's, read whole once per host block; this block's window (-1:
     // none); the first note just before the way back (it comes back 1 ms before that); the gain.
     sf::DropCut cutRead;

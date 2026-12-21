@@ -10,7 +10,19 @@ private:
         sStackKey,sStopPick,sStackMove,sStackDelete,sTarget,sCue,sStackAppend,sDrill,sLock,sStep,sEdit,sExit,
         sVisible,sBoth,sTools,sBackGrid,sDone,sTab,sDrawerPage,sSearch,sClearQuery,sFilter,sFav,
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
-        sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad };
+        sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini };
+    bool killPressed=false;
+    int pinDrag=-1,pinLane=-1;
+    float pinY=0,pinStart=0;
+    juce::String pinId;
+    void jumboMenu();
+    void jumboFoot(G&);
+    void jumboPanel(G&,R,int);
+    void jumboPinMenu(int,int);
+    void jumboPins(G&,R,int);
+    void jumboDial(G&,R,float,juce::String,juce::Colour,bool=true);
+    void jumboRead(G&,R,const juce::String&);
+    juce::String pinKey(int) const;
     int rhCorner=0;bool rhBusy=false;juce::String rhStatus;int rhMode[kLanes]{},rhDrag=-1;
     int rhTiming=0;bool rhStore=false,rhPanelOff[kLanes]{};
     Snapshot::RabbitState rhPins[kLanes][4];

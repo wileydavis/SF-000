@@ -33,6 +33,8 @@ juce_add_gui_app(SF000
     MICROPHONE_PERMISSION_TEXT  "SF-000 records what comes into your audio interface into a lane's sampler (CONFIG, RECORD).")
 
 juce_add_binary_data(SF000Assets SOURCES
+    assets/fonts/B612-Regular.ttf
+    assets/fonts/B612Mono-Regular.ttf
     assets/fonts/BarlowCondensed-Medium.ttf
     assets/fonts/BarlowCondensed-SemiBold.ttf
     assets/fonts/BarlowSemiCondensed-Medium.ttf

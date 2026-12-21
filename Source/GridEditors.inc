@@ -80,10 +80,10 @@ bool Screen::gridQueryKey(const juce::KeyPress& k)
 void Screen::gridDesk(G& g)
 {
     using namespace gs;
-    R area(16,90,2184,1264);if(off(g,area))return;
+    R area(16,90,2184,1200);if(off(g,area))return;
     auto top=area.removeFromTop(72);area.removeFromTop(12);gridPad(g,top,gs::base);top.reduce(12,11);
     gridKey(g,top.removeFromLeft(144),"<   BACK",sDone,0,true,ice);top.removeFromLeft(24);
-    auto label=desk==dBrowser?"SNAPSHOTS":desk==dRack?"MODULE RACK":desk==dSong?"ARRANGEMENT":desk==dSpace?"POCKETS":"TOOLS";
+    auto label=desk==dBrowser?"SNAPS":desk==dRack?"RACK":desk==dSong?"ARR":desk==dSpace?"PKTS":"TOOLS";
     gridText(g,top.removeFromLeft(298),label,32,paper,-1);
     if(desk==dSong||desk==dRack){
         gridText(g,top.removeFromRight(435),"SAVED AUTOMATICALLY   /   GRID SET",18,dim,1);
@@ -99,7 +99,7 @@ void Screen::gridDesk(G& g)
         gridKey(g,top.removeFromLeft(95).reduced(5,0),"CLEAR",sClearQuery,0,false,dim);
         for(int i=0;i<3;i++)gridKey(g,top.removeFromLeft(134).reduced(3,0),i==0?"RECENT":i==1?"FAVORITES":"ARCHIVE",sFilter,i,browserFilter==i,yellow);
     }else if(desk==dSpace)gridText(g,top,"28 BANDS   /   11 LANES   +   DUB   +   SPACE",20,dim,1);
-    else gridText(g,top,"SF-000    /    BUILD 178    /    GRID R3",20,dim,1);
+    else gridText(g,top,"JUMBO-J    /    GRID R6",20,dim,1);
     if(off(g,area))return;
     if(desk==dBrowser)gridBrowser(g,area);
     else if(desk==dRack)gridRack(g,area);
@@ -203,9 +203,9 @@ void Screen::gridBrowser(G& g,R r)
     detail.removeFromTop(14);
     auto scope=detail.removeFromTop(44);
     for(int i=3;i>=0;i--)gridKey(g,scope.removeFromRight(87).reduced(2,1),i==0?"ALL":i==1?"LEFT":i==2?"RIGHT":"NONE",sScopeSet,i,false,dim);
-    gridText(g,scope,"INCLUDE",22,paper,-1);
+    gridText(g,scope,"INCL",22,paper,-1);
     detail.removeFromTop(10);gridScope(g,detail.removeFromTop(117),grKeys,sChipKey,0);
-    gridText(g,detail.removeFromTop(49),"R   RETURNS       B   DRUM BUS       K   MASTER       N   NOTES",18,dim,-1);
+    gridText(g,detail.removeFromTop(49),"R   RTN       B   D-BUS       K   MSTR       N   NOTES",18,dim,-1);
     auto pair=detail.removeFromTop(72).reduced(0,5);bool cue=ses.cueing()==grChip;
     gridKey(g,pair.removeFromLeft(353),cue?"STOP CUE":"CUE IN PHONES",sCue,-1,cue,green);
     pair.removeFromLeft(8);gridKey(g,pair,"RECALL",sRecall,0,false,fire);
@@ -387,7 +387,7 @@ void Screen::gridRack(G& g,R r)
     auto summary=r.removeFromTop(73).reduced(0,12);
     gridPager(g,summary.removeFromRight(266),deskPage,count,stack?7:12);
     gridText(g,summary,String(count)+(stack?"   STOPS      /      N   NOTES     M   BLEND":"   TARGETS      /      DRAG THE SIGNED DEPTH"),19,dim,-1);
-    if(!count)gridText(g,r,stack?"ADD A SNAPSHOT TO START A MORPH":"PRESS LEARN AND MOVE A CONTROL IN DESIGN",24,dim);
+    if(!count)gridText(g,r,stack?"ADD A SNAPSHOT TO START A MORPH":"PRESS LEARN AND MOVE A CONTROL IN EDIT",24,dim);
     if(stack){
         for(int i=deskPage*7;i<std::min(count,deskPage*7+7);i++){
             auto tile=r.removeFromTop(136).reduced(0,4);if(off(g,tile))continue;
@@ -466,7 +466,7 @@ void Screen::gridPockets(G& g,R r)
             hit(map,hPocket,lane,0);float w=q.getWidth()/kPkLane;
             for(int k=0;k<kPkLane;k++){
                 int ctl=cx::pk(lane,k);auto a=q.removeFromLeft(w).reduced(5,1);
-                gridText(g,a.withHeight(24),eng.control(ctl).label,16,dim);
+                gridText(g,a.withHeight(24),gs::legend(eng.control(ctl).label),16,dim);
                 gridText(g,a.withTrimmedTop(21),eng.valueText(ctl),21,k<2?yellow:paper);
                 g.setColour(k<2?yellow:c);g.fillRect(a.withTop(a.getBottom()-3).withWidth(a.getWidth()*eng.shown(ctl)));
                 hit(a,hKnob,ctl,0);if(seen(g,a))lastShown[(size_t)ctl]=shownOf(ctl);
@@ -489,27 +489,31 @@ void Screen::gridTools(G& g,R r)
         gridText(g,q.removeFromLeft(202),name,18,dim,-1);gridText(g,q,value,22,paper,1);
     };
     auto device=section(left.removeFromTop(484),"01    /    AUDIO  +  GRID",ice);
-    item(device,"AUDIO DEVICE",eng.deviceName().isEmpty()?"NO DEVICE":eng.deviceName());
-    item(device,"DEVICE RATE",eng.reportedRate()>0?String((int)eng.reportedRate())+" Hz":"-");
-    item(device,"MIX RESPONSE","GLIDE    /    "+eng.valueText(cx::kGlide));
-    item(device,"CONTROL LAYOUT","3 EF44    /    EN16    PBF4    EN16");
+    item(device,"AUDIO",eng.deviceName().isEmpty()?"NO DEVICE":eng.deviceName());
+    item(device,"RATE",eng.reportedRate()>0?String((int)eng.reportedRate())+" Hz":"-");
+    item(device,"MIX","GLIDE    /    "+eng.valueText(cx::kGlide));
+    item(device,"GRID","3 EF44    /    EN16    PBF4    EN16");
     device.removeFromTop(26);
     gridKey(g,device.removeFromTop(66),"AUDIO, MIDI  +  CONTROLLER SETUP",aAudio,0,false,ice,hAct);
     left.removeFromTop(12);
+    auto controls=left.removeFromBottom(123);
+    gridDial(g,controls.removeFromLeft(220),cx::kKey,"KEY",ice,0);
+    gridDial(g,controls.removeFromLeft(220),cx::kGlide,"GLIDE",ice,0);
+    gridKey(g,controls.reduced(18,30),"FILL",aFillRig,0,false,yellow,hAct);
     auto view=section(left,"02    /    STAGE",ice);
-    gridKey(g,view.removeFromTop(82).reduced(0,6),wantThree?"3D ON":"3D OFF",sStage,0,wantThree,ice);
+    gridKey(g,view.removeFromTop(52).reduced(0,4),wantThree?"3D ON":"3D OFF",sStage,0,wantThree,ice);
     if(wantThree){
-        gridKey(g,view.removeFromTop(82).reduced(0,6),"NEXT CAMERA     /     V",sRigOption,'V',false,paper);
-        gridKey(g,view.removeFromTop(82).reduced(0,6),eyeLocked?"VIEW LOCKED     /     K":"FREE CAMERA     /     K",sRigOption,'K',eyeLocked,ice);
-        gridKey(g,view.removeFromTop(82).reduced(0,6),"FOLLOW CONTROLS     /     M",sRigOption,'M',eyeFollow,ice);
+        gridKey(g,view.removeFromTop(52).reduced(0,4),"NEXT CAMERA     /     V",sRigOption,'V',false,paper);
+        gridKey(g,view.removeFromTop(52).reduced(0,4),eyeLocked?"VIEW LOCKED     /     K":"FREE CAMERA     /     K",sRigOption,'K',eyeLocked,ice);
+        gridKey(g,view.removeFromTop(52).reduced(0,4),"FOLLOW CONTROLS     /     M",sRigOption,'M',eyeFollow,ice);
     }
-    item(view,"GRID DATA","SHARED WITH SF-000");
-    item(view,"INTERFACE","R5   /   BUILD 178");
-    gridKey(g,view.removeFromBottom(66),"FULL SCREEN",aFull,0,false,paper,hAct);
+    item(view,"DATA","SHARED WITH SF-000");
+    item(view,"BUILD","JUMBO-J   /   R6");
+    gridKey(g,view.removeFromBottom(54),"FULL SCREEN",aFull,0,false,paper,hAct);
     auto q=section(live.removeFromTop(484),"03    /    CUE  +  TAKE",green);
     auto* cued=ses.cueStackAt(ses.cueCursor);
-    item(q,"CUE STACK",ses.cueStack.empty()?String("NONE"):ses.cueStackName);
-    item(q,"POSITION",String(ses.cueCursor+1)+"   /   "+String((int)ses.cueStack.size()));
+    item(q,"STACK",ses.cueStack.empty()?String("NONE"):ses.cueStackName);
+    item(q,"POS",String(ses.cueCursor+1)+"   /   "+String((int)ses.cueStack.size()));
     item(q,"CUE",cued?cued->name:String("-"));
     auto nav=q.removeFromTop(70);
     gridKey(g,nav.removeFromLeft(259).reduced(3,5),"NEXT STACK",aCueFrom,0,false,paper,hAct);
@@ -517,7 +521,7 @@ void Screen::gridTools(G& g,R r)
     gridKey(g,nav.reduced(3,5),"NEXT    >",aCueNext,0,false,dim,hAct);
     gridKey(g,q.removeFromTop(80).reduced(3,6),ses.takePending()?"TAKE PENDING":"TAKE CUE",aTakeCue,0,ses.cueReady(),green,hAct);
     live.removeFromTop(12);
-    auto trans=section(live,"04    /    TRANSITION",fire);
+    auto trans=section(live,"04    /    TRANS",fire);
     auto tx=trans.removeFromTop(98);
     gridKey(g,tx.removeFromLeft(342).reduced(4,6),ses.transBeatsLeft()>0?String(ses.transBeatsLeft()/4,1)+"   BARS":"FIRE",aTransFire,0,ses.transBeatsLeft()>0,fire,hAct);
     gridKey(g,tx.reduced(4,6),"ARM     /     "+String(ses.transWaiting()),aTransArm,0,ses.transArmed,yellow,hAct);
@@ -530,13 +534,13 @@ void Screen::gridTools(G& g,R r)
         }
     }
     gridText(g,trans,"TAP A VALUE TO CYCLE",18,dim);
-    auto editors=section(r.removeFromTop(484),"05    /    EDITORS",yellow);
+    auto editors=section(r.removeFromTop(484),"05    /    EDIT",yellow);
     for(int i=0;i<4;i++){
         Page to=i==0?pLibrary:i==1?pMacros:i==2?pArrange:pPockets;
         gridKey(g,editors.removeFromTop(88).reduced(0,7),i==0?"SNAPSHOT BROWSER":i==1?"MODULE RACK":i==2?"ARRANGEMENT":"POCKETS",sGo,to,false,yellow);
     }
     r.removeFromTop(12);
-    auto legacy=section(r,"06    /    ORIGINAL INTERFACE",dim);
+    auto legacy=section(r,"06    /    ORIG",dim);
     gridText(g,legacy.removeFromTop(45),"TEMPORARY VIEW    /    YOUR GRID SESSION STAYS OPEN",19,paper,-1);
     gridText(g,legacy.removeFromTop(45),"USE < GRID AT TOP LEFT OR F6 TO COME BACK",19,ice,-1);
     legacy.removeFromTop(27);

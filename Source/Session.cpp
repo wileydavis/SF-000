@@ -6696,6 +6696,9 @@ var Session::stateVar (bool withChips)
         row.add(engine.rhModels[p]);profiles.add(var(row));
     }
     root->setProperty("gridRhProfiles1",var(profiles));
+    auto* pins=new juce::DynamicObject();
+    for(auto& key:jumboPins.getAllKeys())pins->setProperty(key,jumboPins[key]);
+    root->setProperty("jumboPins",var(pins));
     {
         auto* w = new juce::DynamicObject();
         w->setProperty ("app", juce::String (JUCE_APPLICATION_VERSION_STRING) + " " + SF000_COMMIT);
@@ -7084,6 +7087,11 @@ void Session::takeState (const var& root)
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
     static const char* const known[] = { "performances", "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack", "workspace", "workbench" };
+    auto pins=root.getProperty("jumboPins",var());
+    if(auto* data=pins.getDynamicObject()){
+        jumboPins.clear();
+        for(auto& kv:data->getProperties())jumboPins.set(kv.name.toString(),kv.value.toString());
+    }
     auto profiles=root.getProperty("gridRhProfiles1",var());
     auto norm=[](const var& v){float f=float(v);return std::isfinite(f)?juce::jlimit(0.f,1.f,f):0.f;};
     if(profiles.size()==4)for(int p=0;p<4;p++){

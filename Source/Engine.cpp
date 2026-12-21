@@ -4608,6 +4608,13 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const int keyIdx = (int) std::lround (snd[(size_t) cx::kKey] * 12.0f);
     sf::Bus::get().d().keyRoot.store (keyIdx - 1);
     const bool pan = panicNow.exchange (false);
+    const bool kill=clearTails.exchange(false),holdFx=holdTails.load();
+    auto gateInsert=[&](InsertInst* fx){
+        if(!fx || fx->type<0)return;
+        const auto* name=effects()[(size_t)fx->type].name;
+        for(auto tail:{"DELAY","REVERB","CONVOLUTION","GALAXY","RESONATOR","PHASER","SHIFT","ENSEMBLE"})
+            if(std::strcmp(name,tail)==0){fx->proc->tailGate(kill,holdFx,true);break;}
+    };
     const bool laneKeysClearNow = laneKeysClear.exchange (false);
 
     for (auto* b : { &mix, &sendA, &sendB, &busBuf }) b->clear (0, n);
@@ -4970,6 +4977,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
             const float g1 = snd[(size_t) cx::insMute (l, sl)] > 0.5f ? 0.0f : 1.0f, g0 = ln.slotG[sl];
             ln.slotG[sl] = g1;
             if (in == nullptr && ! fade) continue;
+            gateInsert(in);gateInsert(og);
             if (in != nullptr)
             {
                 // SOLO on an insert: only what the effect makes (its MIX held at full, its DRY switch off)
@@ -5237,6 +5245,8 @@ void Engine::render (juce::AudioBuffer<float>& out)
     // whatever it held when it last ran, and comes up once that is done.
     const int spaceNext = spaceWant.load();
     const bool spaceSwap = spaceNext != spaceNow;
+    retA->tailGate(kill,holdFx,false);
+    space[(size_t)spaceNow]->tailGate(kill,holdFx,false);
     if (pan) { retA->panic(); space[(size_t) spaceNow]->panic(); }
     auto tr = clock();
     // (the hundred and forty-fifth build) the lanes thrown, into each return after its INPUT (GALAXY has none: added as a send)

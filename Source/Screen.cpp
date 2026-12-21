@@ -14,6 +14,7 @@
 
 namespace sf0
 {
+namespace gs {static juce::String legend(juce::String);static juce::String pinParam(const juce::StringPairArray&,const juce::String&,int);}
 // (the hundred and seventy-fourth build) A CHIP'S KEYS ARE IN THE MIXER'S ORDER. A chip's keys for the lanes said 1 to 11 in
 // the order the lanes are kept in (KICK, CLOSED HAT, OPEN HAT ...), not the mixer's (KICK, RUMBLE, CLOSED HAT ...): the key
 // marked 2 was CLOSED HAT, which the mixer numbers 3 (Wiley's handoff, Dec 16: "make chip lane numbers match the mixer").
@@ -139,7 +140,7 @@ Screen::Screen (Session& s)
     startTimerHz (30);
 }
 
-Screen::~Screen() { faderWatch.enable(false); ses.eqBankUp = false; juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
+Screen::~Screen() { if(killPressed)eng.holdTails=false; faderWatch.enable(false); ses.eqBankUp = false; juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
 
 void Screen::setPage (Page p)
 {
@@ -1316,7 +1317,7 @@ void Screen::drawAll (G& g)
         handId = c; handParts = Session::kAllLanes;
         if (const auto* sc = ses.cueNarrowed (c)) handParts = Session::lanesOf (*sc) & Session::kAllLanes;
     }
-    if (studioOn()) { gridBar (g); gridDraw (g); }
+    if (studioOn()) { if(!recording)g.fillAll(Colour(0xff081016)); gridBar (g); gridDraw (g); }
     else
     {
         drawBar (g);
@@ -2290,13 +2291,13 @@ void Screen::drawConfig (G& g, R r)
                     // RESAMPLE: the bars of the snapshot last taken or recalled become this lane's sample
                     const R rr (x0 + (plain ? 302.0f : 378.0f), y - 1, 90, 24);
                     key (g, rr, col::white, pressed (aResample) ? 6.0f : 2.0f);
-                    text (g, "RESAMPLE", rr, fLbl, col::black);
+                    text (g, studioOn()?"RSAMP":"RESAMPLE", rr, fLbl, col::black);
                     hit (rr.expanded (2), hAct, aResample, 0);
                     // RECORD (the hundred and thirty-second build): what comes in, into this lane's sampler. Red while it takes.
                     const bool on = takeLane == cfg.lane;
                     const R kr ((chopKey ? x0 + 302.0f : rr.getX()) - 76.0f, y - 1, 70, 24);
                     key (g, kr, on ? col::red : col::white, pressed (aRecordIn) ? 6.0f : 2.0f, on);
-                    text (g, "RECORD", kr, fLbl, on ? col::white : col::black);
+                    text (g, studioOn()?"REC":"RECORD", kr, fLbl, on ? col::white : col::black);
                     hit (kr.expanded (2), hAct, aRecordIn, 0);
                 }
                 if (chopKey)
@@ -2455,7 +2456,8 @@ void Screen::drawConfig (G& g, R r)
         const float left = cr.getX(), w = cellW;
         const float cxm = left + w * 0.5f, cy = cr.getY() + top;
         const R kr (cxm - 20, cy, 40, kd);
-        const String shown = nameIn (sp.grid, sp.cell, sp.name);
+        const String rawName = nameIn (sp.grid, sp.cell, sp.name);
+        const String shown = studioOn()?gs::legend(rawName):rawName;
         if (vis (g, cr))
         {
             if (sp.kind == Kind::Toggle) key (g, kr, sp.value > 0.5f ? col::green : col::putty, 2.0f, sp.value > 0.5f);
@@ -2593,9 +2595,9 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         juce::PathStrokeType (0.8f).createDashedStroke (dashed, box, dl, 2);
         g.setColour (tone (col::black).withAlpha (0.16f)); g.fillPath (dashed);
         g.setColour (tone (col::black).withAlpha (0.42f)); g.setFont (fLbl);
-        g.drawFittedText (gh.name, er.withTrimmedTop (er.getHeight() * 0.5f - 14.0f).withHeight (14.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
+        g.drawFittedText (studioOn()?gs::legend(gh.name):gh.name, er.withTrimmedTop (er.getHeight() * 0.5f - 14.0f).withHeight (14.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
         g.setColour (tone (col::black).withAlpha (0.30f));
-        g.drawFittedText ("ON PANEL", er.withTrimmedTop (er.getHeight() * 0.5f + 1.0f).withHeight (13.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
+        g.drawFittedText (studioOn()?"PANEL":"ON PANEL", er.withTrimmedTop (er.getHeight() * 0.5f + 1.0f).withHeight (13.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
     }
     // the controls
     for (int i = 0; i < total; ++i)
@@ -2668,7 +2670,8 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         // its name (its value: the tag over it while it is in the hand, as the panel's knobs have)
         {
             const R nr (body.getX() + 2.0f, body.getY() + 43.0f, body.getWidth() - 4.0f, 13.0f);
-            if (tw (fLbl, sp.name) <= nr.getWidth()) text (g, sp.name, nr, fLbl, col::black);
+            if(studioOn())gridText(g,nr,gs::legend(sp.name),16,tone(col::black));
+            else if (tw (fLbl, sp.name) <= nr.getWidth()) text (g, sp.name, nr, fLbl, col::black);
             else if (! recording) { g.setColour (tone (col::black)); g.setFont (fLbl); g.drawFittedText (sp.name, nr.getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.55f); }
             if (recording) if (const float ww = std::min (tw (fLbl, sp.name), nr.getWidth()); true)
                 if (const R lr = R (cxm - ww * 0.5f, nr.getY() + 1.0f, ww, 12.0f).translated (shift, 0.0f); skin.clipNow().has (lr.getCentreX(), lr.getY() + 3.0f)) legendRects.push_back (lr);
@@ -3444,14 +3447,14 @@ void Screen::drawEq (G& g, R r)
         // GROOVE (LOW END, before the hundred and thirtieth build): the graph gives its place to every lane across the bar
         const R kr (r.getRight() - 150, r.getY() + 1, 72, 24);
         key (g, kr, col::white, 2.0f);
-        text (g, "GROOVE", kr, fLbl, col::black);
+        text (g, studioOn()?"GRV":"GROOVE", kr, fLbl, col::black);
         hit (kr.expanded (1), hEqLane, -2, 0);
     }
     {
         // OTHERS: the other lanes' spectra behind this one's, shown or hidden
         const R kr (r.getRight() - 74, r.getY() + 1, 72, 24);
         key (g, kr, eqOthers ? col::yellow : col::white, eqOthers ? 6.0f : 2.0f);
-        text (g, "OTHERS", kr, fLbl, col::black);
+        text (g, studioOn()?"REST":"OTHERS", kr, fLbl, col::black);
         hit (kr.expanded (1), hEqLane, -1, 0);
     }
     // down the left of the graph, a key a lane, in the colour its shape is drawn in: pressed, that lane's shape is put out,
@@ -3582,7 +3585,7 @@ void Screen::drawEq (G& g, R r)
     {
         const R kr (kx0 + (float) k * kw, ky, kw - 3, 22);
         key (g, kr, sel.type == k ? col::yellow : col::white, sel.type == k ? 6.0f : 2.0f);
-        text (g, kinds[k], kr, fLbl, col::black);
+        text (g, studioOn() && (k==4||k==5)?(k==4?"LO CT":"HI CT"):kinds[k], kr, fLbl, col::black);
         hit (kr.expanded (1), hEqType, k, 0);
     }
 }
@@ -3711,7 +3714,7 @@ void Screen::drawLow (G& g, R r)
     const bool post = eng.pocketNow (l, 2) > 0.5f;
     const int kB = Engine::kGrooveBins;
     auto sign = [] (double v) { return v < -0.05 ? String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) : String ("+"); };
-    float x = r.getX() + plate (g, r.getX(), r.getY(), "GROOVE", fLegend, 8, col::white, col::black) + 4;
+    float x = r.getX() + plate (g, r.getX(), r.getY(), studioOn()?"GRV":"GROOVE", fLegend, 8, col::white, col::black) + 4;
     {
         const auto& st = grStat[(size_t) l];
         String says = grLowOnly ? "UNDER 200 HZ" : "ALL OF IT";
@@ -8050,6 +8053,26 @@ void Screen::mouseDown (const juce::MouseEvent& e)
     if (h && h->kind == hStudio && (studioOn() || h->a==sBackGrid) && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown())
     {
         const auto cmd = *h;
+        if(cmd.a==sKill){
+            eng.clearTails=true;eng.holdTails=true;killPressed=true;dirty(cmd.r);return;
+        }
+        if(cmd.a==sLamp){
+            const int sd=cmd.b/256,l=ses.banks[sd].target;
+            if(l<0||l>=kLanes)return;
+            const auto cycle=std::max<juce::int64>(0,juce::int64(std::floor(eng.songPos()/kStepBeats)))/256;
+            const int n=int((cycle*256+cmd.b%256)%std::max(1,ses.pattern(l).length));
+            ses.seqSet(sd,true);
+            auto& bank=ses.banks[sd];bank.seqPage=n/16;++bank.revision;
+            mouseIsDown=true;downOn({cmd.r,hBankCell,sd,n%16},p);return;
+        }
+        if(cmd.a==sPin){
+            int l=cmd.b/4;
+            auto id=gs::pinParam(ses.jumboPins,pinKey(l),cmd.b%4);
+            Engine::SetupParam sp;
+            if(!eng.setupParamOf({0,l,0},id,sp))return;
+            if(sp.kind==Kind::Toggle){ses.setupByHand({0,l,0},id,sp.value>.5f?0.f:1.f);repaint();return;}
+            pinDrag=cmd.b;pinY=p.y;pinStart=sp.value;pinId=id;pinLane=l;return;
+        }
         if(cmd.a==sRhPad){rhDrag=cmd.b;rhArea=cmd.r;rabbitMove(p);return;}
         if(cmd.a!=sSearch)searchFocus=false;
         gridAction (cmd.a, cmd.b);
@@ -8507,6 +8530,12 @@ void Screen::downOn (Hit on, juce::Point<float> p)
 
 void Screen::mouseDrag (const juce::MouseEvent& e)
 {
+    if(killPressed)return;
+    if(pinDrag>=0){
+        float next=juce::jlimit(0.f,1.f,pinStart+(pinY-where(e).y)/(downShift?950.f:190.f));
+        ses.setupByHand({0,pinLane,0},pinId,next);
+        dirty(studioSidebar[Session::bankOf(pinLane)]);return;
+    }
     if(rhDrag>=0){rabbitMove(where(e));return;}
     if (eyeDrag != 0)
     {
@@ -8784,6 +8813,8 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
 
 void Screen::mouseUp (const juce::MouseEvent& e)
 {
+    if(killPressed){eng.holdTails=false;killPressed=false;repaint();return;}
+    if(pinDrag>=0){pinDrag=-1;repaint();return;}
     if(rhDrag>=0){rhDrag=-1;return;}
     if (eyeDrag != 0)
     {
@@ -9075,7 +9106,7 @@ bool Screen::keyPressed (const juce::KeyPress& k)
         if (c == 'O' && ! k.getModifiers().isShiftDown()) { gridAction (sOutput); return true; }
         if (k == juce::KeyPress::escapeKey && cfgMenuOf < 0 && !loadOpen)
         {
-            if (wideSide >= 0) { gridAction (sWide,wideSide); return true; }
+            if (studioMode==sDesign) { gridAction (sHome); return true; }
             if (studioMode==sLibrary) { gridAction (sReturn); return true; }
             if (ses.banks[1].target==kLanes) { gridAction(sOutput); return true; }
         }

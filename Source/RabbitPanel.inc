@@ -108,7 +108,7 @@ void Screen::rabbitPanel(G& g,R r,int l)
     auto slider=[&](int j,String title){
         auto a=r.removeFromTop(33).reduced(2,3);
         float v=c.val[j].load();
-        gridText(g,a.removeFromLeft(98),title,16,paper,-1);
+        gridText(g,a.removeFromLeft(98),gs::legend(title),16,paper,-1);
         gridText(g,a.removeFromRight(40),String(juce::roundToInt(100*v)),15,ink,1);
         gridPad(g,a,line);
         if(!recording&&vis(g,a)){
@@ -117,7 +117,7 @@ void Screen::rabbitPanel(G& g,R r,int l)
         }
         hit(a,hStudio,sRhPad,l*16+j);
     };
-    gridText(g,r.removeFromTop(21),"ORIGIN            CLOUD            RETURN",15,dim);
+    gridText(g,r.removeFromTop(21),"ORIG            CLOUD            RET",15,dim);
     slider(0,"CONTINUITY");
     if(frozen)slider(8,"SUSTAIN");else gridText(g,r.removeFromTop(33),"FREEZE FOR SUSTAIN",15,dim);
     slider(9,"MIX");slider(4,"GRAVITY");slider(5,"LEVEL");

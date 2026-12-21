@@ -151,6 +151,7 @@ public:
     double songPos() const                      { return ppqShown.load(); }
     double tempo() const                        { return tempoFor (target (cx::kTempo)); }
     void panic();
+    std::atomic<bool> clearTails{false}, holdTails{false};
 
     // ---- patterns
     Pattern pattern (int lane) const;

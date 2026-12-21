@@ -197,6 +197,8 @@ public:
     // (the hundred and sixty-second build) and SEQ, the one state of it the screen's banks and the EN16s both read and change:
     // whether the bank's sixteen are its lane's steps, which sixteen (seqPage), and the step chosen (seqChosen; -1 none). "One
     // authoritative state" (the handoff of Dec 13, 11.4): it was the Grid's own, and the screen could not see it or change it.
+    // Personal assignment IDs. Deliberately outside snapshots and arrangements.
+    juce::StringPairArray jumboPins;
     struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; Engine::Target inspect; bool seq = false; int seqPage = 0, seqChosen = -1; };
     std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0, { 0, surfaceOrder()[0], 0 } },
                                        { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0, { 0, surfaceOrder()[(size_t) kLeftLanes], 0 } } } };
