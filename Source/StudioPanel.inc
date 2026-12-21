@@ -15,6 +15,17 @@ private:
     int pinDrag=-1,pinLane=-1;
     float pinY=0,pinStart=0;
     juce::String pinId;
+    void gridFrame();
+    void gridLaneLabel(G&,int,bool);
+    void gridSteps(G&,R,int,bool);
+    void gridEncoders(G&,R,int);
+    void stepLamp(G&,R,const Pattern&,int,int,bool);
+    const Parts::Knob* gridAnchor(int,R) const;
+    int flySide=-1,ledFirst[2]{},ledLane[2]{-1,-1},ledPage[2]{-1,-1};
+    bool flyingOut=false;
+    int gridHead[2]{-1,-1};
+    R ledArea[2],ledCells[2][256],encCells[2][16];
+    float wheelRows[2]{};
     void jumboMenu();
     void jumboFoot(G&);
     void jumboPanel(G&,R,int);
@@ -62,6 +73,7 @@ private:
         void timerCallback() override {
             if(owner.onGridFaders)owner.onGridFaders();
             owner.gridWatchFaders();
+            owner.gridFrame();
         }
         void enable(bool on){if(on)startTimerHz(60);else stopTimer();}
     };

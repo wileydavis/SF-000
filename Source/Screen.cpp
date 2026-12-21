@@ -8070,11 +8070,16 @@ void Screen::mouseDown (const juce::MouseEvent& e)
         if(cmd.a==sLamp){
             const int sd=cmd.b/256,l=ses.banks[sd].target;
             if(l<0||l>=kLanes)return;
-            const auto cycle=std::max<juce::int64>(0,juce::int64(std::floor(eng.songPos()/kStepBeats)))/256;
-            const int n=int((cycle*256+cmd.b%256)%std::max(1,ses.pattern(l).length));
-            ses.seqSet(sd,true);
-            auto& bank=ses.banks[sd];bank.seqPage=n/16;++bank.revision;
-            mouseIsDown=true;downOn({cmd.r,hBankCell,sd,n%16},p);return;
+            const int n=cmd.b%256%std::max(1,ses.pattern(l).length);
+            auto& bank=ses.banks[sd];
+            rigCellTap=-1;
+            // LED taps edit the absolute step without replacing the performance bank.
+            if(bank.seq)bank.seqPage=n/16;
+            if(downShift && bank.seq && bank.seqChosen>=0){
+                if(!ses.seqTie(sd,bank.seqChosen,n%16))say("TIE TO A LATER STEP");
+            }else if(!ses.seqTapAt(sd,n,true))say("STEP EDIT REFUSED");
+            if(bank.seq)rigSeqTo(sd);
+            repaint();return;
         }
         if(cmd.a==sPin){
             int l=cmd.b/4;
@@ -8125,8 +8130,6 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         case hArrPart: case hArrKey: case hArrBars: case hArrMorph: case hArrTrans: case hArrFill: inspPick = 4; break;
         default: break;
     }
-    if (studioOn() && h->kind == hBankCell && ses.seqLane(h->a)<0 && studioSidebar[h->a].contains(p))
-        ses.seqSet(h->a,true);
     if (h->kind >= hMixSel && h->kind <= hInsSetup) { rigDown (*h, p, downShift); return; }
     switch (h->kind)
     {
@@ -9015,6 +9018,21 @@ void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDe
 {
     if(studioOn() && !mouseIsDown && !ses.printing() && w.deltaY!=0){
         auto at=where(e);
+        if(desk==dClosed&&studioMode==sPerform){
+            for(int sd=0;sd<2;++sd)if(ledArea[sd].contains(at)){
+                int lane=ses.seqLane(sd);
+                if(lane<0)return;
+                int last=std::max(0,(ses.pattern(lane).length+15)/16-4);
+                auto& delta=wheelRows[sd];
+                if(delta*w.deltaY>0)delta=0;
+                delta-=w.deltaY;
+                if(!w.isSmooth||std::abs(delta)>=.12f){
+                    ledFirst[sd]=std::clamp(ledFirst[sd]+(delta>0?1:-1),0,last);
+                    delta=0;repaint();
+                }
+                return;
+            }
+        }
         if(desk==dBrowser||desk==dRack||desk==dSong){
             int which=desk==dBrowser?0:at.x<410?1:desk==dRack&&rackTab?2:0;
             gridAction(sDrawerPage,which*2+(w.deltaY<0?1:0));return;
@@ -9770,7 +9788,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     if (! three || stage == nullptr) return logical (e.position);
     // A knob in the hand turns by how far the hand has moved, as on the flat screen, however near
     // the eye is. Anything else is wherever the pointer is on the instrument.
-    if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie || drag.kind == hTieEd))
+    if (mouseIsDown && (drag.kind == hBankCell || drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie || drag.kind == hTieEd))
         return drag.start + (e.position - pressAt) / std::max (0.05f, pointsPerUnit());
     return (stage->unitsAt (e.position) - pageAt()) / zoom();
 }
@@ -9807,8 +9825,8 @@ void Screen::followMoves()
         if (by == 2 && recent) bySequencer[i] = true; else if (! travelling) bySequencer[i] = false;
         if (bySequencer[i] || ctl >= cx::kSnap) continue;       // (a snapshot knob itself: what it moves is what is shown)
         if (mouseIsDown && drag.kind == hKnob && drag.a == ctl) continue;       // (in the hand on the screen: the hand is already there)
-        if (by == 1 && recent) direct.push_back (h.r);
-        else if (travelling) swept.push_back (h.r);
+        if (by == 1 && recent) direct.push_back (toCase(h.r));
+        else if (travelling) swept.push_back (toCase(h.r));
     }
     // Something chosen from a controller or the keyboard (a page turned to, the wheel's second
     // press, TAB, CONFIG opened or shut): the eye goes to it and stays. (Not for the mouse: the
@@ -9934,6 +9952,19 @@ juce::Image Screen::tagPicture (int ctl)
     return img;
 }
 
+const Parts::Knob* Screen::gridAnchor(int ctl,R area) const
+{
+    const auto box=toCase(area);
+    const Parts::Knob* best=nullptr;
+    float distance=1.e9f;
+    for(const auto& k:recorded.knobs){
+        if(k.ctl!=ctl||!box.contains(k.cx,k.cy)||!k.clip.has(k.cx,k.cy))continue;
+        float d=box.getCentre().getDistanceFrom({k.cx,k.cy});
+        if(d<distance){best=&k;distance=d;}
+    }
+    return best;
+}
+
 void Screen::showTags()
 {
     const watch::Doing doing ("the 3D stage's tags");
@@ -9952,7 +9983,15 @@ void Screen::showTags()
         if (ctl < 0 || ctl >= cx::kCount) continue;
         const bool inHand = mouseIsDown && ((drag.kind == hKnob && drag.a == ctl) || (drag.kind == hSnapKnob && cx::kSnap + drag.a == ctl));
         const bool onController = ses.movedBy[(size_t) ctl].load() == 1 && now - ses.movedAt[(size_t) ctl].load() < 1300u;
-        if (inHand || onController) moved.push_back ({ ctl, h.r, inHand ? now : ses.movedAt[(size_t) ctl].load() });
+        if(!inHand&&!onController)continue;
+        if(inHand&&!h.r.contains(drag.start))continue;
+        auto existing=std::find_if(moved.begin(),moved.end(),[&](auto& m){return m.ctl==ctl;});
+        if(existing!=moved.end()){
+            // A controller turn belongs to the physical module, even if also pinned.
+            if(studioOn()&&!inHand&&(colRect[0].contains(h.r.getCentre())||colRect[1].contains(h.r.getCentre())))existing->r=h.r;
+            continue;
+        }
+        moved.push_back ({ctl,h.r,inHand?now:ses.movedAt[(size_t)ctl].load()});
     }
     std::sort (moved.begin(), moved.end(), [] (const Moved& a, const Moved& b) { return a.at > b.at; });
     if (moved.size() > 3) moved.resize (3);
@@ -9963,7 +10002,7 @@ void Screen::showTags()
         t.id = 90;
         t.image = setupTagPicture (tagParam);
         t.stamp = tagPics[-10].stamp;
-        t.x = tagAt.getCentreX(); t.y = tagAt.getCentreY();
+        t.x = toCase(tagAt).getCentreX(); t.y = toCase(tagAt).getCentreY();
         t.height = stage->heightAt (t.x, t.y);
         t.reach = 13.65f;
         sig << "cfg:" << (int) t.stamp << ":" << juce::roundToInt (t.x) << "," << juce::roundToInt (t.y) << " ";
@@ -9985,7 +10024,7 @@ void Screen::showTags()
             for (const auto& h : hits) if (h.kind == hLen && h.a == lane) at = &h;
             if (at != nullptr)
             {
-                t.x = at->r.getCentreX(); t.y = at->r.getCentreY();
+                t.x = toCase(at->r).getCentreX(); t.y = toCase(at->r).getCentreY();
                 t.height = stage->heightAt (t.x, t.y);
                 t.reach = 13.65f;
             }
@@ -10002,11 +10041,13 @@ void Screen::showTags()
         t.id = 100 + m.ctl;
         t.image = tagPicture (m.ctl);
         t.stamp = tagPics[m.ctl].stamp;
-        t.x = m.r.getCentreX(); t.y = m.r.getCentreY();
-        t.height = stage->heightAt (t.x, t.y);
-        t.reach = 19.5f;
-        for (const auto& k : recorded.knobs) if (std::abs (k.cx - t.x) < 3.0f && std::abs (k.cy - t.y) < 3.0f) t.reach = k.big ? 19.5f : 13.65f;
-        sig << t.id << ":" << (int) t.stamp << " ";
+        const auto anchor=toCase(m.r).getCentre();
+        t.x=anchor.x;t.y=anchor.y;t.height=stage->heightAt(t.x,t.y);t.reach=19.5f;
+        if(auto* k=gridAnchor(m.ctl,m.r)){
+            t.x=k->cx;t.y=k->cy;t.height=k->base+k->height();
+            t.reach=k->pointer()?k->radius():(k->big?19.5f:13.65f);
+        }
+        sig << t.id << ":" << (int)t.stamp << "@" << t.x << "," << t.y << "," << t.height << " ";
         tagsUp.push_back (m.ctl);
         out.push_back (std::move (t));
     }
@@ -10090,6 +10131,10 @@ void Screen::showTags()
 // touch), then the print (drawn for real, onto the sheet, where it has changed).
 void Screen::refreshStage()
 {
+    // Capture bank changes before recording the frame consumes their revisions.
+    if (studioOn() && desk==dClosed)
+        for(int sd=0;sd<2;++sd)
+            if(bankRevSeen[sd]!=ses.banks[sd].revision)sheetAll=true;
     if (! three || stage == nullptr) return;
     // (the outline look is drawn from the dark instrument: its parts are recorded and its sheet printed as the dark
     // one's, here and only here, whichever the lit skin is showing)
@@ -10482,7 +10527,7 @@ void Screen::timerCallback()
                 if (lane < 0 || lane >= kLanes || seqRects[(size_t) sd].isEmpty()) continue;
                 const int len = std::max (1, ses.pattern (lane).length);
                 const int now = run ? (int) (((juce::int64) std::floor (eng.songPos() / kStepBeats)) % len) : -1;
-                if (now != seqLast[(size_t) sd] || run != wasRunning) dirty (seqRects[(size_t) sd]);
+                if (!studioOn() && (now != seqLast[(size_t) sd] || run != wasRunning)) dirty (seqRects[(size_t) sd]);
             }
         }
         else if (run || wasRunning)
@@ -10519,8 +10564,13 @@ void Screen::timerCallback()
                 for (int sd = 0; sd < 2; ++sd)
                 {
                     const int lane = ses.banks[(size_t) sd].target;
-                    if (lane < 0 || lane >= kLanes || seqRects[(size_t) sd].isEmpty()) continue;
-                    if (const auto h = sigOf (lane); h != patSig[(size_t) sd]) { patSig[(size_t) sd] = h; dirty (seqRects[(size_t) sd]); }
+                    const bool board = studioOn() && desk==dClosed && studioMode==sPerform && !ledArea[sd].isEmpty();
+                    if (lane < 0 || lane >= kLanes || (!board && seqRects[sd].isEmpty())) continue;
+                    if (const auto h = sigOf (lane); h != patSig[sd]) {
+                        patSig[sd] = h;
+                        if(!seqRects[sd].isEmpty())dirty(seqRects[sd]);
+                        if(board)dirty(ledArea[sd]);
+                    }
                 }
             }
             else if (! seqRect.isEmpty())
@@ -11451,6 +11501,12 @@ void Screen::rigDown (const Hit& h, juce::Point<float> p, bool shift)
             if (ses.seqLane (side) < 0) break;
             rigSeqTo (side);
             const auto& b = ses.banks[(size_t) side];
+            const int index=ses.seqStepAt(side,h.b);
+            if(index<0){drag.fired=true;break;}
+            drag.lane=b.target;drag.v0=float(index);
+            if (!shift && b.seqChosen!=index) {
+                ses.banks[side].seqChosen=index;ses.bankMoved(side);rigSeqTo(side);
+            }
             if (shift && b.seqChosen >= 0)
             {
                 // SHIFT: a tie from the chosen step to this one (on the EN16: the chosen step held, this one pressed)
@@ -11530,7 +11586,7 @@ void Screen::rigDrag (float dy)
         case hBankCell:
         {
             // dragged up or down: the step's velocity, a twentieth every six points (and it is chosen)
-            if (drag.fired) break;
+            if (drag.fired || ses.seqLane(drag.a)!=drag.lane || ses.seqStepAt(drag.a,drag.b)!=int(drag.v0)) break;
             const float want = std::trunc (dy / 6.0f);
             if (want != rigDragDone)
             {
@@ -11586,8 +11642,10 @@ void Screen::rigUp()
     if (drag.kind != hBankCell || drag.fired || drag.moved) return;
     // a tap: chooses, lights; twice within 350 ms, puts out (a tie's step: unties)
     const auto now = juce::Time::getMillisecondCounter();
-    const bool twice = rigCellSide == drag.a && rigCellTap == drag.b && now - rigCellAt <= 350u;
-    rigCellSide = drag.a; rigCellTap = drag.b; rigCellAt = now;
+    if(ses.seqLane(drag.a)!=drag.lane || ses.seqStepAt(drag.a,drag.b)!=int(drag.v0))return;
+    int tap=drag.lane*kMaxSteps+int(drag.v0);
+    const bool twice = rigCellSide == drag.a && rigCellTap == tap && now - rigCellAt <= 350u;
+    rigCellSide = drag.a; rigCellTap = tap; rigCellAt = now;
     if (! ses.seqTap (drag.a, drag.b, twice)) say (ses.laneRecHeld (ses.seqLane (drag.a)) ? "RECORDING: THE LANE'S STEPS ARE THE TAKE'S" : "PAST LENGTH");
     if (twice) rigCellTap = -1;
     rigSeqTo (drag.a);

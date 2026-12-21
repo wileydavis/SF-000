@@ -5483,10 +5483,17 @@ void Session::seqSet (int bank, bool on)
 
 bool Session::seqTap (int bank, int cell, bool twice)
 {
-    const int lane = seqLane (bank), i = seqStepAt (bank, cell);
-    if (lane < 0 || i < 0) return false;
+    return seqTapAt(bank,seqStepAt(bank,cell),twice);
+}
+
+bool Session::seqTapAt(int bank,int i,bool twice)
+{
+    if (!juce::isPositiveAndBelow(bank,kBanks)) return false;
     auto& b = banks[(size_t) bank];
+    const int lane=b.target;
+    if (!juce::isPositiveAndBelow(lane,kLanes)) return false;
     Pattern p = pattern (lane);
+    if (i<0 || i>=p.length || i>=kMaxSteps) return false;
     const int oct = lanes()[(size_t) lane].octave;
     if (engine.lanePlaysNotes (lane)) seqBank = bank;
     auto choose = [&] (int k) { b.seqChosen = k; ++b.revision; if (lane == activeLane) selStep = k; };

@@ -127,7 +127,7 @@ void Screen::gridChoose(int mode)
     if(mode==sLibrary && studioMode!=sLibrary)previousWorkspace=studioMode;
     if(studioMode==sDesign && mode!=sDesign)insPick=-1;
     if(studioMode==sLibrary && mode!=sLibrary && ses.cueing()!=0)ses.cue(0);
-    studioMode=mode;wideSide=-1;spread=0;masterInspector=false;
+    flySide=-1;flyingOut=false;studioMode=mode;wideSide=-1;spread=0;masterInspector=false;
     slideStart=slideNow;slideEnd=pairedColumns()?1.f:0.f;slideBegan=gs::now();
     if(mode==sArrange && selPart<0 && !ses.arrangement.empty())selPart=0;
     if(mode==sDesign && ses.banks[1].target==kLanes)eqSide=1;
@@ -145,12 +145,29 @@ void Screen::gridMaster(bool open)
         eqSide=prevFocus;ses.eqBank=eqBankSeen=eqSide;
     }
 }
-void Screen::gridTickUI()
+void Screen::gridFrame()
 {
-    float goal=wideSide==0?1.f:wideSide==1?-1.f:0.f;
+    if(!studioOn()||desk!=dClosed)return;
+    const auto tick=juce::int64(std::floor(eng.songPos()/kStepBeats));
+    for(int sd=0;sd<2;++sd){
+        const auto& bank=ses.banks[sd];
+        if(bank.target<0||bank.target>=kLanes)continue;
+        int len=std::clamp(ses.pattern(bank.target).length,1,kMaxSteps);
+        int next=eng.isRunning()?int(tick%len):-1;
+        if(next==gridHead[sd])continue;
+        for(int step:{gridHead[sd],next})if(step>=0){
+            if(studioMode==sPerform && !ledArea[sd].isEmpty() && !ledCells[sd][step].isEmpty())
+                dirty(ledCells[sd][step].withSizeKeepingCentre(34,34));
+            if(bank.seq&&step/16==bank.seqPage)
+                dirty(encCells[sd][step%16].withSizeKeepingCentre(36,36).translated(0,-43));
+        }
+        gridHead[sd]=next;
+    }
+    float goal=flyingOut?0.f:wideSide==0?1.f:wideSide==1?-1.f:0.f;
     if(goal!=spread){
-        float u=juce::jlimit(0.f,1.f,(gs::now()-spreadBegan)/205.f);
+        float u=juce::jlimit(0.f,1.f,(gs::now()-spreadBegan)/280.f);
         spread=u==1?goal:spreadFrom+(goal-spreadFrom)*u*u*(3.f-2.f*u);
+        if(flyingOut&&spread==0)gridChoose(sPerform);
         repaint();
     }
     if(slideEnd!=slideNow){
@@ -158,6 +175,9 @@ void Screen::gridTickUI()
         slideNow=u==1?slideEnd:slideStart+(slideEnd-slideStart)*u*u*(3.f-2.f*u);
         repaint();
     }
+}
+void Screen::gridTickUI()
+{
     if(desk==dSong && followPart && ses.arrPart()>=0 && deskPage!=ses.arrPart()/7 && !mouseIsDown){
         deskPage=ses.arrPart()/7;hits.clear();repaint();
     }
@@ -176,7 +196,11 @@ void Screen::gridTickUI()
         if(desk==dTools && gridTick%6==0)dirty(R(755,174,728,850));
         if(desk!=dClosed){if(gridTick%10==0)dirty(R(16,1366,2184,46));return;}
         if(studioMode==sPerform)
-            for(auto& sr:studioSidebar)if(!sr.isEmpty())dirty(sr);
+            for(int sd=0;sd<2;++sd)if(!ledArea[sd].isEmpty()){
+                auto sr=studioSidebar[sd];
+                if(ses.banks[sd].seq)dirty(sr.withY(sr.getY()+55).withHeight(52));
+                else if(gridTick%4==0)dirty(sr.withTop(sr.getBottom()-166));
+            }
         if(ses.banks[1].target==kLanes && studioMode!=sDesign)dirty(studioSidebar[1].withTrimmedTop(120).withHeight(130));
         if(studioMode==sArrange && ses.arrPlaying())dirty(studioSidebar[0]);
         if(gridTick%10==0)dirty(R(16,1366,2184,46));
@@ -187,7 +211,7 @@ void Screen::gridMix(G& g,R r)
     using namespace gs;
     if(off(g,r))return;
     const auto w=(r.getWidth()-24)/3;
-    const bool small=r.getHeight()<450;
+    const float compact=juce::jlimit(0.f,1.f,(555-r.getHeight())/237.f);
     for(int j=0;j<3;++j) {
         R p(r.getX()+j*(w+12),r.getY(),w,r.getHeight());
         if(off(g,p))continue;
@@ -204,7 +228,7 @@ void Screen::gridMix(G& g,R r)
             auto c=hue(b);
             R a(p.getX()+7+cw*i,p.getY()+32,cw,p.getHeight()-40);
             if(sel){g.setColour(c.withAlpha(.078f));g.fillRoundedRectangle(a,4);}
-            R dial=a.withHeight(small?82:104);
+            R dial=a.withHeight(104-22*compact);
             if(!master)gridDial(g,dial,cx::lane(l,cx::kSendA),"",sel?c:line,52);
             else{
                 knobCtl=-1;knobLight=c;
@@ -212,9 +236,9 @@ void Screen::gridMix(G& g,R r)
 
                 hit(dial,hMixFader,Engine::kMixDub,1);
             }
-            R nameR=a.withY(dial.getBottom()).withHeight(small?32:42).reduced(3,0);
+            R nameR=a.withY(dial.getBottom()).withHeight(42-10*compact).reduced(3,0);
             gridKey(g,nameR,master?String("MASTER"):eng.rh[l].source.load()>=0?String("RH ")+two(laneNumber(eng.rh[l].source.load())):String(lanes()[(size_t)l].name),l,0,sel,c,hMixSel);
-            const float bh=small?29:38;
+            const float bh=38-9*compact;
             R tr=a.withTop(nameR.getBottom()+5).withBottom(a.getBottom()-bh-5);
             const int index=master?Engine::kMixFaders:l;
             auto v=gridMixValue(index);
@@ -255,7 +279,7 @@ void Screen::gridBank(G& g,R r,int sd)
     const auto oldClip=rowsClip;rowsClip=body;skin.setClip(&rowsClip);
     if(seq){
         auto nav=body.removeFromBottom(38);
-        drawBankSeq(g,sd,body);
+        gridEncoders(g,body.withTrimmedBottom(24),sd);
         const auto pat=ses.pattern(l);
         const float colw=nav.getWidth()/4;
         for(int i=0;i<4;i++){
@@ -287,14 +311,14 @@ void Screen::gridCenter(G& g,R r)
     gridText(g,h,"PBF4    /    LIVE",18,paper,-1);
     auto body=r.reduced(8,8).withTrimmedTop(40);
     float cw=body.getWidth()/4;
-    bool small=body.getHeight()<490;
+    const float compact=juce::jlimit(0.f,1.f,(577-body.getHeight())/122.f);
     static const char* const punches[]={"RISER","IMPACT","TAPE STOP","STUTTER"};
     static const int acts[]={aPbfFill,aPbfDub,aPbfSpace,aPbfFillR};
     bool seq=ses.seqLane(0)>=0 || ses.seqLane(1)>=0;
     for(int i=0;i<4;i++){
         R strip=body.withWidth(cw).translated(cw*i,0).reduced(2,0);
         const int k=Session::kMacroKnobs+i;
-        auto top=strip.removeFromTop(small?84:122);
+        auto top=strip.removeFromTop(122-38*compact);
         bool assigned=ses.knobLive(k);
         auto mc=assigned?yellow:dim;
         const float mx=top.getCentreX(),my=top.getCentreY()-12;
@@ -304,7 +328,7 @@ void Screen::gridCenter(G& g,R r)
         knobCtl=-1;
         if(assigned)hit(top,hSnapKnob,k,0);else hit(top,hStudio,sKnob,k);
         bool note=seq && i>1;
-        gridKey(g,strip.removeFromBottom(small?38:52),note?(i==2?"NOTE":"OCT"):punches[i],acts[i],0,eng.punchOn(i),note?ice:paper,hAct);
+        gridKey(g,strip.removeFromBottom(52-14*compact),note?(i==2?"NOTE":"OCT"):punches[i],acts[i],0,eng.punchOn(i),note?ice:paper,hAct);
         int slot=ses.bankUp[(size_t)i];
         auto led=strip.removeFromBottom(45);
         if(!recording)gs::lamp(g,mx,led.getCentreY(),slots[slot]);
@@ -334,37 +358,20 @@ void Screen::gridPerform(G& g,R r,int sd)
     auto c=hue(sd);
     gridPad(g,r,gs::base);
     r.reduce(12,12);
-    auto h=r.removeFromTop(34);
-    gridText(g,h,"BANK   /   "+String(sd?"RIGHT":"LEFT"),18,c,-1);
+    auto h=r.removeFromTop(48);
+    gridLaneLabel(g,sd,false);
     if(eng.rh[l].source.load()>=0)gridKey(g,h.removeFromRight(60),"RH",sRhTask,l*32+14,false,ice);
-    gridKey(g,h.removeFromRight(76),"EDIT",sExpand,sd,false,c);
-    gridText(g,r.removeFromTop(71),gs::title(l),41,paper,-1);
+    gridKey(g,h.removeFromRight(70).reduced(3,4),"KEYS",sd,0,true,c,hBankMode);
     auto levels=r.removeFromTop(22);
-    auto dbs=eng.mixDb[(size_t)l].load();
+    float dbs=eng.mixDb[(size_t)l].load();
     g.setColour(black);g.fillRect(levels.reduced(0,7));
     g.setColour(c);g.fillRect(levels.reduced(0,7).withWidth(levels.getWidth()*juce::jlimit(0.f,1.f,(dbs+60)/66)));
     auto p=ses.pattern(l);
-    r.removeFromTop(22);
-    h=r.removeFromTop(38);
-    gridText(g,h, "PAT    /    "+String(p.length),19,dim,-1);
-    gridKey(g,h.removeFromRight(96),bk.seq?"KEYS":"SEQ",sd,bk.seq?0:2,bk.seq,c,hBankMode);
-    r.removeFromTop(12);
-    auto steps=r.removeFromTop(228);
-    auto cw=steps.getWidth()/8.f;
-    for(int i=0;i<16;++i){
-        int n=bk.seqPage*16+i;
-        if(!juce::isPositiveAndBelow(n,(int)p.steps.size()))continue;
-        R cell(steps.getX()+cw*(i%8),steps.getY()+114*(i/8),cw,114);cell.reduce(2,3);
-        auto& step=p.steps[(size_t)n];
-        gridPad(g,cell,black);
-        auto bar=cell.reduced(5,5).withTrimmedBottom(24);
-        if(step.on && n<p.length){g.setColour(step.lock?yellow:c);g.fillRoundedRectangle(bar.withTop(bar.getBottom()-std::max(.03f,step.vel)*bar.getHeight()),3);}
-        if(eng.isRunning() && p.length>0 && n==(int)((juce::int64)std::floor(eng.songPos()/kStepBeats)%p.length)){
-            g.setColour(gs::paper);g.drawRoundedRectangle(cell.reduced(1),5,2);
-        }
-        gridText(g,cell.withTop(cell.getBottom()-24),two(n+1),16,n>=p.length?gs::line:step.on?paper:dim);
-        if(n<p.length)hit(cell,hBankCell,sd,i);
-    }
+    auto steps=r.removeFromTop(264);
+    gridSteps(g,steps,sd,true);
+    auto range=r.removeFromTop(34);
+    gridText(g,range,"STEP  "+two(ledFirst[sd]*16+1)+" - "+two(std::min(p.length,ledFirst[sd]*16+64)),17,dim,-1);
+    gridText(g,range,"LEN  "+String(p.length),17,dim,1);
     r.removeFromTop(8);
     auto nav=r.removeFromTop(37);
     gridKey(g,nav.removeFromLeft(50),"<",sStep,sd*2,false,c);
@@ -462,15 +469,20 @@ void Screen::gridDesign(G& g,R r,int sd)
             gridKey(g,h.withWidth(h.getWidth()/5).translated(i*h.getWidth()/5,0).reduced(3,0),names[i],sTarget,i,bk.inspect.kind==kind && (i<3 || bk.inspect.slot==i-3),ice);
         }
     }else{
-        gridKey(g,h.removeFromRight(84),"BACK",sHome,0,false,hue(sd));
-        gridKey(g,h.removeFromRight(76).reduced(3,0),wide?"BOTH":"WIDE",sWide,sd,wide,hue(sd));
-        if(wide)for(int j=3;j>=0;--j)gridKey(g,h.removeFromRight(84).reduced(2,0),"PIN "+String(j+1),sPinPick,bk.target*4+j,false,hue(sd));
-        gridKey(g,h.removeFromRight(111).reduced(4,0),"GROOVE",sGr,sd,lowView&&eqSide==sd,hue(sd));
-        gridKey(g,h.removeFromRight(72).reduced(4,0),"EQ",sEq,sd,!dualMeter&&!lowView&&eqSide==sd,hue(sd));
+        gridLaneLabel(g,sd,true);
+        const bool split=sd&&!wide;
+        auto outer=h.withLeft(2024);
+        if(sd)h.setRight(1835);else h.setLeft(205);
         int l=bk.target;
-        gridKey(g,h.removeFromRight(86).reduced(3,0),rhOpen[l]?"CONFIG":"RH",sRhEdit,l,
-                rhOpen[l]||eng.rh[l].source.load()>=0,ice);
-        gridText(g,h,gs::title(l),21,hue(sd),-1);
+        if(!wide||h.getWidth()>=650){
+            gridKey(g,(split?outer:h).removeFromRight(76).reduced(3,0),wide?"BOTH":"WIDE",sWide,sd,wide,hue(sd));
+            if(wide)for(int j=3;j>=0;--j)gridKey(g,h.removeFromRight(84).reduced(2,0),"PIN "+String(j+1),sPinPick,bk.target*4+j,false,hue(sd));
+            gridKey(g,h.removeFromRight(70).reduced(4,0),"GROOVE",sGr,sd,lowView&&eqSide==sd,hue(sd));
+            gridKey(g,h.removeFromRight(72).reduced(4,0),"EQ",sEq,sd,!dualMeter&&!lowView&&eqSide==sd,hue(sd));
+            gridKey(g,(split?outer:h).removeFromRight(86).reduced(3,0),rhOpen[l]?"CONFIG":"RH",sRhEdit,l,
+                    rhOpen[l]||eng.rh[l].source.load()>=0,ice);
+        }
+
         if(rhOpen[l]){
             cfgRect={};cfgDisplay={};bankCfgRect[(size_t)sd]={};
             r.removeFromTop(7);rabbitPanel(g,r,l);return;
@@ -771,6 +783,13 @@ void Screen::gridDraw(G& g)
     }
     syncBanks();
     if(pinnedBank>0 && design)eqSide=ses.eqBank=eqBankSeen=pinnedBank-1;
+    if(collect){
+        for(int sd=0;sd<2;sd++){
+            ledArea[sd]={};
+            for(auto& cell:ledCells[sd])cell={};
+            for(auto& cell:encCells[sd])cell={};
+        }
+    }
     if(collect){masterRect={};seqRect={};for(auto& lr:laneLuRect)lr={};}
     rowsClip=R(10,82,vw()-20,vh()-92);
     if(desk!=dClosed){
@@ -786,7 +805,16 @@ void Screen::gridDraw(G& g)
     studioSidebar[0]=R(16,90,365,1200);
     studioSidebar[1]=R(pairedColumns()?395:1835,90,365,1200);
     studioEq={};
-    if(design){
+    const bool single=design&&flySide>=0&&wideSide==flySide;
+    const float amount=single?std::abs(spread):design?1.f:0.f;
+    if(single){
+        const float x=395+(flySide==0?761:-379)*amount;
+        studioDeck=R(x,90,1426-382*amount,1200);
+        studioSidebar[flySide]=R(flySide?studioDeck.getRight()+14:x-14-1126,90,1126,1200);
+        studioSidebar[1-flySide]={};
+        studioEq=studioDeck.removeFromTop(347*amount);
+        studioDeck.removeFromTop(12*amount);
+    }else if(design){
         // The entire controller block moves as one unit. Geometry and picking
         // are computed from the same frame of the transition.
         studioDeck=R(586+570*spread,90,1044,1200);
@@ -794,7 +822,7 @@ void Screen::gridDraw(G& g)
         studioSidebar[1]=spread>0?R():R(1646+572*spread,90,554-572*spread,1200);
         studioEq=studioDeck.removeFromTop(347);studioDeck.removeFromTop(12);
     }
-    R mix=studioDeck.removeFromTop(design?318:555);studioDeck.removeFromTop(12);
+    R mix=studioDeck.removeFromTop(555-237*amount);studioDeck.removeFromTop(12);
     float cw=(studioDeck.getWidth()-24)/3;
     R center=studioDeck.withWidth(cw).translated(cw+12,0);
     for(int sd=0;sd<2;sd++){
@@ -818,7 +846,7 @@ void Screen::gridDraw(G& g)
     gridMix(g,mix);
     gridCenter(g,center);
     for(int sd=0;sd<2;sd++){sideTo(sd);gridBank(g,colRect[(size_t)sd],sd);}
-    if(design){
+    if(design && studioEq.getHeight()>90){
         sideTo(juce::jlimit(0,1,eqSide));
         if(dualMeter && cfg.kind==0){
             auto a=studioEq;auto left=a.removeFromLeft(518);a.removeFromLeft(8);
@@ -847,8 +875,12 @@ void Screen::gridAction(int a,int b)
     };
     switch(a){
         case sAppMenu:jumboMenu();return;
-        case sHome:gridChoose(sPerform);break;
-        case sExpand:gridChoose(sDesign);eqSide=eqBankSeen=ses.eqBank=b;wideSide=b;spreadFrom=0;spreadBegan=gs::now();break;
+        case sHome:
+            if(flySide>=0 && wideSide==flySide && spread!=0){
+                flyingOut=!flyingOut;spreadFrom=spread;spreadBegan=gs::now();
+            }else gridChoose(sPerform);
+            break;
+        case sExpand:gridChoose(sDesign);eqSide=eqBankSeen=ses.eqBank=b;wideSide=flySide=b;spreadFrom=0;spreadBegan=gs::now();break;
         case sPinPick:jumboPinMenu(b/4,b%4);return;
         case sRhTask:rabbitTask(b/32,b%32);break;
         case sRhPattern:eng.rh[b/6].pattern=b%6;ses.touch();break;
@@ -896,7 +928,7 @@ void Screen::gridAction(int a,int b)
             else gridOpen(dClosed);
             break;
         case sStage:setThree(!wantThree);if(onLook)onLook();break;
-        case sWide:spreadFrom=spread;spreadBegan=gs::now();wideSide=wideSide==b?-1:b;break;
+        case sWide:flySide=-1;flyingOut=false;spreadFrom=spread;spreadBegan=gs::now();wideSide=wideSide==b?-1:b;break;
         case sGo:setPage((Page)b);break;
         case sControl:if(b==aLearn)afterEdit=desk;act(b);if(b==aLearn && ses.learning>=0)gridChoose(sDesign);break;
         case sVisible:pinnedBank=pinnedBank>0?0:b+1;break;
@@ -991,6 +1023,7 @@ int Screen::gridCheck()
         std::printf("%s   %s\n",ok?"ok":"FAIL",msg);if(!ok)++failures;else ++passed;
     };
     auto draw=[&]{
+        if(flyingOut)gridChoose(sPerform);
         slideNow=slideEnd;spread=wideSide==0?1.f:wideSide==1?-1.f:0.f;
         createComponentSnapshot(getLocalBounds(),false,.25f);
     };
@@ -1030,9 +1063,19 @@ int Screen::gridCheck()
     keypress(sKill);
     check(eng.clearTails.load()&&!eng.holdTails.load(),"KILL requests a tail reset and releases its gate");
     eng.clearTails=false;
+    const bool priorHit=ses.pattern(l).steps[2].on;
+    keypress(sLamp,2);
+    check(ses.pattern(l).steps[2].on!=priorHit && ses.seqLane(0)<0,"LED toggles a step without changing EN16 mode");
+    keypress(sLamp,2);
+    auto leftLabel=find(hStudio,sExpand,0);
     keypress(sExpand,0);
+    check(find(hStudio,sHome,0)==leftLabel,"Left lane title stays fixed");
     check(wideSide==0&&!find(hStudio,sPinPick,l*4+3).isEmpty(),"EDIT opens all four pin selectors");
     keypress(sHome);
+    auto rightLabel=find(hStudio,sExpand,1);
+    keypress(sExpand,1);
+    check(find(hStudio,sHome,1)==rightLabel,"Right lane title stays fixed");
+    keypress(sHome,1);
     bool order=true;float prev=0;
     for(int i=0;i<12;i++){
         auto q=find(hMixSel,i==11?kLanes:Session::surfaceOrder()[(size_t)i]);order&=q.getX()>prev;prev=q.getX();
@@ -1046,6 +1089,9 @@ int Screen::gridCheck()
         drawAll(g);
         skin.setMode(Skin::Mode::pictures);recording=false;
         recorded.place(zoom(),pageAt().x,pageAt().y);recorded.settle();
+        int anchors=0;
+        for(auto& h:hits)if(h.kind==hKnob&&gridAnchor(h.a,h.r))++anchors;
+        check(anchors>=40,"HUD targets match the physical caps on the 3D stage");
         check(recorded.plates.size()>=6 && recorded.knobs.size()>=48 && recorded.keys.size()>=16,
               "The native 3D scene contains the six modules, physical knobs and fader caps");
         check(std::all_of(recorded.knobs.begin(),recorded.knobs.end(),
@@ -1106,12 +1152,30 @@ int Screen::gridCheck()
     auto f=eng.mixFader(l);click(hMixFader,l,0,-55);
     check(eng.mixFader(l)<f,"Dragging lane one changes its mixer fader");
     click(hBankMode,0,2);check(ses.seqLane(0)==l && !find(hBankCell,0,15).isEmpty(),"EN16 sequence mode has sixteen step targets");
-    click(hBankCell,0,2);check(ses.banks[0].seqChosen==2,"A step press selects the same step as the controller");
+    check(toCase(colRect[0]).contains(find(hBankCell,0,2)),"EN16 hit is inside the actual 4x4 module");
+    click(hBankCell,0,2);check(ses.banks[0].seqChosen==2 && ses.pattern(l).steps[2].on,"A step press selects the same step as the controller");
+    rigCellAt=gs::now();click(hBankCell,0,2);
+    check(!ses.pattern(l).steps[2].on,"EN16 second tap clears the selected step");
+    click(hBankCell,0,2);
     auto vel=ses.pattern(l).steps[2].vel;click(hSeqField,0,4);
     check(ses.pattern(l).steps[2].vel<vel,"Step velocity uses the sequencer editing path");
     int len=ses.pattern(l).length;click(hBankNav,0,3);
     check(ses.pattern(l).length==len+1,"The EN16 can extend a pattern beyond sixteen");
-    click(hBankNav,0,2);click(hBankMode,0,0);
+    click(hBankNav,0,2);
+    auto savedPat=ses.pattern(l),longPat=savedPat;
+    longPat.length=kMaxSteps;ses.setPattern(l,longPat);draw();
+    auto pt=toCase(ledArea[0]).getCentre();
+    auto time=juce::Time::getCurrentTime();
+    juce::MouseEvent scroll(juce::Desktop::getInstance().getMainMouseSource(),pt,juce::ModifierKeys(),
+        0.f,0.f,0.f,0.f,0.f,this,this,time,pt,time,1,false);
+    juce::MouseWheelDetails wheel{};wheel.deltaY=-1;
+    for(int i=0;i<5;i++)mouseWheelMove(scroll,wheel);
+    draw();
+    check(ledFirst[0]==4 && !find(hStudio,sLamp,127).isEmpty(),"Wheel reaches the last four rows and stops at pattern end");
+    keypress(sLamp,127);
+    check(ses.banks[0].seqPage==7&&ses.pattern(l).steps[127].on!=longPat.steps[127].on,"Last LED edits step 128 and brings up its EN16 page");
+    ses.setPattern(l,savedPat);ses.banks[0].seqPage=0;ses.banks[0].seqChosen=2;draw();
+    click(hBankMode,0,0);
     keypress(sSlot,1);check(ses.bankUp[0]==1,"PBF4 slot selection reaches the running bank");
     keypress(sSlot,0);
     keypress(sDesign);draw();

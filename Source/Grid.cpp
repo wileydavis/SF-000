@@ -266,13 +266,22 @@ void Grid::service (juce::uint32 nowMs)
         else pageNow[(size_t) b].clear();
     }
     // feedback, paced (kFeedMs, kFeedsPerService), the modules in turn
-    for (int q = 0, sent = 0; q < kRoles && (sent < kFeedsPerService || ! paced); ++q)
-    {
-        const int r = (feedTurn + q) % kRoles;
-        auto& L = leases[(size_t) r];
-        if (! L.held || ! L.ready || (paced && (juce::int32) (now - L.fedAt) < (juce::int32) kFeedMs)) continue;
-        if (feed (r, false)) { ++sent; feedTurn = (r + 1) % kRoles; }
-    }
+    // Take one stable round-robin order per service. A moving cursor inside
+    // the loop could skip the second EN16. Give active sequencers first pass
+    // while retaining both the per-device and total traffic limits.
+    const int start=feedTurn;
+    int sent=0;
+    for (int pass=0;pass<2;++pass)
+        for (int q=0;q<kRoles && (!paced || sent<kFeedsPerService);++q)
+        {
+            const int r=(start+q)%kRoles;
+            const int side=bankOfRole(r);
+            const bool seq=side>=0 && seqLane(side)>=0 && engine.isRunning();
+            if (seq!=(pass==0)) continue;
+            auto& L=leases[(size_t)r];
+            if (!L.held || !L.ready || (paced && (juce::int32)(now-L.fedAt)<(juce::int32)kFeedMs)) continue;
+            if (feed(r,false)) { ++sent; if(!seq)feedTurn=(r+1)%kRoles; }
+        }
 }
 
 // (profile revision 3) Controls that are where the hand left them, and never picked up: the PBF4's four pots (its stack

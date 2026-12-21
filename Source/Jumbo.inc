@@ -256,34 +256,119 @@ void Screen::jumboPanel(G& g,R r,int sd){
     auto& bank=ses.banks[(size_t)sd];int l=bank.target;
     gridPad(g,r,base);r.reduce(9,6);
     auto header=r.removeFromTop(57);
-    gridKey(g,header.removeFromRight(100).reduced(2,6),"EDIT",sExpand,sd);
+    gridLaneLabel(g,sd,false);
     if(eng.rh[l].source.load()>=0)
         gridKey(g,header.removeFromRight(62).reduced(2,6),"RH",sRhTask,l*32+14,false,ice);
-    gridText(g,header.reduced(9,0),gs::title(l),21,paper,-1);
+
     r.removeFromTop(16);
     auto bottom=colRect[sd].reduced(7,6).withTrimmedTop(44);
     auto pins=bottom.withTop(bottom.getBottom()-bottom.getHeight()/4);
     pins.setX(r.getX());pins.setWidth(r.getWidth());
     jumboPins(g,pins,l);
     auto board=r.withBottom(pins.getY()-17);
+    gridSteps(g,board,sd,false);
+}
+
+void Screen::gridLaneLabel(G& g,int sd,bool open){
+    // Fixed in case coordinates even as the right inspector grows to the left.
+    R a(sd?1845:26,96,171,40);
+    gridText(g,a.reduced(8,0),gs::title(ses.banks[sd].target),21,gs::paper,-1);
+    gridText(g,a.removeFromRight(38),open==bool(sd)?">":"<",24,gs::hue(sd));
+    hit(R(sd?1845:26,96,171,40),hStudio,open?sHome:sExpand,sd);
+}
+
+void Screen::stepLamp(G& g,R cell,const Pattern& pat,int sd,int i,bool hot){
+    if(recording||!vis(g,cell))return;
+    const auto& bank=ses.banks[sd];
+    int lane=bank.target;
+    auto& st=pat.steps[(size_t)i];
+    float vel=juce::jlimit(0.f,1.f,(st.on?st.vel:0.f)+ses.stepVelPush(lane,i));
+    const bool on=st.on||vel>=.005f;
+    int tie=on?-1:seqx::tieOver(pat,i);
+    if(tie>=0)vel=pat.steps[(size_t)tie].vel;
+    bool selected=bank.seq&&bank.seqChosen==i;
+    Colour c=on?hueColour(seqx::hueOf(st,ses.keyRoot(),eng.laneFollowsKey(lane),eng.lanePlaysNotes(lane))):
+        tie>=0?gs::paper:hot||selected?gs::red:gs::line;
+    if(!hot&&(on||tie>=0))c=c.withMultipliedBrightness(selected?.90f:.30f+.40f*vel);
+    float x=cell.getCentreX(),y=cell.getCentreY();
+    if(hot){
+        g.setGradientFill(juce::ColourGradient(c.withAlpha(.92f),x,y,c.withAlpha(0.f),x+15,y,true));
+        g.fillEllipse(x-15,y-15,30,30);
+        g.setColour(c);g.fillEllipse(x-7,y-7,14,14);
+        g.setColour(c.interpolatedWith(gs::paper,.78f));g.fillEllipse(x-4,y-4,8,8);
+    }else gs::lamp(g,x,y,c);
+}
+
+void Screen::gridSteps(G& g,R board,int sd,bool compact){
+    using namespace gs;
     gridPad(g,board,black);
     if(off(g,board))return;
     keepColour(board);
+    auto& bank=ses.banks[sd];
+    const int l=bank.target;
     auto pat=ses.pattern(l);
-    const int len=std::clamp(pat.length,1,kMaxSteps);
-    const auto at=std::max<juce::int64>(0,juce::int64(std::floor(eng.songPos()/kStepBeats)));
-    board.reduce(12,18);
-    const float w=board.getWidth()/17.5f,h=board.getHeight()/17.5f;
-    for(int i=0;i<256;i++){
-        int col=i%16,row=i/16,index=int((at/256*256+i)%len);
-        auto& step=pat.steps[(size_t)index];
-        R cell(board.getX()+(col+col/4*.5f)*w,board.getY()+(row+row/4*.5f)*h,w,h);
-        if(!recording&&vis(g,cell)){
-            float x=cell.getCentreX(),y=cell.getCentreY();
-            Colour colour=step.on?(step.lock?yellow:hue(sd)).withMultipliedBrightness((i>=len?.43f:1.f)*(.35f+.65f*step.vel)):line;
-            gs::lamp(g,x,y,colour);
-            if(eng.isRunning()&&at%256==i){g.setColour(paper);g.drawEllipse(x-9,y-9,18,18,2);}
+    int len=std::clamp(pat.length,1,kMaxSteps);
+    int rows=compact?4:16;
+    if(collect){
+        ledArea[sd]=board;
+        if(ledLane[sd]!=l||ledPage[sd]!=bank.seqPage){
+            ledLane[sd]=l;ledPage[sd]=bank.seqPage;
+            ledFirst[sd]=bank.seqPage/rows*rows;
         }
-        hit(cell,hStudio,sLamp,sd*256+i);
+        ledFirst[sd]=std::clamp(ledFirst[sd],0,std::max(0,(len+15)/16-rows));
+    }
+    int first=compact?ledFirst[sd]*16:0;
+    // Use the step that scheduled the repaint on both surfaces.
+    const int playing=eng.isRunning()?(gridHead[sd]>=0?gridHead[sd]:int(std::floor(eng.songPos()/kStepBeats))%len):-1;
+    board.reduce(12,18);
+    const float w=board.getWidth()/17.5f,h=board.getHeight()/(rows+(rows/4-1)*.5f);
+    for(int i=0;i<rows*16;i++){
+        int col=i%16,row=i/16;
+        R cell(board.getX()+(col+col/4*.5f)*w,board.getY()+(row+row/4*.5f)*h,w,h);
+        if(collect)ledCells[sd][first+i]=cell;
+        int step=(first+i)%len;
+        if(compact && first+i<len && step/16==bank.seqPage && !recording && vis(g,cell)){
+            g.setColour(hue(sd).withAlpha(.12f));g.fillRoundedRectangle(cell.withSizeKeepingCentre(w,24),3);
+        }
+        if(first+i>=len){
+            if(!recording&&vis(g,cell)){
+                auto& s=pat.steps[(size_t)step];
+                gs::lamp(g,cell.getCentreX(),cell.getCentreY(),s.on?hue(sd).withMultipliedBrightness(.42f):line);
+            }
+        }else stepLamp(g,cell,pat,sd,step,playing==step);
+        hit(cell,hStudio,sLamp,sd*256+first+i);
+    }
+}
+
+void Screen::gridEncoders(G& g,R body,int sd){
+    auto& bank=ses.banks[sd];
+    int l=bank.target;
+    auto pat=ses.pattern(l);
+    int len=std::clamp(pat.length,1,kMaxSteps);
+    int pg=std::clamp(bank.seqPage,0,(len-1)/16);
+    const int playing=eng.isRunning()?(gridHead[sd]>=0?gridHead[sd]:int(std::floor(eng.songPos()/kStepBeats))%len):-1;
+    seqLast[sd]=playing;
+    const float w=body.getWidth()/4,h=body.getHeight()/4;
+    for(int e=0;e<16;e++){
+        int i=pg*16+e;
+        R cell(body.getX()+w*(e%4),body.getY()+h*(e/4),w,h);
+        if(collect)encCells[sd][e]=cell;
+        if(i>=len){gridText(g,cell,"-",18,gs::line);continue;}
+        hit(cell,hBankCell,sd,e);
+        if(!vis(g,cell))continue;
+        const auto& st=pat.steps[(size_t)i];
+        float v=juce::jlimit(0.f,1.f,(st.on?st.vel:0.f)+ses.stepVelPush(l,i));
+        const bool chosen=i==bank.seqChosen;
+        if(chosen)gridPad(g,cell.reduced(3,1),gs::hue(sd).withAlpha(.18f));
+        float y=cell.getCentreY()-7;
+        R dot=cell.withSizeKeepingCentre(24,24).withCentre({cell.getCentreX(),y-36});
+        stepLamp(g,dot,pat,sd,i,i==playing);
+        knobCtl=-1;
+        jumboDial(g,cell.translated(0,3),v,{},gs::hue(sd),false);
+        String label=gs::two(i+1);
+        if(st.on && eng.lanePlaysNotes(l))label+=" "+Session::noteSays(st,ses.keyMoves(l));
+        else if(st.on)label+=" "+String(juce::roundToInt(100*v));
+        if(st.ratchet>1)label+=" x"+String(st.ratchet);
+        gridText(g,{cell.getX(),y+29,w,20},label,17,chosen?gs::hue(sd):gs::paper);
     }
 }

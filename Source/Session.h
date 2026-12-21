@@ -210,6 +210,7 @@ public:
     int seqLane (int bank) const;                       // the lane a bank is the steps of (-1: not in SEQ, or not on a lane)
     int seqStepAt (int bank, int cell) const;           // the step under that cell (-1: past LENGTH)
     void seqSet (int bank, bool on);                    // SEQ on or off (off: the bank is its knobs again, never CONFIG)
+    bool seqTapAt (int bank, int step, bool erase); // absolute step, also available outside SEQ
     bool seqTap (int bank, int cell, bool twice);       // a tap as it is let go: chooses, lights, or (twice) puts out / unties. False: refused
     bool seqTie (int bank, int fromStep, int cell);     // a step held and a later one pressed: the tie. False: refused
     bool seqTurn (int bank, int cell, float by);        // a turn: chooses the step; a lit one's velocity by that. False: refused
