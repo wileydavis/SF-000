@@ -24,6 +24,10 @@ private:
     int flySide=-1,ledFirst[2]{},ledLane[2]{-1,-1},ledPage[2]{-1,-1};
     bool flyingOut=false;
     int gridHead[2]{-1,-1};
+    R songTrack;
+    float songCursor=-1;
+    int lastGridBeat=-1;
+    std::array<bool,cx::kCount> gridGliding{};
     R ledArea[2],ledCells[2][256],encCells[2][16];
     float wheelRows[2]{};
     void jumboMenu();

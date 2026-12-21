@@ -133,6 +133,7 @@ void Screen::gridBar(G& g){
     gridPad(g,time,black);gridPad(g,bpm,black);
     jumboRead(g,time,String(beat/16+1).paddedLeft('0',3)+"."+String(beat/4%4+1)+"."+String(beat%4+1));
     jumboRead(g,bpm,String(eng.tempo(),1)+" BPM");
+    if(seen(g,bpm))lastShown[cx::kTempo]=shownOf(cx::kTempo);
     hit(bpm,hKnob,cx::kTempo,0);
     gridKey(g,{2000,17,172,52},"SNAP",aSnapshot,0,false,paper,hAct);
 }

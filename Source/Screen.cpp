@@ -8047,7 +8047,7 @@ void Screen::mouseDown (const juce::MouseEvent& e)
             if (studioOn() ? (colRect[(size_t)sd].contains (p) || ((studioMode == sDesign || studioMode == sPerform) && studioSidebar[sd].contains (p))) :
                   (rig() && (rigCfg (sd).contains (p) || rigBank (sd).contains (p) || rigIns (sd, 0).getUnion (rigIns (sd, 2)).contains (p))))
             {
-                if (eqSide != sd) { eqSide = sd; repaint(); }
+                if (eqSide != sd) { eqSide = sd; if(!studioOn()||studioMode==sDesign)repaint(); }
                 if (ses.banks[(size_t) sd].seq && colRect[(size_t) sd].contains (p)) rigSeqTo (sd);
             }
     }
@@ -8539,6 +8539,10 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         }
         default: break;
     }
+    if(studioOn() && desk==dClosed && (h->kind==hKnob || h->kind==hSnapKnob)){
+        if(three)showTags();else dirty(h->r);
+        return;
+    }
     repaint();
 }
 
@@ -8548,7 +8552,8 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
     if(pinDrag>=0){
         float next=juce::jlimit(0.f,1.f,pinStart+(pinY-where(e).y)/(downShift?950.f:190.f));
         ses.setupByHand({0,pinLane,0},pinId,next);
-        dirty(studioSidebar[Session::bankOf(pinLane)]);return;
+        for(const auto& h:hits)if(h.kind==hStudio&&h.a==sPin&&h.b==pinDrag)dirty(h.r);
+        return;
     }
     if(rhDrag>=0){rabbitMove(where(e));return;}
     if (eyeDrag != 0)
@@ -8591,7 +8596,10 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
             else v = drag.v0 + dy / (e.mods.isShiftDown() ? 800.0f : 160.0f);
             ses.userSet (ctl, v);
             if(studioOn() && desk==dClosed && drag.kind==hSnapKnob && Session::isMacro(drag.a)){gridWatchFaders();break;}
-            if (drag.kind == hSnapKnob || ctl >= cx::kTempo) repaint();
+            if(studioOn()&&desk==dClosed&&drag.kind==hKnob){
+                if(three&&stage!=nullptr)stage->kick();
+                else for(const auto& h:hits)if(h.kind==hKnob&&h.a==ctl)dirty(h.r);
+            }else if (drag.kind == hSnapKnob || ctl >= cx::kTempo) repaint();
             break;
         }
         case hEq:
@@ -8828,7 +8836,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
 void Screen::mouseUp (const juce::MouseEvent& e)
 {
     if(killPressed){eng.holdTails=false;killPressed=false;repaint();return;}
-    if(pinDrag>=0){pinDrag=-1;repaint();return;}
+    if(pinDrag>=0){pinDrag=-1;return;}
     if(rhDrag>=0){rhDrag=-1;return;}
     if (eyeDrag != 0)
     {
@@ -8920,6 +8928,12 @@ void Screen::release (const juce::MouseEvent* e)
                 else { ses.cueWith (id, Session::scopeOf (lanes)); heardSays (id, ses.cue (id)); }
             }
         }
+    }
+    if(studioOn() && desk==dClosed && (drag.kind==hKnob||drag.kind==hSnapKnob)){
+        for(const auto& h:hits)if(h.kind==drag.kind&&h.a==drag.a)dirty(h.r);
+        drag.kind=0;
+        if(three)showTags();
+        return;
     }
     drag.kind = 0;
     repaint();
@@ -10178,12 +10192,19 @@ void Screen::refreshStage()
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     for (const auto& r : px) img.clear (r, juce::Colours::transparentBlack);
     {
-        G g (img);
-        g.reduceClipRegion (px);
-        g.addTransform (juce::AffineTransform::scale (stage->sheetScale()));
         printing = true; collect = false;
         skin.setMode (Skin::Mode::print);
-        drawAll (g);
+        // A fragmented software clip can rasterise paths over the entire
+        // bounding box between distant meters. Keep small updates local.
+        auto printRegion = [&](const auto& region){
+            G g(img);
+            g.reduceClipRegion(region);
+            g.addTransform(juce::AffineTransform::scale(stage->sheetScale()));
+            drawAll(g);
+        };
+        if(studioOn() && px.getNumRectangles()>1 && (desk==dClosed||desk==dSong)){
+            for(auto box:px)printRegion(box);
+        }else printRegion(px);
         skin.setMode (Skin::Mode::pictures);
         printing = false;
     }
@@ -10298,6 +10319,17 @@ void Screen::timerCallback()
     }
     // repaint what moved on its own: gliding knobs, the meters, the step that is playing
     bool ringsMoved = false;
+    // The stage samples bound pointers directly from the engine. A glide
+    // changes the printed LED colour only at its beginning and end.
+    if(three && studioOn()){
+        auto now=gridGliding;
+        for(const auto& h:hits)if(h.kind==hKnob && juce::isPositiveAndBelow(h.a,cx::kCount)){
+            now[h.a]=eng.isGliding(h.a);
+            if(gridGliding[h.a]!=now[h.a])
+                dirty(h.r.withSizeKeepingCentre(26,26).translated(0,-48));
+        }
+        gridGliding=now;
+    }
     for (auto& h : hits)
         if (h.kind == hKnob || h.kind == hSnapKnob || h.kind == hToggle || h.kind == hHold)
         {
@@ -10309,7 +10341,12 @@ void Screen::timerCallback()
                 // the engine: nothing of the sheet or the record changes when one travels, so none
                 // of either is made again. A snapshot gliding moves a hundred at once.)
                 // (GLIDE is the one knob whose value is printed beside it, on the sheet: that is printed again, here as on the flat screen)
-                if (three && !studioOn() && h.kind == hKnob && ctl != cx::kGlide) { lastShown[(size_t) ctl] = shownOf (ctl); ringsMoved = true; continue; }
+                if (three && h.kind==hKnob && ctl!=cx::kGlide
+                    && (!studioOn() || (ctl!=cx::kTempo && gridAnchor(ctl,h.r)!=nullptr))) {
+                    lastShown[(size_t)ctl]=shownOf(ctl);
+                    ringsMoved=true;
+                    continue;
+                }
                 if (three && h.kind == hKnob) ringsMoved = true;
                 dirty (!studioOn() && ctl == cx::lane (ses.activeLane, cx::kSeqMute) ? seqRect : h.r.expanded (14, 6));       // a sequencer's mute greys its steps
             }
@@ -10365,6 +10402,7 @@ void Screen::timerCallback()
         loadSeen = loadSeen || busy;
     }
     const float want = cfgOpen && page == pMain ? 1.0f : 0.0f;
+    if(studioOn())cfgT=want; // Grid uses its own lane transition.
     if (cfgT != want)
     {
         cfgT = want > cfgT ? std::min (want, cfgT + 0.2f) : std::max (want, cfgT - 0.2f);
@@ -10372,6 +10410,7 @@ void Screen::timerCallback()
     }
     // the rows travel to wherever CONFIG wants them, in step with its panel
     if (const float goal = slideGoal(); goal != slideTo) { slideFrom = slideX; slideTo = goal; slideT = 0.0f; }
+    if(studioOn()){slideT=1.f;slideX=slideTo;}
     if (slideT < 1.0f)
     {
         slideT = std::min (1.0f, slideT + 0.2f);

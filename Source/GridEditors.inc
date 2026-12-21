@@ -271,6 +271,7 @@ void Screen::gridSong(G& g,R r)
     gridText(g,ruler,String(ses.arrBars()),16,dim,1);
     gridPad(g,head,black);
     head.reduce(5,4);
+    if(collect)songTrack=head;
     const auto unit=head.getWidth()/std::max(1,ses.arrBars());float x=head.getX();
     for(int i=0;i<n;i++){
         const auto& p=ses.arrangement[(size_t)i];float w=unit*p.bars;
@@ -281,7 +282,11 @@ void Screen::gridSong(G& g,R r)
         hit(piece,hStudio,sGoPart,i);
     }
     if(playing>=0){
-        float whereNow=head.getX()+juce::jlimit(0.f,head.getWidth(),unit*(float)ses.arrPos()/4);
+        const float live=head.getX()+juce::jlimit(0.f,head.getWidth(),unit*(float)ses.arrPos()/4);
+        // Recording geometry for an unrelated meter must not advance the
+        // last painted playhead. The next timer still needs to erase it.
+        if((collect&&(!recording||sheetAll))||songCursor<0)songCursor=live;
+        const float whereNow=songCursor;
         g.setColour(paper);g.fillRect(R(whereNow-2,head.getY()-6,4,head.getHeight()+12));
     }
     r.removeFromTop(8);

@@ -152,6 +152,7 @@ void Screen::gridFrame()
     for(int sd=0;sd<2;++sd){
         const auto& bank=ses.banks[sd];
         if(bank.target<0||bank.target>=kLanes)continue;
+        if(!bank.seq && (studioMode!=sPerform || ledArea[sd].isEmpty()))continue;
         int len=std::clamp(ses.pattern(bank.target).length,1,kMaxSteps);
         int next=eng.isRunning()?int(tick%len):-1;
         if(next==gridHead[sd])continue;
@@ -183,17 +184,28 @@ void Screen::gridTickUI()
     if(desk==dSong && followPart && ses.arrPart()>=0 && deskPage!=ses.arrPart()/7 && !mouseIsDown){
         deskPage=ses.arrPart()/7;hits.clear();repaint();
     }
+    if(eng.isRunning()!=wasRunning)dirty(R(1156,17,121,55));
+    if(recorder&&recorder->recording()!=recWas)dirty(R(1300,17,122,55));
     if(++gridTick%2==0){
-        dirty(R(1140,8,797,68));dirty(R(1376,1301,821,115));
+        const int beat=int(std::floor(eng.songPos()/kStepBeats));
+        if(beat!=lastGridBeat){lastGridBeat=beat;dirty(R(1510,15,192,56));}
+        if(recorder&&recorder->recording())dirty(R(1300,17,122,55));
+        dirty(R(1376,1312,671,92));
         if(desk==dClosed && (studioMode==sPerform||studioMode==sDesign))
             for(int i=0;i<2;i++){
                 int l=ses.banks[i].target;
                 if(l>=0&&l<kLanes && (studioMode==sPerform?eng.rh[l].source.load()>=0&&!rhPanelOff[l]:rhOpen[l]))
                     dirty(studioSidebar[i]);
             }
-        if(desk==dSong && ses.arrPlaying()){
-            dirty(R(410,174,1360,186));
-            if(gridTick%6==0)dirty(R(410,364,1360,990));
+        // Part changes already notify Screen through Session::onChange.
+        // Between boundaries only the narrow stripe travels on the ruler.
+        if(desk==dSong && ses.arrPlaying() && !songTrack.isEmpty()){
+            float x=songTrack.getX()+songTrack.getWidth()*juce::jlimit(0.f,1.f,float(ses.arrPos())/(4*std::max(1,ses.arrBars())));
+            if(songCursor!=x){
+                for(float at:{songCursor,x})if(at>=0)
+                    dirty(R(at-4,songTrack.getY()-7,8,songTrack.getHeight()+14));
+                songCursor=x;
+            }
         }
         if(desk==dTools && gridTick%6==0)dirty(R(755,174,728,850));
         if(desk!=dClosed){if(gridTick%10==0)dirty(R(16,1366,2184,46));return;}
@@ -201,10 +213,12 @@ void Screen::gridTickUI()
             for(int sd=0;sd<2;++sd)if(!ledArea[sd].isEmpty()){
                 auto sr=studioSidebar[sd];
                 if(ses.banks[sd].seq)dirty(sr.withY(sr.getY()+55).withHeight(52));
-                else if(gridTick%4==0)dirty(sr.withTop(sr.getBottom()-166));
+                else if(gridTick%4==0){
+                    // Engine-bound pins move in the renderer. Only setup pins need a poll.
+                    for(auto& h:hits)if(h.kind==hStudio&&h.a==sPin&&sr.contains(h.r.getCentre()))dirty(h.r);
+                }
             }
         if(ses.banks[1].target==kLanes && studioMode!=sDesign)dirty(studioSidebar[1].withTrimmedTop(120).withHeight(130));
-        if(studioMode==sArrange && ses.arrPlaying())dirty(studioSidebar[0]);
         if(gridTick%10==0)dirty(R(16,1366,2184,46));
     }
 }
@@ -1562,6 +1576,39 @@ int Screen::gridCheck()
             fx->tailGate(false,false,insert);
         }
         check(dry,"Held KILL passes dry stereo through a delay and silences the return");
+    }
+    {
+        // Exercise real arrangement recall and the exact engine values sampled
+        // by Stage::rings, with a visible EN16 knob on a one-bar morph.
+        eng.setRunning(false);eng.render(blocks);
+        ses.newTrack();gridChoose(sPerform);ses.selectTarget(0,l);ses.seqSet(0,false);
+        const int ctl=cx::lane(l,0);
+        eng.set(ctl,.15f);eng.render(blocks);auto a=ses.take();
+        eng.set(ctl,.85f);eng.render(blocks);auto b=ses.take();
+        ses.arrangement.clear();ses.arrAdd(a);ses.arrAdd(b);
+        ses.arrSet(0,1,0);ses.arrSet(1,2,3);
+        ses.arrPlay();
+        juce::Image scratch(juce::Image::ARGB,1,1,true,juce::SoftwareImageType());
+        G ink(scratch);ink.reduceClipRegion(juce::Rectangle<int>());
+        recorded.clear();recording=true;collect=true;skin.setMode(Skin::Mode::record,&recorded);
+        drawAll(ink);recording=false;skin.setMode(Skin::Mode::pictures);
+        recorded.place(zoom(),pageAt().x,pageAt().y);recorded.settle();
+        const Parts::Knob* cap=nullptr;
+        for(auto& h:hits)if(h.kind==hKnob && h.a==ctl && colRect[0].contains(h.r.getCentre()))cap=gridAnchor(ctl,h.r);
+        int moving=0;float previous=-1;double longest=0;
+        for(int frame=0;frame<500 && ses.arrPlaying();++frame){
+            eng.render(blocks);
+            auto begin=juce::Time::getMillisecondCounterHiRes();
+            ses.arrTick();
+            longest=std::max(longest,juce::Time::getMillisecondCounterHiRes()-begin);
+            if(ses.arrPart()!=1||!cap)continue;
+            float v=eng.handShown(cap->ctl);
+            if(v>.16f&&v<.84f&&v>previous&&std::abs(v-shownOf(ctl))<.001f)++moving;
+            previous=v;
+        }
+        std::printf("Arrangement morph: %d intermediate pointer values, longest recall tick %.2f ms\n",moving,longest);
+        check(cap&&cap->pointer()&&moving>20&&previous>.84f,"Arrangement morph drives the EN16 pointer through intermediate positions");
+        ses.arrStop();
     }
     std::printf("GRID CHECK   %d passed, %d failed\n",passed,failures);
     return failures?1:0;
