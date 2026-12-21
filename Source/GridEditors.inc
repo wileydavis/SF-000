@@ -476,7 +476,7 @@ void Screen::gridPockets(G& g,R r)
             hit(map,hPocket,lane,0);float w=q.getWidth()/kPkLane;
             for(int k=0;k<kPkLane;k++){
                 int ctl=cx::pk(lane,k);auto a=q.removeFromLeft(w).reduced(5,1);
-                gridText(g,a.withHeight(24),gs::legend(eng.control(ctl).label),16,dim);
+                gridText(g,a.withHeight(24),gridName(eng.control(ctl).label,a.getWidth(),16,true),16,dim);
                 gridText(g,a.withTrimmedTop(21),eng.valueText(ctl),21,k<2?yellow:paper);
                 g.setColour(k<2?yellow:c);g.fillRect(a.withTop(a.getBottom()-3).withWidth(a.getWidth()*eng.shown(ctl)));
                 hit(a,hKnob,ctl,0);if(seen(g,a))lastShown[(size_t)ctl]=shownOf(ctl);

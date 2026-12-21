@@ -78,6 +78,9 @@ struct Voice {
     int ptr=0,age=0,last=-1;
     float fade=0;
     uint32_t seed=95;
+    // (R7) One sample that is no number stayed in the smoothed energies for good: the lane was silent until its source
+    // was picked again. Nothing but a finite, sensible sample is let in.
+    static float sane(float x){return std::abs(x)<64.f?x:0.f;}
     void reset(int src,int lane){
         std::fill_n(input,N,C{}); std::fill_n(output,N,C{});
         std::fill_n(energy,N/2,0.f);
@@ -115,7 +118,9 @@ struct Voice {
         if(old!=legacy){last=-1;legacy=old;}
         if(old){process(plan,profiles,ctl,lane,src,left,right,L,R,n,rate,beat,beats);return;}
         if(last!=src){
-            reset(src,0);stream.reset();travel=trim=0;ctl.start=-1;
+            // (R7) Each lane's frames fall on their own samples, as the first process had them: three live lanes then
+            // never do their two 4096-point transforms in the same block. The seed stays the one R5 gave every lane.
+            reset(src,0);ptr=(lane*251)%hop;stream.reset();travel=trim=0;ctl.start=-1;
         }
         if(ctl.tour.load()){
             if(ctl.start.load()<0 || beat<ctl.start.load())ctl.start=std::max(beat,0.);
@@ -137,7 +142,7 @@ struct Voice {
         float peak=0;
         for(int i=0;i<n;i++){
             double phase=(beat+beats*i/n)/16;phase-=std::floor(phase);
-            Stereo raw(left[i],right[i]),z=stream.tick(raw,phase,frames);
+            Stereo raw(sane(left[i]),sane(right[i])),z=stream.tick(raw,phase,frames);
             travel+=(2*t[0]-travel)*(.003f*48000.f/float(rate));
             if(!bank){
                 auto air=output[ptr];input[ptr]=z;output[ptr]={};ptr=(ptr+1)&mask;
@@ -243,7 +248,7 @@ struct Voice {
                     env[b]=target;
                 }
             }
-            C dry(left[i],right[i]),air=output[ptr];
+            C dry(sane(left[i]),sane(right[i])),air=output[ptr];
             input[ptr]=dry;output[ptr]={};ptr=(ptr+1)&mask;
             if(!(ptr&(hop-1)))cloud(plan,memory,v[1]);
             float x=std::min(1.f,2*v[0]),m=std::max(0.f,2*v[0]-1)*v[4];

@@ -14,7 +14,7 @@
 
 namespace sf0
 {
-namespace gs {static juce::String legend(juce::String);static juce::String pinParam(const juce::StringPairArray&,const juce::String&,int);}
+namespace gs {static juce::String legend(juce::String);static bool known(juce::String,juce::String&);static juce::String pinParam(const juce::StringPairArray&,const juce::String&,int);}
 // (the hundred and seventy-fourth build) A CHIP'S KEYS ARE IN THE MIXER'S ORDER. A chip's keys for the lanes said 1 to 11 in
 // the order the lanes are kept in (KICK, CLOSED HAT, OPEN HAT ...), not the mixer's (KICK, RUMBLE, CLOSED HAT ...): the key
 // marked 2 was CLOSED HAT, which the mixer numbers 3 (Wiley's handoff, Dec 16: "make chip lane numbers match the mixer").
@@ -140,7 +140,7 @@ Screen::Screen (Session& s)
     startTimerHz (30);
 }
 
-Screen::~Screen() { if(killPressed)eng.holdTails=false; faderWatch.enable(false); ses.eqBankUp = false; juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
+Screen::~Screen() { if(rhThread.joinable())rhThread.join(); if(killPressed)eng.holdTails=false; faderWatch.enable(false); ses.eqBankUp = false; juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
 
 void Screen::setPage (Page p)
 {
@@ -1313,7 +1313,9 @@ void Screen::drawAll (G& g)
     for (auto& k : capsDrawn) k = {};
     inkCaps.clear();
     if (collect) { hits.clear(); namesAt.clear(); for (auto& r : stopRects) r = {}; kbStale = false; }
-    if (lit) { skin.begin (g); if (vis (g, R (0, 0, kW, kH))) skin.body (g, kW, kH); }
+    // (R7) Grid's deck paints the whole window over itself (below): the case's picture under it was drawn, scaled, on
+    // every paint and never seen, and was half of what a paint cost. On the stage (recording) the case is still the body.
+    if (lit) { skin.begin (g); if (! (studioOn() && ! recording) && vis (g, R (0, 0, kW, kH))) skin.body (g, kW, kH); }
     else if (vis (g, R (0, 0, kW, kH)))
     {
         g.setColour (col::sea);
@@ -2347,7 +2349,11 @@ void Screen::drawConfig (G& g, R r)
     const float eqH = eqPage() && ! rig() ? 286.0f : 0.0f;
     if (eqPage()) while (total > 0 && cfgParams[(size_t) total - 1].group.startsWith ("EQ ")) --total;
     const float floorY = r.getBottom() - 6 - eqH;
-    if (eqH > 0.0f) drawEq (g, R (x0, floorY + 4, 544, eqH - 4)); else { eqRect = {}; eqGraph = {}; }
+    // (R7) No EQ at this page's foot: where the graph is is forgotten only by a paint of everything. A part-paint (a knob's
+    // patch, the stage's print of one tile) came through here, forgot it, and never reached the centre's EQ to learn it
+    // again: its bands' dots then answered no hand until the whole screen was next drawn (Wiley, Dec 21: "band dots
+    // won't drag in expanded config view").
+    if (eqH > 0.0f) drawEq (g, R (x0, floorY + 4, 544, eqH - 4)); else if (collect) { eqRect = {}; eqGraph = {}; }
     layoutConfig (total);
     if (paged)
     {
@@ -2468,7 +2474,10 @@ void Screen::drawConfig (G& g, R r)
         const float cxm = left + w * 0.5f, cy = cr.getY() + top;
         const R kr (cxm - 20, cy, 40, kd);
         const String rawName = nameIn (sp.grid, sp.cell, sp.name);
-        const String shown = studioOn()?gs::legend(rawName):rawName;
+        // (R7) Grid: a knob's short legend where it has one of its own; every other name whole, on two lines as ever
+        // (it was cut to five letters whatever it was: VARIA, UNISO, IMPAC).
+        String shown = rawName;
+        if (String brief; studioOn() && sp.kind != Kind::Toggle && sp.kind != Kind::Hold && sp.kind != Kind::List && gs::known (rawName, brief)) shown = brief;
         if (vis (g, cr))
         {
             if (sp.kind == Kind::Toggle) key (g, kr, sp.value > 0.5f ? col::green : col::putty, 2.0f, sp.value > 0.5f);
@@ -2606,7 +2615,7 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         juce::PathStrokeType (0.8f).createDashedStroke (dashed, box, dl, 2);
         g.setColour (tone (col::black).withAlpha (0.16f)); g.fillPath (dashed);
         g.setColour (tone (col::black).withAlpha (0.42f)); g.setFont (fLbl);
-        g.drawFittedText (studioOn()?gs::legend(gh.name):gh.name, er.withTrimmedTop (er.getHeight() * 0.5f - 14.0f).withHeight (14.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
+        g.drawFittedText (gh.name, er.withTrimmedTop (er.getHeight() * 0.5f - 14.0f).withHeight (14.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
         g.setColour (tone (col::black).withAlpha (0.30f));
         g.drawFittedText (studioOn()?"PANEL":"ON PANEL", er.withTrimmedTop (er.getHeight() * 0.5f + 1.0f).withHeight (13.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
     }
@@ -2681,7 +2690,16 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         // its name (its value: the tag over it while it is in the hand, as the panel's knobs have)
         {
             const R nr (body.getX() + 2.0f, body.getY() + 43.0f, body.getWidth() - 4.0f, 13.0f);
-            if(studioOn())gridText(g,nr,gs::legend(sp.name),16,tone(col::black));
+            if (studioOn())
+            {
+                // (R7) a knob's short legend where it has one of its own; any other name whole, drawn narrower where its
+                // cell is narrower than it (it was cut to five letters: IMPAC, KEY F)
+                String brief;
+                const bool isKnob = sp.kind != Kind::Toggle && sp.kind != Kind::Hold && sp.kind != Kind::List;
+                const String nm = isKnob && gs::known (sp.name, brief) ? brief : sp.name;
+                if (gridTw (16.0f, nm) <= nr.getWidth() / 0.8f) gridText (g, nr, nm, 16, tone (col::black));
+                else if (! recording) { g.setColour (tone (col::black)); g.setFont (fLbl); g.drawFittedText (nm, nr.getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.55f); }
+            }
             else if (tw (fLbl, sp.name) <= nr.getWidth()) text (g, sp.name, nr, fLbl, col::black);
             else if (! recording) { g.setColour (tone (col::black)); g.setFont (fLbl); g.drawFittedText (sp.name, nr.getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.55f); }
             if (recording) if (const float ww = std::min (tw (fLbl, sp.name), nr.getWidth()); true)
@@ -4318,7 +4336,7 @@ void Screen::drawInsert (G& g, int slot, R r)
 // one's face is its own CONFIG; INSERTS there comes back here.
 void Screen::drawInsertsPage (G& g, R r, int lane)
 {
-    cfgDisplay = {}; loudRect = {}; eqRect = {}; eqGraph = {}; cfgGraphRects.clear(); dispHandles.clear();
+    cfgDisplay = {}; loudRect = {}; if (collect) { eqRect = {}; eqGraph = {}; } cfgGraphRects.clear(); dispHandles.clear();      // (R7: as drawConfig, the graph's place outlives a part-paint)
     const float h = std::floor ((r.getHeight() - 5.0f) / (float) kSlots);
     insLane = lane; insWide = true;
     for (int sl = 0; sl < kSlots; ++sl) drawInsert (g, sl, R (r.getX() + 5.0f, r.getY() + (float) sl * h, r.getWidth() - 10.0f, h - 5.0f));
@@ -10233,6 +10251,10 @@ void Screen::takeFinish()
 
 void Screen::timerCallback()
 {
+    // (R7) KILL is held only while a hand holds it. A let-go the window never heard of (the pointer taken by another
+    // window, a touch that slid off the glass) left every tail effect passing dry until KILL was pressed again.
+    if (killPressed && ! juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown() && ! isMouseButtonDownAnywhere())
+    { eng.holdTails = false; killPressed = false; repaint(); }
     if (studioOn()) gridTickUI();
     ses.eqBankUp = rig();           // (THE RIG's one EQ is up: an EF44's press on the other bank's lane brings it there)
     const watch::Doing doing ("the screen's timer");

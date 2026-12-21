@@ -38,6 +38,7 @@ private:
     void jumboDial(G&,R,float,juce::String,juce::Colour,bool=true);
     void jumboRead(G&,R,const juce::String&);
     juce::String pinKey(int) const;
+    std::thread rhThread;        // (R7) Rabbit Hole's analysis: one at a time (rhBusy), waited for before another and before the screen goes
     int rhCorner=0;bool rhBusy=false;juce::String rhStatus;int rhMode[kLanes]{},rhDrag=-1;
     int rhTiming=0;bool rhStore=false,rhPanelOff[kLanes]{};
     Snapshot::RabbitState rhPins[kLanes][4];
@@ -118,7 +119,11 @@ private:
     void gridScope (G&, R, juce::uint32, int, int);
     void gridLevel (G&, R, float, juce::Colour);
     void gridFader (G&, R, float, juce::Colour);
+    juce::String gridName (const juce::String& label, float width, float ht, bool knob) const;      // (R7) the name a place shows: five letters on a knob, whole elsewhere where it fits
+    float gridTw (float ht, const juce::String&) const;      // (R7) a name's width in the deck's face at that size, measured once
+    mutable std::unordered_map<std::string, float> gridWidths;
     void gridPad (G&, R, juce::Colour);
+    void gridPlate (G&, R, juce::Colour);       // (R7) a pad on a plate: the plate for the stage, the pad for the flat screen
     void gridText (G&, R, const juce::String&, float, juce::Colour, int = 0);
     void gridKey (G&, R, const juce::String&, int, int=0, bool=false, juce::Colour=juce::Colour(0xfff0eee6), int=hStudio);
     void gridDial (G&, R, int, const juce::String&, juce::Colour, int);

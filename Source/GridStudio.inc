@@ -19,19 +19,50 @@ void Screen::gridText(G& g,R r,const String& s,float ht,Colour c,int pos)
     auto f=face(BinaryData::B612Regular_ttf,BinaryData::B612Regular_ttfSize,ht*.84f,.025f);
     const auto just=pos<0?juce::Justification::centredLeft:pos>0?juce::Justification::centredRight:juce::Justification::centred;
     String t=s;
-    if (tw(f,t)>r.getWidth()) f=f.withHeight(std::max(ht*.77f,ht*r.getWidth()/tw(f,t)));
-    if (tw(f,t)>r.getWidth()) {
+    // (R7) its width is measured once and kept (gridTw): every name on the deck was shaped twice on every paint to
+    // learn that it fitted, which it nearly always does.
+    const float w0=gridTw(ht,t);
+    if (w0>r.getWidth()) f=f.withHeight(std::max(ht*.77f,ht*r.getWidth()/w0));
+    if (w0>r.getWidth() && tw(f,t)>r.getWidth()) {
         int n=(int)(r.getWidth()/tw(f,t)*t.length());
         while(n>0 && tw(f,t.substring(0,n)+"...")>r.getWidth())--n;
         t=t.substring(0,n)+"...";
     }
     textRaw(g,t,r,f,c,just);
 }
+// (R7) The name a place shows (Wiley, Dec 21: "5 letter limit should only apply to the knob labels"). A knob: its short
+// legend where it has one of its own; a name with none (a control of CONFIG's, a macro he named) in full if that fits, and
+// cut to five letters only where nothing else will go in. Anything else (a key, a tab, an insert's name, a slider): its
+// whole name where it fits, the short one where it does not.
+String Screen::gridName(const String& label,float width,float ht,bool knob) const
+{
+    String brief;
+    const bool has=gs::known(label,brief);
+    const bool fits=gridTw(ht,label)<=width/.80f;        // (gridText narrows a name by up to a fifth before it cuts it)
+    if(knob)return has?brief:fits?label:gs::legend(label);
+    return fits?label:gs::legend(label);
+}
+float Screen::gridTw(float ht,const String& s) const
+{
+    std::string key=std::to_string(juce::roundToInt(ht*100))+':'+s.toStdString();
+    if(const auto it=gridWidths.find(key);it!=gridWidths.end())return it->second;
+    if(gridWidths.size()>6000)gridWidths.clear();
+    const float w=juce::GlyphArrangement::getStringWidth(face(BinaryData::B612Regular_ttf,BinaryData::B612Regular_ttfSize,ht*.84f,.025f),s);
+    gridWidths[key]=w;
+    return w;
+}
 void Screen::gridPad(G& g,R r,Colour c)
 {
     if(recording||!vis(g,r))return;
     g.setGradientFill(juce::ColourGradient(c.brighter(.032f),r.getX(),r.getY(),c.darker(.20f),r.getX(),r.getBottom(),false));g.fillRoundedRectangle(r,6);
     g.setColour(gs::line.withAlpha(.58f));g.drawRoundedRectangle(r.reduced(.5f),6,1);
+}
+// (R7) A pad on a plate. The stage is given the plate; the flat screen is given the pad alone, which covers it: the
+// plate's picture was drawn, scaled, under every pad and never seen.
+void Screen::gridPlate(G& g,R r,Colour c)
+{
+    if(recording){panel(g,r,col::putty);return;}
+    gridPad(g,r,c);
 }
 void Screen::gridKey(G& g,R r,const String& label,int a,int b,bool on,Colour colr,int kind)
 {
@@ -45,7 +76,7 @@ void Screen::gridKey(G& g,R r,const String& label,int a,int b,bool on,Colour col
         const bool data=kind==hArrTrans||kind==hArrPart||kind==hArrMorph||kind==hArrBars||kind==hArrFill||kind==hTieEd||
             (kind==hStudio&&(a==sSlot||a==sKnob||a==sStopPick||a==sSelectChip||(a==sSearch&&query.isNotEmpty())))||
             (kind==hAct&&a>=aTransBars&&a<=aTransBars+5);
-        gridText(g,r.reduced(4,0),data?label:gs::legend(label),r.getHeight()>36?20:17,on?gs::black:colr);
+        gridText(g,r.reduced(4,0),data?label:gridName(label,r.getWidth()-8,r.getHeight()>36?20:17,false),r.getHeight()>36?20:17,on?gs::black:colr);
     }
     if(kind==hAct&&(a==aClearKnob||a==aNewTrack)&&holdFill(a)>0){
         g.setColour(gs::red);g.fillRect(r.withTop(r.getBottom()-5).withWidth(r.getWidth()*holdFill(a)));
@@ -181,6 +212,11 @@ void Screen::gridFrame()
 }
 void Screen::gridTickUI()
 {
+    if(const auto gone=eng.rhMissing.exchange(0)){
+        String lanesSaid;
+        for(int l=0;l<kLanes;l++)if(gone&(1u<<l))lanesSaid+=(lanesSaid.isEmpty()?"":", ")+gs::two(laneNumber(l));
+        gridNotice("RH BANK MISSING   /   LANE "+lanesSaid);
+    }
     if(desk==dSong && followPart && ses.arrPart()>=0 && deskPage!=ses.arrPart()/7 && !mouseIsDown){
         deskPage=ses.arrPart()/7;hits.clear();repaint();
     }
@@ -231,7 +267,7 @@ void Screen::gridMix(G& g,R r)
     for(int j=0;j<3;++j) {
         R p(r.getX()+j*(w+12),r.getY(),w,r.getHeight());
         if(off(g,p))continue;
-        panel(g,p,col::putty);gridPad(g,p,gs::mid);
+        gridPlate(g,p,gs::mid);
         auto h=p.reduced(11,5).withHeight(23);
         gridText(g,h,"EF44    /    MIX   "+two(j+1),16,dim,-1);
         gridText(g,h,"DUB",16,j==0?fire:j==2?ice:paper,1);
@@ -285,7 +321,7 @@ void Screen::gridBank(G& g,R r,int sd)
     int l=bk.target;
     bool master=l==kLanes,seq=ses.seqLane(sd)>=0;
     auto c=hue(sd);
-    panel(g,r,col::putty);gridPad(g,r,gs::mid);
+    gridPlate(g,r,gs::mid);
     auto h=r.reduced(8,8).withHeight(32);
     gridKey(g,h.removeFromRight(35),">",sd,1,false,c,hBankStep);h.removeFromRight(4);
     gridKey(g,h.removeFromRight(35),"<",sd,-1,false,c,hBankStep);h.removeFromRight(6);
@@ -321,7 +357,7 @@ void Screen::gridCenter(G& g,R r)
 {
     using namespace gs;
     if(off(g,r))return;
-    panel(g,r,col::putty);gridPad(g,r,gs::mid);
+    gridPlate(g,r,gs::mid);
     auto h=r.reduced(10,8).withHeight(32);
     gridKey(g,h.removeFromRight(77),"NOTES",aNotes,0,ses.recallNotes,yellow,hAct);
     gridText(g,h,"PBF4    /    LIVE",18,paper,-1);
@@ -350,7 +386,7 @@ void Screen::gridCenter(G& g,R r)
         if(!recording)gs::lamp(g,mx,led.getCentreY(),slots[slot]);
         bool live=ses.knobLive(i);
         auto label=strip.removeFromTop(33);
-        gridText(g,label,live?gs::legend(ses.knobs[(size_t)i].name):"M "+String(i+1),19,live?paper:dim);
+        gridText(g,label,live?gridName(ses.knobs[(size_t)i].name,label.getWidth(),19,true):"M "+String(i+1),19,live?paper:dim);
         hit(label,hStudio,sKnob,i);
         strip.reduce(2,6);
         if(seen(g,strip))lastShown[(size_t)(cx::kSnap+i)]=shownOf(cx::kSnap+i);
@@ -556,7 +592,7 @@ void Screen::gridDesign(G& g,R r,int sd)
         const int fx=eng.insertType(lane,i);
         if(picking || fx<0){
             // Keep the same drop target and effect IDs as the original three slots.
-            hit(ir,hDropFx,1,tag);panel(g,ir,col::putty);gridPad(g,ir,gs::base);
+            hit(ir,hDropFx,1,tag);gridPlate(g,ir,gs::base);
             hit(ir,hInsHead,i,lane+1);
             auto inner=ir.reduced(12,10),header=inner.removeFromTop(42);
             auto c=hue(sd);
@@ -604,7 +640,7 @@ void Screen::gridModules(G& g,R r,int sd)
     if(off(g,r))return;
     gridPad(g,r,gs::base);r.reduce(12,12);
     if(!sd){
-        gridText(g,r.removeFromTop(58),"MODS",34,paper,-1);
+        gridText(g,r.removeFromTop(58),"MODULES",34,paper,-1);
         gridKey(g,r.removeFromTop(47),"OPEN MODULE RACK",sGo,pMacros,false,yellow);
         r.removeFromTop(14);
         for(int i=0;i<4;i++){
@@ -682,7 +718,7 @@ void Screen::gridArrange(G& g,R r,int sd)
     if(selPart>=n)selPart=n-1;
     if(!sd) {
         auto h=r.removeFromTop(59);
-        gridText(g,h,"ARR",32,paper,-1);
+        gridText(g,h,"ARRANGE",32,paper,-1);
         gridText(g,h,String(n)+"   PARTS",18,dim,1);
         gridKey(g,r.removeFromTop(53),"+    SNAPSHOT",sInsert,0,false,yellow);
         gridScroll[0]=juce::jlimit(0,std::max(0,(n-1)/6),gridScroll[0]);
@@ -1196,6 +1232,43 @@ int Screen::gridCheck()
     keypress(sSlot,0);
     keypress(sDesign);draw();
     check(!find(hEq,-1).isEmpty() && !find(hInsHead,2,l+1).isEmpty(),"Design exposes the real EQ and three inserts");
+    {
+        // R7: the EQ must answer the hand in every Grid view (band dots would not drag; LOW seemed dead).
+        auto eqDrag=[&](const char* where){
+            const int lane=ses.banks[(size_t)juce::jlimit(0,1,eqSide)].target;
+            if(lane<0||lane>=kLanes){check(false,where);return;}
+            const auto was=eng.eqBand(lane,3);
+            click(hEq,3,0,40);
+            const auto now=eng.eqBand(lane,3);
+            std::printf("       %s: lane %d band 4 %.2f dB -> %.2f dB (cfgOpen %d, cfg lane %d kind %d, eqSide %d)\n",where,lane+1,was.db,now.db,int(cfgOpen),cfg.lane,cfg.kind,eqSide);
+            check(std::abs(now.db-was.db)>.5f,where);
+            ses.userSet(cx::lane(lane,cx::kEqLow+1),Engine::eqKnobPlace(was.db));draw();
+        };
+        eqDrag("An EQ band dot drags in the two-column editor");
+        const int lowCtl=cx::lane(l,cx::kEqLow);
+        const float lowWas=ses.value(lowCtl),dbWas=eng.eqBand(l,0).db;
+        click(hKnob,lowCtl,0,40);
+        std::printf("       LOW knob %.3f -> %.3f, band 1 %.2f dB -> %.2f dB\n",lowWas,ses.value(lowCtl),dbWas,eng.eqBand(l,0).db);
+        check(std::abs(ses.value(lowCtl)-lowWas)>.01f && std::abs(eng.eqBand(l,0).db-dbWas)>.1f,"The LOW knob moves the lane's low band");
+        ses.userSet(lowCtl,lowWas);draw();
+        keypress(sWide,0);
+        eqDrag("An EQ band dot drags in the expanded editor");
+        {
+            // what a paint costs here, at a laptop's two pixels to the point: everything, and the EQ's patch alone
+            auto cost=[&](juce::Rectangle<int> area,int n){
+                const double t0=juce::Time::getMillisecondCounterHiRes();
+                for(int i=0;i<n;i++)(void)createComponentSnapshot(area,false,2.f);
+                return (juce::Time::getMillisecondCounterHiRes()-t0)/n;
+            };
+            const auto patch=toCase(eqRect).getSmallestIntegerContainer();
+            std::printf("       paint, expanded editor: everything %.1f ms, the EQ's patch (%d x %d) %.1f ms\n",cost(getLocalBounds(),3),patch.getWidth(),patch.getHeight(),cost(patch,6));
+            auto part=[&](const char* name,R r){auto a=toCase(r).getSmallestIntegerContainer();if(!a.isEmpty())std::printf("       paint,   %s (%d x %d) %.1f ms\n",name,a.getWidth(),a.getHeight(),cost(a,3));};
+            part("the open sidebar",studioSidebar[0]);part("the deck",studioDeck);part("the left bank",colRect[0]);part("the mixer strip",R(studioDeck.getX(),studioEq.getBottom()+12,studioDeck.getWidth(),318));
+            part("the foot",R(16,1301,2184,116));part("the bar",R(16,10,2184,70));
+            std::printf("       window %d x %d\n",getWidth(),getHeight());
+        }
+        keypress(sWide,0);
+    }
     sideTo(0);
     auto chooseVoice=[&](bool wet){
         for(int i=0;i<(int)cfgParams.size();++i)if(cfgParams[i].id=="model"){
@@ -1331,6 +1404,25 @@ int Screen::gridCheck()
     }
     check(eng.isRunning() && eng.songPos()>t,"The transport continues through all workspace changes");
     {
+        // (R7) KILL with the rig stopped is the whole of a panic: voices in their release, echoes to come, every effect.
+        // (What a panic itself leaves, some 40 dB down and gone in two seconds, is the same after either: not yet run to ground.)
+        const bool ran=eng.isRunning();
+        const int send=cx::lane(l,cx::kSendB);const float sendWas=ses.value(send);
+        juce::AudioBuffer<float> b(2,512);
+        auto peak=[&](int n){float p=0;for(int i=0;i<n;i++){b.clear();eng.render(b);p=std::max(p,b.getMagnitude(0,512));}return p;};
+        eng.clearTails=false;
+        ses.userSet(send,1.f);eng.setRunning(true);peak(400);
+        eng.setRunning(false);peak(6);peak(30);const float left=peak(30);       // (left alone: what still rings two thirds of a second on)
+        eng.setRunning(true);const float playing=peak(400);
+        eng.setRunning(false);const float ringing=peak(6);
+        eng.clearTails=true;peak(30);const float killed=peak(30);
+        eng.setRunning(true);peak(400);eng.setRunning(false);peak(6);
+        eng.panic();peak(30);const float panicked=peak(30);
+        std::printf("       playing %.4f; stopped, ringing %.4f; two thirds of a second on: left alone %.5f, after KILL %.5f, after the whole panic %.5f\n",playing,ringing,left,killed,panicked);
+        check(playing>.01f && left>.02f && killed<left*.2f && killed<panicked*1.5f,"KILL with the rig stopped does all that a panic does");
+        ses.userSet(send,sendWas);eng.setRunning(ran);peak(4);
+    }
+    {
         // Run a complete bar through both 4x4 panels. Inspect the print
         // texture, including removal of the previous highlight on wrap.
         Pattern hold;hold.length=16;hold.steps[0].on=true;hold.steps[0].gate=16;
@@ -1371,8 +1463,9 @@ int Screen::gridCheck()
                 sweep &= gridHead[sd]==at && seqLast[sd]==at;
                 for(int e=0;e<16;e++){
                     auto cell=encCells[sd][e];
-                    auto pt=toCase(cell.withCentre({cell.getX()+12,cell.getCentreY()+32})).getCentre();
-                    bool bright=sheet.getPixelAt(int(pt.x),int(pt.y)).getBrightness()>.70f;
+                    // (R7) by its lamp alone: the lamp's own middle, lit near white on the step playing (it was the name's plate)
+                    auto pt=toCase(R(cell.getCentreX(),cell.getCentreY()-43,0,0)).getPosition();
+                    bool bright=sheet.getPixelAt(int(pt.x),int(pt.y)).getBrightness()>.85f;
                     sweep &= bright==(e==at);
                 }
             }

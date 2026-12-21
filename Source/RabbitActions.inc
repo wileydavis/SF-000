@@ -71,7 +71,10 @@ void Screen::rabbitWork(int l,int action,juce::Array<juce::File> files)
     rhStatus=action==6?"TRAINING REFERENCES ...":"ANALYSING ...";rhBusy=true;
     juce::Component::SafePointer<Screen> safe(this);
     auto seed=action==5?juce::Random::getSystemRandom().nextInt(1000000):1681;
-    juce::Thread::launch([safe,l,from,action,files,corner,timing,bpm,old,seed,apply,json,
+    // (R7) A thread of the screen's own: it was let go (Thread::launch) and could still be inside the script engine while
+    // the application was being taken down at quit.
+    if(rhThread.joinable())rhThread.join();
+    rhThread=std::thread([safe,l,from,action,files,corner,timing,bpm,old,seed,apply,json,
             raw=std::move(raw),post=std::move(post)]()mutable{
         std::shared_ptr<rabbit::Bank> result;
         juce::String error,name;
@@ -126,6 +129,7 @@ void Screen::rabbitWork(int l,int action,juce::Array<juce::File> files)
                 }else result=js.grow(seed);
             }
         }catch(const std::exception& e){error=juce::String::fromUTF8(e.what());}
+        catch(...){error="ANALYSIS FAILED";}
         juce::MessageManager::callAsync([safe,l,from,old,corner,model,result,error,action]{
             if(!safe)return;
             auto& s=*safe.getComponent();auto& c=s.eng.rh[l];

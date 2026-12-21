@@ -1,6 +1,8 @@
-# SF-000 Grid R6 · Jumbo-J
+# SF-000 Grid R7 · Jumbo-J
 
-This rehearsal build starts from Grid R5 at 32110fc. It keeps the existing app identity and shared library. Back up your current session before rehearsing.
+R7 (Dec 21, Claude) is R6 at b6e2897 with the fixes of the audit of that day: DECISIONS.md, 900 to 915. It keeps the existing app identity and shared library. Back up your current session before rehearsing.
+
+What changed for the hands: the EQ's dots drag again in every view; KILL follows one rule (below); names are spelt out everywhere but on knobs; a module that restarts mid-set no longer moves the mix; the flat view paints in about a third of the time.
 
 - Click the lane title and arrow to slide its editor out. Click the same spot to close it, or press F1. **BOTH** shows both lanes. The header menu holds the analyzer views, device settings, Tools, stage controls and full panic.
 - Choose **PIN 1** through **PIN 4** in the wide editor. Pick a lane knob or eligible configuration parameter. Pins belong to the session by lane and engine. Choosing Restore default removes that override.
@@ -8,7 +10,7 @@ This rehearsal build starts from Grid R5 at 32110fc. It keeps the existing app i
 - In **SEQ**, scroll over the four-row LED bank to reach later steps. Clicking a step brings its page to the EN16. Press an empty encoder to add a step, press a lit one to select it, double-tap to clear, drag vertically for velocity, or Shift-click a later step to tie. The bright glow follows playback on both displays.
 - A sustained bass can pulse even in solo. The kick still drives the bass lane’s **POCKET**. To audition without kick ducking, open **BASS → SETUP** and turn **DEPTH** in the POCKET group to zero. The separate master **PKTS** controls spectral masking.
 - **MODS**, **ARR** and **LIB** open the adjacent working panels. Press MODS or ARR again to close it. Use **RACK**, **SONG** and **LIB** inside those panels for the full editors. **+SNAP** adds a chip. **<COPY** and **COPY>** place copies before or after a part.
-- **MSTR** opens output details. **D-BUS** opens the drum bus. **KILL** clears time-based insert and return effects. Hold it to pass dry audio through those inserts and suppress returns. Release to accept new effects input. It leaves playback, instrument voices, Rabbit Hole and the master chain running. Use Audio → Full panic for a general reset.
+- **MASTER** opens output details. **DRUM BUS** opens the drum bus. **KILL** takes out whatever would sound on after the transport stops. While the rig runs it clears the delays, reverbs, convolution, galaxy, resonator and both returns; hold it to pass dry audio through those inserts and suppress the returns, release to accept new input. With the rig stopped it silences everything: voices in their release, echoes still to come, Rabbit Hole and every effect. While the rig runs it leaves playback, instrument voices, Rabbit Hole and the master chain alone.
 - Check physical LED colors, PBF4 tap and hold, the GPU stage and KILL under load on rehearsal hardware before a show. To retry the preceding R6 build, close Grid and run `git worktree add --detach ../Grid-R6 e933b06`, then build in that folder. Switching builds does not restore earlier session contents.
 
 Grid includes a native stereo lane source based on Rabbit Hole 0.5's live Cloud and Passage. All audio stays inside SF-000. No loopback devices, standalone process or MIDI clock configuration are needed.

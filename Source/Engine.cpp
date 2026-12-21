@@ -3188,6 +3188,8 @@ void Engine::patternRead (SFProcessor& p, const SetupState& st)
     }
 }
 
+// (R7) Rabbit Hole's ten controls are MOTION targets on a lane that is playing through it, and on no other: every
+// lane's list had grown by ten that did nothing there.
 std::vector<int> Engine::motionOrder (Target t, SFProcessor& p, const std::vector<int>& seen, int keep, juce::StringArray* names) const
 {
     const auto& targets = p.motionTargetParams();           // TARGET's choice c (1 on) moves module parameter targets[c - 1]
@@ -3210,7 +3212,7 @@ std::vector<int> Engine::motionOrder (Target t, SFProcessor& p, const std::vecto
         }
     // (then the rest of what is shown; and what this MOTION moves now, shown or not, so that the list says what it is)
     for (size_t c = 0; c < targets.size(); ++c)
-        if ((t.kind==0 && specs[(size_t)targets[c]].id.rfind("rh_",0)==0) || (int) c + 1 == keep || std::find (seen.begin(), seen.end(), targets[c]) != seen.end()) add ((int) c + 1, juce::String (specs[(size_t) targets[c]].name));
+        if ((t.kind==0 && t.lane>=0 && t.lane<kLanes && rh[t.lane].source.load()>=0 && specs[(size_t)targets[c]].id.rfind("rh_",0)==0) || (int) c + 1 == keep || std::find (seen.begin(), seen.end(), targets[c]) != seen.end()) add ((int) c + 1, juce::String (specs[(size_t) targets[c]].name));
     return order;
 }
 
@@ -4607,12 +4609,17 @@ void Engine::render (juce::AudioBuffer<float>& out)
 
     const int keyIdx = (int) std::lround (snd[(size_t) cx::kKey] * 12.0f);
     sf::Bus::get().d().keyRoot.store (keyIdx - 1);
-    const bool pan = panicNow.exchange (false);
+    // (R7) KILL (Wiley, Dec 21: "Kill should take out anything that makes sound after transport stops."). While the
+    // rig runs it clears what rings on after its input: the delays, the reverbs, the resonator, and both returns; held,
+    // those pass their input dry. A phaser, a shifter or an ensemble rings on after nothing and is left alone (held,
+    // KILL took a shifted lane back to its own pitch). With the rig stopped nothing is meant to sound, so KILL is the
+    // whole of a panic: voices in their release, DENSITY's echoes still to come, Rabbit Hole's cloud, every effect.
     const bool kill=clearTails.exchange(false),holdFx=holdTails.load();
+    const bool pan = panicNow.exchange (false) || (kill && ! run);
     auto gateInsert=[&](InsertInst* fx){
         if(!fx || fx->type<0)return;
         const auto* name=effects()[(size_t)fx->type].name;
-        for(auto tail:{"DELAY","REVERB","CONVOLUTION","GALAXY","RESONATOR","PHASER","SHIFT","ENSEMBLE"})
+        for(auto tail:{"DELAY","REVERB","CONVOLUTION","GALAXY","RESONATOR"})
             if(std::strcmp(name,tail)==0){fx->proc->tailGate(kill,holdFx,true);break;}
     };
     const bool laneKeysClearNow = laneKeysClear.exchange (false);

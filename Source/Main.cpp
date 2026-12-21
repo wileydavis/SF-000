@@ -5775,7 +5775,8 @@ static void westCoastTest (int& bad)
             }
             return std::make_pair (ids, targets);
         };
-        const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack" };
+        const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack",
+                                                "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix" };      // (R7: Rabbit Hole's ten came after every list here, as Engine's growth table has them)
         auto before119 = new123; for (const char* id : { "sy_span", "sy_scan_sync", "sy_frames" }) before119.push_back (id);
         auto as = [&] (const std::pair<std::vector<std::string>, std::vector<int>>& l, const char* id) -> std::pair<float, float>
         {
@@ -16220,7 +16221,7 @@ static int uiTest()
     }
     {
         int fresh = -1;
-        for (int i = 15; i >= 0 && fresh < 0; --i) if (const auto& st = ses.pattern (7).steps[(size_t) i]; ! st.on && ! restHolds (st) && st.octave == lanes()[7].octave) fresh = i;
+        for (int i = 15; i >= 0 && fresh < 0; --i) if (const auto st = ses.pattern (7).steps[(size_t) i]; ! st.on && ! restHolds (st) && st.octave == lanes()[7].octave) fresh = i;      // (R7: a copy; pattern() returns by value, and a reference into it outlived it)
         if (fresh >= 0) click (stepKey (fresh));
         check (fresh >= 0 && ses.pattern (7).steps[(size_t) fresh].on && std::abs (ses.pattern (7).steps[(size_t) fresh].vel - 0.75f) < 0.001f && std::abs (ses.pattern (7).steps[(size_t) fresh].gate - 1.0f) < 0.001f,
                "a new step starts at velocity 75 and a whole step of gate");
@@ -20721,6 +20722,7 @@ static int shot (const juce::StringArray& args)
             const auto hb = juce::StringArray::fromTokens (args[gi + 1], ",", "");
             if (hb.size() == 2) sc.setGlow (hb[0].getFloatValue(), hb[1].getFloatValue());
         }
+        if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));      // (R7: Grid's deck on the stage, for a picture of it)
         sc.setThree (true);
         for (int i = 0; i < 400 && sc.isThree() && ! sc.threeShowing(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
         if (! sc.threeShowing()) { std::printf ("the 3D stage did not start: %s\n", sc.threeNote().toRawUTF8()); return 1; }
@@ -20746,6 +20748,31 @@ static int shot (const juce::StringArray& args)
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
                 st->settle();
             }
+        }
+        if (args.contains ("--eqprobe"))
+        {
+            // (R7) --eqprobe: on the stage, the hand takes the EQ's fourth band by its dot and lifts it, then turns LOW: what moved
+            auto* st = sc.stageOrNull();
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            auto ev = [&] (juce::Point<float> p, juce::Point<float> from, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &sc, &sc, juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, moved); };
+            auto pull = [&] (juce::Point<float> u, const char* what, std::function<float()> read)
+            {
+                const auto p = st->pointsOf (u.x, u.y, st->heightAt (u.x, u.y)), p2 = p.translated (0.0f, -40.0f);
+                const float was = read();
+                sc.mouseDown (ev (p, p, false)); sc.mouseDrag (ev (p2, p, true));
+                sc.mouseUp (ev (p2, p, true));
+                sc.refreshNow();
+                std::printf ("eqprobe: %s at units %.0f,%.0f (points %.0f,%.0f): %.3f -> %.3f\n", what, u.x, u.y, p.x, p.y, was, read());
+            };
+            bool dot = false, knob = false;
+            for (auto& h : sc.testHits())
+            {
+                if (! dot && Screen::testIsEqDot (h, 3)) { dot = true; pull (h.r.getCentre(), "band 4's dot", [&] { return e.eqBand (lane, 3).db; }); }
+                if (! knob && Screen::testIsKnob (h, cx::lane (lane, cx::kEqLow))) { knob = true; pull (h.r.getCentre(), "the LOW knob", [&] { return e.eqBand (lane, 0).db; }); }
+            }
+            if (! dot) std::printf ("eqprobe: no dot for band 4 among the %d places a hand can go\n", (int) sc.testHits().size());
+            if (! knob) std::printf ("eqprobe: no LOW knob for lane %d\n", lane + 1);
+            st->settle();
         }
         (void) sc.stageOrNull()->capture();
         const double t0 = juce::Time::getMillisecondCounterHiRes();
@@ -20793,7 +20820,9 @@ static int shot (const juce::StringArray& args)
         img = sc.createComponentSnapshot (sc.getLocalBounds(), false, scale);
     }
     rec.stop(); sc.recorder = nullptr; recDir.deleteRecursively();
-    sc.online = nullptr; online = nullptr; Session::stateFileForTests = juce::File(); onlineDir.deleteRecursively();
+    // (R7) --state: the session is saved as it goes, and where it is saved is the copy it was read from. Named no more
+    // before it had gone, it went to the instrument's own session.json: the copy stays named until the process ends.
+    sc.online = nullptr; online = nullptr; if (! given) Session::stateFileForTests = juce::File(); onlineDir.deleteRecursively();
     juce::File f (arg ("--shot", "sf000.png"));
     f.deleteFile();
     juce::FileOutputStream out (f);
@@ -24307,7 +24336,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000 Grid  /  SHARED LIBRARY   /   R4  (BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R7  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

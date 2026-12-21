@@ -152,6 +152,7 @@ public:
     double tempo() const                        { return tempoFor (target (cx::kTempo)); }
     void panic();
     std::atomic<bool> clearTails{false}, holdTails{false};
+    std::atomic<juce::uint32> rhMissing{0};     // (R7) lanes whose Rabbit Hole bank a recall could not find (a bit a lane): told on the screen, then cleared
 
     // ---- patterns
     Pattern pattern (int lane) const;

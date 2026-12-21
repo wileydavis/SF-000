@@ -3128,7 +3128,9 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
         auto& ctl=engine.rh[l];
         const int src=row.from;
         ctl.pattern=row.pattern;ctl.tour=false;
-        if(!engine.openRh(l,row.asset)){ctl.source=-1;continue;}
+        // (R7) a bank that is not in this library (a set from another machine): the lane goes back to its own voice, and
+        // says so (the screen's foot): it was silent about it.
+        if(!engine.openRh(l,row.asset)){ctl.source=-1;if(src>=0)engine.rhMissing.fetch_or(1u<<l);continue;}
         if(src>=0 && row.models.size()==4)for(int p=0;p<4;p++){
             if(row.models[p].isObject())engine.loadRhProfile(p,row.models[p]);
             else {engine.rhModels[p]=var();engine.rhProfile[p].preset(p);

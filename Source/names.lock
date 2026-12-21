@@ -2557,6 +2557,16 @@ BASS	pocket_depth
 BASS	pocket_post
 BASS	pocket_shape
 BASS	res
+BASS	rh_continuity
+BASS	rh_evolution
+BASS	rh_gravity
+BASS	rh_level
+BASS	rh_mix
+BASS	rh_model_x
+BASS	rh_model_y
+BASS	rh_sustain
+BASS	rh_variant
+BASS	rh_variation
 BASS	slow
 BASS	slow	1 BAR
 BASS	slow	128 BAR
@@ -7875,6 +7885,16 @@ KICK	plays
 KICK	plays	HITS
 KICK	plays	NOTES
 KICK	res
+KICK	rh_continuity
+KICK	rh_evolution
+KICK	rh_gravity
+KICK	rh_level
+KICK	rh_mix
+KICK	rh_model_x
+KICK	rh_model_y
+KICK	rh_sustain
+KICK	rh_variant
+KICK	rh_variation
 KICK	slow
 KICK	slow	1 BAR
 KICK	slow	128 BAR
@@ -8797,6 +8817,16 @@ LEAD	pocket_depth
 LEAD	pocket_post
 LEAD	pocket_shape
 LEAD	res
+LEAD	rh_continuity
+LEAD	rh_evolution
+LEAD	rh_gravity
+LEAD	rh_level
+LEAD	rh_mix
+LEAD	rh_model_x
+LEAD	rh_model_y
+LEAD	rh_sustain
+LEAD	rh_variant
+LEAD	rh_variation
 LEAD	slow
 LEAD	slow	1 BAR
 LEAD	slow	128 BAR
@@ -10273,6 +10303,16 @@ PAD	pocket_depth
 PAD	pocket_post
 PAD	pocket_shape
 PAD	res
+PAD	rh_continuity
+PAD	rh_evolution
+PAD	rh_gravity
+PAD	rh_level
+PAD	rh_mix
+PAD	rh_model_x
+PAD	rh_model_y
+PAD	rh_sustain
+PAD	rh_variant
+PAD	rh_variation
 PAD	slow
 PAD	slow	1 BAR
 PAD	slow	128 BAR
@@ -11192,6 +11232,16 @@ PERC	plays
 PERC	plays	HITS
 PERC	plays	NOTES
 PERC	res
+PERC	rh_continuity
+PERC	rh_evolution
+PERC	rh_gravity
+PERC	rh_level
+PERC	rh_mix
+PERC	rh_model_x
+PERC	rh_model_y
+PERC	rh_sustain
+PERC	rh_variant
+PERC	rh_variation
 PERC	slow
 PERC	slow	1 BAR
 PERC	slow	128 BAR
@@ -13895,6 +13945,16 @@ RUMBLE	pocket_depth
 RUMBLE	pocket_post
 RUMBLE	pocket_shape
 RUMBLE	res
+RUMBLE	rh_continuity
+RUMBLE	rh_evolution
+RUMBLE	rh_gravity
+RUMBLE	rh_level
+RUMBLE	rh_mix
+RUMBLE	rh_model_x
+RUMBLE	rh_model_y
+RUMBLE	rh_sustain
+RUMBLE	rh_variant
+RUMBLE	rh_variation
 RUMBLE	slow
 RUMBLE	slow	1 BAR
 RUMBLE	slow	128 BAR
@@ -15099,6 +15159,16 @@ STRIKE	plays
 STRIKE	plays	HITS
 STRIKE	plays	NOTES
 STRIKE	res
+STRIKE	rh_continuity
+STRIKE	rh_evolution
+STRIKE	rh_gravity
+STRIKE	rh_level
+STRIKE	rh_mix
+STRIKE	rh_model_x
+STRIKE	rh_model_y
+STRIKE	rh_sustain
+STRIKE	rh_variant
+STRIKE	rh_variation
 STRIKE	slow
 STRIKE	slow	1 BAR
 STRIKE	slow	128 BAR
@@ -17261,6 +17331,16 @@ VOICE	pocket_depth
 VOICE	pocket_post
 VOICE	pocket_shape
 VOICE	res
+VOICE	rh_continuity
+VOICE	rh_evolution
+VOICE	rh_gravity
+VOICE	rh_level
+VOICE	rh_mix
+VOICE	rh_model_x
+VOICE	rh_model_y
+VOICE	rh_sustain
+VOICE	rh_variant
+VOICE	rh_variation
 VOICE	slow
 VOICE	slow	1 BAR
 VOICE	slow	128 BAR

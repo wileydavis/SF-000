@@ -8267,7 +8267,108 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine*: `--shot ... --cfgties` ties the knob drawn to CONFIG values of the PAD, a MOTION's routes among them, to
        see how the editor says them.
 
+## Jumbo-J on the grid branch (Dec 19 to 21): Grid R3 to R6 as found, and R7
+
+Grid R3 to R6 were written with ChatGPT on the `grid` branch and are not recorded above; 895 to 899 say what they are, as
+read on Dec 21 (`b6e2897`). From 900 the work is Claude's again, on `grid`, with main left at Build 178.
+
+895. Wiley, Dec 19: "I've been developing a redesigned version of SF-000 with ChatGPT. I want to develop it alongside the
+     existing instrument, with the intention of eventually making it the primary version." And: "soon I want them to
+     merge. if the new interface shows promise and I like wiorking with it, the goal is to maintain one branch." **Grid is
+     a layer inside Screen** (`GridStudio.inc`, `GridEditors.inc`, `StudioPanel.inc`, `Jumbo.inc`): the deck drawn as the
+     hardware sits, three EF44s over EN16, PBF4, EN16. The original pages stay, reached through Tools; what is played
+     stays in Session and Engine.
+896. **Since R4 a normal launch opens and saves the main SF-000 library** (it holds the main instrument's single-instance
+     lock for its whole run; its own folder, `SF-000 Grid`, keeps preferences only). Build 178 opens what it saves and
+     keeps every top-level entry, but writes the working state and any chip it rewrites without Rabbit Hole's values.
+897. Wiley, Dec 21: "I had chatgpt make some significant changes to the UI as well as an added tool called Rabbit Hole."
+     **Rabbit Hole (R4, R5)**: a lane's source in place of its instrument, a spectral working of another lane's sound
+     (`Rabbit.h`, `RabbitLive.h`), with an analysis, training and Freeze run off the audio thread in the system's
+     JavaScript engine (`RabbitCore.inc`, `RabbitWorker.h`). Ten controls, `rh_*`, on every lane's module. A frozen bank
+     is 57 voices of four bars, some 80 MB at 132 BPM, in the library's `rh-banks`.
+898. **KILL (R6)**: a key at the foot that clears the tail effects and, held, passes them dry (`SFProcessor::tailGate`).
+899. **The deck is named JUMBO-J (R6).** Wiley, Dec 21, of the instrument: "SF-000 (now called Jumbo-J)".
+
+Wiley's answers to the audit of Dec 21 (the audit: the doc "Jumbo-J Grid branch audit"):
+
+900. "usually 48000 and 512... 1-3 max rabbit holes". At 512 samples three lanes' transforms in one block cost about a
+     tenth of it on the slowest machine measured: no limit is put on live lanes.
+     - *Mine*: each lane's frames are put on their own samples all the same (`Voice::play`, as the first process did).
+901. "Experiment for now, but if I end up liking it we can make it permanent and move training etc. out of instrument."
+     Rabbit Hole stays as it is built; only what could silence a lane or crash is changed (902, 903).
+902. *Mine*: **nothing but a finite sample is let into Rabbit Hole.** One that was no number stayed in its smoothed
+     energies: the lane was silent until its source was picked again.
+903. *Mine*: **the analysis runs on a thread the screen owns and waits for** (it was let go, and could be inside the script
+     engine while the application was taken down). **A bank a recall cannot find is said** at the screen's foot (RH BANK
+     MISSING / LANE 04): the lane went back to its own voice and said nothing.
+904. "Ideally use the same library". Nothing is changed on main for it yet (907); the library's own dated copies, one
+     a launch and the last twenty kept, are what a visit from the other build is undone with.
+905. "Kill should take out anything that makes sound after transport stops." And, of the plan put to him (tails only
+     while it runs, everything once stopped): "Plan for Kill sounds good." **While the rig runs KILL clears the delays, the
+     reverbs, the convolution, GALAXY, the resonator and both returns; held, those pass dry.** PHASER, SHIFT and ENSEMBLE
+     are off its list: they ring on after nothing, and held it took a shifted lane back to its own pitch. **With the rig
+     stopped KILL is the whole of a panic**: voices in their release, DENSITY's echoes to come, Rabbit Hole's cloud, every
+     effect.
+     - *Mine*: KILL is let go by the screen's timer when no mouse button is down (a let-go the window never heard of
+       left every tail effect dry until it was pressed again).
+906. "5 letter limit should only apply to the knob labels". **A key, a tab, an insert's name, a slider: its whole name
+     where it fits, the short one where it does not. A knob: its short legend.**
+     - *Mine*: a knob whose name has no legend of its own in the table (a CONFIG control, a macro he named) is shown
+       whole where it fits and is cut to five letters only where nothing else will go in: VARIA, UNISO and IMPAC were
+       guesses at words. MODS, ARR, LIB, SNAP, MSTR, FIN and D-BUS on the bar and the foot are spelt out.
+907. "Let's wait for another iteration or two. I want some time playing it before making it main." Main stays at Build
+     178. What was to be fixed on both (the `--state` option of `--shot`, the test's reference to a returned pattern) is
+     fixed on `grid` and reaches main with the merge.
+908. "I'd like for you to take back the coding at this point." And: "Make all the proposed changes/fixes. We can wait for
+     now on bank traveling though. Ansd it's okay to land this onto grid."
+909. "I can't seem to adjust the Eq parameters", "in 3d can't adjust and in 2d its very laggy", "yes, band dots won't drag
+     in expanded config view". **Where the EQ's graph is is forgotten only by a paint of everything.** A part-paint (a
+     knob's patch, the stage's print of one tile) went through CONFIG's drawing, which forgot it, and never reached the
+     centre's EQ, which learns it: the dots answered no hand until the whole screen was next drawn. With R6's localized
+     redraws that was nearly always.
+910. *Mine*: **the deck is not painted over the old instrument's case.** The case's picture was drawn, scaled, under the
+     deck on every paint and never seen, and a plate's picture under every pad; every name was shaped twice to learn that
+     it fitted. A paint of the expanded view cost 343 ms at two pixels to the point on the machine it was measured on, and
+     costs 125.
+911. "the whole grid system turns all red leds and the master fader volume goes to zero (fader is up physically)", "it
+     might be a bump of the pogo pins." **A mixer fader's level is taken from where it stands the first time the rig hears
+     of its module, and not when a module comes back.** One that restarts mid-set says where its faders stand before it
+     has read them; the mix is left as it was, and a fader has its level again from the moment a hand moves it.
+     - *Mine*: a fader's move still going on at a module's last word (within 300 ms) is undone when the module is lost.
+912. "the step sweep on the screen e16s have a weird colored square that sweeps... it should just be the LEDs that show
+     this." The tinted cell and the filled name plate are gone; the lamp shows the step playing.
+913. *Mine*: **Rabbit Hole's ten are MOTION targets on a lane playing through it, and on no other** (every lane's list had
+     grown by ten that did nothing there). Each has a line of help; the names are locked.
+914. *Mine*: **Rabbit Hole's five ways are red, orange, yellow, green, blue** (Dec 13: ROYGBIV, in order, wherever colour
+     says where something is in a cycle). They were teal, blue, violet, orange, red.
+915. *Mine*: `--shot --3d --studio perform|design|wide` draws Grid's deck on the stage; `--eqprobe` with it takes the EQ's
+     fourth band by its dot there and turns LOW, and says what moved.
+
+Asked for on Dec 21 and not built in R7:
+
+916. "the goal was to get rid of the perform/design modes and just have the lane show the sequencer LEDs until you hit
+     expand and then can edit that len's configs."
+917. "The expand and slide should be nice and smooth. As it stands now on the 3d, it seems to appear above the chassis ans
+     the slides are jerky."
+918. "It would be nice to alos edit ties and holds on the sequencer LEDs in the sidebar, as well as on the screen E16s
+     (so it matches how its done on the hardware)."
+919. "i like some of the new ui for snapshots and arrangement, but I'd like to work out a better full-instrument layour UI
+     for creating arrangements and managing the library. I especially like the larger more prominent lane selector
+     chips. But would like a more graphical way to work with snapshots for arrangements."
+920. Banks travelling with exchange files: "Ideally travel", then "We can wait for now on bank traveling though." Full
+     panic stays in the menu: "I don't use full panic as I just kill sound at the audio interface."
+
 ## Not verified
+
+- **R7 (900 to 915)** is checked on Linux with no audio device and no controller: Grid's own list, the instrument's whole
+  regression suite, renders against the Build 178 binary. **Not on the Mac, not in 3D by eye, not with the Grid modules.**
+  The EQ's dots (909) are checked by a hand on the stage in a probe, in the expanded view where they failed. The
+  fader rule (911) is reasoned from his description and the protocol, not reproduced: nobody has knocked a module here.
+  If the master still falls when a module restarts, say whether the screen's fader fell too.
+- **KILL with the rig stopped (905)** takes what rings down by 20 dB at once, as the whole panic does, and what a panic
+  leaves is left: some 40 dB down, gone in two seconds, the same after either. Where that comes from is not found yet.
+- **A paint's cost (910)** is measured off the screen, on a slow machine. Whether the flat view feels quick on the Mac is
+  his to say.
 
 - **A CONFIG tie's name (891 to 893)** is checked as a rule (authoringTest: a tie to MOTION 4's route on a lane whose page
   shows MOTION 1) and looked at in both lists in a picture made here, with ties of the kind his picture shows. **Not seen

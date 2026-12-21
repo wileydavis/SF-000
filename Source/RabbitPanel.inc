@@ -44,7 +44,9 @@ void Screen::rabbitPanel(G& g,R r,int l)
             }
         }else{
             const char* names[]={"AIR","BLOOM","DRIFT","ROLL","LOCK"};
-            const Colour colors[]={Colour(0xff69e7c5),Colour(0xff75bbff),Colour(0xffb89aff),Colour(0xffffb660),Colour(0xffff765d)};
+            // (R7) five places in one order: red, orange, yellow, green, blue, as the steps' hues go (Wiley, Dec 13: ROYGBIV, in
+            // order, wherever colour says where something is in a cycle). They were teal, blue, violet, orange, red.
+            const Colour colors[]={Colour(0xffff3030),Colour(0xffff7a18),Colour(0xffffd400),Colour(0xff28d84a),Colour(0xff2f74ff)};
             float gap=side/4;
             for(int j=0;j<5;j++){
                 float yy=pad.getY()+j*gap;
@@ -108,7 +110,7 @@ void Screen::rabbitPanel(G& g,R r,int l)
     auto slider=[&](int j,String title){
         auto a=r.removeFromTop(33).reduced(2,3);
         float v=c.val[j].load();
-        gridText(g,a.removeFromLeft(98),gs::legend(title),16,paper,-1);
+        gridText(g,a.removeFromLeft(98),gridName(title,98,16,false),16,paper,-1);
         gridText(g,a.removeFromRight(40),String(juce::roundToInt(100*v)),15,ink,1);
         gridPad(g,a,line);
         if(!recording&&vis(g,a)){

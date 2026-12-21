@@ -1,6 +1,7 @@
 #pragma once
 // SF-000 screens: the main screen, the snapshot library and the macro designer, drawn at
 // 1728 x 1117 (5 px to the millimetre on a 16-inch MacBook Pro) and scaled to the window.
+#include <thread>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "Session.h"
 #include "Skin.h"
@@ -166,6 +167,7 @@ public:
     int testRackShelf() const { return rackShelf; }
     void testLibScroll (int rows) { libScroll = std::max (0, rows); }
     static bool testIsDeleteKey (const TestHit& h) { return h.kind == hAct && h.a == aDelete; }
+    static bool testIsKnob (const TestHit& h, int ctl) { return h.kind == hKnob && h.a == ctl; }
     static bool testIsRenameKey (const TestHit& h) { return h.kind == hAct && h.a == aRename; }
     int testNamedWhat() const { return namedNow().what; }       // what RENAME would name: 0 nothing, 1 a chip, 2 a knob, 3 a stack, 4 a knob kept, 5 a module, 6 an arrangement
     juce::int64 testNamedChip() const { return namedNow().chip; }

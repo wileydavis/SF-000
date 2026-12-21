@@ -374,3 +374,12 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   by FREEZE as the rest is (`heldG`, its own gate, moving as `inGain` does). With nothing held every return plays exactly as
   before. For SF-000's per-lane throws (DECISIONS 828); SF-Live-Suite has no host to throw a lane, so nothing to carry back.
   Marked `(SF-000)`.
+
+- **Grid R4 to R6 (ChatGPT, Dec 20 and 21), recorded Dec 21.** `modules/Lane.cpp`: ten percent parameters, `rh_continuity`
+  to `rh_mix`, appended after `fg_attack` (no preset): Rabbit Hole's controls, read by SF-000's engine through
+  `SFProcessor::routeOffset` (`core/Processor.h`), which gives a parameter's MOTION offset for the block. `core/Processor.h`,
+  `.cpp`: `tailGate (tap, held, insert)` and the fade it drives in `processChunk` (an insert to its dry input, a return to
+  silence, the module reset at the end of a tap's fade): SF-000's KILL. With nothing gated and no route read every module
+  plays exactly as before (renders against Build 178, byte for byte). None of it was marked when written; it is all
+  `(SF-000)`: SF-Live-Suite has no host that kills tails or plays a lane through another, so nothing to carry back
+  (DECISIONS 897, 898, 905).

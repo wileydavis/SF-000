@@ -1,8 +1,10 @@
 // Jumbo-J control legends. Keep the full names for tooltips, menus and data.
 namespace gs {
-static String legend(String s){
-    s=s.trim();
-    if(s.length()<=5)return s;
+// (R7) known: the short form a name is given by the table or its rules (false: it has none, and five letters of it
+// would be a guess at a word). Wiley, Dec 21: "5 letter limit should only apply to the knob labels".
+static bool known(String s,String& out){
+    s=s.trim();out=s;
+    if(s.length()<=5)return true;
     static const std::map<String,String> labels={
         {"POCKET DEPTH","DEPTH"},{"POCKET SHAPE","SHAPE"},{"AFTER FX","POST"},
         {"ATTACK","ATK"},{"CHARACTER","CHAR"},{"RESONANCE","RES"},{"RESONATOR","RESON"},
@@ -40,19 +42,25 @@ static String legend(String s){
         {"ORIGINAL MODULES","MODS"},{"ORIGINAL POCKETS","PKTS"},{"ORIGINAL ARRANGEMENT","ARR"},
         {"RESET LOUDNESS","RESET"},{"MIX     /     OUTPUT","MIX"},{"FINISH","FIN"}
     };
-    auto it=labels.find(s);if(it!=labels.end())return it->second;
+    auto it=labels.find(s);if(it!=labels.end()){out=it->second;return true;}
+    auto is=[&](String v){out=v;return true;};
     if(s.startsWith("+")){
-        if(s.contains("SNAPSHOT"))return "+SNAP";
-        if(s.contains("BREAK"))return "+BRK";
-        if(s.contains("AFTER"))return "+ >"+s.getLastCharacters(2);
-        if(s.contains("STACK"))return "+ S"+s.getLastCharacters(2);
-        if(s.contains("ARRANGEMENT"))return "+ ARR";
-        if(s.contains("NEW"))return "+ NEW";
+        if(s.contains("SNAPSHOT"))return is("+SNAP");
+        if(s.contains("BREAK"))return is("+BRK");
+        if(s.contains("AFTER"))return is("+ >"+s.getLastCharacters(2));
+        if(s.contains("STACK"))return is("+ S"+s.getLastCharacters(2));
+        if(s.contains("ARRANGEMENT"))return is("+ ARR");
+        if(s.contains("NEW"))return is("+ NEW");
     }
-    if(s.startsWith("ARM "))return "A "+s.fromLastOccurrenceOf(" ",false,false).substring(0,3);
-    if(s.startsWith("STACK "))return "S "+s.fromLastOccurrenceOf(" ",false,false);
-    if(s.startsWith("MACRO "))return "M "+s.fromLastOccurrenceOf(" ",false,false);
-    return s.substring(0,5).trimEnd();
+    if(s.startsWith("ARM "))return is("A "+s.fromLastOccurrenceOf(" ",false,false).substring(0,3));
+    if(s.startsWith("STACK "))return is("S "+s.fromLastOccurrenceOf(" ",false,false));
+    if(s.startsWith("MACRO "))return is("M "+s.fromLastOccurrenceOf(" ",false,false));
+    return false;
+}
+static String legend(String s){
+    String out;
+    if(known(s,out))return out;
+    return s.trim().substring(0,5).trimEnd();
 }
 static String pinParam(const juce::StringPairArray& pins,const String& key,int slot){
     static const char* forge[]={"fg_attack","fg_punch","fg_hold","#7"};
@@ -80,7 +88,7 @@ void Screen::jumboDial(G& g,R r,float v,String name,Colour c,bool led){
         float a=4.95f*(juce::jlimit(0.f,1.f,v)-.5f),dx=std::sin(a),dy=-std::cos(a);
         g.setColour(gs::paper);g.drawLine(x+dx*6,y+dy*6,x+dx*25,y+dy*25,5);
     }
-    gridText(g,R(r.getX(),y+32,r.getWidth(),25),gs::legend(name),19,gs::paper);
+    gridText(g,R(r.getX(),y+32,r.getWidth(),25),gridName(name,r.getWidth(),19,true),19,gs::paper);
 }
 void Screen::jumboRead(G& g,R r,const String& text){
     if(recording||!vis(g,r))return;
@@ -121,9 +129,9 @@ void Screen::gridBar(G& g){
     if(!recording){g.setColour(paper);for(int i=0;i<3;i++)g.fillRect(323,32+i*10,31,3);}
     if(ses.learning<0&&ses.arrEdit<0&&desk==dClosed)gridKey(g,{465,17,112,52},"NEW",aNewTrack,0,false,paper,hAct);
     else gridKey(g,{465,17,112,52},"GRID",sHome);
-    gridKey(g,{600,17,140,52},"MODS",sModules,0,studioMode==sModules);
-    gridKey(g,{764,17,140,52},"ARR",sArrange,0,studioMode==sArrange);
-    gridKey(g,{928,17,140,52},"LIB",sLibrary,0,studioMode==sLibrary);
+    gridKey(g,{600,17,140,52},"MODULES",sModules,0,studioMode==sModules);
+    gridKey(g,{764,17,140,52},"ARRANGE",sArrange,0,studioMode==sArrange);
+    gridKey(g,{928,17,140,52},"LIBRARY",sLibrary,0,studioMode==sLibrary);
     gridKey(g,{1156,17,121,52},eng.isRunning()?"STOP":"PLAY",aRun,0,eng.isRunning(),green,hAct);
     bool rec=recorder&&recorder->recording();
     gridKey(g,{1300,17,122,52},rec?"HOLD":"REC",aRec,0,rec,red,hAct);
@@ -135,22 +143,22 @@ void Screen::gridBar(G& g){
     jumboRead(g,bpm,String(eng.tempo(),1)+" BPM");
     if(seen(g,bpm))lastShown[cx::kTempo]=shownOf(cx::kTempo);
     hit(bpm,hKnob,cx::kTempo,0);
-    gridKey(g,{2000,17,172,52},"SNAP",aSnapshot,0,false,paper,hAct);
+    gridKey(g,{2000,17,172,52},"SNAPSHOT",aSnapshot,0,false,paper,hAct);
 }
 void Screen::jumboFoot(G& g){
     using namespace gs;
     R foot(16,1301,2184,116);
     if(off(g,foot))return;
     gridPad(g,foot,base);
-    gridKey(g,{34,1312,153,42},"MSTR",sOutput,0,masterVisible(),ice);
-    gridKey(g,{34,1362,153,42},"FIN",aFinish,0,eng.finish()>.5f,fire,hAct);
+    gridKey(g,{34,1312,153,42},"MASTER",sOutput,0,masterVisible(),ice);
+    gridKey(g,{34,1362,153,42},"FINISH",aFinish,0,eng.finish()>.5f,fire,hAct);
     for(int i=0;i<9;i++){
         int ctl=i<5?cx::kMaster+i:cx::kBus+i-5;
         float x=i<5?276+108*i:1052+108*(i-5);
         gridDial(g,{x-51,1307,102,102},ctl,eng.control(ctl).label,paper,0);
     }
     gridKey(g,{413,1311,35,32},"C",sTarget,2);
-    gridKey(g,{815,1333,130,48},"D-BUS",sTarget,1);
+    gridKey(g,{815,1333,130,48},"DRUM BUS",sTarget,1);
     gridKey(g,{957,1333,41,48},"C",sTarget,1);
     R meter(1468,1312,577,92);
     gridPad(g,meter,black);
@@ -164,7 +172,7 @@ void Screen::jumboFoot(G& g){
     if(ses.faultLit())gridText(g,{1379,1331,87,48},"FAULT",18,red);
     if(ses.learning>=0||ses.arrEdit>=0||ses.printing()){
         gridPad(g,meter,base);
-        if(ses.printing())gridKey(g,meter.reduced(12),"CANC",aArrPrint,0,false,red,hAct);
+        if(ses.printing())gridKey(g,meter.reduced(12),"CANCEL",aArrPrint,0,false,red,hAct);
         else{
             bool learning=ses.learning>=0;
             gridText(g,meter.removeFromLeft(225),learning?"LEARN":"EDIT",22,yellow);
@@ -362,16 +370,10 @@ void Screen::gridEncoders(G& g,R body,int sd){
         float v=juce::jlimit(0.f,1.f,(st.on?st.vel:0.f)+ses.stepVelPush(l,i));
         const bool chosen=i==bank.seqChosen;
         if(chosen)gridPad(g,cell.reduced(3,1),gs::hue(sd).withAlpha(.18f));
-        // White ties occupy the whole bar. Keep the playhead distinct even
-        // when every lamp has the same hue or the caps obscure the lamps.
-        const bool hot=i==playing;
+        // (R7) The step playing is shown by its lamp alone, as on the EN16 (Wiley, Dec 21: "the step sweep on the screen
+        // e16s have a weird colored square that sweeps... it should just be the LEDs that show this."). A tinted cell and a
+        // filled name plate swept with it.
         const auto accent=gs::hue(sd);
-        if(hot&&!recording){
-            auto a=cell.reduced(4,1);
-            g.setGradientFill(juce::ColourGradient(accent.withAlpha(.08f),a.getCentreX(),a.getY(),
-                accent.withAlpha(.40f),a.getCentreX(),a.getBottom(),false));
-            g.fillRoundedRectangle(a,6);
-        }
         float y=cell.getCentreY()-7;
         R dot=cell.withSizeKeepingCentre(24,24).withCentre({cell.getCentreX(),y-36});
         stepLamp(g,dot,pat,sd,i,i==playing);
@@ -382,7 +384,6 @@ void Screen::gridEncoders(G& g,R body,int sd){
         else if(st.on)label+=" "+String(juce::roundToInt(100*v));
         if(st.ratchet>1)label+=" x"+String(st.ratchet);
         R name(cell.getX()+6,y+29,w-12,20);
-        if(hot&&!recording){g.setColour(accent);g.fillRoundedRectangle(name,4);}
-        gridText(g,name,label,17,hot?gs::black:chosen?accent:gs::paper);
+        gridText(g,name,label,17,chosen?accent:gs::paper);
     }
 }

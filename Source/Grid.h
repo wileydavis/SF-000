@@ -94,6 +94,9 @@ private:
         int phys = -1;                              // a fader's or pot's cap (0-127; -1 not seen)
         bool caught = false;
         float wrote = -1.0f;                        // what it last wrote (to see the value changed by another hand)
+        // (R7) a mixer's fader: what the level was before the move it is in the middle of, and when that move's last
+        // write was. A module that dies mid-move (a power dip reads a fader as nought on its way out) has it put back.
+        float undo = -1.0f; juce::uint32 wroteAt = 0;
         juce::uint32 flashUntil = 0;                // a refusal shown
         int flash = 0;
         int fedState = -1, fedLevel = -1;
@@ -102,6 +105,7 @@ private:
     struct Lease
     {
         bool held = false, ready = false;
+        bool again = false;                         // (R7) this role was held before in this run: a module come back, not the rig's first sight of it
         int endpoint = -1, session = 0, page = 0, x = 0, y = 0, pseq = -1, hseq = 0;
         juce::int64 instance = 0;
         juce::uint32 heard = 0, fedAt = 0;          // (fedAt: when it was last sent feedback)
@@ -109,6 +113,9 @@ private:
         juce::String said;
     };
     std::array<Lease, gridwire::kRoles> leases;
+    std::array<bool, gridwire::kRoles> grantedOnce {};         // (R7) see Lease::again
+    static constexpr int kUndoMs = 300;                         // (R7) a fader's move this near a module's last word is undone when it is lost
+    void undoLastMoves (int r);
     // (profile revision 3) feedback paced: a module is sent at most one frame each kFeedMs, and no more than kFeedsPerService modules
     // a service, in turn. Turning a stack knob moves many values shown on the surface: sent as fast as they changed, every
     // module (each hears every frame) was kept parsing SysEx and stopped answering.
