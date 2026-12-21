@@ -38,7 +38,7 @@ Snapshots save routing, gate, both pads, rhythm, continuous controls, shared mod
 
 ## Checks and rollback
 
-Based on grid af6d54d. Run the build script for --gridcheck and compile tests/rabbit-dsp.cpp with C++17. On Mac check training, freeze, audio device changes, Motion, Grid hardware and CPU at your show buffer size. ZONA hardware binding is pending. To return to R4, quit both apps and build a separate checkout with git worktree add --detach ../Grid-R4-rollback af6d54d. Back up the current shared session before opening an older build. R4 cannot read R5 frozen states. Use a pre-update session backup to restore the old working set.
+Run the build script for `--gridcheck` and compile tests/rabbit-dsp.cpp with C++17. On Mac check training, freeze, device changes, Motion, physical Grid feedback and CPU at your show buffer size. ZONA hardware binding is pending. See the R5 worktree instructions above for rollback. Keep a backup of the shared session before opening an older build. R4 cannot read R5 frozen states.
 
 ## Kick Forge Attack
 

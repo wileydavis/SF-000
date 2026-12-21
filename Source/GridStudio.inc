@@ -610,7 +610,7 @@ void Screen::gridModules(G& g,R r,int sd)
         gridScroll[3]=juce::jlimit(0,std::max(0,(n-1)/5),gridScroll[3]);
         gridList(g,r.removeFromBottom(42),3);
         for(int i=gridScroll[3]*5;i<std::min(n,gridScroll[3]*5+5);i++){
-            auto card=r.removeFromTop(181).reduced(0,5);
+            auto card=r.removeFromTop(175).reduced(0,5);
             gridPad(g,card,black);card.reduce(6,7);
             auto h=card.removeFromTop(42);
             auto* sn=ses.findSnap(kn.snaps[(size_t)i]);
@@ -635,7 +635,7 @@ void Screen::gridModules(G& g,R r,int sd)
                 label=ses.cfgName(link);amount=link.amount;
                 Engine::Target t;loc=ses.cfgTarget(link,t)?"CONFIG":"WAITING";
             }
-            auto q=r.removeFromTop(73).reduced(0,4);
+            auto q=r.removeFromTop(71).reduced(0,4);
             gridPad(g,q,black);q.reduce(5,5);
             gridKey(g,q.removeFromRight(31).reduced(0,6),"X",i,1,false,red,hTieEd);
             gridKey(g,q.removeFromRight(67).reduced(3,6),String(amount>0?"+":"")+String(juce::roundToInt(amount*100)),i,0,false,ice,hTieEd);
@@ -661,7 +661,7 @@ void Screen::gridArrange(G& g,R r,int sd)
         r.removeFromTop(9);
         for(int i=gridScroll[0]*6;i<std::min(n,gridScroll[0]*6+6);i++){
             auto& p=ses.arrangement[(size_t)i];
-            auto card=r.removeFromTop(176).reduced(0,5);
+            auto card=r.removeFromTop(167).reduced(0,5);
             gridPad(g,card,black);card.reduce(5,5);
             auto top=card.removeFromTop(46);
             auto sn=ses.findSnap(p.snap);bool playing=ses.arrPart()==i;
@@ -730,7 +730,7 @@ void Screen::gridLibrary(G& g,R r,int sd)
         for(int q=13*gridScroll[1];q<std::min(n,13*gridScroll[1]+13);q++){
             int i=visible[(size_t)q];
             const auto& sn=ses.library[(size_t)i];
-            auto row=r.removeFromTop(80).reduced(0,5);
+            auto row=r.removeFromTop(77).reduced(0,5);
             gridKey(g,row.removeFromRight(64).reduced(2,0),ses.cueing()==sn.id?"STOP":"CUE",sCue,i,ses.cueing()==sn.id,green);
             gridKey(g,row.reduced(2,0),sn.name,sSelectChip,i,sn.id==grChip,paper);
         }

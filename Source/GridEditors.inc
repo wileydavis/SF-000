@@ -199,7 +199,7 @@ void Screen::gridBrowser(G& g,R r)
     gridKey(g,titleRow.removeFromRight(121).reduced(2,3),"RENAME",sRename,1,false,paper);
     gridText(g,titleRow,sn->name,32,yellow,-1);nameAt(1,grChip,-1,{},titleRow);
     gridText(g,detail.removeFromTop(42),"SEQUENCES   /   "+String(sn->hasSetup?"INCLUDES SETUP":"PANEL ONLY")+(sn->hasPlayed?"   /   PERFORMANCE DATA":""),18,dim,-1);
-    gridPattern(g,detail.removeFromTop(384),*sn,grKeys,true);
+    gridPattern(g,detail.removeFromTop(350),*sn,grKeys,true);
     detail.removeFromTop(14);
     auto scope=detail.removeFromTop(44);
     for(int i=3;i>=0;i--)gridKey(g,scope.removeFromRight(87).reduced(2,1),i==0?"ALL":i==1?"LEFT":i==2?"RIGHT":"NONE",sScopeSet,i,false,dim);
@@ -237,8 +237,9 @@ void Screen::gridSaved(G& g,R area,bool song)
     if(savedPick>=0&&savedPick<n&&active!=savedPick)
         gridKey(g,action,song?"OPEN SELECTION":"LOAD SELECTION",sSelectSaved,-1,true,yellow);
     else gridText(g,action,"SELECT A SAVED "+String(song?"ARRANGEMENT":"MODULE"),17,dim);
+    const float rowHeight=area.getHeight()/10.f;
     for(int i=savedPage*10;i<std::min(n,savedPage*10+10);i++){
-        auto q=area.removeFromTop(91).reduced(0,4);
+        auto q=area.removeFromTop(rowHeight).reduced(0,4);
         const auto& id=song?ses.arrs[(size_t)i].id:ses.modules[(size_t)i].id;
         auto name=song?ses.arrs[(size_t)i].name:ses.modules[(size_t)i].name;
         bool sel=i==active,armed=i==savedPick;
@@ -285,8 +286,9 @@ void Screen::gridSong(G& g,R r)
     }
     r.removeFromTop(8);
     if(!n){gridPad(g,r,gs::base);gridText(g,r,"ADD A SNAPSHOT OR A BREAK TO BEGIN",27,dim);return;}
+    const float rowHeight=r.getHeight()/7.f;
     for(int i=deskPage*7;i<std::min(n,deskPage*7+7);i++){
-        auto q=r.removeFromTop(141).reduced(0,4);
+        auto q=r.removeFromTop(rowHeight).reduced(0,4);
         if(off(g,q))continue;
         const auto& part=ses.arrangement[(size_t)i];
         auto* snap=ses.findSnap(part.snap);
@@ -328,7 +330,7 @@ void Screen::gridRack(G& g,R r)
             for(int i=0;i<4;i++){
                 auto strip=rows.removeFromLeft(cw);
                 auto slot=ses.bankUp[(size_t)i];
-                gridKey(g,strip.removeFromTop(60).reduced(3,3),"FADER   "+String(i+1),sKnob,i,selKnob==i,paper);
+                gridKey(g,strip.removeFromTop(60).reduced(3,3),"FDR "+String(i+1),sKnob,i,selKnob==i,paper);
                 for(int j=0;j<4;j++){
                     auto tile=strip.removeFromTop(97).reduced(3);
                     const auto& k=ses.slotKnob(i,j);bool live=slot==j;
@@ -347,8 +349,8 @@ void Screen::gridRack(G& g,R r)
             }
             bank.removeFromTop(400);
             auto bottom=bank.removeFromBottom(59);
-            gridKey(g,bottom.removeFromLeft(293).reduced(2),"CUE STACKS",aStackCue,0,ses.stackCue,green,hAct);
-            gridKey(g,bottom.reduced(2),"PERFORMANCE TOOLS",sTools,0,false,ice);
+            gridKey(g,bottom.removeFromLeft(293).reduced(2),"CUE",aStackCue,0,ses.stackCue,green,hAct);
+            gridKey(g,bottom.reduced(2),"TOOLS",sTools,0,false,ice);
         }else{
             auto hdr=bank.removeFromTop(72);
             gridKey(g,hdr.removeFromLeft(338).reduced(3),"KNOBS",sTab,1,rackTab==1,ice);
@@ -358,8 +360,9 @@ void Screen::gridRack(G& g,R r)
             gridPager(g,bank.removeFromBottom(54),rackOffset,n,10,2);
             gridText(g,bank.removeFromTop(55),pile?"APPEND TO THE SELECTED STACK":"LOAD INTO AN EMPTY CONTROL OF THE SAME KIND",18,dim,-1);
             if(!n)gridText(g,bank,"SAVE A CONTROL TO SEE IT HERE",20,dim);
+            const float rowHeight=bank.getHeight()/10.f;
             for(int i=rackOffset*10;i<std::min(n,rackOffset*10+10);i++){
-                auto line=bank.removeFromTop(86).reduced(2,3);
+                auto line=bank.removeFromTop(rowHeight).reduced(2,3);
                 gridPad(g,line,gs::mid);line.reduce(12,7);
                 gridKey(g,line.removeFromRight(125).reduced(2,5),pile?"APPEND":"LOAD",sPaste,i,false,pile?yellow:ice);
                 gridText(g,line.removeFromTop(36),pile?ses.stacks[(size_t)i].name:ses.keptKnobs[(size_t)i].name(),23,paper,-1);
@@ -389,8 +392,9 @@ void Screen::gridRack(G& g,R r)
     gridText(g,summary,String(count)+(stack?"   STOPS      /      N   NOTES     M   BLEND":"   TARGETS      /      DRAG THE SIGNED DEPTH"),19,dim,-1);
     if(!count)gridText(g,r,stack?"ADD A SNAPSHOT TO START A MORPH":"PRESS LEARN AND MOVE A CONTROL IN EDIT",24,dim);
     if(stack){
+        const float rowHeight=r.getHeight()/7.f;
         for(int i=deskPage*7;i<std::min(count,deskPage*7+7);i++){
-            auto tile=r.removeFromTop(136).reduced(0,4);if(off(g,tile))continue;
+            auto tile=r.removeFromTop(rowHeight).reduced(0,4);if(off(g,tile))continue;
             gridPad(g,tile,black);tile.reduce(8,8);
             auto row=tile.removeFromTop(49);auto sn=ses.findSnap(kn.snaps[(size_t)i]);
             gridText(g,row.removeFromLeft(63),two(i+1),21,dim);
@@ -400,8 +404,9 @@ void Screen::gridRack(G& g,R r)
             tile.removeFromTop(9);gridKeysLine(g,tile,kn.keysAt((size_t)i),sStackKey,i);
         }
     }else{
+        const float rowHeight=r.getHeight()/12.f;
         for(int i=deskPage*12;i<std::min(count,deskPage*12+12);i++){
-            auto row=r.removeFromTop(79).reduced(0,4);if(off(g,row))continue;
+            auto row=r.removeFromTop(rowHeight).reduced(0,4);if(off(g,row))continue;
             gridPad(g,row,black);row.reduce(10,7);
             String label,loc;float amount=0;
             if(i<(int)kn.links.size()){
