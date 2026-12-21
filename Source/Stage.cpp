@@ -285,7 +285,7 @@ vec2 idOf (vec4 a, float b)
 }
 void main()
 {
-    vRect = vec4 (0.0); vId = idOf (iPos, iColour.r + 3.0);
+    vRect = iPos; vId = idOf (iPos, iColour.r + 3.0);
     vPos = vec3 (iPos.x + aPos.x * iPos.w, iPos.z + aPos.y * iPos.w, iPos.y + aPos.z * iPos.w);
     vNormal = aNormal;
     vTop = aTop; vColour = iColour; vMat = iMat; vClip = iClip;
@@ -415,6 +415,16 @@ void main()
     if (vPos.x < vClip.x || vPos.z < vClip.y || vPos.x > vClip.z || vPos.z > vClip.w) discard;
     vec3 n = normalize (vNormal);
     if (! gl_FrontFacing) n = -n;
+    // Matt paint on the cap. The rotated index stays on the surface in all cameras.
+    float stripe = 0.0;
+    if (vMat.x < -0.5 && n.y > 0.75) {
+        float angle = (vMat.y - 0.5) * 4.95;
+        vec2 dir = vec2(sin(angle), -cos(angle));
+        vec2 q = (vPos.xz - vRect.xy) / vRect.w;
+        vec2 delta = q - dir * clamp(dot(q,dir), 4.0, 15.0);
+        float edge = max(0.15, 0.5 * length(fwidth(q)));
+        stripe = 1.0 - smoothstep(1.65-edge, 1.65+edge, length(delta));
+    }
     if (uInk > 0.5)
     {
         // The outline look: nothing here is lit. What leaves is what the surface shows of itself
@@ -437,13 +447,13 @@ void main()
             show = mix (display ? vColour.rgb : show, ink, cover);
         }
         if (vMat.x > 2.5 && vMat.x < 3.5) show = max (show, vec3 (clamp (top * vMat.y * 4.0, 0.0, 1.0)));       // (a lit key is filled in)
-        oColour = vec4 (show, keep);
+        oColour = vec4 (mix(show, vec3(1.0), stripe), keep);
         // (which way: up, or round to which side. A rounded edge is then one line, not a band of them.)
         vec2 way = n.y > 0.72 ? vec2 (0.0) : n.xz / max (length (n.xz), 0.001);
         oData = vec4 (way * 0.5 + vec2 (0.5), (floor (vId * 254.0) + 1.0) / 255.0);
         return;
     }
-    vec3 albedo = vColour.rgb;
+    vec3 albedo = mix(vColour.rgb, vec3(0.91,0.88,0.80), stripe);
     float rough = clamp (vColour.a, 0.06, 1.0), metal = clamp (vMat.z, 0.0, 1.0), kind = vMat.x;
     vec3 emit = vec3 (0.0);
     if (vMat.w > 0.5 && uFinish > 0.0)
@@ -847,7 +857,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         GLuint vao = 0, vbo = 0, ibo = 0, inst = 0; int count = 0, stride = 0, made = 0; std::vector<float> data;
         int instances() const { return stride > 0 ? (int) data.size() / stride : 0; }
     };
-    Batch slabs, keySlabs, capBig, capSmall, baseBig, baseSmall, lens, segBig, segSmall, lensLit;
+    Batch slabs, keySlabs, pointerCaps, capBig, capSmall, baseBig, baseSmall, lens, segBig, segSmall, lensLit;
     GLuint quadVao = 0, quadVbo = 0;
     std::unique_ptr<juce::OpenGLShaderProgram> pSlab, pTurned, pSlabDepth, pTurnedDepth, pLight, pRoom, pGlow, pDown, pUp, pFinal, pCopy, pTag, pInk, pInkOut;
     GLuint sheetTex = 0, shadowTex = 0, shadowFbo = 0;
@@ -1044,6 +1054,8 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         const std::initializer_list<std::pair<GLuint, int>> lightCopy { { 5, 4 }, { 7, 4 }, { 8, 4 }, { 9, 4 } };
         makeBatch (slabs, slabMesh(), slabVertex, slabCopy);
         makeBatch (keySlabs, slabMesh(), slabVertex, slabCopy);
+        makeBatch (pointerCaps, turned ({{0,0},{17,0},{Parts::kPointerRadius,1},{17.6f,10},
+                    {17.35f,11.6f},{16.8f,12.5f},{16,Parts::kPointerHeight},{0,Parts::kPointerHeight}},48), turnedVertex, turnedCopy);
         makeBatch (capBig, turned (kCapBig, 32), turnedVertex, turnedCopy);
         makeBatch (capSmall, turned (kCapSmall, 28), turnedVertex, turnedCopy);
         // a knob's base: a dark disc let into the plate, a hair proud of it
@@ -1151,7 +1163,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
 
     void openGLContextClosing() override
     {
-        for (Batch* b : { &slabs, &keySlabs, &capBig, &capSmall, &baseBig, &baseSmall, &lens, &lensLit, &segBig, &segSmall })
+        for (Batch* b : { &slabs, &keySlabs, &pointerCaps, &capBig, &capSmall, &baseBig, &baseSmall, &lens, &lensLit, &segBig, &segSmall })
         {
             if (b->vao != 0) glDeleteVertexArrays (1, &b->vao);
             for (GLuint* buf : { &b->vbo, &b->ibo, &b->inst }) if (*buf != 0) glDeleteBuffers (1, buf);
@@ -1383,6 +1395,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         }
         for (const auto& k : parts.knobs)
         {
+            if (k.pointer()) continue;
             turnedAt (k.big ? baseBig : baseSmall, k.cx, k.cy, k.base + 0.02f, 1.0f, l.base, 0.3f, 0.0f, k.clip, kNotThere);      // (the outline look leaves the disc out: a knob is its cap and its lights)
             turnedAt (k.big ? capBig : capSmall, k.cx, k.cy, k.base, 1.0f, l.cap, dark ? 0.36f : 0.42f, 1.0f, k.clip);
         }
@@ -1460,10 +1473,18 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         if (! changed) return false;
         const Look l = look();
         const Rgb white = glowOf (juce::Colour (0xffE9E6E2)), green = glowOf (juce::Colour (0xff428F47)), yellow = glowOf (juce::Colour (0xffD7C352));
+        pointerCaps.data.clear();
         segBig.data.clear(); segSmall.data.clear();
         for (size_t i = 0; i < parts.knobs.size(); ++i)
         {
             const auto& k = parts.knobs[i];
+            if (k.pointer())
+            {
+                const float v=k.ctl>=0 && k.ctl<cx::kCount ? liveWas[i].v : k.b;
+                turnedAt(pointerCaps,k.cx,k.cy,k.base,k.scale(),lin(juce::Colour(0xff202022)),
+                         .54f,-1.f,k.clip,juce::jlimit(0.f,1.f,v));
+                continue;
+            }
             float a = k.a, b = k.b, mark = k.mark;
             Rgb on = glowOf (juce::Colour (k.light));
             if (k.ctl >= 0 && k.ctl < cx::kCount && i < liveWas.size())
@@ -1493,7 +1514,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
                 lightAt (batch, k.cx, k.cy, k.base, -(((float) s + 0.5f) / 16.0f) * 2.0f * kPi, c, 1.0f, k.clip, what);
             }
         }
-        fill (segBig); fill (segSmall);
+        fill (pointerCaps); fill (segBig); fill (segSmall);
         return true;
     }
 
@@ -1803,7 +1824,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glClearBufferfv (GL_COLOR, 0, nothing); glClearBufferfv (GL_COLOR, 1, nowhere);
         glClear (GL_DEPTH_BUFFER_BIT);
         useSurface (*pSlab, vp, curEye); draw (slabs); draw (keySlabs);
-        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (lens);
+        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (pointerCaps); draw (lens);
         pLight->use(); glUniformMatrix4fv (glGetUniformLocation (pLight->getProgramID(), "uVP"), 1, GL_FALSE, vp.m);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uInk"), 1.0f);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uGrow"), 0.24f);
@@ -1874,7 +1895,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             pSlabDepth->use(); glUniformMatrix4fv (glGetUniformLocation (pSlabDepth->getProgramID(), "uVP"), 1, GL_FALSE, sunVP.m);
             draw (slabs); draw (keySlabs);
             pTurnedDepth->use(); glUniformMatrix4fv (glGetUniformLocation (pTurnedDepth->getProgramID(), "uVP"), 1, GL_FALSE, sunVP.m);
-            draw (capBig); draw (capSmall); draw (lens);
+            draw (capBig); draw (capSmall); draw (pointerCaps); draw (lens);
             glDisable (GL_POLYGON_OFFSET_FILL);
             shadowStale = false;
         }
@@ -1910,7 +1931,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glEnable (GL_DEPTH_TEST); glDepthMask (GL_TRUE);
 
         useSurface (*pSlab, vp, curEye); draw (slabs); draw (keySlabs);
-        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (lens);
+        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (pointerCaps); draw (lens);
         pLight->use(); glUniformMatrix4fv (glGetUniformLocation (pLight->getProgramID(), "uVP"), 1, GL_FALSE, vp.m);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uInk"), 0.0f);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uGrow"), 0.0f);
@@ -2290,7 +2311,7 @@ juce::Point<float> Stage::unitsAt (juce::Point<float> pt) const
     {
         // a cap: an upright cylinder. Its side or its top, whichever the line meets first.
         if (! k.clip.has (k.cx, k.cy)) continue;
-        const float r = (k.big ? Parts::kCapRBig : Parts::kCapRSmall) + 1.0f, y0 = k.base, y1 = k.base + (k.big ? Parts::kCapBig : Parts::kCapSmall);
+        const float r = (k.radius()) + 1.0f, y0 = k.base, y1 = k.base + k.height();
         const float ox = a.x - (k.cx - kW * 0.5f), oz = a.z - (k.cy - kH * 0.5f);
         const float qa = d.x * d.x + d.z * d.z, qb = 2.0f * (ox * d.x + oz * d.z), qc = ox * ox + oz * oz - r * r;
         float hit = -1.0f;
@@ -2322,8 +2343,8 @@ float Stage::heightAt (float ux, float uy) const
     for (const auto& k : ps.keys) if (k.r.contains (ux, uy) && k.clip.has (ux, uy)) top = std::max (top, k.base + Parts::keyTop (k.press));
     for (const auto& k : ps.knobs)
     {
-        const float r = k.big ? Parts::kCapRBig : Parts::kCapRSmall, dx = ux - k.cx, dy = uy - k.cy;
-        if (dx * dx + dy * dy <= r * r && k.clip.has (k.cx, k.cy)) top = std::max (top, k.base + (k.big ? Parts::kCapBig : Parts::kCapSmall));
+        const float r = k.radius(), dx = ux - k.cx, dy = uy - k.cy;
+        if (dx * dx + dy * dy <= r * r && k.clip.has (k.cx, k.cy)) top = std::max (top, k.base + k.height());
     }
     return top;
 }

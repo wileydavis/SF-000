@@ -396,6 +396,17 @@ void Screen::knob (G& g, float cx, float cy, int size, float v, Kind kind, int s
     const float pi = juce::MathConstants<float>::pi, seg = pi / 8.0f;
     float a = 0.0f, b = 0.0f;       // the lit arc, in turns from six o'clock, clockwise
     v = juce::jlimit (0.0f, 1.0f, v);
+    if (studioOn())
+    {
+        if (recording) skin.recordKnob(cx,cy,size,knobCtl,Parts::kSmallPointer,0,litCol,0,v,-1);
+        else if (!printing && !three) {
+            const G::ScopedSaveState saved(g);
+            const float scale=body/30.f;
+            g.addTransform(juce::AffineTransform::scale(scale).translated(cx,cy));
+            jumboDial(g,{-30,-20,60,60},v,{},litCol,false);
+        }
+        return;
+    }
     if (kind == Kind::Bipolar) { a = std::min (v, 0.5f); b = std::max (v, 0.5f); }
     else if (kind == Kind::List)
     {

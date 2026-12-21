@@ -299,14 +299,15 @@ void Screen::gridCenter(G& g,R r)
         auto mc=assigned?yellow:dim;
         const float mx=top.getCentreX(),my=top.getCentreY()-12;
         if(seen(g,top))lastShown[(size_t)(cx::kSnap+k)]=shownOf(cx::kSnap+k);
-        knobCtl=-1;knobLight=mc;
+        knobCtl=assigned?cx::kSnap+k:-1;knobLight=mc;
         jumboDial(g,top,assigned?eng.shown(cx::kSnap+k):0,assigned?ses.knobs[(size_t)k].name:"S "+String(i+1),mc,false);
+        knobCtl=-1;
         if(assigned)hit(top,hSnapKnob,k,0);else hit(top,hStudio,sKnob,k);
         bool note=seq && i>1;
         gridKey(g,strip.removeFromBottom(small?38:52),note?(i==2?"NOTE":"OCT"):punches[i],acts[i],0,eng.punchOn(i),note?ice:paper,hAct);
         int slot=ses.bankUp[(size_t)i];
         auto led=strip.removeFromBottom(45);
-        if(!recording)lamp(g,mx,led.getCentreY(),slots[slot]);
+        if(!recording)gs::lamp(g,mx,led.getCentreY(),slots[slot]);
         bool live=ses.knobLive(i);
         auto label=strip.removeFromTop(33);
         gridText(g,label,live?gs::legend(ses.knobs[(size_t)i].name):"M "+String(i+1),19,live?paper:dim);
@@ -1047,6 +1048,30 @@ int Screen::gridCheck()
         recorded.place(zoom(),pageAt().x,pageAt().y);recorded.settle();
         check(recorded.plates.size()>=6 && recorded.knobs.size()>=48 && recorded.keys.size()>=16,
               "The native 3D scene contains the six modules, physical knobs and fader caps");
+        check(std::all_of(recorded.knobs.begin(),recorded.knobs.end(),
+                          [](const Parts::Knob& k){return k.pointer();}),
+              "Grid records pointer caps without legacy ring lights");
+        // A hit region alone does not prove an LED reached the stage texture.
+        juce::Image sheet(juce::Image::ARGB,getWidth(),getHeight(),true,juce::SoftwareImageType());
+        {
+            G ink(sheet);
+            printing=true;collect=false;skin.setMode(Skin::Mode::print);
+            drawAll(ink);
+            skin.setMode(Skin::Mode::pictures);printing=false;collect=true;
+        }
+        auto visibleLamp=[&](juce::Point<float> pt){
+            auto colour=sheet.getPixelAt(int(pt.x),int(pt.y));
+            return colour.getBrightness()>.13f;
+        };
+        int dots=0;
+        for(int i=0;i<512;i++)if(visibleLamp(find(hStudio,sLamp,i).getCentre()))++dots;
+        check(dots==512,"All 512 sequencer lamps reach the 3D print sheet");
+        bool slotsVisible=true;
+        for(int key:{aPbfFill,aPbfDub,aPbfSpace,aPbfFillR}){
+            auto button=find(hAct,key);
+            slotsVisible &= visibleLamp({button.getCentreX(),button.getY()-22.5f*zoom()});
+        }
+        check(slotsVisible,"Four PBF4 slot indicators reach the 3D print sheet");
         draw();
     }
     // Exercise the actual software paint path. Compare work, not device latency.

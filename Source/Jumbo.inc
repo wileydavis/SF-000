@@ -68,10 +68,10 @@ void Screen::jumboDial(G& g,R r,float v,String name,Colour c,bool led){
     if(!vis(g,r))return;
     float x=r.getCentreX(),y=r.getCentreY()-10;
     if(recording){
-        skin.recordKnob(x,y,40,knobCtl,int(Kind::Knob),0,c,0,v,-1);return;
+        skin.recordKnob(x,y,40,knobCtl,Parts::kPointer,0,c,0,v,-1);return;
     }
     if(led)gs::lamp(g,x,y-38,c);
-    if(!three){
+    if(!three&&!printing){
         g.setColour(juce::Colours::black.withAlpha(.55f));g.fillEllipse(x-29,y-24,59,61);
         g.setGradientFill(juce::ColourGradient(Colour(0xff393939),x-14,y-28,Colour(0xff090a0c),x+10,y+25,false));
         g.fillEllipse(x-28,y-28,56,56);
@@ -268,6 +268,7 @@ void Screen::jumboPanel(G& g,R r,int sd){
     auto board=r.withBottom(pins.getY()-17);
     gridPad(g,board,black);
     if(off(g,board))return;
+    keepColour(board);
     auto pat=ses.pattern(l);
     const int len=std::clamp(pat.length,1,kMaxSteps);
     const auto at=std::max<juce::int64>(0,juce::int64(std::floor(eng.songPos()/kStepBeats)));
@@ -280,7 +281,7 @@ void Screen::jumboPanel(G& g,R r,int sd){
         if(!recording&&vis(g,cell)){
             float x=cell.getCentreX(),y=cell.getCentreY();
             Colour colour=step.on?(step.lock?yellow:hue(sd)).withMultipliedBrightness((i>=len?.43f:1.f)*(.35f+.65f*step.vel)):line;
-            lamp(g,x,y,colour);
+            gs::lamp(g,x,y,colour);
             if(eng.isRunning()&&at%256==i){g.setColour(paper);g.drawEllipse(x-9,y-9,18,18,2);}
         }
         hit(cell,hStudio,sLamp,sd*256+i);
