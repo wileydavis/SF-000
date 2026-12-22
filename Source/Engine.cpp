@@ -3298,7 +3298,7 @@ const std::vector<LaneList>* laneListsOf (const juce::String& module)
     static const std::vector<std::pair<juce::int64, std::vector<std::string>>> growth {
         { 1795455480, { "plays" } },
         { 1795634280, { "sy_span", "sy_scan_sync", "sy_frames" } },
-        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix", "rh_audio", "rh_rhythm", "rh_pitch", "rh_shape" } } };  // exclude Grid Attack from all pre-123 lists
+        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix", "rh_audio", "rh_rhythm", "rh_pitch", "rh_shape", "rh_tone" } } };  // exclude Grid Attack from all pre-123 lists
     std::vector<LaneList> lists;
     for (size_t upTo = 0; upTo <= growth.size(); ++upTo)      // (upTo: how many of the additions it had)
     {
@@ -3995,7 +3995,7 @@ void Engine::prepare (double rate, int block)
     for (auto& b : heldBuf) b.setSize (2, maxBlock, false, true, false);
     rhTap.setSize(2*kLanes,maxBlock);
     rhPre.setSize(2*kLanes,maxBlock);rhSum.setSize(2,maxBlock);
-    rhBus.prepare(maxBlock);
+    rhBus.prepare(maxBlock,rate);
     for(int i=0;i<kLanes;i++){rhVoice[i].last=-1;rhVoice[i].stream.prepare(rate);}
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
@@ -4957,11 +4957,11 @@ void Engine::render (juce::AudioBuffer<float>& out)
         if(from>=0){
             if(from>=kLanes || routes[from]>=0 || pan){ b2.clear();rhv.last=-1; }
             else {
-                float offsets[14]{};
-                if(voice)for(int j=0;j<14;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-14+j);
+                float offsets[15]{};
+                if(voice)for(int j=0;j<15;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-15+j);
                 auto& d=rhBus.dst[l];
                 const bool direct=!d.remaining && d.map==rabbit::Inputs::single(from) && offsets[10]==0
-                                  && std::abs(d.trim-1.f)<.0001f && d.env>.9999f && d.mix==0;
+                                  && std::abs(d.trim-1.f)<.0001f && d.env>.9999f && d.mix==0 && d.colour.amount<=.00001f;
                 if(d.remaining && rhv.last>=0)rhv.last=from; // keep the live bank through changes of primary
                 if(!direct)rhBus.render(l,rhTap.getArrayOfReadPointers(),rhPre.getArrayOfReadPointers(),
                     rhSum.getWritePointer(0),rhSum.getWritePointer(1),n,sr,offsets+10);

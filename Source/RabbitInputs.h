@@ -5,22 +5,28 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "RabbitTone.h"
 
 namespace rabbit {
 constexpr int sources=11;
-enum Role { Audio, Rhythm, Pitch, Shape, Pre, Width };
+enum Role { Audio, Rhythm, Pitch, Shape, Tone, Pre, Width };
 struct Row {
     // Percent per role, plus a pre-insert selector. Silent rows carry no send.
     std::array<unsigned char,Width> v{};
-    bool active() const {return v[Audio]||v[Rhythm]||v[Pitch]||v[Shape];}
+    bool active() const {return v[Audio]||v[Rhythm]||v[Pitch]||v[Shape]||v[Tone];}
     uint64_t pack() const {
         uint64_t x=0;
-        for(int j=0;j<Width;j++)x|=uint64_t(v[j])<<(8*j);
+        // Original TAP byte stays at bit 32.
+        for(int j=0;j<Tone;j++)x|=uint64_t(v[j])<<(8*j);
+        x|=uint64_t(v[Pre])<<32;
+        x|=uint64_t(v[Tone])<<40;
         return x;
     }
     static Row unpack(uint64_t x){
         Row r;
-        for(int j=0;j<Width;j++)r.v[j]=std::min(j==Pre?1:100,int((x>>(8*j))&255));
+        for(int j=0;j<Tone;j++)r.v[j]=std::min(100,int((x>>(8*j))&255));
+        r.v[Pre]=(x>>32)&1;
+        r.v[Tone]=std::min(100,int((x>>40)&255));
         return r;
     }
 };
@@ -80,6 +86,8 @@ struct Detector {
     }
 };
 struct Router {
+    ToneSource guide[sources]{};
+    ToneTransfer colour;
     Inputs map;
     unsigned revision=0;
     int primary=-1;
@@ -110,11 +118,13 @@ struct Router {
     }
 };
 struct InputBus {
+    TonePlan plan;
     Router dst[sources];
     Detector detector[sources];
     std::vector<Cue> cues;
     int stride=0;
-    void prepare(int n){
+    void prepare(int n,double rate=48000){
+        plan.prepare(rate);
         stride=n;cues.resize(sources*n);
         for(auto& d:detector)d={};
         for(auto& d:dst)d={};
@@ -133,17 +143,28 @@ struct InputBus {
                 for(auto& w:d.level[i])w=0;
             }else if(d.map.row[i].active()||d.fading(i))active[count++]=i;
         }
+        bool spectral=d.colour.amount>.00001f;
+        for(int i=0;i<sources;i++){
+            if(dst[i].primary<0&&(d.level[i][Tone]>0||d.goal[i][Tone]>0))spectral=true;
+            else if(d.guide[i].active)d.guide[i]={};
+        }
         const float slew=float(1-std::exp(-1/(.003*sr)));
         for(int k=0;k<n;k++){
+            float bands[TonePlan::bands]{},tone=0;
             float x[2]{},sum=0,r=0,p=0,s=0,pulse=0,tune=0,shape=0;
             for(int ix=0;ix<count;ix++){
                 int i=active[ix];auto& w=d.level[i];
                 if(d.remaining)for(int j=0;j<Width;j++)w[j]+=(d.goal[i][j]-w[j])/d.remaining;
-                float a=w[Audio];
+                float a=w[Audio],in[2]{};
                 for(int ch=0;ch<2;ch++){
                     float v=post[2*i+ch][k];
                     if(w[Pre]>0)v+=(pre[2*i+ch][k]-v)*w[Pre];
-                    if(std::isfinite(v))x[ch]+=a*std::clamp(v,-8.f,8.f);
+                    if(std::isfinite(v))in[ch]=std::clamp(v,-8.f,8.f);
+                    x[ch]+=a*in[ch];
+                }
+                if(w[Tone]>0){
+                    d.guide[i].measure(plan,in,w[Tone],bands);
+                    tone+=w[Tone];
                 }
                 sum+=a*a;
                 auto& c=lane(i)[k];
@@ -151,6 +172,7 @@ struct InputBus {
                 s+=w[Shape];shape+=c.shape*w[Shape];
                 if(c.tune>0){p+=w[Pitch];tune+=c.tune*w[Pitch];}
             }
+            if(spectral)d.colour.tick(plan,x,bands,tone*(1.f+offsets[Tone]));
             if(d.remaining)--d.remaining;
             auto depth=[&](float w,int j){return std::clamp(w*(1.f+offsets[j]),0.f,1.f);};
             float amp=(1-depth(r,Rhythm)*(1-std::min(1.f,pulse/std::max(r,.001f))))*
@@ -169,6 +191,10 @@ struct InputBus {
                 }
                 (ch?R:L)[k]=y*d.env;
             }
+        }
+        if(spectral && !d.remaining && d.colour.amount<=.00001f){
+            bool off=true;for(auto& row:d.map.row)off&=!row.v[Tone];
+            if(off)d.colour={};
         }
         if(d.mix<.00001f){
             d.freq=d.mix=0;

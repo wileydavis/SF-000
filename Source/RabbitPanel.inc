@@ -35,12 +35,12 @@ void Screen::rabbitPanel(G& g,R r,int l)
     if(rhInputs[l]){
         // Same bounds in Perform and in the expanded editor. No change to
         // either pad's coordinates or its gesture handling.
-        const float label=compact?83.f:200.f;
+        const float label=compact?76.f:200.f;
         auto head=r.removeFromTop(57);
         gridText(g,head.removeFromLeft(label),"LANE",18,dim,-1);
-        const char* titles[]={"AUDIO","RHYTH","PITCH","SHAPE","TAP"};
-        Colour inks[]={ice,fire,yellow,green,paper};
-        for(int j=0;j<rabbit::Width;j++)gridText(g,cell(head,j,rabbit::Width),titles[j],compact?15:21,inks[j]);
+        const char* titles[]={"AUDIO","RHYTH","PITCH","SHAPE","TONE","TAP"};
+        Colour inks[]={ice,fire,yellow,green,ice,paper};
+        for(int j=0;j<rabbit::Width;j++)gridText(g,cell(head,j,rabbit::Width),titles[j],compact?13:21,inks[j]);
         const float h=(r.getHeight()-107)/kLanes;
         for(int n=0;n<kLanes;n++){
             int src=laneAtNumber(n+1);
@@ -66,12 +66,6 @@ void Screen::rabbitPanel(G& g,R r,int l)
         gridText(g,r.removeFromTop(31),"PRE / POST INSERTS    •    PRE FADER",15,dim);
         gridText(g,r,"RHYTH & PITCH USE NOTES",16,dim);
         return;
-    }
-    row=r.removeFromTop(38);
-    for(int i=0;i<kLanes;i++){
-        int src=laneAtNumber(i+1);auto area=cell(row,i,kLanes).reduced(1);
-        if(src!=l&&eng.rh[src].source.load()<0)gridKey(g,area,two(i+1),sRhSource,l*kLanes+src,inputs.row[src].v[rabbit::Audio]>0,ice);
-        else gridText(g,area,"-",16,line);
     }
     row=r.removeFromTop(38);
     gridKey(g,cell(row,0,2).reduced(2),"EVOLUTION",sRhTab,2*l,!model,ice);
@@ -160,7 +154,9 @@ void Screen::rabbitPanel(G& g,R r,int l)
     auto slider=[&](int j,String title){
         auto a=r.removeFromTop(33).reduced(2,3);
         float v=c.val[j].load();
-        gridText(g,a.removeFromLeft(98),gridName(title,98,16,false),16,paper,-1);
+        auto label=a.removeFromLeft(98);
+        if(j==5)gridKey(g,label.removeFromRight(51).reduced(1),"+6 dB",sRhBoost,l,c.boost.load(),yellow);
+        gridText(g,label,gridName(title,label.getWidth(),16,false),16,paper,-1);
         gridText(g,a.removeFromRight(40),String(juce::roundToInt(100*v)),15,ink,1);
         gridPad(g,a,line);
         if(!recording&&vis(g,a)){

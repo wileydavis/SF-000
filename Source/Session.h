@@ -19,7 +19,7 @@ struct Snapshot
         int pattern=0;
         std::string asset;
         juce::var models;
-        bool gate=false;
+        bool gate=false,boost=false;
     };
     std::array<RabbitState,kLanes> rabbitLanes{};
     juce::int64 id = 0;

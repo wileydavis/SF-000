@@ -41,7 +41,7 @@ void Screen::rabbitTask(int l,int action)
             for(int i=0;i<kLanes;i++)if(i==l||eng.rh[i].source.load()>=0)map.row[i]={};
             eng.routeRh(l,map,pin.from);
             for(int j=0;j<10;j++)c.val[j]=pin.xy[j];
-            c.pattern=pin.pattern;c.gate=pin.gate;c.tour=false;
+            c.boost=pin.boost;c.pattern=pin.pattern;c.gate=pin.gate;c.tour=false;
         }
     }
     ses.touch();

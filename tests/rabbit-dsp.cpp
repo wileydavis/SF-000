@@ -31,6 +31,28 @@ int main(){
         double d=0;for(size_t i=0;i<a.size();i++)d+=std::abs(a[i]-b[i]);return d/a.size();
     };
     for(int rate:{44100,48000,96000}){
+        for(int pattern:{0,5}){
+            auto v=std::make_unique<rabbit::Voice>();
+            v->stream.prepare(rate);
+            rabbit::Control ctl;
+            ctl.pattern=pattern;ctl.val[6]=0;
+            std::vector<float> in(256,.1f),left(256),right(256);
+            float mod[10]{};
+            auto play=[&](bool boost){
+                ctl.boost=boost;
+                for(int j=0;j<40;j++){
+                    v->play(plan,profiles,ctl,3,7,in.data(),in.data(),left.data(),right.data(),
+                            256,rate,0,0,132,mod);
+                    for(int k=0;k<256;k++)assert(std::abs(left[k])<=1 && left[k]==right[k]);
+                }
+                return left.back();
+            };
+            float normal=play(false);
+            assert(normal>.09f && std::abs(play(true)/normal-1.9952623f)<.001f);
+            assert(std::abs(play(false)-normal)<.0001f);
+            std::fill(in.begin(),in.end(),.9f);
+            assert(play(true)>.95f);
+        }
         auto a=render(rate,128,0,0,1);
         assert(diff(a,render(rate,512,0,16,1))<.00001);
         assert(diff(a,render(rate,128,0,.25,1))>.001);

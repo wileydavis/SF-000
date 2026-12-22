@@ -90,8 +90,8 @@ public:
         all.push_back (knob ("fg_attack", "ATTACK", 0.0f, 500.0f, 0.0f, "ms", 25.0f).quickly().next().engineGroup().noPreset());
         // Append only. Motion destinations retain the old module parameter IDs.
         int rhIndex=0;
-        for(auto name:{"CONTINUITY","VARIATION","MODEL X","MODEL Y","GRAVITY","LEVEL","EVOLUTION","VARIANT","SUSTAIN","MIX","INPUT AUDIO","INPUT RHYTHM","INPUT PITCH","INPUT SHAPE"}){
-            static const char* const ids[]={"rh_continuity","rh_variation","rh_model_x","rh_model_y","rh_gravity","rh_level","rh_evolution","rh_variant","rh_sustain","rh_mix","rh_audio","rh_rhythm","rh_pitch","rh_shape"};
+        for(auto name:{"CONTINUITY","VARIATION","MODEL X","MODEL Y","GRAVITY","LEVEL","EVOLUTION","VARIANT","SUSTAIN","MIX","INPUT AUDIO","INPUT RHYTHM","INPUT PITCH","INPUT SHAPE","INPUT TONE"}){
+            static const char* const ids[]={"rh_continuity","rh_variation","rh_model_x","rh_model_y","rh_gravity","rh_level","rh_evolution","rh_variant","rh_sustain","rh_mix","rh_audio","rh_rhythm","rh_pitch","rh_shape","rh_tone"};
 
             all.push_back(pct(ids[rhIndex++],(std::string("RH ")+name).c_str(),.5f).next().noPreset());
         }

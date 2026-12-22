@@ -824,15 +824,7 @@ void Screen::gridAction(int a,int b)
         case sRhGate:eng.rh[b].gate=!eng.rh[b].gate.load();ses.touch();break;
         case sRhInputs:rhInputs[b]=!rhInputs[b];break;
         case sRhOff:eng.routeRh(b,{});rhInputs[b]=false;ses.touch();break;
-        case sRhSource:{
-            int l=b/kLanes,src=b%kLanes;
-            bool feeding=false;
-            for(int i=0;i<kLanes;i++)if(eng.inputsOf(i).row[l].active())feeding=true;
-            if(feeding||l==src||eng.rh[src].source.load()>=0){
-                gridNotice("THIS LANE IS A SOURCE. BYPASS ITS RH DESTINATIONS FIRST.");break;
-            }
-            eng.routeRh(l,rabbit::Inputs::single(src),src);ses.touch();break;
-        }
+        case sRhBoost:eng.rh[b].boost=!eng.rh[b].boost.load();ses.touch();break;
         case sRhLoad:{
             int lane=b/4;b%=4;
             rhPicker=std::make_unique<juce::FileChooser>("Load Rabbit Hole v0.5 reference profile",juce::File(),"*.json");
@@ -1191,30 +1183,32 @@ int Screen::gridCheck()
     };
     chooseVoice(true);
     check(rhOpen[l] && eng.rh[l].source.load()<0,"Model menu opens Rabbit Hole without routing before a source is selected");
-    keypress(sRhSource,l*kLanes+r);
-    check(eng.rh[l].source.load()==r,"Higher lane feeds an earlier wet lane");
     keypress(sRhInputs,l);
+    keypress(sRhCell,(l*kLanes+r)*rabbit::Width);
+    check(eng.rh[l].source.load()==r,"Higher lane feeds an earlier wet lane");
     int donor=laneAtNumber(2);
     int role=(l*kLanes+donor)*rabbit::Width;
     keypress(sRhCell,role);
     click(hStudio,sRhCell,role,-35);
     keypress(sRhCell,role+rabbit::Rhythm);
     keypress(sRhCell,role+rabbit::Pre);
+    keypress(sRhCell,role+rabbit::Tone);
     auto matrix=eng.inputsOf(l);
     check(matrix.row[r].v[0]==100 && matrix.row[donor].v[0]==65 && matrix.row[donor].v[1]==100 &&
-          matrix.row[donor].v[rabbit::Pre]==1,"RH input matrix adds, trims and taps a second source");
-    gridAction(sRhSource,donor*kLanes+r);draw();
+          matrix.row[donor].v[rabbit::Tone]==100 && matrix.row[donor].v[rabbit::Pre]==1,"RH input matrix adds, trims and taps a second source");
+    rabbitInput((donor*kLanes+r)*rabbit::Width,100);draw();
     check(eng.rh[donor].source.load()<0,"RH secondary send blocks a nested route");
     keypress(sRhInputs,l);
     keypress(sRhTab,l*2+1);
     click(hStudio,sRhPad,l*16+2,40);
-    keypress(sRhGate,l);
+    keypress(sRhGate,l);keypress(sRhBoost,l);
     auto savedRh=ses.capture();
+    check(savedRh.rabbitLanes[l].boost,"RH output boost captured");
     check(savedRh.rabbitLanes[l].gate && savedRh.rabbitLanes[l].xy[3]>.5f,"RH square drag and gate captured");
     keypress(sRhEdit,l);sideTo(0);
     chooseVoice(false);
     check(!rhOpen[l] && eng.rh[l].source.load()<0,"Choosing a normal model leaves Rabbit Hole");
-    keypress(sRhEdit,l);keypress(sRhSource,l*kLanes+r);
+    keypress(sRhEdit,l);keypress(sRhInputs,l);keypress(sRhCell,(l*kLanes+r)*rabbit::Width);
     keypress(sRhOff,l);
     check(eng.rh[l].source.load()<0,"RH bypass restores the lane voice");
     keypress(sRhEdit,l);
@@ -1557,7 +1551,7 @@ int Screen::gridCheck()
         auto bank=std::make_shared<rabbit::Bank>();bank->pcm.resize(114000);bank->pcm[33]=4321;
         check(eng.saveRh(l,bank),"Save frozen RH bank");
         eng.rh[l].val[6]=.71f;eng.rh[l].val[7]=.22f;eng.rh[l].val[8]=.32f;eng.rh[l].val[9]=.48f;
-        eng.rh[l].pattern=3;eng.routeRh(l,matrix,r);
+        eng.rh[l].boost=true;eng.rh[l].pattern=3;eng.routeRh(l,matrix,r);
         const auto firstPin=pinKey(l)+"0";
         ses.jumboPins.set(firstPin,"#6");
         auto saved=juce::JSON::parse(juce::JSON::toString(ses.stateVar()));
@@ -1565,7 +1559,8 @@ int Screen::gridCheck()
         eng.openRh(l,"");eng.rhBanks.clear();eng.rh[l].pattern=0;
         for(int j=6;j<10;j++)eng.rh[l].val[j]=0;
         eng.rh[l].source=-1;eng.rh[l].val[0]=0;eng.rh[l].gate=false;
-        eng.routeRh(l,{});ses.takeState(saved);
+        eng.routeRh(l,{});eng.rh[l].boost=false;ses.takeState(saved);
+        check(eng.rh[l].boost.load(),"RH output boost survives JSON round trip");
         check(eng.inputsOf(l)==matrix,"RH independent sends survive JSON round trip");
         check(ses.jumboPins[firstPin]=="#6","Custom pins survive a session round trip");
         check(eng.rh[l].source.load()==r && eng.rh[l].gate.load() && std::abs(eng.rh[l].val[0].load()-.63f)<.001f,

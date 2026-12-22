@@ -1822,7 +1822,7 @@ Snapshot Session::capture() const
     for(int l=0;l<kLanes;l++){
         auto& row=s.rabbitLanes[l];
         row.from=engine.rh[l].source.load();row.inputs=engine.inputsOf(l);
-        row.gate=engine.rh[l].gate.load();
+        row.gate=engine.rh[l].gate.load();row.boost=engine.rh[l].boost.load();
         row.pattern=engine.rh[l].pattern.load();row.asset=engine.rh[l].asset;
         if(row.from>=0){
             juce::Array<var> models;
@@ -2774,7 +2774,7 @@ juce::String Session::samplePlain (int lane)
 
 void Session::newTrack()
 {
-    for(int l=0;l<kLanes;l++)engine.routeRh(l,{});
+    for(int l=0;l<kLanes;l++){engine.routeRh(l,{});engine.rh[l].boost=false;}
     ensureCleanSlate();
     cue (0);
     if (learning >= 0) learnDrop();
@@ -3127,7 +3127,7 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
         const auto& row=s.rabbitLanes[l];
         auto& ctl=engine.rh[l];
         const int src=row.from;
-        ctl.pattern=row.pattern;ctl.tour=false;
+        ctl.boost=src>=0&&row.boost;ctl.pattern=row.pattern;ctl.tour=false;
         // (R7) a bank that is not in this library (a set from another machine): the lane goes back to its own voice, and
         // says so (the screen's foot): it was silent about it.
         if(!engine.openRh(l,row.asset)){engine.routeRh(l,{});if(src>=0)engine.rhMissing.fetch_or(1u<<l);continue;}
@@ -4016,13 +4016,14 @@ static var snapToVar (const Snapshot& s, const Engine& e)
     if (s.kept.isObject()) return s.kept;           // as it was read: nothing in it is lost (Session.h)
     auto* o = new juce::DynamicObject();
     o->setProperty ("id", s.id);
-    juce::Array<var> wet,inputs;
+    juce::Array<var> wet,inputs;int boosts=0;
     for(int l=0;l<kLanes;l++){
         const auto& state=s.rabbitLanes[l];if(state.from<0)continue;
         juce::Array<var> row;row.add(l);row.add(state.from);row.add(state.gate);
         for(float v:state.xy)row.add(double(v));
         row.add(state.pattern);row.add(juce::String(state.asset));row.add(state.models);
         wet.add(var(row));
+        if(state.boost)boosts|=1<<l;
         // Keep the old source row intact so R9.1 still opens the primary.
         if(state.inputs.first()>=0 && !(state.inputs==rabbit::Inputs::single(state.from))){
             juce::Array<var> map;map.add(l);
@@ -4030,6 +4031,7 @@ static var snapToVar (const Snapshot& s, const Engine& e)
             inputs.add(var(map));
         }
     }
+    if(boosts)o->setProperty("gridRhBoost1",boosts);
     if(!inputs.isEmpty())o->setProperty("gridRhInputs1",var(inputs));
     if(!wet.isEmpty())o->setProperty("gridRh1",var(wet));
     o->setProperty ("lists", Session::kListsNow);   // (which lists of models, and which knobs of theirs, it was taken on: fromListsBefore)
@@ -6420,6 +6422,7 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
         int l=int(row[0]),src=int(row[1]);
         if(l<0||l>=kLanes||src<0||src>=kLanes||src==l)continue;
         auto& state=s.rabbitLanes[l];state.from=src;state.inputs=rabbit::Inputs::single(src);state.gate=bool(row[2]);
+        state.boost=(int(v.getProperty("gridRhBoost1",0))&(1<<l))!=0;
         state.pattern=5;
         if(row.size()==16){
             state.pattern=juce::jlimit(0,5,int(row[13]));state.asset=row[14].toString().toStdString();state.models=row[15];
@@ -6436,7 +6439,7 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
         rabbit::Inputs decoded;
         for(int i=0;i<kLanes;i++){
             auto val=juce::int64(m[1+i]);
-            if(i!=l&&val>=0&&val<(juce::int64(2)<<32))decoded.row[i]=rabbit::Row::unpack(val);
+            if(i!=l&&val>=0&&val<(juce::int64(101)<<40))decoded.row[i]=rabbit::Row::unpack(val);
         }
         if(decoded.row[state.from].v[rabbit::Audio])state.inputs=decoded;
     }

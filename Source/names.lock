@@ -2569,6 +2569,7 @@ BASS	rh_pitch
 BASS	rh_rhythm
 BASS	rh_shape
 BASS	rh_sustain
+BASS	rh_tone
 BASS	rh_variant
 BASS	rh_variation
 BASS	slow
@@ -7901,6 +7902,7 @@ KICK	rh_pitch
 KICK	rh_rhythm
 KICK	rh_shape
 KICK	rh_sustain
+KICK	rh_tone
 KICK	rh_variant
 KICK	rh_variation
 KICK	slow
@@ -8837,6 +8839,7 @@ LEAD	rh_pitch
 LEAD	rh_rhythm
 LEAD	rh_shape
 LEAD	rh_sustain
+LEAD	rh_tone
 LEAD	rh_variant
 LEAD	rh_variation
 LEAD	slow
@@ -10327,6 +10330,7 @@ PAD	rh_pitch
 PAD	rh_rhythm
 PAD	rh_shape
 PAD	rh_sustain
+PAD	rh_tone
 PAD	rh_variant
 PAD	rh_variation
 PAD	slow
@@ -11260,6 +11264,7 @@ PERC	rh_pitch
 PERC	rh_rhythm
 PERC	rh_shape
 PERC	rh_sustain
+PERC	rh_tone
 PERC	rh_variant
 PERC	rh_variation
 PERC	slow
@@ -13977,6 +13982,7 @@ RUMBLE	rh_pitch
 RUMBLE	rh_rhythm
 RUMBLE	rh_shape
 RUMBLE	rh_sustain
+RUMBLE	rh_tone
 RUMBLE	rh_variant
 RUMBLE	rh_variation
 RUMBLE	slow
@@ -15195,6 +15201,7 @@ STRIKE	rh_pitch
 STRIKE	rh_rhythm
 STRIKE	rh_shape
 STRIKE	rh_sustain
+STRIKE	rh_tone
 STRIKE	rh_variant
 STRIKE	rh_variation
 STRIKE	slow
@@ -17371,6 +17378,7 @@ VOICE	rh_pitch
 VOICE	rh_rhythm
 VOICE	rh_shape
 VOICE	rh_sustain
+VOICE	rh_tone
 VOICE	rh_variant
 VOICE	rh_variation
 VOICE	slow
