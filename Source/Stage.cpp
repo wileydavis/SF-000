@@ -736,6 +736,38 @@ out vec4 oColour;
 void main() { oColour = vec4 (texture (uTex, vUv).rgb, 1.0); }
 )";
 
+// (Grid R9) A block of the screen on its way to its place: the new picture's block drawn where it has got to, over the
+// old picture; the rest of the old picture giving way to the new. Where a point of the window lies on the plates' plane
+// (uInv), and where a point of that plane lies in the window (uFwd): the block keeps the lie of the instrument as it goes.
+const char* const kMoveFrag = R"(#version 150
+in vec2 vUv;
+uniform sampler2D uTex; uniform sampler2D uWas;
+uniform mat3 uInv; uniform mat3 uFwd; uniform vec4 uBox; uniform vec2 uBy; uniform float uFade; uniform float uSlide;
+out vec4 oColour;
+bool inBox (vec2 p) { return p.x >= uBox.x && p.y >= uBox.y && p.x <= uBox.z && p.y <= uBox.w; }
+void main()
+{
+    vec3 was = texture (uWas, vUv).rgb;
+    vec3 c = mix (was, texture (uTex, vUv).rgb, uFade);
+    if (uSlide > 0.5)
+    {
+        vec3 q = uInv * vec3 (vUv * 2.0 - 1.0, 1.0);
+        if (q.z > 0.000001)
+        {
+            vec2 p = q.xy / q.z;
+            vec2 src = p - uBy;
+            if (inBox (src))
+            {
+                vec3 f = uFwd * vec3 (src, 1.0);
+                c = mix (was, texture (uTex, f.xy / f.z * 0.5 + 0.5).rgb, uFade);
+            }
+            else if (inBox (p)) c = was;
+        }
+    }
+    oColour = vec4 (c, 1.0);
+}
+)";
+
 // A tag: a picture, where it is put on the window.
 const char* const kTagVert = R"(#version 150
 in vec2 aPos;
@@ -818,6 +850,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     // ---- between the threads
     juce::CriticalSection lock;
     struct SheetUpdate { int level = 0; juce::Rectangle<int> r; juce::HeapBlock<juce::uint8> px; };
+    struct Move { float box[4] {}, from[2] {}; int ms = 0; bool slide = false; };        // (Grid R9: a block on its way; see renderOpenGL)
     struct Pending
     {
         bool hasParts = false; Parts parts;
@@ -828,6 +861,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         // the eye: where home is, where it is to go, and how
         V3 homeEye, homeAt, goalEye, goalAt; bool jump = true, eyeSet = false;
         bool capture = false, snap = false;
+        bool hold = false, hasMove = false; Move move;      // (Grid R9)
     } pending;
     std::atomic<int> stateNow { (int) State::starting };
     juce::String why, driverName;
@@ -876,6 +910,14 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     Batch glideDots;        // (R8) where a knob on its way somewhere will come to rest: a small white light beside it
     Batch underglow;        // (R8) a soft light on the plate from under each pointer knob, as far round as the knob is turned
     GLuint quadVao = 0, quadVbo = 0;
+    // (Grid R9) a block on its way: the picture as it was, the program that draws the way (none: no way is drawn, the new
+    // picture simply stands), and the way itself
+    std::unique_ptr<juce::OpenGLShaderProgram> pMove;
+    GLuint wasFbo = 0, wasTex = 0;
+    Move move;
+    bool moving = false; double moveBegan = -1.0;
+    std::atomic<float> moveFixed { -1.0f };
+    std::atomic<int> moveCount { 0 }, moveFrameCount { 0 };
     std::unique_ptr<juce::OpenGLShaderProgram> pSlab, pTurned, pSlabDepth, pTurnedDepth, pLight, pRoom, pGlow, pDown, pUp, pFinal, pCopy, pTag, pInk, pInkOut;
     GLuint sheetTex = 0, shadowTex = 0, shadowFbo = 0;
     GLuint wearTex = 0;                                 // the wear sheet (the dark instrument's scratches)
@@ -1066,6 +1108,17 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         pInkOut = program ("outline final", kFullVert, kInkOutFrag, { "aPos" });
         pTag = program ("tag", kTagVert, kTagFrag, { "aPos" });
         if (stateNow.load() == (int) State::failed) return;
+        {
+            // (Grid R9) the way from one layout to the next: if this card will not have its program, there is no way, and
+            // nothing else is the worse
+            auto p = std::make_unique<juce::OpenGLShaderProgram> (context);
+            if (p->addVertexShader (kFullVert) && p->addFragmentShader (kMoveFrag))
+            {
+                glBindAttribLocation (p->getProgramID(), 0, "aPos");
+                glBindFragDataLocation (p->getProgramID(), 0, "oColour");
+                if (p->link()) pMove = std::move (p);
+            }
+        }
 
         const std::initializer_list<std::pair<GLuint, int>> slabVertex { { 0, 2 }, { 1, 2 }, { 2, 3 }, { 3, 2 }, { 4, 1 } }, slabCopy { { 5, 4 }, { 6, 4 }, { 7, 4 }, { 8, 4 }, { 9, 4 } };
         const std::initializer_list<std::pair<GLuint, int>> turnedVertex { { 0, 3 }, { 1, 3 }, { 4, 1 } }, turnedCopy { { 5, 4 }, { 7, 4 }, { 8, 4 }, { 9, 4 } };
@@ -1202,15 +1255,16 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         if (shadowFbo != 0) { glDeleteFramebuffers (1, &shadowFbo); shadowFbo = 0; }
         for (auto& t : tags) if (t.tex != 0) glDeleteTextures (1, &t.tex);
         tags.clear();
-        for (auto* p : { &pSlab, &pTurned, &pSlabDepth, &pTurnedDepth, &pLight, &pRoom, &pGlow, &pDown, &pUp, &pFinal, &pCopy, &pTag, &pInk, &pInkOut }) p->reset();
+        for (auto* p : { &pSlab, &pTurned, &pSlabDepth, &pTurnedDepth, &pLight, &pRoom, &pGlow, &pDown, &pUp, &pFinal, &pCopy, &pTag, &pInk, &pInkOut, &pMove }) p->reset();
+        moving = false;
         haveFinal = false;
     }
 
     void dropBuffers()
     {
-        for (GLuint* f : { &msFbo, &sceneFbo, &finalFbo, &dataFbo, &inkFbo }) if (*f != 0) { glDeleteFramebuffers (1, f); *f = 0; }
+        for (GLuint* f : { &msFbo, &sceneFbo, &finalFbo, &dataFbo, &inkFbo, &wasFbo }) if (*f != 0) { glDeleteFramebuffers (1, f); *f = 0; }
         for (GLuint* r : { &msColour, &msDepth, &msData }) if (*r != 0) { glDeleteRenderbuffers (1, r); *r = 0; }
-        for (GLuint* t : { &sceneTex, &finalTex, &dataTex, &inkTex }) if (*t != 0) { glDeleteTextures (1, t); *t = 0; }
+        for (GLuint* t : { &sceneTex, &finalTex, &dataTex, &inkTex, &wasTex }) if (*t != 0) { glDeleteTextures (1, t); *t = 0; }
         for (int i = 0; i < kMips; ++i)
         {
             if (mipFbo[i] != 0) glDeleteFramebuffers (1, &mipFbo[i]);
@@ -1257,6 +1311,9 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         bool ok = glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         finalTex = target (finalFbo, GL_RGBA8, w, h, GL_NEAREST);
         ok = ok && glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        wasTex = target (wasFbo, GL_RGBA8, w, h, GL_LINEAR);       // (Grid R9: the picture before a layout changed)
+        if (glCheckFramebufferStatus (GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) pMove.reset();
+        moving = false;
         int mw = w, mh = h;
         for (int i = 0; i < kMips; ++i)
         {
@@ -1625,19 +1682,23 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         if (w != fbW || h != fbH) if (! makeBuffers (w, h)) return;
 
         // ---- what the other thread has left for this one
-        bool wantShot = false, snap = false, gotParts = false, gotTags = false;
+        bool wantShot = false, snap = false, gotParts = false, gotTags = false, gotMove = false;
         std::vector<SheetUpdate> updates;
         std::vector<Tag> newTags;
         {
             const juce::ScopedLock sl (lock);
-            if (pending.hasParts) { parts = std::move (pending.parts); pending.parts = {}; pending.hasParts = false; gotParts = true; }
-            if (pending.dark != dark) { dark = pending.dark; gotParts = true; }
+            // (Grid R9) held: the screen is part of the way through handing a layout over (its shapes, then their print):
+            // none of it is taken up until all of it is there
+            const bool held = pending.hold;
+            if (! held && pending.hasMove) { move = pending.move; pending.hasMove = false; gotMove = true; }
+            if (! held && pending.hasParts) { parts = std::move (pending.parts); pending.parts = {}; pending.hasParts = false; gotParts = true; }
+            if (! held && pending.dark != dark) { dark = pending.dark; gotParts = true; }
             if (pending.ink != ink || pending.inkWeight != inkWeight || std::memcmp (pending.keep, keep, sizeof (keep)) != 0)
             {
                 ink = pending.ink; inkWeight = pending.inkWeight; std::memcpy (keep, pending.keep, sizeof (keep));
                 sceneStale = true;
             }
-            updates.swap (pending.sheet); pending.sheetBytes = 0;
+            if (! held) { updates.swap (pending.sheet); pending.sheetBytes = 0; }
             if (pending.hasTags) { newTags = std::move (pending.tags); pending.tags.clear(); pending.hasTags = false; gotTags = true; }
             if (pending.eyeSet)
             {
@@ -1647,6 +1708,15 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             }
             wantShot = pending.capture; pending.capture = false;
             snap = pending.snap; pending.snap = false;
+        }
+        if (gotMove && haveFinal && pMove != nullptr && wasTex != 0)
+        {
+            // (Grid R9) the picture as it stands, kept: the way to the new one starts from it (and is timed from the first
+            // frame that has the new one in it)
+            glBindFramebuffer (GL_READ_FRAMEBUFFER, finalFbo); glBindFramebuffer (GL_DRAW_FRAMEBUFFER, wasFbo);
+            glBlitFramebuffer (0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer (GL_FRAMEBUFFER, context.getFrameBufferID());
+            moving = true; moveBegan = -1.0; ++moveCount;
         }
         if (gotParts || needBuild)
         {
@@ -1725,11 +1795,60 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glBindFramebuffer (GL_FRAMEBUFFER, context.getFrameBufferID());
         glViewport (0, 0, w, h);
         glDisable (GL_DEPTH_TEST); glDisable (GL_BLEND);
+        // (Grid R9) how far a layout's way has got: 0 as its first frame is drawn, 1 and it is over
+        float moveT = 1.0f;
+        if (moving && pMove != nullptr)
+        {
+            const double nowMs = juce::Time::getMillisecondCounterHiRes();
+            if (moveBegan < 0.0) moveBegan = nowMs;
+            const float fixed = moveFixed.load();
+            moveT = fixed >= 0.0f ? juce::jlimit (0.0f, 1.0f, fixed) : (float) juce::jlimit (0.0, 1.0, (nowMs - moveBegan) / (double) std::max (1, move.ms));
+            if (moveT >= 1.0f && fixed < 0.0f) moving = false;
+        }
+        else moving = false;
+        if (moving)
+        {
+            // where the plates' plane lies in the window, and back: a point (x, z, 1) of it to (x, y, w) of the window
+            const float y0 = Parts::kPlate;
+            const float a[9] = { vp.m[0], vp.m[1], vp.m[3],   vp.m[8], vp.m[9], vp.m[11],
+                                 y0 * vp.m[4] + vp.m[12], y0 * vp.m[5] + vp.m[13], y0 * vp.m[7] + vp.m[15] };     // (columns)
+            const float det = a[0] * (a[4] * a[8] - a[7] * a[5]) - a[3] * (a[1] * a[8] - a[7] * a[2]) + a[6] * (a[1] * a[5] - a[4] * a[2]);
+            float inv[9] {};
+            const bool flat = std::abs (det) > 1.0e-12f;
+            if (flat)
+            {
+                const float d = 1.0f / det;
+                inv[0] = (a[4] * a[8] - a[7] * a[5]) * d; inv[3] = (a[6] * a[5] - a[3] * a[8]) * d; inv[6] = (a[3] * a[7] - a[6] * a[4]) * d;
+                inv[1] = (a[7] * a[2] - a[1] * a[8]) * d; inv[4] = (a[0] * a[8] - a[6] * a[2]) * d; inv[7] = (a[6] * a[1] - a[0] * a[7]) * d;
+                inv[2] = (a[1] * a[5] - a[4] * a[2]) * d; inv[5] = (a[3] * a[2] - a[0] * a[5]) * d; inv[8] = (a[0] * a[4] - a[3] * a[1]) * d;
+            }
+            const float e = moveT * moveT * moveT * (moveT * (moveT * 6.0f - 15.0f) + 10.0f);         // (off gently, in gently)
+            const float fade = juce::jlimit (0.0f, 1.0f, moveT / 0.45f), fadeS = fade * fade * (3.0f - 2.0f * fade);
+            pMove->use();
+            const auto id = pMove->getProgramID();
+            glActiveTexture (GL_TEXTURE1); glBindTexture (GL_TEXTURE_2D, wasTex);
+            glActiveTexture (GL_TEXTURE0); glBindTexture (GL_TEXTURE_2D, finalTex);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glUniform1i (glGetUniformLocation (id, "uTex"), 0); glUniform1i (glGetUniformLocation (id, "uWas"), 1);
+            glUniformMatrix3fv (glGetUniformLocation (id, "uFwd"), 1, GL_FALSE, a);
+            glUniformMatrix3fv (glGetUniformLocation (id, "uInv"), 1, GL_FALSE, inv);
+            glUniform4f (glGetUniformLocation (id, "uBox"), move.box[0], move.box[1], move.box[2], move.box[3]);
+            glUniform2f (glGetUniformLocation (id, "uBy"), move.from[0] * (1.0f - e), move.from[1] * (1.0f - e));
+            glUniform1f (glGetUniformLocation (id, "uFade"), fadeS);
+            glUniform1f (glGetUniformLocation (id, "uSlide"), move.slide && flat ? 1.0f : 0.0f);
+            glBindVertexArray (quadVao);
+            glDrawArrays (GL_TRIANGLES, 0, 6);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            ++moveFrameCount;
+        }
+        else
+        {
         pCopy->use();
         glActiveTexture (GL_TEXTURE0); glBindTexture (GL_TEXTURE_2D, finalTex);
         glUniform1i (glGetUniformLocation (pCopy->getProgramID(), "uTex"), 0);
         glBindVertexArray (quadVao);
         glDrawArrays (GL_TRIANGLES, 0, 6);
+        }
         const bool tagsMoving = drawTags (gotTags, newTags, vp, w, h, dt);
         glBindVertexArray (0);
         gotFrame = true;
@@ -1756,7 +1875,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         lastMs = juce::Time::getMillisecondCounterHiRes() - t0;
        #if ! JUCE_MAC
         // (on a Mac the display itself calls for each frame; elsewhere this thread keeps itself going while anything moves)
-        if (eyeMoving || tagsMoving || pulsing || juce::Time::getMillisecondCounter() - lastMoveMs < 400) context.triggerRepaint();
+        if (eyeMoving || tagsMoving || pulsing || moving || juce::Time::getMillisecondCounter() - lastMoveMs < 400) context.triggerRepaint();
        #else
         juce::ignoreUnused (tagsMoving, pulsing);
        #endif
@@ -2435,6 +2554,19 @@ float Stage::holdLightNow() const { const juce::ScopedLock sl (impl->lock); retu
 int Stage::keyFrames() const { return impl->keyFrameCount.load(); }
 
 void Stage::kick() { impl->kick(); }
+void Stage::hold (bool on) { { const juce::ScopedLock sl (impl->lock); impl->pending.hold = on; } if (! on) impl->kick(); }
+void Stage::moveBlock (juce::Rectangle<float> home, juce::Point<float> from, int ms)
+{
+    const juce::ScopedLock sl (impl->lock);
+    auto& m = impl->pending.move;
+    // (units of the screen to the stage's own: its middle is the stage's nought)
+    m.box[0] = home.getX() - kW * 0.5f; m.box[1] = home.getY() - kH * 0.5f; m.box[2] = home.getRight() - kW * 0.5f; m.box[3] = home.getBottom() - kH * 0.5f;
+    m.from[0] = from.x; m.from[1] = from.y; m.ms = ms; m.slide = ! home.isEmpty() && ! from.isOrigin();
+    impl->pending.hasMove = true;
+}
+void Stage::moveClock (float t) { impl->moveFixed = t; impl->kick(); }
+int Stage::moves() const { return impl->moveCount.load(); }
+int Stage::moveFrames() const { return impl->moveFrameCount.load(); }
 void Stage::settle() { { const juce::ScopedLock sl (impl->lock); impl->pending.snap = true; } impl->kick(); }
 
 juce::Image Stage::capture (int timeoutMs)

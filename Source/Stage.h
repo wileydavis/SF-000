@@ -99,6 +99,17 @@ public:
     float heightAt (float ux, float uy) const;                                  // how high the top of whatever stands there is
 
     // ---- for the tests and the numbers
+    // (Grid R9) The screen laid out anew, without the way there being drawn frame by frame (each frame of that is the whole
+    // screen written down, built and printed again: a slide of four or five frames). hold: nothing handed over is taken up
+    // until it is let go, so the shapes and their print arrive as one. moveBlock: said while held, before the new parts; for
+    // `ms` the picture goes from the one it had to the new one, and the block that stands at `home` (units) in the new one
+    // slides there from `from` units away, over the old picture, uncovering the new. An empty block: only the one picture
+    // giving way to the other.
+    void hold (bool);
+    void moveBlock (juce::Rectangle<float> home, juce::Point<float> from, int ms);
+    void moveClock (float t);                   // for the checks and pictures: the way held at t (0 to 1); under 0, it runs
+    int moves() const;                          // how many have been begun
+    int moveFrames() const;                     // how many frames have been drawn with one on its way
     void kick();                                // something changed: draw
     void settle();                              // the eye goes to where it is going at once
     juce::Image capture (int timeoutMs = 20000);        // the next frame, as drawn

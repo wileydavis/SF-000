@@ -2103,10 +2103,17 @@ void Screen::drawConfig (G& g, R r)
     else if (cfg.kind == Engine::kMixPage) { tag = "M"; name = "MIX"; }
     else { tag = cfg.slot == 0 ? "A" : "B"; name = cfg.slot == 0 ? "DUB" : "SPACE"; }
     const bool mixPage = cfg.kind == Engine::kMixPage;       // (the mix: the engine's own page, no module's)
+    // (Grid R9) a lane's CONFIG on the expanded panel: drawn as the deck is (GridConfig.inc). The lane is named over the
+    // panel already, so the page's keys begin at its left edge.
+    const bool big = studioOn() && cfg.kind == 0 && r.getWidth() > 800.0f;
     const float wTag = std::max (30.0f, std::ceil (tw (fLegend, tag)) + 10.0f);
-    this->tag (g, R (x0, y0, wTag, 26), tag);
-    float x = x0 + wTag;
-    x += plate (g, x, y0, name, fLegend, 8, col::white, col::black) + 2;
+    float x = x0;
+    if (! big)
+    {
+        this->tag (g, R (x0, y0, wTag, 26), tag);
+        x = x0 + wTag;
+        x += plate (g, x, y0, name, fLegend, 8, col::white, col::black) + 2;
+    }
     // (the hundred and thirty-ninth build) a lane's CONFIG: four pages in one frame, the same for every lane and model (drawLanePage)
     const bool paged = cfg.kind == 0;
     if (! paged) x += plate (g, x, y0, "CONFIG", fNote, 6, col::white, col::black) + 6;
@@ -2138,6 +2145,11 @@ void Screen::drawConfig (G& g, R r)
         {
             const bool up = v == cfgViewShown;
             const R kr (kx, y0 + 1, tabW + (v == Engine::SetupPage::kPages ? 10.0f : 0.0f), 24);
+            if(big){
+                // (the page's name without its number; none lit while one of the inserts' own pages is up in its place)
+                gridKey(g,R(kx,y0+2,168,44),tabs[v]+2,aCfgView1+v,0,up&&insPage[juce::jlimit(0,1,cfgSide)]<0,cfgSide==0?Colour(0xffff921b):Colour(0xff2ae4e9),hAct);
+                kx+=174.0f;continue;
+            }
             if(studioOn()){
                 gridKey(g,kr,tabs[v],aCfgView1+v,0,up,cfgSide==0?Colour(0xffff7841):Colour(0xff5cd9ef),hAct);
                 kx+=tabW+2.0f;continue;
@@ -2171,7 +2183,7 @@ void Screen::drawConfig (G& g, R r)
             break;
         }
 
-    float y = y0 + 34;
+    float y = y0 + (big ? 56.0f : 34.0f);
     cfgDisplay = {};
     loudRect = {};
     if (p == nullptr && ! mixPage)
@@ -2192,7 +2204,7 @@ void Screen::drawConfig (G& g, R r)
         {
             // the module's own display: waveform, in and out points, cue points. It takes the mouse.
             cfgDisplay = studioOn() && paged && r.getWidth()>800
-                ? R (x0, y, r.getWidth()-10, 390.0f) : R (x0, y, 544, (float) dh);
+                ? R (x0, y, r.getWidth()-10, kBigDisplay) : R (x0, y, 544, (float) dh);
             if (vis (g, cfgDisplay))
             {
                 keepColour (cfgDisplay);
@@ -2237,7 +2249,7 @@ void Screen::drawConfig (G& g, R r)
             else if (loopStamp != eng.stateStamp() || loopLane != cfg.lane || loopTempo != eng.tempo() || loopSerial != saysOf.serial)      // (asked again only when something has moved)
             { loopStamp = eng.stateStamp(); loopLane = cfg.lane; loopTempo = eng.tempo(); loopSerial = saysOf.serial; loopText = ses.loopSays (cfg.lane, saysOf); }
             if (loopText.isNotEmpty()) status << (status.isEmpty() ? "" : "   ") << "LOOP " << loopText;
-            status << (status.isEmpty() ? "" : "   ") << (f.isNotEmpty() ? "FILE: " + f : m.fileHint() + " ON THIS LANE");
+            status << (status.isEmpty() ? "" : "   ") << (f.isNotEmpty() ? "FILE: " + f : big ? String ("NO FILE") : m.fileHint() + " ON THIS LANE");
             // (what the file is heard to be: its loudest point, which nothing here raises, and the note that plays it at its own pitch)
             if (f.isNotEmpty() && saysOf.has) status << "   PEAK " << String (saysOf.peakDb, 1) << " DB" << (saysOf.pitched ? "   ROOT " + saysOf.root : String());
         }
@@ -2252,7 +2264,13 @@ void Screen::drawConfig (G& g, R r)
                 for (auto& sp : cfgParams)
                     if (sp.id == "model" && sp.choices[juce::jlimit (0, std::max (0, sp.choices.size() - 1), (int) std::lround (sp.value * (float) std::max (1, sp.choices.size() - 1)))] == "SYNTH") chopAt = fi;
         const bool chopKey = chopAt >= 0;
-        if (status.isNotEmpty() || takesFile)
+        if (big)
+        {
+            // (Grid R9) one line, always there, so that nothing under it moves: what the module says, and the file's keys
+            gridCfgStatus (g, R (x0, y, r.getWidth() - 10.0f, 46.0f), status, takesFile, plain, chopKey, chopKey && p->param (chopAt)->getValue() > 0.5f);
+            y += 54.0f;
+        }
+        else if (status.isNotEmpty() || takesFile)
         {
             status = status.toUpperCase();
             float more = 0.0f;          // (the height of what a long line runs on into, under the keys)
@@ -2335,7 +2353,7 @@ void Screen::drawConfig (G& g, R r)
             }
             y += 28 + more;
         }
-        if (loadOpen && takesFile) { drawLoad (g, R (x0, y, 544, r.getBottom() - 8 - y)); return; }
+        if (loadOpen && takesFile) { drawLoad (g, R (x0, y, big ? std::min (r.getWidth() - 10.0f, 760.0f) : 544.0f, r.getBottom() - 8 - y)); return; }
         loadOpen = false;
     }
     // The controls (the ninety-fourth build): the page is six grids of four by four, each control in a cell that is its
@@ -2358,6 +2376,13 @@ void Screen::drawConfig (G& g, R r)
     // won't drag in expanded config view").
     if (eqH > 0.0f) drawEq (g, R (x0, floorY + 4, 544, eqH - 4)); else if (collect) { eqRect = {}; eqGraph = {}; }
     layoutConfig (total);
+    if (paged && big)
+    {
+        const R area (x0 + 4.0f, y0 + 56.0f + kBigDisplay + 6.0f + 54.0f, r.getWidth() - 18.0f, r.getBottom() - 8.0f - (y0 + 56.0f + kBigDisplay + 6.0f + 54.0f));
+        if (const int ip = insPage[juce::jlimit (0, 1, cfgSide)]; ip >= 0) gridInsertPage (g, area, juce::jlimit (0, 1, cfgSide), ip);
+        else gridLanePage (g, area, total);
+        return;
+    }
     if (paged)
     {
         drawLanePage (g, x0, r.getY() + 77.0f + (cfgDisplay.isEmpty() ? (float) lanePageDisplayH() : cfgDisplay.getHeight()), total);
@@ -3152,16 +3177,18 @@ void Screen::drawPageDisplay (G& g, R d, int page)
 Screen::MotLayout Screen::motionLayout (R d) const
 {
     MotLayout L;
+    const float k = motScale (d);        // (Grid R9: on the expanded panel its print and its keys are half as big again)
     const R pad = d.reduced (6.0f, 5.0f);
     const float leftW = std::floor (pad.getWidth() * 0.66f);
-    const R tabs (pad.getX(), pad.getY(), leftW, 26.0f);
-    for (int k = 0; k < 4; ++k) L.tabs[k] = R (tabs.getX() + tabs.getWidth() * (float) k / 4.0f, tabs.getY(), tabs.getWidth() / 4.0f - 3.0f, tabs.getHeight());
-    const float toolsY = pad.getBottom() - 16.0f;
-    L.edit = R (pad.getX(), tabs.getBottom() + 15.0f, leftW, toolsY - 3.0f - (tabs.getBottom() + 15.0f));      // (a line above it says what is chosen)
-    for (int i = 0; i < kMotTools; ++i) L.tools[i] = R (pad.getX() + pad.getWidth() * (float) i / (float) kMotTools, toolsY, pad.getWidth() / (float) kMotTools - 3.0f, 16.0f);
+    const R tabs (pad.getX(), pad.getY(), leftW, 26.0f * k);
+    for (int t = 0; t < 4; ++t) L.tabs[t] = R (tabs.getX() + tabs.getWidth() * (float) t / 4.0f, tabs.getY(), tabs.getWidth() / 4.0f - 3.0f, tabs.getHeight());
+    const float toolsY = pad.getBottom() - 16.0f * k;
+    L.edit = R (pad.getX(), tabs.getBottom() + 15.0f * k, leftW, toolsY - 3.0f - (tabs.getBottom() + 15.0f * k));      // (a line above it says what is chosen)
+    for (int i = 0; i < kMotTools; ++i) L.tools[i] = R (pad.getX() + pad.getWidth() * (float) i / (float) kMotTools, toolsY, pad.getWidth() / (float) kMotTools - 3.0f, 16.0f * k);
     const float rx = pad.getX() + leftW + 8.0f;
-    L.head = R (rx, pad.getY(), pad.getRight() - rx, 14.0f);
-    for (int r = 0; r < 9; ++r) L.rows[r] = R (rx, L.head.getBottom() + 2.0f + 15.0f * (float) r, pad.getRight() - rx, 14.0f);
+    L.head = R (rx, pad.getY(), pad.getRight() - rx, 14.0f * k);
+    const int most = k > 1.0f ? 6 : 9;       // (as many of its targets' rows as the display is high)
+    for (int r = 0; r < 9; ++r) L.rows[r] = r < most ? R (rx, L.head.getBottom() + 2.0f + 15.0f * k * (float) r, pad.getRight() - rx, 14.0f * k) : R();
     return L;
 }
 
@@ -3252,7 +3279,8 @@ void Screen::drawMotionEditor (G& g, R d)
     auto* pr = eng.processorFor (cfg);
     if (pr == nullptr || cfg.kind != 0) return;
     const Colour yellow (0xffe2c33c), label (0xfff4f4f0), dim (0xff5a5d5a), grid (0x24ffffff), faint (0x9963a7ff);
-    const juce::Font f = fLbl.withHeight (10.5f), fb = fLbl.withHeight (11.5f);
+    const float mz = motScale (d);       // (Grid R9: on the expanded panel its print is half as big again)
+    const juce::Font f = fLbl.withHeight (10.5f * mz), fb = fLbl.withHeight (11.5f * mz);
     auto say = [&] (const String& t, R r, Colour c, juce::Justification j = juce::Justification::centredLeft, const juce::Font& ff = juce::Font()) { g.setColour (c); g.setFont (ff.getHeight() > 1.0f ? ff : f); g.drawText (t, r, j, true); };
     auto txt = [&] (const String& id) -> String
     {
@@ -3269,8 +3297,8 @@ void Screen::drawMotionEditor (G& g, R d)
         const bool on = sk != sf::MOT_OFF, chosen = k == sel;
         g.setColour (chosen ? yellow.withAlpha (0.22f) : grid); g.fillRect (t);
         g.setColour (chosen ? yellow : grid); g.drawRect (t, 1.0f);
-        say ("M" + String (k + 1) + "  " + (on ? txt (motId (k, "_src")) : String ("OFF")), t.withHeight (13.0f).reduced (4.0f, 0.0f), on ? label : dim.brighter (0.5f), juce::Justification::centredLeft, fb);
-        if (on) say (txt (motId (k, "_rate")).removeCharacters (" ") + " " + txt (motId (k, "_depth")).removeCharacters (" "), t.withTrimmedTop (13.0f).reduced (3.0f, 0.0f), chosen ? yellow : dim.brighter (0.8f));
+        say ("M" + String (k + 1) + "  " + (on ? txt (motId (k, "_src")) : String ("OFF")), t.withHeight (13.0f * mz).reduced (4.0f, 0.0f), on ? label : dim.brighter (0.5f), juce::Justification::centredLeft, fb);
+        if (on) say (txt (motId (k, "_rate")).removeCharacters (" ") + " " + txt (motId (k, "_depth")).removeCharacters (" "), t.withTrimmedTop (13.0f * mz).reduced (3.0f, 0.0f), chosen ? yellow : dim.brighter (0.8f));
     }
     // the PATTERN, over the bars: the bars and beats, nought's line, the other MOTIONs faint behind, this one's shape and points
     const R e = L.edit;
@@ -3341,7 +3369,7 @@ void Screen::drawMotionEditor (G& g, R d)
         else note = String (pts.size()) + " POINTS   " + (bi ? "BIPOLAR" : "UNIPOLAR") + "   EDGE " + txt (motId (sel, "_edge"));
         if (const int heard = pr->motionRateHeard (sel); eng.isRunning() && heard >= 0 && std::abs (motPeriod (sel) - sf::motionRateBeats (heard, 4.0)) > 1e-9)
             note = "SPEED " + txt (motId (sel, "_rate")) + " FROM THE NEXT BAR";
-        say (note, R (e.getX(), e.getY() - 13.0f, e.getWidth(), 12.0f), label.withAlpha (0.85f));
+        say (note, R (e.getX(), e.getY() - 13.0f * mz, e.getWidth(), 12.0f * mz), label.withAlpha (0.85f));
     }
     // TARGETS: each route this MOTION moves, its amount (dragged up and down), x to take it off; one more to add
     {
@@ -3356,15 +3384,16 @@ void Screen::drawMotionEditor (G& g, R d)
             const String name = ci >= 0 ? cfgParams[(size_t) ci].text.toUpperCase() : txt (tId);
             if (name.isEmpty() || name == "OFF") { free = free || r > 1; continue; }
             const R rr = L.rows[row++];
+            if (rr.isEmpty()) continue;
             const float amt = pr->param (pr->paramIndex (aId.toStdString()))->convertFrom0to1 (normOf (aId));
             g.setColour (grid); g.fillRect (rr);
-            say (String (r) + "  " + name, rr.withTrimmedRight (66.0f).reduced (3.0f, 0.0f), label);
-            const R ar = R (rr.getRight() - 64.0f, rr.getY(), 46.0f, rr.getHeight());
+            say (String (r) + "  " + name, rr.withTrimmedRight (66.0f * mz).reduced (3.0f, 0.0f), label);
+            const R ar = R (rr.getRight() - 64.0f * mz, rr.getY(), 46.0f * mz, rr.getHeight());
             g.setColour (Colour (0xff0b0c0b)); g.fillRect (ar);
             say ((amt > 0.0f ? "+" : "") + String (juce::roundToInt (amt * 100.0f)) + "%", ar, amt == 0.0f ? dim.brighter (0.6f) : (amt < 0.0f ? Colour (0xff6fb0ff) : yellow), juce::Justification::centred);
-            say ("x", R (rr.getRight() - 16.0f, rr.getY(), 14.0f, rr.getHeight()), dim.brighter (0.8f), juce::Justification::centred);
+            say ("x", R (rr.getRight() - 16.0f * mz, rr.getY(), 14.0f * mz, rr.getHeight()), dim.brighter (0.8f), juce::Justification::centred);
         }
-        if (free && row < 9) say ("+ ADD A TARGET", L.rows[row].reduced (3.0f, 0.0f), yellow.withAlpha (0.85f));
+        if (free && row < 9 && ! L.rows[row].isEmpty()) say ("+ ADD A TARGET", L.rows[row].reduced (3.0f, 0.0f), yellow.withAlpha (0.85f));
         if (row == 0 && ! free) say ("MOVES NOTHING", L.rows[0].reduced (3.0f, 0.0f), dim.brighter (0.6f));
     }
     // the tools (a PATTERN's only)
@@ -3374,7 +3403,7 @@ void Screen::drawMotionEditor (G& g, R d)
         const bool lit = (i == 0 && motDraw) || (i == 1 && motSnap > 0);
         const bool can = pattern && (i != 7 || motClipped) && (i != 9 || ! motUndo.empty()) && (i != 10 || ! motRedo.empty());
         g.setColour (lit ? yellow.withAlpha (0.3f) : grid); g.fillRect (t);
-        g.setColour (can ? (lit ? yellow : label) : dim); g.setFont (fLbl.withHeight (9.5f)); g.drawText (motToolName (i), t, juce::Justification::centred, false);
+        g.setColour (can ? (lit ? yellow : label) : dim); g.setFont (fLbl.withHeight (9.5f * mz)); g.drawText (motToolName (i), t, juce::Justification::centred, false);
     }
 }
 
@@ -3399,11 +3428,13 @@ void Screen::motionHits (R d)
         const String name = ci >= 0 ? cfgParams[(size_t) ci].text.toUpperCase() : String();
         if (name.isEmpty() || name == "OFF") { if (r > 1 && firstFree < 0) firstFree = r; continue; }
         const R rr = L.rows[row++];
-        hit (rr.withTrimmedRight (66.0f), hMotRoute, r, 0);
-        hit (R (rr.getRight() - 64.0f, rr.getY(), 46.0f, rr.getHeight()), hMotRoute, r, 1);
-        hit (R (rr.getRight() - 16.0f, rr.getY(), 14.0f, rr.getHeight()), hMotRoute, r, 2);
+        if (rr.isEmpty()) continue;
+        const float mz = motScale (d);
+        hit (rr.withTrimmedRight (66.0f * mz), hMotRoute, r, 0);
+        hit (R (rr.getRight() - 64.0f * mz, rr.getY(), 46.0f * mz, rr.getHeight()), hMotRoute, r, 1);
+        hit (R (rr.getRight() - 16.0f * mz, rr.getY(), 14.0f * mz, rr.getHeight()), hMotRoute, r, 2);
     }
-    if (firstFree > 0 && row < 9) hit (L.rows[row], hMotRoute, firstFree, 3);
+    if (firstFree > 0 && row < 9 && ! L.rows[row].isEmpty()) hit (L.rows[row], hMotRoute, firstFree, 3);
 }
 
 void Screen::motToolPress (int i)
@@ -7673,7 +7704,7 @@ void Screen::act (int a)
             break;
         case aLoadUp:   if (loadDir.getParentDirectory() != loadDir) { loadDir = loadDir.getParentDirectory(); loadScroll = 0; readLoad(); } repaint(); break;
         case aCfgClose: cfgOpen = false; break;
-        case aCfgView1: case aCfgView2: case aCfgView3: case aCfgView4: case aCfgView5: case aCfgView6: cfgView = a - aCfgView1; repaint(); break;
+        case aCfgView1: case aCfgView2: case aCfgView3: case aCfgView4: case aCfgView5: case aCfgView6: cfgView = a - aCfgView1; insPage[juce::jlimit (0, 1, cfgSide)] = -1; repaint(); break;
         case aLufsReset: eng.lufsReset(); dirty (cfgRect); break;
         case aClipReset: eng.clipL = false; eng.clipR = false; break;
         case aSnapshot: selSnap = ses.take(); break;
@@ -10179,6 +10210,16 @@ void Screen::refreshStage()
     // one's, here and only here, whichever the lit skin is showing)
     struct AsDark { Screen& s; bool was; ~AsDark() { if (s.dark != was) { s.dark = was; s.skin.setDark (was); } } } asDark { *this, dark };
     if (ink != 0 && ! dark) { dark = true; skin.setDark (true); }
+    // (Grid R9) The deck laid out anew (a lane's panel opened or shut, a page, a mode): the stage is given the new layout
+    // once, whole (its shapes and their print together), and draws the way there itself: the controller block sliding to
+    // its new place over the old picture, the rest going from the old picture to the new. Wiley, Dec 21: "The expand and
+    // slide should be nice and smooth. As it stands now on the 3d, it seems to appear above the chassis ans the slides are
+    // jerky", and Dec 22: "stuttery and the overlay flys in from off screen". Before, every frame of the way was the whole
+    // screen written down, built and printed again, and the panel began outside the case.
+    const bool moveNow = studioOn() && moveAsk;
+    const auto blockWas = blockShown;
+    struct Held { Stage* s; ~Held() { if (s != nullptr) s->hold (false); } } held { moveNow ? stage.get() : nullptr };
+    if (moveNow) { moveAsk = false; stage->hold (true); sheetAll = true; }
     {
         juce::Image none (juce::Image::ARGB, 1, 1, true, juce::SoftwareImageType());
         G g (none);
@@ -10199,6 +10240,13 @@ void Screen::refreshStage()
             for (auto& r : keepBoxes) r = toCase (r);
         }
         recorded.settle();
+        blockShown = studioOn() ? deckBlock : juce::Rectangle<float>();
+        if (moveNow)
+        {
+            const bool slides = ! blockWas.isEmpty() && ! deckBlock.isEmpty() && blockWas.getPosition().getDistanceFrom (deckBlock.getPosition()) > 1.0f && moveSlides;
+            if (slides) stage->moveBlock (toCase (deckBlock.expanded (7.0f, 6.0f)), (blockWas.getPosition() - deckBlock.getPosition()) * zoom(), kMoveMs);
+            else stage->moveBlock ({}, {}, kFadeMs);
+        }
         stage->setParts (recorded);
         // (the outline look keeps the colours of every display that shows colour, as the record pass drew them: the hundred and
         // fifty-eighth build. Before, two places at most, the side shown first's EQ and display filling both, so the other side's

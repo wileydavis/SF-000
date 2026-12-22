@@ -64,7 +64,7 @@ void Screen::gridOpen(Desk next)
     }
     if(next==dSpace){eng.watchPockets(true);pkSig.fill(0);}
     if(next!=dBrowser && next!=dClosed)afterAdd=dClosed;
-    desk=next;hits.clear();kbStale=true;cfgStale=stash.stale=true;
+    desk=next;hits.clear();kbStale=true;cfgStale=stash.stale=true;moveAsk=true;
     repaint();
 }
 bool Screen::gridQueryKey(const juce::KeyPress& k)
@@ -286,6 +286,7 @@ void Screen::gridEditAction(int a,int b)
         case sLibTaken:libTaken=b;orgPage=0;break;
         case sLibUsed:libUsed=b;orgPage=0;break;
         case sLibCell:libCell=libCell==b?-1:b;orgPage=0;break;
+        case sInsPage:insPage[(b/4)&1]=insPage[(b/4)&1]==b%4?-1:b%4;break;
         case sFav:if(juce::isPositiveAndBelow(b,(int)ses.library.size())){
             auto id=ses.library[(size_t)b].id;ses.setFav(id,!ses.isFav(id));
         }break;

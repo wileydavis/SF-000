@@ -20851,7 +20851,17 @@ static int shot (const juce::StringArray& args)
             for (auto& sn : ses.library) { sn.profile.has = true; sn.profile.energy = (float) ((k * 37 + 11) % 100) / 100.0f; sn.profile.bright = (float) ((k * 61 + 23) % 100) / 100.0f;
                                            sn.profile.weight = 0.6f; sn.profile.density = 0.4f; sn.profile.tone = 0.3f; sn.profile.movement = 0.5f; sn.profile.wet = 0.2f; ++k; }
         }
-        if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));      // (R7: Grid's deck on the stage, for a picture of it)
+        if (args.contains ("--leftlane"))       // (R9, for pictures: the left bank on that lane, by its place among the eleven)
+            ses.selectTarget (0, Session::surfaceOrder()[(size_t) juce::jlimit (0, 5, arg ("--leftlane", "1").getIntValue() - 1)]);
+        if (args.contains ("--fillinserts"))
+        {
+            // (R9) --fillinserts: the first lane given an effect in each of its slots, so that a picture of its panel has them
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            const char* const want[3] = { "DISTORTION", "PHASER", "DELAY" };
+            for (int sl = 0; sl < 3; ++sl) for (int t = 0; t < (int) effects().size(); ++t) if (juce::String (effects()[(size_t) t].name) == want[sl]) ses.setInsert (lane, sl, t);
+        }
+        if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
+        if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());      // (R7: Grid's deck on the stage, for a picture of it)
         sc.setThree (true);
         for (int i = 0; i < 400 && sc.isThree() && ! sc.threeShowing(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
         if (! sc.threeShowing()) { std::printf ("the 3D stage did not start: %s\n", sc.threeNote().toRawUTF8()); return 1; }
@@ -20886,6 +20896,38 @@ static int shot (const juce::StringArray& args)
             std::printf ("glideprobe: lane %d, gliding %d and %d\n", lane + 1, (int) e.isGliding (cx::lane (lane, 2)), (int) e.isGliding (cx::lane (lane, 9)));
             sc.gridGlideOn = [] (int bank) { return bank == 1; };       // (and GLIDE taken on the right bank's first encoder)
             sc.refreshNow(); sc.testTick(); sc.refreshNow();
+        }
+        if (args.contains ("--slideprobe"))
+        {
+            // (R9) --slideprobe: a lane's panel opened and shut on the stage: how many times the screen was made again for it
+            // and what that cost, and how many frames of the way the stage drew by itself. --slideat t: the picture is taken
+            // with the panel opening and the way held at t (0 to 1).
+            auto* st = sc.stageOrNull();
+            const float at = arg ("--slideat", "-1").getFloatValue();
+            for (const int open : { 1, 0 })
+            {
+                if (at >= 0.0f && ! open) break;
+                const int builds0 = st->builds(), moves0 = st->moves(), frames0 = st->moveFrames();
+                if (at >= 0.0f) st->moveClock (at);
+                sc.testStudioKey (open ? 0 : 1, 0);
+                int made = 0; double worst = 0.0, sum = 0.0;
+                const double began = juce::Time::getMillisecondCounterHiRes();
+                while (juce::Time::getMillisecondCounterHiRes() - began < (at >= 0.0f ? 300.0 : 1500.0))
+                {
+                    sc.testFrame();
+                    if (sc.testStageStale())
+                    {
+                        const double t0 = juce::Time::getMillisecondCounterHiRes();
+                        sc.refreshNow();
+                        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+                        if (ms > 30.0) { ++made; worst = std::max (worst, ms); sum += ms; }
+                    }
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (8);
+                }
+                std::printf ("slideprobe: %s: the whole screen made again %d times (%.0f ms in all, the worst %.0f), the stage's shapes built %d times; the stage began %d way and drew %d frames of it by itself\n",
+                             open ? "opening the left lane's panel" : "shutting it", made, sum, worst, st->builds() - builds0, st->moves() - moves0, st->moveFrames() - frames0);
+            }
+            if (at < 0.0f) st->settle();
         }
         if (args.contains ("--eqprobe"))
         {
@@ -20964,7 +21006,17 @@ static int shot (const juce::StringArray& args)
             for (auto& sn : ses.library) { sn.profile.has = true; sn.profile.energy = (float) ((k * 37 + 11) % 100) / 100.0f; sn.profile.bright = (float) ((k * 61 + 23) % 100) / 100.0f;
                                            sn.profile.weight = 0.6f; sn.profile.density = 0.4f; sn.profile.tone = 0.3f; sn.profile.movement = 0.5f; sn.profile.wet = 0.2f; ++k; }
         }
+        if (args.contains ("--leftlane"))       // (R9, for pictures: the left bank on that lane, by its place among the eleven)
+            ses.selectTarget (0, Session::surfaceOrder()[(size_t) juce::jlimit (0, 5, arg ("--leftlane", "1").getIntValue() - 1)]);
+        if (args.contains ("--fillinserts"))
+        {
+            // (R9) --fillinserts: the first lane given an effect in each of its slots, so that a picture of its panel has them
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            const char* const want[3] = { "DISTORTION", "PHASER", "DELAY" };
+            for (int sl = 0; sl < 3; ++sl) for (int t = 0; t < (int) effects().size(); ++t) if (juce::String (effects()[(size_t) t].name) == want[sl]) ses.setInsert (lane, sl, t);
+        }
         if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
+        if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());
         if (const double secs = arg ("--play", "0").getDoubleValue(); secs > 0.0)
         {
             // (--play N: the rig played for N seconds with the screen as it stands, its timer run before and after:
@@ -24487,6 +24539,34 @@ static int stageTest()
         (void) fresh();
         std::printf ("  the screen recorded: %.2f ms; recorded and all of the sheet printed: %.1f ms (drawn %.1f, handed over %.1f); recorded and a knob's part printed: %.2f ms; a frame: %.0f ms\n", rec, printAll, drawn, sent, printPart, st->frameMs());
     }
+    // 9. (Grid R9) the deck laid out anew: the screen is made again once for it, and the stage draws the way there itself
+    {
+        auto rowsOff = [] (const juce::Image& x, const juce::Image& y)
+        {
+            if (x.getWidth() != y.getWidth() || x.getHeight() != y.getHeight()) return 9999;
+            int rows = 0;
+            for (int yy = 0; yy < x.getHeight(); ++yy) for (int xx = 0; xx < x.getWidth(); xx += 3) if (x.getPixelAt (xx, yy) != y.getPixelAt (xx, yy)) { ++rows; break; }
+            return rows;
+        };
+        sc.setStudio (true, "perform");
+        pump (60);
+        const auto was = fresh();
+        const int moves0 = st->moves(), frames0 = st->moveFrames();
+        st->moveClock (0.5f);
+        sc.testStudioKey (0, 0); sc.testFrame();
+        const auto half = fresh();
+        const int movesHalf = st->moves(), framesHalf = st->moveFrames();
+        st->moveClock (-1.0f);
+        pump (500);
+        const auto end = fresh();
+        const int a2 = rowsOff (was, half), b2 = rowsOff (half, end);
+        check (movesHalf == moves0 + 1 && framesHalf > frames0 && a2 > 20 && b2 > 20,
+               "a lane's panel opened: the stage begins one way to it and draws it itself; half way, the picture is neither the old one (" + juce::String (a2) + " rows different) nor the new (" + juce::String (b2) + ")");
+        const int framesEnd = st->moveFrames();
+        pump (200); (void) fresh();
+        check (st->moveFrames() == framesEnd, "and the way over, the stage draws the picture as it stands and no more of the way");
+        sc.setStudio (false);
+    }
     sc.setThree (false);
     sc.removeFromDesktop();
     std::printf (bad == 0 ? "all passed\n" : "%d FAILED\n", bad);
@@ -24497,7 +24577,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R8.1  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R9  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

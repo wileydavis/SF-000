@@ -13,7 +13,8 @@ private:
         sVisible,sBoth,sTools,sBackGrid,sDone,sTab,sDrawerPage,sSearch,sClearQuery,sFilter,sFav,
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
         sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini,
-        sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell };      // (R8: the organizer and the LIBRARY page)
+        sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell,
+        sInsPage };                                         // (R9: an insert's own page put up in the lane's page's place, or put away)      // (R8: the organizer and the LIBRARY page)
     bool killPressed=false;
     int pinDrag=-1,pinLane=-1;
     float pinY=0,pinStart=0;
@@ -64,6 +65,21 @@ private:
     int orgSort=0,orgPage=0,orgPer=12,libTaken=0,libUsed=0,libCell=-1,savedRows=4;
     juce::int64 orgLike=0;
     R travelRect;float travelWas=-1;
+    // (Grid R9) the layout changed and the stage is to draw the way to it; where the controller block (mixer, banks, and the
+    // EQ over them) stands in the layout last drawn, for that
+    static constexpr int kMoveMs=280,kFadeMs=160;
+    bool moveAsk=false;
+    R deckBlock,blockShown;
+    bool moveSlides=true;       // (for the pictures: false, and a layout only gives way to the next)
+    void gridSettle();
+    // (Grid R9) a lane's CONFIG on the expanded panel (GridConfig.inc)
+    static constexpr float kBigDisplay=236.f,kInsertRow=296.f;
+    int insPage[2]={-1,-1};         // the insert whose own page is up in the lane's page's place, a side (-1: none)
+    void gridCfgCell(G&,R,const Engine::SetupParam&,int,int,int,juce::Colour,const juce::String&);
+    void gridCfgStatus(G&,R,juce::String,bool,bool,bool,bool);
+    void gridLanePage(G&,R,int);
+    void gridInsertPage(G&,R,int,int);
+    void gridInsertCard(G&,R,int,int);
     bool pageStale=false;       // (a page's places are to be found again once the hand is off: what is chosen changed under it)
     void gridOrganizer(G&,R,int);
     std::vector<int> orgList(int);

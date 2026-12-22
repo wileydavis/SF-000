@@ -320,6 +320,7 @@ public:
     static bool testIsInsPick (const TestHit& h, int slot, int place) { return h.kind == hInsPick && h.a == slot && (place < 0 || h.b == place); }     // (a key of a slot's list: place 0 is EMPTY)
     int testInsPick() const { return insPick; }
     void testOpenInsPick (int slot) { insPick = slot; insPickLane = ses.shownLane(); }
+    void testInsPage (int side, int slot) { insPage[side & 1] = slot; hits.clear(); sheetAll = true; repaint(); }     // (R9, for pictures: an insert's own page up)
     static bool testIsSnapKnob (const TestHit& h, int k) { return h.kind == hSnapKnob && h.a == k; }
     // the performance panel a CONFIG target belongs to: a lane's, an insert's, the returns'
     static bool testIsPanelOf (const TestHit& h, Engine::Target t) { return t.kind == 0 ? h.kind == hLanePanel && h.a == t.lane : h.kind == hDropFx && h.a == t.kind && (t.kind == 2 || h.b == t.slot); }
@@ -389,6 +390,10 @@ public:
     static bool testIsPocket (const TestHit& h, int lane) { return h.kind == hPocket && h.a == lane; }      // a lane's pocket on the map
     Page testPage() const { return page; }
     double testPrintMs() const { return printMs; }
+    void testStudioKey (int which, int side);          // (R9, for --slideprobe) 0: a side's panel opened; 1: shut
+    void testFrame();                                  // what the 60-a-second watch does
+    bool testStageStale() const { return isUpdatePending(); }
+    bool testSliding() const;
     double testSendMs() const { return sendMs; }
     void testRenameKnob() { act (aRenameKnob); }
     static bool testIsRackKeep (const TestHit& h) { return h.kind == hRackKeep; }
@@ -1111,6 +1116,7 @@ private:
     std::array<int, 2> bankTargetSeen { { -1, -1 } };
     bool rig() const                    { return banksOn && page == pMain; }
     int lanePageDisplayH() const        { return 200; }
+    float motScale (R d) const          { return studio && d.getWidth() > 800.0f ? 1.5f : 1.0f; }      // (Grid R9: MOTION's editor on the expanded panel)
 public:
     // the checks: THE RIG's places
     static juce::Rectangle<float> testRigBank (int side) { return rigToCase (rigBank (side)); }

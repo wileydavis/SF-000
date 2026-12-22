@@ -158,7 +158,7 @@ void Screen::gridChoose(int mode)
     if(mode==sLibrary && studioMode!=sLibrary)previousWorkspace=sPerform;
     if(studioMode==sDesign && mode!=sDesign)insPick=-1;
     if(studioMode==sLibrary && mode!=sLibrary && ses.cueing()!=0)ses.cue(0);
-    flySide=-1;flyingOut=false;studioMode=mode;wideSide=-1;spread=0;masterInspector=false;
+    flySide=-1;flyingOut=false;studioMode=mode;wideSide=-1;spread=0;masterInspector=false;moveAsk=true;
     slideStart=slideNow;slideEnd=pairedColumns()?1.f:0.f;slideBegan=gs::now();
     if(mode==sArrange && selPart<0 && !ses.arrangement.empty())selPart=0;
     if(mode==sDesign && ses.banks[1].target==kLanes)eqSide=1;
@@ -176,6 +176,9 @@ void Screen::gridMaster(bool open)
         eqSide=prevFocus;ses.eqBank=eqBankSeen=eqSide;
     }
 }
+void Screen::testStudioKey(int which,int side){gridAction(which==0?sExpand:sHome,side);}
+void Screen::testFrame(){if(onGridFaders)onGridFaders();gridWatchFaders();gridFrame();timerCallback();}
+bool Screen::testSliding() const{return moveAsk||isUpdatePending();}
 void Screen::gridFrame()
 {
     if(!studioOn()||desk!=dClosed)return;
@@ -197,18 +200,17 @@ void Screen::gridFrame()
         }
         gridHead[sd]=next;
     }
-    float goal=flyingOut?0.f:wideSide==0?1.f:wideSide==1?-1.f:0.f;
-    if(goal!=spread){
-        float u=juce::jlimit(0.f,1.f,(gs::now()-spreadBegan)/280.f);
-        spread=u==1?goal:spreadFrom+(goal-spreadFrom)*u*u*(3.f-2.f*u);
-        if(flyingOut&&spread==0)gridChoose(sPerform);
-        repaint();
-    }
-    if(slideEnd!=slideNow){
-        float u=juce::jlimit(0.f,1.f,(gs::now()-slideBegan)/220.f);
-        slideNow=u==1?slideEnd:slideStart+(slideEnd-slideStart)*u*u*(3.f-2.f*u);
-        repaint();
-    }
+    gridSettle();
+}
+// (Grid R9) A panel opened or shut is laid out at once, as it will stand. The way there is the stage's to draw (one
+// picture sliding over another: Screen::refreshStage), not a layout for every frame of it; on the flat screen there is
+// no way, the panel is simply there.
+void Screen::gridSettle()
+{
+    if(flyingOut){gridChoose(sPerform);repaint();return;}
+    const float goal=wideSide==0?1.f:wideSide==1?-1.f:0.f;
+    if(goal!=spread){spread=goal;moveAsk=true;hits.clear();repaint();}
+    slideNow=slideEnd;
 }
 void Screen::gridTickUI()
 {
@@ -561,7 +563,10 @@ void Screen::gridDesign(G& g,R r,int sd)
         }
     }
     r.removeFromTop(7);
-    auto config=r.removeFromTop(wide?810.f:550.f);
+    // (R9) the expanded panel: the lane's CONFIG, and under it its three inserts side by side
+    const bool big=wide&&r.getWidth()>=1110;
+    if(!big)insPage[sd]=-1;
+    auto config=r.removeFromTop(big?r.getHeight()-kInsertRow-8:wide?810.f:550.f);
     bankCfgRect[(size_t)sd]=config;
     {
         const G::ScopedSaveState save(g);g.reduceClipRegion(config.expanded(3).getSmallestIntegerContainer());
@@ -579,6 +584,43 @@ void Screen::gridDesign(G& g,R r,int sd)
         for(int i=0;i<3;i++)gridKey(g,h.withWidth(h.getWidth()/3).translated(i*h.getWidth()/3,0).reduced(3,0),i==0?"FINISH":i==1?"TRIM":"POCKETS",i==0?aFinish:i==1?aTrimHold:aPockets,0,false,paper,hAct);
         gridText(g,r.removeFromTop(70),"D-BUS",22,dim,-1);
         for(int i=0;i<kBusKnobs;i++)gridDial(g,r.withWidth(r.getWidth()/4).translated(i*r.getWidth()/4,0),cx::kBus+i,eng.control(cx::kBus+i).label,fire,54);
+        return;
+    }
+    if(big){
+        const int lane=bk.target;
+        if(insPage[sd]>=0&&eng.insertType(lane,insPage[sd])<0)insPage[sd]=-1;
+        const bool anyPick=insPickLane==lane&&insPick>=0&&insPick<kSlots;
+        const float w=(r.getWidth()-16)/3;
+        for(int i=0;i<kSlots;i++){
+            // (the list of what a slot can be has the whole row: every effect by its whole name)
+            if(anyPick&&insPick!=i)continue;
+            auto ir=anyPick?r:R(r.getX()+(w+8)*i,r.getY(),w,r.getHeight());
+            const G::ScopedSaveState save(g);g.reduceClipRegion(ir.expanded(2).getSmallestIntegerContainer());
+            const R before=rowsClip;rowsClip=ir;skin.setClip(&rowsClip);
+            const int tag=i+8*(lane+1),fx=eng.insertType(lane,i);
+            if(anyPick||fx<0){
+                hit(ir,hDropFx,1,tag);gridPlate(g,ir,gs::base);
+                hit(ir,hInsHead,i,lane+1);
+                auto inner=ir.reduced(12,10),header=inner.removeFromTop(44);
+                auto c=hue(sd);
+                gridKey(g,header.removeFromRight(anyPick?137:150).reduced(2,2),anyPick?"CANCEL":"ALL EFFECTS",i,lane+1,anyPick,c,hInsHead);
+                gridText(g,header.removeFromLeft(119),"INS   0"+String(i+1),19,c,-1);
+                if(anyPick)gridText(g,header,"CHOOSE EFFECT",17,dim,-1);
+                inner.removeFromTop(8);
+                static const char* picks[3][4]={{"DISTORTION","COMPRESSOR","CLIP","TAPE"},
+                                                 {"RESONATOR","PHASER","SHIFT","DEREZ"},
+                                                 {"DELAY","REVERB","CONVOLUTION","GALAXY"}};
+                const int count=anyPick?(int)effects().size()+1:4,cols=anyPick?6:2,rows=(count+cols-1)/cols;
+                for(int j=0;j<count;j++){
+                    int which=anyPick?j-1:effectIndex(picks[i][j]);
+                    const auto kw=inner.getWidth()/cols,hgt=std::min(64.f,inner.getHeight()/rows);
+                    R cell(inner.getX()+kw*(j%cols),inner.getY()+hgt*(j/cols),kw,hgt);
+                    gridKey(g,cell.reduced(3,3),which<0?String("EMPTY"):String(effects()[(size_t)which].name),
+                        tag,which+1,anyPick&&fx==which,which<0?red:paper,hInsPick);
+                }
+            }else gridInsertCard(g,ir,sd,i);
+            skin.setClip(nullptr);rowsClip=before;
+        }
         return;
     }
     if(wide && r.getWidth()>=1110){
@@ -679,9 +721,11 @@ void Screen::gridDraw(G& g)
                 studioSidebar[sd]={};bankCfgRect[sd]={};colRect[sd]={};seqRects[sd]={};}
             sideTo(was);
         }
+        deckBlock={};
         gridDesk(g);
     }else{
     studioDeck=R(395+379*slideNow,90,1426,1200);
+    deckBlock=studioDeck;
     studioSidebar[0]=R(16,90,365,1200);
     studioSidebar[1]=R(pairedColumns()?395:1835,90,365,1200);
     studioEq={};
@@ -690,6 +734,7 @@ void Screen::gridDraw(G& g)
     if(single){
         const float x=395+(flySide==0?761:-379)*amount;
         studioDeck=R(x,90,1426-382*amount,1200);
+        deckBlock=studioDeck;
         studioSidebar[flySide]=R(flySide?studioDeck.getRight()+14:x-14-1126,90,1126,1200);
         studioSidebar[1-flySide]={};
         studioEq=studioDeck.removeFromTop(347*amount);
@@ -698,6 +743,7 @@ void Screen::gridDraw(G& g)
         // The entire controller block moves as one unit. Geometry and picking
         // are computed from the same frame of the transition.
         studioDeck=R(586+570*spread,90,1044,1200);
+        deckBlock=studioDeck;
         studioSidebar[0]=spread<0?R():R(16,90,554+572*spread,1200);
         studioSidebar[1]=spread>0?R():R(1646+572*spread,90,554-572*spread,1200);
         studioEq=studioDeck.removeFromTop(347);studioDeck.removeFromTop(12);
@@ -766,11 +812,9 @@ void Screen::gridAction(int a,int b)
     switch(a){
         case sAppMenu:jumboMenu();return;
         case sHome:
-            if(flySide>=0 && wideSide==flySide && spread!=0){
-                flyingOut=!flyingOut;spreadFrom=spread;spreadBegan=gs::now();
-            }else gridChoose(sPerform);
+            gridChoose(sPerform);        // (R9: shut at once; the stage draws the way)
             break;
-        case sExpand:gridChoose(sDesign);eqSide=eqBankSeen=ses.eqBank=b;wideSide=flySide=b;spreadFrom=0;spreadBegan=gs::now();break;
+        case sExpand:gridChoose(sDesign);eqSide=eqBankSeen=ses.eqBank=b;wideSide=flySide=b;spread=b==0?1.f:-1.f;break;
         case sPinPick:jumboPinMenu(b/4,b%4);return;
         case sRhTask:rabbitTask(b/32,b%32);break;
         case sRhPattern:eng.rh[b/6].pattern=b%6;ses.touch();break;
@@ -823,7 +867,7 @@ void Screen::gridAction(int a,int b)
             else gridOpen(dClosed);
             break;
         case sStage:setThree(!wantThree);if(onLook)onLook();break;
-        case sWide:flySide=-1;flyingOut=false;spreadFrom=spread;spreadBegan=gs::now();wideSide=wideSide==b?-1:b;break;
+        case sWide:flySide=-1;flyingOut=false;wideSide=wideSide==b?-1:b;gridSettle();break;
         case sGo:setPage((Page)b);break;
         case sControl:if(b==aLearn)afterEdit=desk;act(b);if(b==aLearn && ses.learning>=0)gridChoose(sDesign);break;
         case sVisible:pinnedBank=pinnedBank>0?0:b+1;break;
@@ -905,6 +949,7 @@ void Screen::gridAction(int a,int b)
 
 #include "GridEditors.inc"
 #include "GridPages.inc"
+#include "GridConfig.inc"
 
 // Offline integration check. Exercise the same hit regions and mouse events used on stage.
 int Screen::gridCheck()
@@ -962,7 +1007,34 @@ int Screen::gridCheck()
     keypress(sExpand,0);
     check(find(hStudio,sHome,0)==leftLabel,"Left lane title stays fixed");
     check(wideSide==0&&!find(hStudio,sPinPick,l*4+3).isEmpty(),"EDIT opens all four pin selectors");
+    {
+        // (R9) the panel is laid out at once, as it will stand: there is no frame of the way for the screen to make. And a
+        // lane's CONFIG on it is the deck's size: its knobs the deck's, its keys as tall, its pages' keys across the top
+        check(spread==1.f && studioSidebar[0].getWidth()>1100,"A panel opened is laid out at once, as it will stand");
+        sideTo(0);
+        float knobW=0,keyH=0;int knobs=0;
+        for(const auto& h:hits)if(h.kind==hSetup && juce::isPositiveAndBelow(h.a,(int)cfgParams.size())){
+            const auto& sp=cfgParams[(size_t)h.a];
+            if(sp.kind==Kind::Knob||sp.kind==Kind::Bipolar){knobW=knobW==0?h.r.getWidth():std::min(knobW,h.r.getWidth());++knobs;}
+            else keyH=keyH==0?h.r.getHeight():std::min(keyH,h.r.getHeight());
+        }
+        R tab;for(const auto& h:hits)if(h.kind==hAct&&h.a==aCfgView1+1)tab=h.r;
+        check(knobs>0 && knobW>=60 && keyH>=40 && tab.getHeight()>=40 && tab.getWidth()>=150,
+              "The expanded panel's CONFIG has the deck's knobs and keys");
+        // its inserts under it: one put in has its eight knobs there, and MORE puts its own page up in the lane's page's place
+        int fx=-1;for(int t=0;t<(int)effects().size();++t)if(String(effects()[(size_t)t].name)=="DELAY")fx=t;
+        const int was=eng.insertType(l,2);
+        ses.setInsert(l,2,fx);cfgStale=true;draw();
+        const bool card=!find(hKnob,cx::ins(l,2,0)).isEmpty() && !find(hStudio,sInsPage,2).isEmpty();
+        keypress(sInsPage,2);
+        bool own=false;for(const auto& h:hits)own|=h.kind==hInsSetup&&h.a==2&&h.r.getWidth()>=60;
+        const bool up=insPage[0]==2&&own&&find(hSetup,0).isEmpty();
+        click(hAct,aCfgView1);
+        check(card&&up&&insPage[0]<0&&!find(hSetup,0).isEmpty(),"An insert's card has its eight knobs; MORE puts its own page up, and a page's key puts the lane's back");
+        ses.setInsert(l,2,was);cfgStale=true;draw();
+    }
     keypress(sHome);
+    check(spread==0.f && wideSide<0 && studioMode==sPerform,"A panel shut is the deck again at once");
     auto rightLabel=find(hStudio,sExpand,1);
     keypress(sExpand,1);
     check(find(hStudio,sHome,1)==rightLabel,"Right lane title stays fixed");

@@ -8455,8 +8455,55 @@ R8.1 (Dec 21, on `grid`): two things he found in SYNTH that evening.
      a held note) and says how hard each steps; the suite runs it as a check (`SF000_TEST_NEW=+`). The window's title
      says R8.1 (R8's still said R7).
 
+R9 (Dec 22, on `grid`): the way a panel opens, and a lane's CONFIG on it.
+
+938. Wiley, Dec 22: "Now let's fix the slide out control panels (stuttery and the overlay flys in from off screen.)", and
+     Dec 21: "The expand and slide should be nice and smooth. As it stands now on the 3d, it seems to appear above the
+     chassis ans the slides are jerky." **The stage draws the way a layout changes; the screen no longer lays out every
+     frame of it.** Each frame of the old slide was the whole screen written down, its shapes built and its sheet printed
+     again (here 100 to 200 ms a frame: four frames in the 280 ms), and the panel began 745 units outside the case and
+     came in over its edge. Now the panel is laid out once, as it will stand, and handed to the stage whole (shapes and
+     print together: `Stage::hold`); the stage keeps the picture it had and for 280 ms draws the controller block (mixer,
+     banks, the EQ over them) sliding to its new place over the old picture, along the plates' own plane, while the rest
+     goes from the old picture to the new (`Stage::moveBlock`, one pass over the finished picture a frame). The block
+     uncovers the panel where the panel is; nothing is ever outside the case. A page opened or shut (MODULES, ARRANGE,
+     LIBRARY) and a mode changed go from one picture to the next in 160 ms.
+939. *Mine*: on the flat screen there is no way at all: the panel is simply there (he plays the stage: Nov 13). *Mine*:
+     if a card will not have the way's program, the new picture simply stands; nothing else depends on it. *Mine*: what
+     stands high (a knob's cap) slides as if it lay on its plate: for a quarter of a second the difference is not seen.
+940. Wiley, Dec 22: "clean up the config panels so they have controls (knobs, menus, etc) that arent quite so small. It's
+     a little hard to read. I like the current division with the tabs (setup, spource, etc.) but everything should be
+     brought up the the level of quality and design to match the new ui and make it a little easier to work in." **A
+     lane's CONFIG on the expanded panel is drawn as the deck is** (`GridConfig.inc`): SETUP, SOURCE, SHAPE and MOTION
+     as keys across its top; its display the panel's width; under it one line, what the module says and the file's keys
+     (RECORD, RESAMPLE, CHOP, PLAIN, LOAD); then the page, eight cells across and four down as before (each control in
+     the cell that is its own: Nov 19), but each cell 137 units wide where it was 68: the deck's own knob, keys 44 high,
+     each name whole at 17, and under each knob what it stands at. A section is its name and a rule in the lane's
+     colour. A cell whose control is on the deck says so, faintly; an empty cell is empty (the dashed boxes are gone).
+     MOTION's editor in the display has its print half as big again. What each control is and what a hand does to it
+     are unchanged.
+941. *Mine*: **the lane's three inserts are a row under its CONFIG**, each a card: its name (pressed, the list of what
+     it can be, which has the whole row), M, S, and its eight knobs as the deck's. **MORE puts the rest of an insert
+     (what it has of its own past the eight, and its MOTION) up in the lane's page's place**, at the same size; a page's
+     key puts the lane's page back. Before, each insert had all of it in 554 by 228 at 34-unit knobs. He asked (Dec 14)
+     that an insert be all in its slot with no jump to another screen: its eight knobs still are, and the rest is one
+     key away on the same panel; say if all of it should be in view at once, which would take the page's place for good.
+942. *Mine*: the strip under the old CONFIG that repeated the lane's EQ knobs, its sends, MUTE and SOLO is gone from the
+     expanded panel: the deck beside it has every one of them. *Mine*: with no file, the line says NO FILE (it said how
+     to drop one). *Mine*: the two-column view (BOTH) and the master's pages are as they were: 554 wide, there is no
+     room there for the deck's knobs.
+943. *Mine*: `--shot --slideprobe` opens and shuts a panel on the stage and says how many times the screen was made again
+     and how many frames of the way the stage drew by itself (`--slideat t`: a picture with the way held at t);
+     `--leftlane n`, `--fillinserts`, `--inspage n` for pictures of the panel.
+
 ## Not verified
 
+- **R9 (938 to 943)** is checked on Linux, where the stage is drawn by software at about half a second a frame: that the
+  way is begun once, that the screen is made again once for it, and stills of it held part of the way are seen; **how
+  smooth it is on his Mac is not**, nor whether his card takes the way's program (if it does not, panels change at once
+  with no way drawn). The camera following (M) while a panel opens is not tried. CONFIG on the expanded panel is looked
+  at for KICK FORGE and SYNTH on all four pages and for an insert's page; not with a sample loaded, not LOAD's list
+  open, not Rabbit Hole's panel. SYNTH's own display on SETUP and SOURCE is still its old size in the display's corner.
 - **SYNTH's two (935, 936)** are checked on made-up notes, by the size of the step and the level's moves; **not by ear,
   and not on his snapshot** (his library cannot be read from here: the click was found by trying sounds until MONO
   stepped and MONO off did not). If his still clicks, which lane and whether the hits differ in velocity would say what
