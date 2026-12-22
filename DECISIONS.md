@@ -8509,8 +8509,37 @@ R9.1 (Dec 22, on `grid`): SYNTH's and SAMPLE's displays the width of the panel.
 945. *Mine*: SYNTH's top line said "Â·" before BODY (a dot written as two letters; in every build since BODY was put
      there). It says the dot.
 
+Grid is main (Dec 22).
+
+946. Wiley, Dec 22: "Please merge the latest grid branch into main, preserving the complete commit history using a
+     regular merge (no squash or rebase). Grid is now the primary version of the instrument." **`grid` (R9.1, 435e68d)
+     is merged into `main` at 47d7c2e**, a merge commit whose first parent is Build 178 (5f4bdd0) and whose tree is
+     grid's. `main` had nothing grid lacked. "Make main your working branch going forward. Retire grid once the merge
+     is verified." This lifts his earlier "Let's wait for another iteration or two. I want some time playing it before making it main."
+947. Wiley, Dec 22: "Claude — main"; "ChatGPT/Codex — codex/rabbit-hole"; "Please DO NOT merge codex/rabbit-hole into
+     main yet, delete it, rebase it or modify it." "Avoid unnecessary changes to RH-specific code. If your work
+     requires changes to shared architecture affecting RH, make them as necessary and document them". Written into
+     AGENTS.md as "Development coordination", with a place ("For the other branch") where each side leaves what the
+     other must know before a merge. *Mine*: that place is in AGENTS.md and not here, so one short file holds it.
+     Rabbit Hole with several inputs (asked Dec 22, 00:24) is Codex's: its 0d4e22d has it. Nothing of it is built here.
+948. *Mine*: nothing in the source was renamed for the merge: the app is still "SF-000 Grid", built by
+     `Build Grid.command` into `build-grid/`, bundle ID `...sf000.gridstudio`, window title R9.1 (ON BUILD 178). The
+     tree that was checked as R9.1 is the tree of `main`. Whether the app takes the name SF-000 or Jumbo-J again
+     (which changes its bundle ID, and so what macOS remembers of it) is his to say.
+949. *Mine*: a library written by this tree against one written by Build 178 from the same session
+     (`tests/fixtures/session-2026-11-11.json`, each made by `--printsession`): this tree adds keys and changes none
+     (`rh_*`, `fg_attack` on each lane's setup; `gridRhProfiles1`, `jumboPins`); the ten snapshots keep their ids;
+     Build 178 plays the file this tree wrote as it plays its own, and this tree plays both as Build 178 does (11
+     WAVs each, to the sample). Opening the library does not write it. Build 178 saving such a file keeps the two
+     top-level keys and drops the lane keys: going back to Build 178 keeps every snapshot and loses each lane's
+     Rabbit Hole settings and Kick Forge's ATTACK.
+
 ## Not verified
 
+- **The merge (946)**: the tag `main-before-grid-merge` at 5f4bdd0 was made here and **could not be pushed** (this
+  session may push branches, not tags). Build 178 is the merge's first parent and is not lost; on the Mac:
+  `git tag main-before-grid-merge 5f4bdd0 && git push origin main-before-grid-merge`. The library check (949) is on
+  the repository's fixture, not on his library, which cannot be read from here.
 - **R9.1 (944)** is checked on the drawn screen (both displays lit across their right third at the panel's width) and
   by presses at a share of that width landing where they should. Not on the Mac, and not on your own samples.
 - **R9 (938 to 943)** is checked on Linux, where the stage is drawn by software at about half a second a frame: that the
