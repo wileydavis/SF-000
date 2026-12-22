@@ -374,3 +374,23 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   by FREEZE as the rest is (`heldG`, its own gate, moving as `inGain` does). With nothing held every return plays exactly as
   before. For SF-000's per-lane throws (DECISIONS 828); SF-Live-Suite has no host to throw a lane, so nothing to carry back.
   Marked `(SF-000)`.
+
+- **Grid R4 to R6 (ChatGPT, Dec 20 and 21), recorded Dec 21.** `modules/Lane.cpp`: ten percent parameters, `rh_continuity`
+  to `rh_mix`, appended after `fg_attack` (no preset): Rabbit Hole's controls, read by SF-000's engine through
+  `SFProcessor::routeOffset` (`core/Processor.h`), which gives a parameter's MOTION offset for the block. `core/Processor.h`,
+  `.cpp`: `tailGate (tap, held, insert)` and the fade it drives in `processChunk` (an insert to its dry input, a return to
+  silence, the module reset at the end of a tap's fade): SF-000's KILL. With nothing gated and no route read every module
+  plays exactly as before (renders against Build 178, byte for byte). None of it was marked when written; it is all
+  `(SF-000)`: SF-Live-Suite has no host that kills tails or plays a lane through another, so nothing to carry back
+  (DECISIONS 897, 898, 905).
+
+- **Grid R8.1 (Dec 21).** `modules/SynthEngine.cpp`, `.h`: a note begun on a voice that is sounding (MONO's own way since
+  the engine was written) eases what stepped: the level over 4 ms (`easeFrom`), the MOD envelope's rise in 4 ms or more
+  (`soft`, the filter set every 16 samples meanwhile), the rest of the step taken up over 4 ms (`fix`). UNISON between two
+  whole numbers is the next copy part of the way in (`Block::unisonIn`), and the copies' places and levels cross a piece
+  when they change (`pL`, `pR`). A voice begun fresh and a whole UNISON are to the sample what they were. Marked
+  `(SF-000, Grid R8.1)`. **Worth carrying back to SF-Live-Suite**: both are in its SF SYNTH too (DECISIONS 935, 936).
+- **Grid R9.1 (Dec 22).** `modules/SynthDisplay.cpp`, `modules/SampleDisplay.cpp`: each display is drawn, and read by
+  the mouse and the wheel, as wide as the rectangle it is given (`wide`, `wideOf (r)`), where it was 544 whatever it was
+  given; at 544 nothing is changed. SYNTH's top line: the dot before BODY is a dot (it was two letters). Marked
+  `(SF-000, Grid R9.1)`. Nothing the suite needs unless a plugin's window is ever made wider (DECISIONS 944, 945).

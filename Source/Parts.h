@@ -40,7 +40,15 @@ struct Parts
     }
     // ctl: the engine's control it shows (its lights then follow the engine by themselves), or -1
     // and a, b, mark say what is lit (turns from six o'clock; mark: where it is going, or below 0).
-    struct Knob   { float cx = 0, cy = 0; bool big = true; int ctl = -1, kind = 0, steps = 0; juce::uint32 light = 0; float a = 0, b = 0, mark = -1.0f; Clip clip; float base = 0.0f; };
+    // Negative kinds are continuous pointer caps. Other kinds use the legacy ring.
+    static constexpr int kPointer = -1, kSmallPointer = -2;
+    static constexpr float kPointerRadius = 18.f, kPointerHeight = 13.f;
+    struct Knob   { float cx = 0, cy = 0; bool big = true; int ctl = -1, kind = 0, steps = 0; juce::uint32 light = 0; float a = 0, b = 0, mark = -1.0f; Clip clip; float base = 0.0f;
+        bool pointer() const { return kind==kPointer || kind==kSmallPointer; }
+        float scale() const { return kind==kSmallPointer ? .68f : 1.f; }
+        float radius() const { return pointer()?kPointerRadius*scale():(big?kCapRBig:kCapRSmall); }
+        float height() const { return pointer()?kPointerHeight*scale():(big?kCapBig:kCapSmall); }
+    };
     struct Key    { R r; juce::uint32 colour = 0; int press = kUp; bool glows = false; Clip clip; float base = 0.0f; };
     struct Lamp   { float cx = 0, cy = 0, d = 12.0f; juce::uint32 colour = 0; bool on = false; Clip clip; float base = 0.0f; };
     // (w, h: a pocket, w by h about the same middle, where d is not its size: the well a pile of chips stands in)
@@ -141,7 +149,7 @@ struct Parts
         auto rect = [&mix] (R r) { mix (r.getX()); mix (r.getY()); mix (r.getWidth()); mix (r.getHeight()); };
         auto clip = [&mix] (const Clip& c) { mix (c.x0); mix (c.y0); mix (c.x1); mix (c.y1); };
         for (const auto& p : plates) { rect (p.r); clip (p.clip); }
-        for (const auto& k : knobs) { mix (k.cx); mix (k.cy); mix (k.big ? 1.0f : 2.0f); clip (k.clip); }
+        for (const auto& k : knobs) { mix (k.cx); mix (k.cy); mix (k.radius()); clip (k.clip); }
         for (const auto& k : keys) { rect (k.r); mix ((float) k.press); clip (k.clip); }
         for (const auto& p : panes) { rect (p.r); clip (p.clip); }
         for (const auto& b : badges) rect (b.r);

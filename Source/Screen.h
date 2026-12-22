@@ -1,6 +1,7 @@
 #pragma once
 // SF-000 screens: the main screen, the snapshot library and the macro designer, drawn at
 // 1728 x 1117 (5 px to the millimetre on a 16-inch MacBook Pro) and scaled to the window.
+#include <thread>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "Session.h"
 #include "Skin.h"
@@ -166,6 +167,7 @@ public:
     int testRackShelf() const { return rackShelf; }
     void testLibScroll (int rows) { libScroll = std::max (0, rows); }
     static bool testIsDeleteKey (const TestHit& h) { return h.kind == hAct && h.a == aDelete; }
+    static bool testIsKnob (const TestHit& h, int ctl) { return h.kind == hKnob && h.a == ctl; }
     static bool testIsRenameKey (const TestHit& h) { return h.kind == hAct && h.a == aRename; }
     int testNamedWhat() const { return namedNow().what; }       // what RENAME would name: 0 nothing, 1 a chip, 2 a knob, 3 a stack, 4 a knob kept, 5 a module, 6 an arrangement
     juce::int64 testNamedChip() const { return namedNow().chip; }
@@ -318,6 +320,7 @@ public:
     static bool testIsInsPick (const TestHit& h, int slot, int place) { return h.kind == hInsPick && h.a == slot && (place < 0 || h.b == place); }     // (a key of a slot's list: place 0 is EMPTY)
     int testInsPick() const { return insPick; }
     void testOpenInsPick (int slot) { insPick = slot; insPickLane = ses.shownLane(); }
+    void testInsPage (int side, int slot) { insPage[side & 1] = slot; hits.clear(); sheetAll = true; repaint(); }     // (R9, for pictures: an insert's own page up)
     static bool testIsSnapKnob (const TestHit& h, int k) { return h.kind == hSnapKnob && h.a == k; }
     // the performance panel a CONFIG target belongs to: a lane's, an insert's, the returns'
     static bool testIsPanelOf (const TestHit& h, Engine::Target t) { return t.kind == 0 ? h.kind == hLanePanel && h.a == t.lane : h.kind == hDropFx && h.a == t.kind && (t.kind == 2 || h.b == t.slot); }
@@ -387,6 +390,10 @@ public:
     static bool testIsPocket (const TestHit& h, int lane) { return h.kind == hPocket && h.a == lane; }      // a lane's pocket on the map
     Page testPage() const { return page; }
     double testPrintMs() const { return printMs; }
+    void testStudioKey (int which, int side);          // (R9, for --slideprobe) 0: a side's panel opened; 1: shut
+    void testFrame();                                  // what the 60-a-second watch does
+    bool testStageStale() const { return isUpdatePending(); }
+    bool testSliding() const;
     double testSendMs() const { return sendMs; }
     void testRenameKnob() { act (aRenameKnob); }
     static bool testIsRackKeep (const TestHit& h) { return h.kind == hRackKeep; }
@@ -452,7 +459,7 @@ private:
                    // sixteen in SEQ (b: the cell), its ways through (b: 0 / 1 the page, 2 / 3 LENGTH), a field of its chosen step
                    // (b: field * 2 + up)
                    hMixSel, hMixFader, hBankMode, hBankCell, hBankNav, hSeqField, hInsSetup,
-                   hTieEd };       // (the hundred and seventy-first build) a tie of the chosen macro knob, in MODULE (a: which; b: 0 its figure, dragged; 1 its X, pressed: taken out) // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
+                   hTieEd, hStudio };       // (the hundred and seventy-first build) a tie of the chosen macro knob, in MODULE (a: which; b: 0 its figure, dragged; 1 its X, pressed: taken out) // (hMacroSlot, the hundred and fifty-first build: a macro knob's slot key, a: the knob, b: the slot) THE BANKS: ▲ or ▼ over a column (a: the side, b: -1 or 1): its bank to the lane before or after      // (SHAPE's and MOTION's display: dragged at the point nearest the hand)          // the low end's graph (a: the lane): dragged, down its pocket's DEPTH, right its SHAPE          // a tie of the open macro knob, in the library (a: which): chosen; dragged up or down, how far it takes its knob
     enum Act { aRun, aPanic, aAudio, aSnapshot, aLibrary, aMacros, aMain, aNudgeL, aNudgeR, aRatchet, aNote, aOctave, aGen0, aGen1,
                aRename, aDelete, aRenameKnob, aClearKnob, aLearn, aLearnKeep, aLearnDrop, aFull, aCfgClose, aNewTrack, aModules, aClipReset, aRec, aRecallCue, aSamplePlain, aResample, aRecordIn, aChop, aStepRec, aFillLane, aFillStyle, aFillRig, aPbfFill, aPbfFillR, aInsBack, aPbfDub, aPbfSpace, aLiveIn, aCuePrev, aCueNext, aTakeCue, aCueFrom,
                aTransFire, aTransArm, aTransBars, aTransLevel, aTransLead, aTransHit, aTransDub, aTransSpace,
@@ -1049,6 +1056,7 @@ private:
     R cfgDisplay, cfgRect;
     // THE BANKS: the side whose CONFIG is the one above (the screen's own CONFIG state, and the session's cfg), and the other's
     // kept aside; a swap makes the other the one above. Every draw and every hand goes through the side it is for.
+    #include "StudioPanel.inc"
     bool banksOn = false, threeBeforeBanks = false;
     struct SideState
     {
@@ -1108,6 +1116,7 @@ private:
     std::array<int, 2> bankTargetSeen { { -1, -1 } };
     bool rig() const                    { return banksOn && page == pMain; }
     int lanePageDisplayH() const        { return 200; }
+    float motScale (R d) const          { return studio && d.getWidth() > 800.0f ? 1.5f : 1.0f; }      // (Grid R9: MOTION's editor on the expanded panel)
 public:
     // the checks: THE RIG's places
     static juce::Rectangle<float> testRigBank (int side) { return rigToCase (rigBank (side)); }

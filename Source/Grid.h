@@ -51,6 +51,9 @@ public:
     bool isGridEndpoint (int endpoint) const;       // a frame of ours has come from it
     // Message thread: what came in, roles kept or lost, holds, the feedback.
     void service (juce::uint32 nowMs);
+    // Message thread only. Drain a short, fader-only batch before the surface reads the caps.
+    // Mixed input stays together for service(), including presses and releases.
+    void serviceFaders();
     // where frames go: to that endpoint's output (Midi pairs them by name)
     std::function<void (int endpoint, const juce::uint8* data, int size)> send;
     Recorder* recorder = nullptr;                   // SET REC's (none: SET REC is refused)
@@ -71,6 +74,7 @@ public:
 
 private:
     struct Event { int endpoint = 0; gridcodec::Frame f; int version = 1; juce::uint32 at = 0; };
+    void applyAbsoluteMoves();
     static constexpr int kQueue = 1024;
     juce::SpinLock qLock;
     std::array<Event, kQueue> q;
@@ -90,6 +94,9 @@ private:
         int phys = -1;                              // a fader's or pot's cap (0-127; -1 not seen)
         bool caught = false;
         float wrote = -1.0f;                        // what it last wrote (to see the value changed by another hand)
+        // (R7) a mixer's fader: what the level was before the move it is in the middle of, and when that move's last
+        // write was. A module that dies mid-move (a power dip reads a fader as nought on its way out) has it put back.
+        float undo = -1.0f; juce::uint32 wroteAt = 0;
         juce::uint32 flashUntil = 0;                // a refusal shown
         int flash = 0;
         int fedState = -1, fedLevel = -1;
@@ -98,6 +105,7 @@ private:
     struct Lease
     {
         bool held = false, ready = false;
+        bool again = false;                         // (R7) this role was held before in this run: a module come back, not the rig's first sight of it
         int endpoint = -1, session = 0, page = 0, x = 0, y = 0, pseq = -1, hseq = 0;
         juce::int64 instance = 0;
         juce::uint32 heard = 0, fedAt = 0;          // (fedAt: when it was last sent feedback)
@@ -105,6 +113,9 @@ private:
         juce::String said;
     };
     std::array<Lease, gridwire::kRoles> leases;
+    std::array<bool, gridwire::kRoles> grantedOnce {};         // (R7) see Lease::again
+    static constexpr int kUndoMs = 300;                         // (R7) a fader's move this near a module's last word is undone when it is lost
+    void undoLastMoves (int r);
     // (profile revision 3) feedback paced: a module is sent at most one frame each kFeedMs, and no more than kFeedsPerService modules
     // a service, in turn. Turning a stack knob moves many values shown on the surface: sent as fast as they changed, every
     // module (each hears every frame) was kept parsing SysEx and stopped answering.
@@ -126,6 +137,9 @@ private:
                       int lastTap = -1; juce::uint32 lastTapAt = 0; };      // (SEQ: the step tapped last and when, for a double tap)
     static constexpr juce::uint32 kDoubleTapMs = 350;   // (the hundred and fifty-seventh build) SEQ: two taps of a step within it, the second deletes     // (glide: encoder 1 is GLIDE, the hundred and forty-ninth build)
     std::array<BankHand, Session::kBanks> hands;
+public:
+    bool glideOn (int bank) const { return bank >= 0 && bank < Session::kBanks && hands[(size_t) bank].glide; }     // (R8) message thread: GLIDE is on that bank's first encoder
+private:
 public:
     // SEQ (the hundred and fifty-fifth build): the lane a bank's EN16 is the steps of (-1: it is not in SEQ, or not on a lane)
     int seqLane (int bank) const;

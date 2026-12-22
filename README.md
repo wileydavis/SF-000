@@ -1,3 +1,7 @@
+# Grid R5 · Rabbit Hole
+
+**Read [Grid setup and first sound](START-HERE.md) before launching.** Grid now shares the main SF-000 session and library. Use `bash "Build Grid.command"` on this branch. The original Build 178 reference follows below.
+
 # SF-000
 
 A standalone Mac instrument for live hypnotic techno: eleven lanes, a step sequencer on each,

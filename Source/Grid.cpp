@@ -163,6 +163,47 @@ std::pair<int, int> Grid::fedOf (int r, int e) const
 }
 
 // -------------------------------------------------------------------------------------- service
+void Grid::serviceFaders()
+{
+    // A second chance to consume a sweep on the UI thread, without increasing
+    // the MIDI feedback, port scan, heartbeat or LED transmission rates.
+    constexpr int maxBatch = 64;
+    std::array<Event, maxBatch> got;
+    int count = 0;
+    {
+        const juce::SpinLock::ScopedTryLockType guard (qLock);
+        if (! guard.isLocked() || qN == 0 || qN > maxBatch || overflow.load()) return;
+        for (int i = 0; i < qN; ++i)
+        {
+            const auto& f = q[(size_t) i].f;
+            if (f.op != opInput || f.length != 3 || f.payload[0] != f.role
+                || ! ((f.role >= rMixLeft && f.role <= rMixRight) || f.role == rPerformance)
+                || f.payload[1] < kMoveCc || f.payload[1] >= kMoveCc + 4) return;
+        }
+        count = qN;
+        std::copy_n (q.begin(), count, got.begin());
+        qN = 0;
+    }
+    // The ordinary protocol and soft takeover checks still apply. Nothing is sent.
+    const auto previous = now;
+    for (int i = 0; i < count; ++i) take (got[(size_t) i]);
+    applyAbsoluteMoves();
+    now = previous;
+}
+
+void Grid::applyAbsoluteMoves()
+{
+    // (profile revision 3) a fader's or pot's moves, coalesced: its newest value only, once a service
+    for (int r = 0; r < kRoles; ++r)
+        for (int e = 0; e < 16; ++e)
+            if (auto& c = leases[(size_t) r].ctl[(size_t) e]; c.pendAbs >= 0)
+            {
+                const int v = c.pendAbs;
+                c.pendAbs = -1;
+                if (leases[(size_t) r].held && leases[(size_t) r].ready) absMove (r, e, v);
+            }
+}
+
 void Grid::service (juce::uint32 nowMs)
 {
     now = nowMs == 0 ? 1u : nowMs;
@@ -176,15 +217,7 @@ void Grid::service (juce::uint32 nowMs)
     if (overflow.exchange (false))
         for (int r = 0; r < kRoles; ++r) letGoHolds (r);
     for (auto& ev : got) take (ev);
-    // (profile revision 3) a fader's or pot's moves, coalesced: its newest value only, once a service
-    for (int r = 0; r < kRoles; ++r)
-        for (int e = 0; e < 16; ++e)
-            if (auto& c = leases[(size_t) r].ctl[(size_t) e]; c.pendAbs >= 0)
-            {
-                const int v = c.pendAbs;
-                c.pendAbs = -1;
-                if (leases[(size_t) r].held && leases[(size_t) r].ready) absMove (r, e, v);
-            }
+    applyAbsoluteMoves();
     // (profile revision 3) the PBF4's pots are where the hand left them: another module in the chassis is laid under them
     if (ses.moduleAt != moduleSeen)
     {
@@ -233,13 +266,22 @@ void Grid::service (juce::uint32 nowMs)
         else pageNow[(size_t) b].clear();
     }
     // feedback, paced (kFeedMs, kFeedsPerService), the modules in turn
-    for (int q = 0, sent = 0; q < kRoles && (sent < kFeedsPerService || ! paced); ++q)
-    {
-        const int r = (feedTurn + q) % kRoles;
-        auto& L = leases[(size_t) r];
-        if (! L.held || ! L.ready || (paced && (juce::int32) (now - L.fedAt) < (juce::int32) kFeedMs)) continue;
-        if (feed (r, false)) { ++sent; feedTurn = (r + 1) % kRoles; }
-    }
+    // Take one stable round-robin order per service. A moving cursor inside
+    // the loop could skip the second EN16. Give active sequencers first pass
+    // while retaining both the per-device and total traffic limits.
+    const int start=feedTurn;
+    int sent=0;
+    for (int pass=0;pass<2;++pass)
+        for (int q=0;q<kRoles && (!paced || sent<kFeedsPerService);++q)
+        {
+            const int r=(start+q)%kRoles;
+            const int side=bankOfRole(r);
+            const bool seq=side>=0 && seqLane(side)>=0 && engine.isRunning();
+            if (seq!=(pass==0)) continue;
+            auto& L=leases[(size_t)r];
+            if (!L.held || !L.ready || (paced && (juce::int32)(now-L.fedAt)<(juce::int32)kFeedMs)) continue;
+            if (feed(r,false)) { ++sent; if(!seq)feedTurn=(r+1)%kRoles; }
+        }
 }
 
 // (profile revision 3) Controls that are where the hand left them, and never picked up: the PBF4's four pots (its stack
@@ -319,8 +361,12 @@ void Grid::take (const Event& ev)
                 else if (absolute (r, e))
                 {
                     // (a mixer's fader: the level is where it stands, from the moment the module is heard)
+                    // (R7) ... the first time the rig hears of that module. One that comes back mid-set (a knock to its
+                    // pins, a restart) says where its faders stand before it has read them: Wiley, Dec 21: "the whole grid
+                    // system turns all red leds and the master fader volume goes to zero (fader is up physically)". The mix
+                    // is then left as it was, and a fader has its level again from the moment a hand moves it.
                     c.caught = true;
-                    if (std::abs (v - (int) std::lround (absValue (r, e) * 127.0f)) > 0) absWrite (r, e, (float) v / 127.0f);
+                    if (! L.again && std::abs (v - (int) std::lround (absValue (r, e) * 127.0f)) > 0) absWrite (r, e, (float) v / 127.0f);
                 }
                 else if (v >= 64) { c.mustRelease = true; c.down = false; }
             }
@@ -361,9 +407,10 @@ void Grid::hello (const Event& ev)
         refuse (rjRoleTaken);            // another module has it (or a copy of this one, somewhere else)
         return;
     }
-    if (L.held) letGoHolds (r);         // the same module again (a new page, a restart): what it held is let go
+    if (L.held) { undoLastMoves (r); letGoHolds (r); }         // the same module again (a new page, a restart): what it held is let go
     const auto said = L.said;
     L = Lease();
+    L.again = grantedOnce[(size_t) r]; grantedOnce[(size_t) r] = true;
     L.held = true; L.endpoint = ev.endpoint; L.instance = inst; L.page = p[11]; L.x = x; L.y = y;
     L.pseq = f.seq; L.heard = ev.at;
     L.session = 1 + rnd.nextInt ((1 << 21) - 1);
@@ -389,8 +436,28 @@ void Grid::sendFrame (int endpoint, const gridcodec::Frame& f)
     if (send) send (endpoint, out.data(), n);
 }
 
+// (R7) A module lost: a mixer fader's move that was still going on at its last word is not a hand's. Its level goes back to
+// what it was before that move. (A fader thrown down and the cable pulled in the same third of a second is undone too:
+// the cost of a master that cannot be left at nought by a module dying.)
+void Grid::undoLastMoves (int r)
+{
+    if (r < rMixLeft || r > rMixRight) return;
+    auto& L = leases[(size_t) r];
+    for (int e = 4; e < 8; ++e)
+    {
+        auto& c = L.ctl[(size_t) e];
+        if (c.wroteAt == 0 || c.undo < 0.0f) continue;
+        const auto gap = (juce::int32) (L.heard - c.wroteAt);
+        if (gap > kUndoMs || gap < -kUndoMs) continue;
+        const int target = faderTarget (r * 4 + e - 4);
+        ses.setupByHand (Engine::Target { Engine::kMixPage, 0, 0 }, target == Session::kMasterTarget ? juce::String (Engine::kOutputMasterId) : Engine::mixId (target), c.undo);
+        c.wroteAt = 0; c.undo = -1.0f;
+    }
+}
+
 void Grid::lose (int r, const juce::String& why)
 {
+    undoLastMoves (r);
     letGoHolds (r);
     auto& L = leases[(size_t) r];
     L = Lease();
@@ -580,6 +647,9 @@ void Grid::absWrite (int r, int e, float v)
     c.wrote = v;
     if (r <= rMixRight && e >= 4)
     {
+        // (R7) the level before this move began (a move: writes no more than kUndoMs apart), for undoLastMoves
+        if (c.wroteAt == 0 || (juce::int32) (now - c.wroteAt) > kUndoMs) c.undo = absValue (r, e);
+        c.wroteAt = now == 0 ? 1u : now;
         const int target = faderTarget (r * 4 + e - 4);
         ses.setupByHand (Engine::Target { Engine::kMixPage, 0, 0 }, target == Session::kMasterTarget ? juce::String (Engine::kOutputMasterId) : Engine::mixId (target), v);
     }

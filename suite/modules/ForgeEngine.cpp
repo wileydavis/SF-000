@@ -52,6 +52,7 @@ void ForgeEngine::bind (const std::vector<ParamSpec>& specs, bool pitchedLane)
     ids.ch = at ("fg_char"); ids.tone = at ("fg_tone"); ids.punch = at ("fg_punch"); ids.ptime = at ("fg_ptime"); ids.click = at ("fg_click");
     ids.drive = at ("fg_drive"); ids.tune = at ("fg_tune"); ids.impact = at ("fg_impact"); ids.body = at ("fg_body"); ids.ground = at ("fg_ground");
     ids.pos = at ("fg_pos"); ids.glen = at ("fg_glen"); ids.low = at ("fg_low"); ids.hang = at ("fg_hang"); ids.curve = at ("fg_curve");
+    ids.attack = at ("fg_attack");
     ids.hold = at ("fg_hold"); ids.hdec = at ("fg_hdec"); ids.phase = at ("fg_phase"); ids.flip = at ("fg_flip"); ids.ilen = at ("fg_ilen");
     ids.ipitch = at ("fg_ipitch"); ids.icut = at ("fg_icut"); ids.iwidth = at ("fg_iwidth"); ids.vary = at ("fg_vary"); ids.solo = at ("fg_solo");
     ids.gdark = at ("fg_gdark"); ids.gduck = at ("fg_gduck"); ids.grec = at ("fg_grec"); ids.gwidth = at ("fg_gwidth");
@@ -88,6 +89,7 @@ void ForgeEngine::begin (const Ctx& c, float decayKnob, const SampleData* s, int
     k.ch = v (ids.ch, 0.3f); k.tone = v (ids.tone, 0.5f); k.punch = v (ids.punch, 0.5f); k.ptime = v (ids.ptime, 0.5f); k.decay = clamp01 (decayKnob);
     k.click = v (ids.click, 0.5f); k.drive = v (ids.drive, 0.2f); k.impact = v (ids.impact, 0.5f); k.body = v (ids.body, 0.5f); k.ground = v (ids.ground, 0.5f);
     k.pos = v (ids.pos, 0.1f); k.glen = v (ids.glen, 0.5f); k.low = v (ids.low, 0.0f); k.hang = v (ids.hang, 0.0f); k.curve = v (ids.curve, 0.5f);
+    k.attack = juce::jlimit (0.0f, 500.0f, v (ids.attack, 0.0f)) * 0.001f;
     k.hold = v (ids.hold, 0.0f); k.hdec = v (ids.hdec, 0.5f); k.phase = v (ids.phase, 0.0f); k.flip = v (ids.flip, 0.0f) > 0.5f;
     k.ilen = v (ids.ilen, 0.5f); k.ipitch = v (ids.ipitch, 0.0f); k.icut = v (ids.icut, 0.5f); k.iwidth = v (ids.iwidth, 0.5f); k.vary = v (ids.vary, 0.5f);
     k.solo = v (ids.solo, 0.0f); k.gdark = v (ids.gdark, 0.5f); k.gduck = v (ids.gduck, 0.5f); k.grec = v (ids.grec, 0.5f); k.gwidth = v (ids.gwidth, 0.0f);

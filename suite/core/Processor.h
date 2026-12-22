@@ -25,7 +25,7 @@ class SFProcessor : public juce::AudioProcessor, private juce::Timer, private ju
 
 public:
     static constexpr int kChunk = 64;
-    static constexpr int kMaxParams = 128;
+    static constexpr int kMaxParams = 512;   // Lane specs include all three engines, slice markers and four Motion banks.
     // (SF-000, the hundred and fifty-ninth build) four MOTIONs, each moving up to eight targets: its own TARGET (route 1)
     // as before, and seven more, each with an amount of its own. M1 and M2 keep their places; M3 and M4 come after NOTE ENV.
     static constexpr int kMotions = 4;
@@ -96,6 +96,7 @@ public:
     std::atomic<float> bendSt { 0.0f };     // (SF-000) the pitch wheel's bend for this instrument, in semitones: its Ctx's bend
     sf::Module& mod() { return *module; }
     const std::vector<sf::ParamSpec>& allSpecs() const { return specs; }
+    float routeOffset(int i) const { return i>=0 && i<numModParams?modAmt[(size_t)i]:0.f; }
     int numModuleParams() const { return numModParams; }
     const std::vector<int>& motionTargetParams() const { return motionTargets; }     // (SF-000) the module parameter MOTION's TARGET choice k+1 moves
     // (SF-000) MOTION's RANDOM, DRIFT and STEPS are drawn from this. In a plugin it is made at random
@@ -184,6 +185,12 @@ public:
     std::atomic<int> uiFold { 0 };
 
     // Panic: silence this plugin now (voices, tails, delay lines). SF CONTROL PANIC does it to all.
+    // Audio thread only. Inserts fade to the live dry signal, sends to silence.
+    void tailGate(bool tap,bool held,bool insert) noexcept {
+        tailDry=insert;
+        tailHeld=held;
+        if(tap || (held && tailPos==0)) tailDown=true;
+    }
     void panic() { localPanic = true; }
 
     sf::MeterState outMeter;
@@ -303,6 +310,8 @@ private:
     int panicPos = 240, panicInPos = 240;   // PANIC output / input gain, in samples of the 5 ms ramp
     bool panicDown = false;
     int panicLen = 240;
+    int tailPos=0;
+    bool tailDown=false,tailHeld=false,tailDry=false;
     // SF BUILD's cut (DROP): the bus's, read whole once per host block; this block's window (-1:
     // none); the first note just before the way back (it comes back 1 ms before that); the gain.
     sf::DropCut cutRead;

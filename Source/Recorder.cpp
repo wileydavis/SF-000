@@ -26,7 +26,7 @@ double Recorder::bytesAnHour() const
 
 Recorder::Recorder (Engine& e) : juce::Thread ("SF-000 recorder"), engine (e)
 {
-    usual = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SF-000");
+    usual = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SF-000 Grid");
     root = usual;
 }
 

@@ -12,6 +12,15 @@ namespace sf0
 {
 struct Snapshot
 {
+    struct RabbitState {
+        int from=-1;
+        std::array<float,10> xy{{0,.5f,0,1,1,1,.375f,.25f,1,1}};
+        int pattern=0;
+        std::string asset;
+        juce::var models;
+        bool gate=false;
+    };
+    std::array<RabbitState,kLanes> rabbitLanes{};
     juce::int64 id = 0;
     juce::String name;
     juce::Time time;
@@ -188,6 +197,8 @@ public:
     // (the hundred and sixty-second build) and SEQ, the one state of it the screen's banks and the EN16s both read and change:
     // whether the bank's sixteen are its lane's steps, which sixteen (seqPage), and the step chosen (seqChosen; -1 none). "One
     // authoritative state" (the handoff of Dec 13, 11.4): it was the Grid's own, and the screen could not see it or change it.
+    // Personal assignment IDs. Deliberately outside snapshots and arrangements.
+    juce::StringPairArray jumboPins;
     struct Bank { int target = 0, page = 0; bool config = false; juce::uint32 revision = 0; Engine::Target inspect; bool seq = false; int seqPage = 0, seqChosen = -1; };
     std::array<Bank, kBanks> banks { { { surfaceOrder()[0], 0, false, 0, { 0, surfaceOrder()[0], 0 } },
                                        { surfaceOrder()[(size_t) kLeftLanes], 0, false, 0, { 0, surfaceOrder()[(size_t) kLeftLanes], 0 } } } };
@@ -199,6 +210,7 @@ public:
     int seqLane (int bank) const;                       // the lane a bank is the steps of (-1: not in SEQ, or not on a lane)
     int seqStepAt (int bank, int cell) const;           // the step under that cell (-1: past LENGTH)
     void seqSet (int bank, bool on);                    // SEQ on or off (off: the bank is its knobs again, never CONFIG)
+    bool seqTapAt (int bank, int step, bool erase); // absolute step, also available outside SEQ
     bool seqTap (int bank, int cell, bool twice);       // a tap as it is let go: chooses, lights, or (twice) puts out / unties. False: refused
     bool seqTie (int bank, int fromStep, int cell);     // a step held and a later one pressed: the tie. False: refused
     bool seqTurn (int bank, int cell, float by);        // a turn: chooses the step; a lit one's velocity by that. False: refused

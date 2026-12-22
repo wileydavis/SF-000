@@ -285,7 +285,7 @@ vec2 idOf (vec4 a, float b)
 }
 void main()
 {
-    vRect = vec4 (0.0); vId = idOf (iPos, iColour.r + 3.0);
+    vRect = iPos; vId = idOf (iPos, iColour.r + 3.0);
     vPos = vec3 (iPos.x + aPos.x * iPos.w, iPos.z + aPos.y * iPos.w, iPos.y + aPos.z * iPos.w);
     vNormal = aNormal;
     vTop = aTop; vColour = iColour; vMat = iMat; vClip = iClip;
@@ -299,6 +299,7 @@ in vec3 aPos;
 in vec4 iPos; in vec4 iColour; in vec4 iMat; in vec4 iClip;
 uniform mat4 uVP; uniform float uGrow;
 out vec3 vPos; out vec3 vColour; out vec4 vClip; flat out vec2 vId; flat out float vWhat;
+out vec2 vLocal; flat out float vTurn;          // (R8, a knob's underglow: where on its patch a point is, and how far round the knob is)
 // (whose a point is: two numbers that go with one part and no other, for the outline look's lines)
 vec2 idOf (vec4 a, float b)
 {
@@ -309,7 +310,7 @@ vec2 idOf (vec4 a, float b)
 void main()
 {
     vId = idOf (vec4 (iPos.xyz, 0.0), 7.0);          // (all the lights round one knob are one thing)
-    vWhat = iMat.x;
+    vWhat = iMat.x; vLocal = aPos.xz; vTurn = iMat.y;
     float c = cos (iPos.w), s = sin (iPos.w);
     vec3 p = vec3 (aPos.x * c + aPos.z * s, aPos.y, aPos.z * c - aPos.x * s) * iColour.a;
     p.xz *= 1.0 + uGrow;         // (the outline look's lights stand a little way off their knob: an arc of its own, clear of the cap's line)
@@ -321,11 +322,25 @@ void main()
 
 const char* const kLightFrag = R"(#version 150
 in vec3 vPos; in vec3 vColour; in vec4 vClip; flat in vec2 vId; flat in float vWhat;
-uniform float uInk; uniform vec3 uGlideCol; uniform vec3 uTaughtCol;
+uniform float uInk; uniform vec3 uGlideCol; uniform vec3 uTaughtCol; uniform float uUnder;
+in vec2 vLocal; flat in float vTurn;
 out vec4 oColour; out vec4 oData;
 void main()
 {
     if (vPos.x < vClip.x || vPos.z < vClip.y || vPos.x > vClip.z || vPos.z > vClip.w) discard;
+    if (uUnder > 0.5)
+    {
+        // (R8) A knob's underglow: light on the plate from under the cap (whose edge is half way out along the patch), fading to
+        // nothing at the patch's edge, and only as far round as the knob is turned. It is added to what is there.
+        float r = length (vLocal);
+        if (r >= 1.0) discard;
+        float a = atan (vLocal.x, -vLocal.y);                       // (the pointer's own angle: none at the top, clockwise)
+        float to = 4.95 * (vTurn - 0.5);
+        float round_ = smoothstep (-2.62, -2.36, a) * (1.0 - smoothstep (to - 0.16, to + 0.10, a)) * smoothstep (0.0, 0.03, vTurn);
+        float out_ = 1.0 - smoothstep (0.46, 1.0, r);
+        oColour = vec4 (vColour * round_ * out_ * out_, 1.0);
+        return;
+    }
     if (uInk > 0.5)
     {
         // (the outline look: a light that is on is filled in; one that is off is not drawn at all)
@@ -415,6 +430,16 @@ void main()
     if (vPos.x < vClip.x || vPos.z < vClip.y || vPos.x > vClip.z || vPos.z > vClip.w) discard;
     vec3 n = normalize (vNormal);
     if (! gl_FrontFacing) n = -n;
+    // Matt paint on the cap. The rotated index stays on the surface in all cameras.
+    float stripe = 0.0;
+    if (vMat.x < -0.5 && n.y > 0.75) {
+        float angle = (vMat.y - 0.5) * 4.95;
+        vec2 dir = vec2(sin(angle), -cos(angle));
+        vec2 q = (vPos.xz - vRect.xy) / vRect.w;
+        vec2 delta = q - dir * clamp(dot(q,dir), 4.0, 15.0);
+        float edge = max(0.15, 0.5 * length(fwidth(q)));
+        stripe = 1.0 - smoothstep(1.65-edge, 1.65+edge, length(delta));
+    }
     if (uInk > 0.5)
     {
         // The outline look: nothing here is lit. What leaves is what the surface shows of itself
@@ -437,13 +462,13 @@ void main()
             show = mix (display ? vColour.rgb : show, ink, cover);
         }
         if (vMat.x > 2.5 && vMat.x < 3.5) show = max (show, vec3 (clamp (top * vMat.y * 4.0, 0.0, 1.0)));       // (a lit key is filled in)
-        oColour = vec4 (show, keep);
+        oColour = vec4 (mix(show, vec3(1.0), stripe), keep);
         // (which way: up, or round to which side. A rounded edge is then one line, not a band of them.)
         vec2 way = n.y > 0.72 ? vec2 (0.0) : n.xz / max (length (n.xz), 0.001);
         oData = vec4 (way * 0.5 + vec2 (0.5), (floor (vId * 254.0) + 1.0) / 255.0);
         return;
     }
-    vec3 albedo = vColour.rgb;
+    vec3 albedo = mix(vColour.rgb, vec3(0.91,0.88,0.80), stripe);
     float rough = clamp (vColour.a, 0.06, 1.0), metal = clamp (vMat.z, 0.0, 1.0), kind = vMat.x;
     vec3 emit = vec3 (0.0);
     if (vMat.w > 0.5 && uFinish > 0.0)
@@ -711,6 +736,38 @@ out vec4 oColour;
 void main() { oColour = vec4 (texture (uTex, vUv).rgb, 1.0); }
 )";
 
+// (Grid R9) A block of the screen on its way to its place: the new picture's block drawn where it has got to, over the
+// old picture; the rest of the old picture giving way to the new. Where a point of the window lies on the plates' plane
+// (uInv), and where a point of that plane lies in the window (uFwd): the block keeps the lie of the instrument as it goes.
+const char* const kMoveFrag = R"(#version 150
+in vec2 vUv;
+uniform sampler2D uTex; uniform sampler2D uWas;
+uniform mat3 uInv; uniform mat3 uFwd; uniform vec4 uBox; uniform vec2 uBy; uniform float uFade; uniform float uSlide;
+out vec4 oColour;
+bool inBox (vec2 p) { return p.x >= uBox.x && p.y >= uBox.y && p.x <= uBox.z && p.y <= uBox.w; }
+void main()
+{
+    vec3 was = texture (uWas, vUv).rgb;
+    vec3 c = mix (was, texture (uTex, vUv).rgb, uFade);
+    if (uSlide > 0.5)
+    {
+        vec3 q = uInv * vec3 (vUv * 2.0 - 1.0, 1.0);
+        if (q.z > 0.000001)
+        {
+            vec2 p = q.xy / q.z;
+            vec2 src = p - uBy;
+            if (inBox (src))
+            {
+                vec3 f = uFwd * vec3 (src, 1.0);
+                c = mix (was, texture (uTex, f.xy / f.z * 0.5 + 0.5).rgb, uFade);
+            }
+            else if (inBox (p)) c = was;
+        }
+    }
+    oColour = vec4 (c, 1.0);
+}
+)";
+
 // A tag: a picture, where it is put on the window.
 const char* const kTagVert = R"(#version 150
 in vec2 aPos;
@@ -793,6 +850,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     // ---- between the threads
     juce::CriticalSection lock;
     struct SheetUpdate { int level = 0; juce::Rectangle<int> r; juce::HeapBlock<juce::uint8> px; };
+    struct Move { float box[4] {}, from[2] {}; int ms = 0; bool slide = false; };        // (Grid R9: a block on its way; see renderOpenGL)
     struct Pending
     {
         bool hasParts = false; Parts parts;
@@ -803,6 +861,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         // the eye: where home is, where it is to go, and how
         V3 homeEye, homeAt, goalEye, goalAt; bool jump = true, eyeSet = false;
         bool capture = false, snap = false;
+        bool hold = false, hasMove = false; Move move;      // (Grid R9)
     } pending;
     std::atomic<int> stateNow { (int) State::starting };
     juce::String why, driverName;
@@ -847,8 +906,18 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         GLuint vao = 0, vbo = 0, ibo = 0, inst = 0; int count = 0, stride = 0, made = 0; std::vector<float> data;
         int instances() const { return stride > 0 ? (int) data.size() / stride : 0; }
     };
-    Batch slabs, keySlabs, capBig, capSmall, baseBig, baseSmall, lens, segBig, segSmall, lensLit;
+    Batch slabs, keySlabs, pointerCaps, capBig, capSmall, baseBig, baseSmall, lens, segBig, segSmall, lensLit;
+    Batch glideDots;        // (R8) where a knob on its way somewhere will come to rest: a small white light beside it
+    Batch underglow;        // (R8) a soft light on the plate from under each pointer knob, as far round as the knob is turned
     GLuint quadVao = 0, quadVbo = 0;
+    // (Grid R9) a block on its way: the picture as it was, the program that draws the way (none: no way is drawn, the new
+    // picture simply stands), and the way itself
+    std::unique_ptr<juce::OpenGLShaderProgram> pMove;
+    GLuint wasFbo = 0, wasTex = 0;
+    Move move;
+    bool moving = false; double moveBegan = -1.0;
+    std::atomic<float> moveFixed { -1.0f };
+    std::atomic<int> moveCount { 0 }, moveFrameCount { 0 };
     std::unique_ptr<juce::OpenGLShaderProgram> pSlab, pTurned, pSlabDepth, pTurnedDepth, pLight, pRoom, pGlow, pDown, pUp, pFinal, pCopy, pTag, pInk, pInkOut;
     GLuint sheetTex = 0, shadowTex = 0, shadowFbo = 0;
     GLuint wearTex = 0;                                 // the wear sheet (the dark instrument's scratches)
@@ -869,6 +938,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     bool gotSheet = false, looked = false, blankForTest = false; int lookedBad = 0;
     juce::uint64 shapeWas = 0;
     struct Live { float v = -2.0f, target = -2.0f; bool gliding = false, taught = false; };
+    static constexpr float kUnderglow = 0.08f;      // (R8) how much of a light's full brightness a knob's underglow has: faint
     std::vector<Live> liveWas;
     // The keys travel. Each stands at a height of its own, on its way to where its state says it
     // should be: up, low (latched on) or all the way in (under a finger). A key that changes between
@@ -1038,12 +1108,25 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         pInkOut = program ("outline final", kFullVert, kInkOutFrag, { "aPos" });
         pTag = program ("tag", kTagVert, kTagFrag, { "aPos" });
         if (stateNow.load() == (int) State::failed) return;
+        {
+            // (Grid R9) the way from one layout to the next: if this card will not have its program, there is no way, and
+            // nothing else is the worse
+            auto p = std::make_unique<juce::OpenGLShaderProgram> (context);
+            if (p->addVertexShader (kFullVert) && p->addFragmentShader (kMoveFrag))
+            {
+                glBindAttribLocation (p->getProgramID(), 0, "aPos");
+                glBindFragDataLocation (p->getProgramID(), 0, "oColour");
+                if (p->link()) pMove = std::move (p);
+            }
+        }
 
         const std::initializer_list<std::pair<GLuint, int>> slabVertex { { 0, 2 }, { 1, 2 }, { 2, 3 }, { 3, 2 }, { 4, 1 } }, slabCopy { { 5, 4 }, { 6, 4 }, { 7, 4 }, { 8, 4 }, { 9, 4 } };
         const std::initializer_list<std::pair<GLuint, int>> turnedVertex { { 0, 3 }, { 1, 3 }, { 4, 1 } }, turnedCopy { { 5, 4 }, { 7, 4 }, { 8, 4 }, { 9, 4 } };
         const std::initializer_list<std::pair<GLuint, int>> lightCopy { { 5, 4 }, { 7, 4 }, { 8, 4 }, { 9, 4 } };
         makeBatch (slabs, slabMesh(), slabVertex, slabCopy);
         makeBatch (keySlabs, slabMesh(), slabVertex, slabCopy);
+        makeBatch (pointerCaps, turned ({{0,0},{17,0},{Parts::kPointerRadius,1},{17.6f,10},
+                    {17.35f,11.6f},{16.8f,12.5f},{16,Parts::kPointerHeight},{0,Parts::kPointerHeight}},48), turnedVertex, turnedCopy);
         makeBatch (capBig, turned (kCapBig, 32), turnedVertex, turnedCopy);
         makeBatch (capSmall, turned (kCapSmall, 28), turnedVertex, turnedCopy);
         // a knob's base: a dark disc let into the plate, a hair proud of it
@@ -1057,6 +1140,13 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             Mesh bare; bare.stride = 3; bare.i = dome.i;
             for (size_t k = 0; k + 7 <= dome.v.size(); k += 7) for (int j = 0; j < 3; ++j) bare.v.push_back (dome.v[k + (size_t) j]);
             makeBatch (lensLit, bare, { { 0, 3 } }, lightCopy);
+            makeBatch (glideDots, bare, { { 0, 3 } }, lightCopy);
+        }
+        {
+            Mesh flat; flat.stride = 3;         // (a patch lying on the plate, two units square about its knob)
+            flat.v = { -1.0f, 0.12f, -1.0f,   1.0f, 0.12f, -1.0f,   1.0f, 0.12f, 1.0f,   -1.0f, 0.12f, 1.0f };
+            flat.i = { 0, 1, 2, 0, 2, 3 };
+            makeBatch (underglow, flat, { { 0, 3 } }, lightCopy);
         }
         makeBatch (segBig, segmentMesh (12.5f, 18.4f, 0.2f, 1.39f), { { 0, 3 } }, lightCopy);
         makeBatch (segSmall, segmentMesh (8.75f, 12.9f, 0.2f, 1.39f), { { 0, 3 } }, lightCopy);
@@ -1151,7 +1241,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
 
     void openGLContextClosing() override
     {
-        for (Batch* b : { &slabs, &keySlabs, &capBig, &capSmall, &baseBig, &baseSmall, &lens, &lensLit, &segBig, &segSmall })
+        for (Batch* b : { &slabs, &keySlabs, &pointerCaps, &capBig, &capSmall, &baseBig, &baseSmall, &lens, &lensLit, &segBig, &segSmall, &glideDots, &underglow })
         {
             if (b->vao != 0) glDeleteVertexArrays (1, &b->vao);
             for (GLuint* buf : { &b->vbo, &b->ibo, &b->inst }) if (*buf != 0) glDeleteBuffers (1, buf);
@@ -1165,15 +1255,16 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         if (shadowFbo != 0) { glDeleteFramebuffers (1, &shadowFbo); shadowFbo = 0; }
         for (auto& t : tags) if (t.tex != 0) glDeleteTextures (1, &t.tex);
         tags.clear();
-        for (auto* p : { &pSlab, &pTurned, &pSlabDepth, &pTurnedDepth, &pLight, &pRoom, &pGlow, &pDown, &pUp, &pFinal, &pCopy, &pTag, &pInk, &pInkOut }) p->reset();
+        for (auto* p : { &pSlab, &pTurned, &pSlabDepth, &pTurnedDepth, &pLight, &pRoom, &pGlow, &pDown, &pUp, &pFinal, &pCopy, &pTag, &pInk, &pInkOut, &pMove }) p->reset();
+        moving = false;
         haveFinal = false;
     }
 
     void dropBuffers()
     {
-        for (GLuint* f : { &msFbo, &sceneFbo, &finalFbo, &dataFbo, &inkFbo }) if (*f != 0) { glDeleteFramebuffers (1, f); *f = 0; }
+        for (GLuint* f : { &msFbo, &sceneFbo, &finalFbo, &dataFbo, &inkFbo, &wasFbo }) if (*f != 0) { glDeleteFramebuffers (1, f); *f = 0; }
         for (GLuint* r : { &msColour, &msDepth, &msData }) if (*r != 0) { glDeleteRenderbuffers (1, r); *r = 0; }
-        for (GLuint* t : { &sceneTex, &finalTex, &dataTex, &inkTex }) if (*t != 0) { glDeleteTextures (1, t); *t = 0; }
+        for (GLuint* t : { &sceneTex, &finalTex, &dataTex, &inkTex, &wasTex }) if (*t != 0) { glDeleteTextures (1, t); *t = 0; }
         for (int i = 0; i < kMips; ++i)
         {
             if (mipFbo[i] != 0) glDeleteFramebuffers (1, &mipFbo[i]);
@@ -1220,6 +1311,9 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         bool ok = glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         finalTex = target (finalFbo, GL_RGBA8, w, h, GL_NEAREST);
         ok = ok && glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        wasTex = target (wasFbo, GL_RGBA8, w, h, GL_LINEAR);       // (Grid R9: the picture before a layout changed)
+        if (glCheckFramebufferStatus (GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) pMove.reset();
+        moving = false;
         int mw = w, mh = h;
         for (int i = 0; i < kMips; ++i)
         {
@@ -1383,6 +1477,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         }
         for (const auto& k : parts.knobs)
         {
+            if (k.pointer()) continue;
             turnedAt (k.big ? baseBig : baseSmall, k.cx, k.cy, k.base + 0.02f, 1.0f, l.base, 0.3f, 0.0f, k.clip, kNotThere);      // (the outline look leaves the disc out: a knob is its cap and its lights)
             turnedAt (k.big ? capBig : capSmall, k.cx, k.cy, k.base, 1.0f, l.cap, dark ? 0.36f : 0.42f, 1.0f, k.clip);
         }
@@ -1456,14 +1551,56 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             // is yellow, with the lane's own setting marked: Engine::handShown)
             if (k.ctl >= 0 && k.ctl < cx::kCount) { now.v = eng.handShown (k.ctl); now.taught = eng.teachHolds (k.ctl); now.gliding = ! now.taught && eng.isGliding (k.ctl); now.target = now.taught || now.gliding ? eng.target (k.ctl) : -1.0f; }
             if (i < liveWas.size() && (now.v != liveWas[i].v || now.gliding != liveWas[i].gliding || now.taught != liveWas[i].taught || now.target != liveWas[i].target)) { changed = true; liveWas[i] = now; }
+            if (now.gliding && k.pointer()) changed = true;         // (R8: its underglow pulses while it travels)
         }
         if (! changed) return false;
         const Look l = look();
         const Rgb white = glowOf (juce::Colour (0xffE9E6E2)), green = glowOf (juce::Colour (0xff428F47)), yellow = glowOf (juce::Colour (0xffD7C352));
-        segBig.data.clear(); segSmall.data.clear();
+        pointerCaps.data.clear();
+        segBig.data.clear(); segSmall.data.clear(); glideDots.data.clear(); underglow.data.clear();
+        // (R8) how bright a travelling knob's underglow is now: a slow swell, a beat every two seconds
+        const float beat = 0.55f + 0.45f * std::sin ((float) (juce::Time::getMillisecondCounter() % 2000u) * 0.0031416f);
         for (size_t i = 0; i < parts.knobs.size(); ++i)
         {
             const auto& k = parts.knobs[i];
+            if (k.pointer())
+            {
+                const float v=k.ctl>=0 && k.ctl<cx::kCount ? liveWas[i].v : k.b;
+                turnedAt(pointerCaps,k.cx,k.cy,k.base,k.scale(),lin(juce::Colour(0xff202022)),
+                         .54f,-1.f,k.clip,juce::jlimit(0.f,1.f,v));
+                // (R8) The underglow: a soft light on the plate from under the knob, as far round as the knob is turned, in the
+                // colour it was drawn with (its lane's). Wiley, Dec 21: "a very subtle underglow that indicates the knob
+                // position... like a very soft light leaking out from underneath the knob. For glides, indicate with a slow
+                // pulsing and a white dot for its end target." The ring's own lights, grown to stand just clear of the cap and
+                // lit faintly: the picture's own glow does the softening.
+                {
+                    const bool live = k.ctl >= 0 && k.ctl < cx::kCount && i < liveWas.size();
+                    const bool gliding = live && liveWas[i].gliding;
+                    const float vv = juce::jlimit (0.0f, 1.0f, v);
+                    const Rgb hue = glowOf (juce::Colour (k.light != 0 ? k.light : 0xffE9E6E2u));
+                    const float gain = kUnderglow * (gliding ? beat : 1.0f), grown = 1.30f * k.scale();
+                    // (the patch: the cap's edge half way out along it; the outline look, which has no soft light, keeps an arc of lights)
+                    if (ink == Stage::inkNone)
+                    {
+                        for (float f : { k.cx - kW * 0.5f, k.cy - kH * 0.5f, k.base, 0.0f, hue.r * gain, hue.g * gain, hue.b * gain, 2.0f * Parts::kPointerRadius * k.scale(), gliding ? 1.0f : 0.0f, vv, 0.0f, 0.0f }) underglow.data.push_back (f);
+                        clipTo (underglow.data, k.clip);
+                    }
+                    constexpr int kArc = 18;
+                    for (int s = 0; ink != Stage::inkNone && s < kArc; ++s)
+                    {
+                        const float lo = (float) s / (float) kArc, part = juce::jlimit (0.0f, 1.0f, (vv - lo) * (float) kArc);
+                        if (part <= 0.02f) break;
+                        const float turn = 4.95f * (((float) s + 0.5f) / (float) kArc - 0.5f);        // (the pointer's own travel)
+                        lightAt (segBig, k.cx, k.cy, k.base - 0.12f, kPi - turn, { hue.r * gain * part, hue.g * gain * part, hue.b * gain * part }, grown, k.clip, gliding ? 1.0f : 0.0f);
+                    }
+                    if (gliding)
+                    {
+                        const float turn = 4.95f * (juce::jlimit (0.0f, 1.0f, liveWas[i].target) - 0.5f), out = 22.5f * k.scale();
+                        lightAt (glideDots, k.cx + std::sin (turn) * out, k.cy - std::cos (turn) * out, k.base + 0.05f, 0.0f, white, 2.1f * k.scale(), k.clip, 0.0f);
+                    }
+                }
+                continue;
+            }
             float a = k.a, b = k.b, mark = k.mark;
             Rgb on = glowOf (juce::Colour (k.light));
             if (k.ctl >= 0 && k.ctl < cx::kCount && i < liveWas.size())
@@ -1493,7 +1630,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
                 lightAt (batch, k.cx, k.cy, k.base, -(((float) s + 0.5f) / 16.0f) * 2.0f * kPi, c, 1.0f, k.clip, what);
             }
         }
-        fill (segBig); fill (segSmall);
+        fill (pointerCaps); fill (segBig); fill (segSmall); fill (glideDots); fill (underglow);
         return true;
     }
 
@@ -1545,19 +1682,23 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         if (w != fbW || h != fbH) if (! makeBuffers (w, h)) return;
 
         // ---- what the other thread has left for this one
-        bool wantShot = false, snap = false, gotParts = false, gotTags = false;
+        bool wantShot = false, snap = false, gotParts = false, gotTags = false, gotMove = false;
         std::vector<SheetUpdate> updates;
         std::vector<Tag> newTags;
         {
             const juce::ScopedLock sl (lock);
-            if (pending.hasParts) { parts = std::move (pending.parts); pending.parts = {}; pending.hasParts = false; gotParts = true; }
-            if (pending.dark != dark) { dark = pending.dark; gotParts = true; }
+            // (Grid R9) held: the screen is part of the way through handing a layout over (its shapes, then their print):
+            // none of it is taken up until all of it is there
+            const bool held = pending.hold;
+            if (! held && pending.hasMove) { move = pending.move; pending.hasMove = false; gotMove = true; }
+            if (! held && pending.hasParts) { parts = std::move (pending.parts); pending.parts = {}; pending.hasParts = false; gotParts = true; }
+            if (! held && pending.dark != dark) { dark = pending.dark; gotParts = true; }
             if (pending.ink != ink || pending.inkWeight != inkWeight || std::memcmp (pending.keep, keep, sizeof (keep)) != 0)
             {
                 ink = pending.ink; inkWeight = pending.inkWeight; std::memcpy (keep, pending.keep, sizeof (keep));
                 sceneStale = true;
             }
-            updates.swap (pending.sheet); pending.sheetBytes = 0;
+            if (! held) { updates.swap (pending.sheet); pending.sheetBytes = 0; }
             if (pending.hasTags) { newTags = std::move (pending.tags); pending.tags.clear(); pending.hasTags = false; gotTags = true; }
             if (pending.eyeSet)
             {
@@ -1567,6 +1708,15 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             }
             wantShot = pending.capture; pending.capture = false;
             snap = pending.snap; pending.snap = false;
+        }
+        if (gotMove && haveFinal && pMove != nullptr && wasTex != 0)
+        {
+            // (Grid R9) the picture as it stands, kept: the way to the new one starts from it (and is timed from the first
+            // frame that has the new one in it)
+            glBindFramebuffer (GL_READ_FRAMEBUFFER, finalFbo); glBindFramebuffer (GL_DRAW_FRAMEBUFFER, wasFbo);
+            glBlitFramebuffer (0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer (GL_FRAMEBUFFER, context.getFrameBufferID());
+            moving = true; moveBegan = -1.0; ++moveCount;
         }
         if (gotParts || needBuild)
         {
@@ -1645,11 +1795,60 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glBindFramebuffer (GL_FRAMEBUFFER, context.getFrameBufferID());
         glViewport (0, 0, w, h);
         glDisable (GL_DEPTH_TEST); glDisable (GL_BLEND);
+        // (Grid R9) how far a layout's way has got: 0 as its first frame is drawn, 1 and it is over
+        float moveT = 1.0f;
+        if (moving && pMove != nullptr)
+        {
+            const double nowMs = juce::Time::getMillisecondCounterHiRes();
+            if (moveBegan < 0.0) moveBegan = nowMs;
+            const float fixed = moveFixed.load();
+            moveT = fixed >= 0.0f ? juce::jlimit (0.0f, 1.0f, fixed) : (float) juce::jlimit (0.0, 1.0, (nowMs - moveBegan) / (double) std::max (1, move.ms));
+            if (moveT >= 1.0f && fixed < 0.0f) moving = false;
+        }
+        else moving = false;
+        if (moving)
+        {
+            // where the plates' plane lies in the window, and back: a point (x, z, 1) of it to (x, y, w) of the window
+            const float y0 = Parts::kPlate;
+            const float a[9] = { vp.m[0], vp.m[1], vp.m[3],   vp.m[8], vp.m[9], vp.m[11],
+                                 y0 * vp.m[4] + vp.m[12], y0 * vp.m[5] + vp.m[13], y0 * vp.m[7] + vp.m[15] };     // (columns)
+            const float det = a[0] * (a[4] * a[8] - a[7] * a[5]) - a[3] * (a[1] * a[8] - a[7] * a[2]) + a[6] * (a[1] * a[5] - a[4] * a[2]);
+            float inv[9] {};
+            const bool flat = std::abs (det) > 1.0e-12f;
+            if (flat)
+            {
+                const float d = 1.0f / det;
+                inv[0] = (a[4] * a[8] - a[7] * a[5]) * d; inv[3] = (a[6] * a[5] - a[3] * a[8]) * d; inv[6] = (a[3] * a[7] - a[6] * a[4]) * d;
+                inv[1] = (a[7] * a[2] - a[1] * a[8]) * d; inv[4] = (a[0] * a[8] - a[6] * a[2]) * d; inv[7] = (a[6] * a[1] - a[0] * a[7]) * d;
+                inv[2] = (a[1] * a[5] - a[4] * a[2]) * d; inv[5] = (a[3] * a[2] - a[0] * a[5]) * d; inv[8] = (a[0] * a[4] - a[3] * a[1]) * d;
+            }
+            const float e = moveT * moveT * moveT * (moveT * (moveT * 6.0f - 15.0f) + 10.0f);         // (off gently, in gently)
+            const float fade = juce::jlimit (0.0f, 1.0f, moveT / 0.45f), fadeS = fade * fade * (3.0f - 2.0f * fade);
+            pMove->use();
+            const auto id = pMove->getProgramID();
+            glActiveTexture (GL_TEXTURE1); glBindTexture (GL_TEXTURE_2D, wasTex);
+            glActiveTexture (GL_TEXTURE0); glBindTexture (GL_TEXTURE_2D, finalTex);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glUniform1i (glGetUniformLocation (id, "uTex"), 0); glUniform1i (glGetUniformLocation (id, "uWas"), 1);
+            glUniformMatrix3fv (glGetUniformLocation (id, "uFwd"), 1, GL_FALSE, a);
+            glUniformMatrix3fv (glGetUniformLocation (id, "uInv"), 1, GL_FALSE, inv);
+            glUniform4f (glGetUniformLocation (id, "uBox"), move.box[0], move.box[1], move.box[2], move.box[3]);
+            glUniform2f (glGetUniformLocation (id, "uBy"), move.from[0] * (1.0f - e), move.from[1] * (1.0f - e));
+            glUniform1f (glGetUniformLocation (id, "uFade"), fadeS);
+            glUniform1f (glGetUniformLocation (id, "uSlide"), move.slide && flat ? 1.0f : 0.0f);
+            glBindVertexArray (quadVao);
+            glDrawArrays (GL_TRIANGLES, 0, 6);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            ++moveFrameCount;
+        }
+        else
+        {
         pCopy->use();
         glActiveTexture (GL_TEXTURE0); glBindTexture (GL_TEXTURE_2D, finalTex);
         glUniform1i (glGetUniformLocation (pCopy->getProgramID(), "uTex"), 0);
         glBindVertexArray (quadVao);
         glDrawArrays (GL_TRIANGLES, 0, 6);
+        }
         const bool tagsMoving = drawTags (gotTags, newTags, vp, w, h, dt);
         glBindVertexArray (0);
         gotFrame = true;
@@ -1676,7 +1875,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         lastMs = juce::Time::getMillisecondCounterHiRes() - t0;
        #if ! JUCE_MAC
         // (on a Mac the display itself calls for each frame; elsewhere this thread keeps itself going while anything moves)
-        if (eyeMoving || tagsMoving || pulsing || juce::Time::getMillisecondCounter() - lastMoveMs < 400) context.triggerRepaint();
+        if (eyeMoving || tagsMoving || pulsing || moving || juce::Time::getMillisecondCounter() - lastMoveMs < 400) context.triggerRepaint();
        #else
         juce::ignoreUnused (tagsMoving, pulsing);
        #endif
@@ -1803,7 +2002,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glClearBufferfv (GL_COLOR, 0, nothing); glClearBufferfv (GL_COLOR, 1, nowhere);
         glClear (GL_DEPTH_BUFFER_BIT);
         useSurface (*pSlab, vp, curEye); draw (slabs); draw (keySlabs);
-        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (lens);
+        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (pointerCaps); draw (lens);
         pLight->use(); glUniformMatrix4fv (glGetUniformLocation (pLight->getProgramID(), "uVP"), 1, GL_FALSE, vp.m);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uInk"), 1.0f);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uGrow"), 0.24f);
@@ -1812,7 +2011,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glUniform3f (glGetUniformLocation (pLight->getProgramID(), "uTaughtCol"), il.taught.r / kKeepGain, il.taught.g / kKeepGain, il.taught.b / kKeepGain);
         draw (segBig); draw (segSmall);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uGrow"), 0.0f);
-        draw (lensLit);
+        draw (lensLit); draw (glideDots);
         glDrawBuffer (GL_COLOR_ATTACHMENT0);
         inking = false;
 
@@ -1874,7 +2073,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             pSlabDepth->use(); glUniformMatrix4fv (glGetUniformLocation (pSlabDepth->getProgramID(), "uVP"), 1, GL_FALSE, sunVP.m);
             draw (slabs); draw (keySlabs);
             pTurnedDepth->use(); glUniformMatrix4fv (glGetUniformLocation (pTurnedDepth->getProgramID(), "uVP"), 1, GL_FALSE, sunVP.m);
-            draw (capBig); draw (capSmall); draw (lens);
+            draw (capBig); draw (capSmall); draw (pointerCaps); draw (lens);
             glDisable (GL_POLYGON_OFFSET_FILL);
             shadowStale = false;
         }
@@ -1910,11 +2109,17 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glEnable (GL_DEPTH_TEST); glDepthMask (GL_TRUE);
 
         useSurface (*pSlab, vp, curEye); draw (slabs); draw (keySlabs);
-        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (lens);
+        useSurface (*pTurned, vp, curEye); draw (baseBig); draw (baseSmall); draw (capBig); draw (capSmall); draw (pointerCaps); draw (lens);
         pLight->use(); glUniformMatrix4fv (glGetUniformLocation (pLight->getProgramID(), "uVP"), 1, GL_FALSE, vp.m);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uInk"), 0.0f);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uGrow"), 0.0f);
-        draw (segBig); draw (segSmall); draw (lensLit);
+        draw (segBig); draw (segSmall); draw (lensLit); draw (glideDots);
+        // (R8) the knobs' underglow: added to the plate, behind whatever stands in front of it, writing no depth
+        glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uUnder"), 1.0f);
+        glEnable (GL_BLEND); glBlendFunc (GL_ONE, GL_ONE); glDepthMask (GL_FALSE);
+        draw (underglow);
+        glDisable (GL_BLEND); glDepthMask (GL_TRUE);
+        glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uUnder"), 0.0f);
 
         // the smoothed picture, as one layer
         glBindFramebuffer (GL_READ_FRAMEBUFFER, msFbo); glBindFramebuffer (GL_DRAW_FRAMEBUFFER, sceneFbo);
@@ -2290,7 +2495,7 @@ juce::Point<float> Stage::unitsAt (juce::Point<float> pt) const
     {
         // a cap: an upright cylinder. Its side or its top, whichever the line meets first.
         if (! k.clip.has (k.cx, k.cy)) continue;
-        const float r = (k.big ? Parts::kCapRBig : Parts::kCapRSmall) + 1.0f, y0 = k.base, y1 = k.base + (k.big ? Parts::kCapBig : Parts::kCapSmall);
+        const float r = (k.radius()) + 1.0f, y0 = k.base, y1 = k.base + k.height();
         const float ox = a.x - (k.cx - kW * 0.5f), oz = a.z - (k.cy - kH * 0.5f);
         const float qa = d.x * d.x + d.z * d.z, qb = 2.0f * (ox * d.x + oz * d.z), qc = ox * ox + oz * oz - r * r;
         float hit = -1.0f;
@@ -2322,8 +2527,8 @@ float Stage::heightAt (float ux, float uy) const
     for (const auto& k : ps.keys) if (k.r.contains (ux, uy) && k.clip.has (ux, uy)) top = std::max (top, k.base + Parts::keyTop (k.press));
     for (const auto& k : ps.knobs)
     {
-        const float r = k.big ? Parts::kCapRBig : Parts::kCapRSmall, dx = ux - k.cx, dy = uy - k.cy;
-        if (dx * dx + dy * dy <= r * r && k.clip.has (k.cx, k.cy)) top = std::max (top, k.base + (k.big ? Parts::kCapBig : Parts::kCapSmall));
+        const float r = k.radius(), dx = ux - k.cx, dy = uy - k.cy;
+        if (dx * dx + dy * dy <= r * r && k.clip.has (k.cx, k.cy)) top = std::max (top, k.base + k.height());
     }
     return top;
 }
@@ -2349,6 +2554,19 @@ float Stage::holdLightNow() const { const juce::ScopedLock sl (impl->lock); retu
 int Stage::keyFrames() const { return impl->keyFrameCount.load(); }
 
 void Stage::kick() { impl->kick(); }
+void Stage::hold (bool on) { { const juce::ScopedLock sl (impl->lock); impl->pending.hold = on; } if (! on) impl->kick(); }
+void Stage::moveBlock (juce::Rectangle<float> home, juce::Point<float> from, int ms)
+{
+    const juce::ScopedLock sl (impl->lock);
+    auto& m = impl->pending.move;
+    // (units of the screen to the stage's own: its middle is the stage's nought)
+    m.box[0] = home.getX() - kW * 0.5f; m.box[1] = home.getY() - kH * 0.5f; m.box[2] = home.getRight() - kW * 0.5f; m.box[3] = home.getBottom() - kH * 0.5f;
+    m.from[0] = from.x; m.from[1] = from.y; m.ms = ms; m.slide = ! home.isEmpty() && ! from.isOrigin();
+    impl->pending.hasMove = true;
+}
+void Stage::moveClock (float t) { impl->moveFixed = t; impl->kick(); }
+int Stage::moves() const { return impl->moveCount.load(); }
+int Stage::moveFrames() const { return impl->moveFrameCount.load(); }
 void Stage::settle() { { const juce::ScopedLock sl (impl->lock); impl->pending.snap = true; } impl->kick(); }
 
 juce::Image Stage::capture (int timeoutMs)

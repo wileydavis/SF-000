@@ -84,7 +84,18 @@ public:
             p.push_back (toggle ("pocket_post", "AFTER FX", false).noPreset());      // (the pocket left to the host, after the lane's effects)
         }
         if (role.follows) p.push_back (choice ("source", "SOURCE", { "KICK BUS", "MIDI", "BOTH" }, 0).noPreset().forget());
-        return smp::shapeWith (frg::with (syn::with (smp::with (std::move (p)))));      // (SAMPLE's SHAPE last: the hundred and thirty-ninth build)
+        // Keep the original engine and SAMPLE SHAPE parameter numbers for saved Motion routes.
+        // Read the exact value at note-on. A 30 ms smoothing tail would soften the first hit after reset.
+        auto all = smp::shapeWith (frg::with (syn::with (smp::with (std::move (p)))));
+        all.push_back (knob ("fg_attack", "ATTACK", 0.0f, 500.0f, 0.0f, "ms", 25.0f).quickly().next().engineGroup().noPreset());
+        // Append only. Motion destinations retain the old module parameter IDs.
+        int rhIndex=0;
+        for(auto name:{"CONTINUITY","VARIATION","MODEL X","MODEL Y","GRAVITY","LEVEL","EVOLUTION","VARIANT","SUSTAIN","MIX"}){
+            static const char* const ids[]={"rh_continuity","rh_variation","rh_model_x","rh_model_y","rh_gravity","rh_level","rh_evolution","rh_variant","rh_sustain","rh_mix"};
+
+            all.push_back(pct(ids[rhIndex++],(std::string("RH ")+name).c_str(),.5f).next().noPreset());
+        }
+        return all;
     }
 
     bool acceptsFiles() const override { return true; }

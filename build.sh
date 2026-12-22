@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SF-000 — one-line build: ./build.sh        (then: open "build/SF000_artefacts/Release/SF-000.app")
+# SF-000 Grid — one-line build: ./build.sh        (then: open "build-grid/SF000_artefacts/Release/SF-000 Grid.app")
 #   ./build.sh test    build, then run the offline audio and timing checks
 #   ./build.sh perf    build, then measure the engine's and the screen's load on this machine
 set -euo pipefail
@@ -11,26 +11,20 @@ if [ "$(uname)" = "Darwin" ] && ! xcode-select -p >/dev/null 2>&1; then
   echo "Xcode command line tools missing: run  xcode-select --install"; exit 1
 fi
 if ! command -v cmake >/dev/null 2>&1; then
-  if command -v brew >/dev/null 2>&1; then
-    echo "Installing CMake via Homebrew..."; brew install cmake
-  else
-    echo "CMake missing and Homebrew not found. Install Homebrew (https://brew.sh) then re-run."; exit 1
-  fi
+  echo "This build needs CMake 3.22 or later. With Homebrew, run brew install cmake. Then run the build again."
+  exit 1
 fi
 if [ ! -f JUCE/CMakeLists.txt ]; then
   echo "Cloning JUCE $JUCE_TAG..."
   git clone --depth 1 --branch "$JUCE_TAG" https://github.com/juce-framework/JUCE.git JUCE
 fi
 
-# The JUCE that is built is the one named here, with SF-000's patch on it. (Changing JUCE_TAG alone used to change nothing: an
-# existing checkout was left as it was. Now a checkout at another tag is moved to this one.)
+# Refuse a different JUCE checkout. Never replace or reset an existing dependency.
 JUCE_PATCH="$PWD/patches/juce-8.0.4-coreaudio-buffer-length.patch"
 JUCE_HAVE="$(git -C JUCE describe --tags --exact-match 2>/dev/null || git -C JUCE rev-parse --short HEAD)"
 if [ "$JUCE_HAVE" != "$JUCE_TAG" ]; then
-  echo "The JUCE checkout is $JUCE_HAVE, not $JUCE_TAG: fetching $JUCE_TAG..."
-  git -C JUCE checkout -q -- .
-  git -C JUCE fetch -q --depth 1 origin "refs/tags/$JUCE_TAG:refs/tags/$JUCE_TAG"
-  git -C JUCE checkout -q "$JUCE_TAG"
+  echo "Use a fresh Grid Studio source folder. The JUCE checkout in this folder differs from $JUCE_TAG."
+  exit 1
 fi
 # upstream f6df3e3 (and ff99341 before it), "CoreAudio: Respect buffer size passed to audio callback": 8.0.4 took every native
 # callback to be as long as the reported buffer and copied that many frames whatever it was handed. In JUCE from 8.0.9.
@@ -47,17 +41,17 @@ fi
 echo "JUCE: $(git -C JUCE describe --tags --always) ($(git -C JUCE rev-parse --short HEAD)), CoreAudio fix f6df3e3: $(grep -c sf000CoreAudioFix JUCE/modules/juce_audio_devices/native/juce_CoreAudio_mac.cpp) mark(s) in the file that is compiled"
 
 if [ "$(uname)" = "Darwin" ]; then
-  cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+  cmake -B build-grid -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
   JOBS="$(sysctl -n hw.ncpu)"
-  APP="build/SF000_artefacts/Release/SF-000.app"
-  BIN="$APP/Contents/MacOS/SF-000"
+  APP="build-grid/SF000_artefacts/Release/SF-000 Grid.app"
+  BIN="$APP/Contents/MacOS/SF-000 Grid"
 else
-  cmake -B build -DCMAKE_BUILD_TYPE=Release
+  cmake -B build-grid -DCMAKE_BUILD_TYPE=Release
   JOBS="$(nproc)"
-  APP="build/SF000_artefacts/Release/SF-000"
+  APP="build-grid/SF000_artefacts/Release/SF-000 Grid"
   BIN="$APP"
 fi
-cmake --build build --config Release -j "$JOBS"
+cmake --build build-grid --config Release -j "${GRID_JOBS:-$JOBS}"
 
 if [ "$(uname)" = "Darwin" ]; then
   # macOS keeps its own picture of an app's icon and looks again only when the app itself looks

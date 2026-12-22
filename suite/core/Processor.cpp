@@ -371,6 +371,7 @@ void SFProcessor::prepareToPlay (double sampleRate, int)
     chunkMidi.ensureSize (65536);
     for (int k = 0; k < kMotions; ++k) motion[(size_t) k].prepare (sr, motionSeed + 0x9E3779B9u * (uint32_t) k);
     overSamples = 0;
+    tailPos=0;tailDown=tailHeld=false;
     panicDown = false;
     panicLen = std::max (64, (int) std::lround (0.005 * sr));
     panicPos = panicInPos = panicLen;
@@ -844,6 +845,14 @@ void SFProcessor::processChunk (juce::AudioBuffer<float>& buffer, juce::AudioBuf
     // Views into the host buffers (AudioBuffer keeps up to 32 channel pointers inline: no allocation).
     float* mp[2] = { mainOut.getWritePointer (0, start), mainOut.getWritePointer (numMain - 1, start) };
     mainView.setDataToReferTo (mp, numMain, n);
+    float clean[2][kChunk];
+    const bool clearing=tailDown||tailHeld||tailPos>0;
+    if(clearing && tailDry)
+        for(int ch=0;ch<numMain;++ch) std::copy_n(mp[ch],n,clean[ch]);
+    if(tailHeld && tailPos>=panicLen && !panicNow && !panicHold && !panicDown){
+        if(!tailDry)mainView.clear();
+        return;
+    }
     juce::AudioBuffer<float>* side = nullptr;
     if (sideAll != nullptr)
     {
@@ -951,6 +960,16 @@ void SFProcessor::processChunk (juce::AudioBuffer<float>& buffer, juce::AudioBuf
             }
         }
     };
+    if(clearing){
+        const int dir=(tailDown||tailHeld)?1:-1;
+        for(int i=0;i<n;++i){
+            tailPos=juce::jlimit(0,panicLen,tailPos+dir);
+            float mix=float(tailPos)/panicLen;
+            for(int ch=0;ch<numMain;++ch)
+                mp[ch][i]=mp[ch][i]*(1-mix)+(tailDry?clean[ch][i]*mix:0.f);
+        }
+        if(tailDown && tailPos==panicLen){module->reset();tailDown=false;}
+    }
     guard (mainView);
     if (extra != nullptr) guard (*extra);
     // (SF-000, the hundred and twenty-second build) at the clamp at all, the first block in a second: what was sounding kept,

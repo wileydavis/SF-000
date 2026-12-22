@@ -8267,7 +8267,284 @@ The code is in the repo `snapshot-library`; what was decided is kept here with t
      - *Mine*: `--shot ... --cfgties` ties the knob drawn to CONFIG values of the PAD, a MOTION's routes among them, to
        see how the editor says them.
 
+## Jumbo-J on the grid branch (Dec 19 to 21): Grid R3 to R6 as found, and R7
+
+Grid R3 to R6 were written with ChatGPT on the `grid` branch and are not recorded above; 895 to 899 say what they are, as
+read on Dec 21 (`b6e2897`). From 900 the work is Claude's again, on `grid`, with main left at Build 178.
+
+895. Wiley, Dec 19: "I've been developing a redesigned version of SF-000 with ChatGPT. I want to develop it alongside the
+     existing instrument, with the intention of eventually making it the primary version." And: "soon I want them to
+     merge. if the new interface shows promise and I like wiorking with it, the goal is to maintain one branch." **Grid is
+     a layer inside Screen** (`GridStudio.inc`, `GridEditors.inc`, `StudioPanel.inc`, `Jumbo.inc`): the deck drawn as the
+     hardware sits, three EF44s over EN16, PBF4, EN16. The original pages stay, reached through Tools; what is played
+     stays in Session and Engine.
+896. **Since R4 a normal launch opens and saves the main SF-000 library** (it holds the main instrument's single-instance
+     lock for its whole run; its own folder, `SF-000 Grid`, keeps preferences only). Build 178 opens what it saves and
+     keeps every top-level entry, but writes the working state and any chip it rewrites without Rabbit Hole's values.
+897. Wiley, Dec 21: "I had chatgpt make some significant changes to the UI as well as an added tool called Rabbit Hole."
+     **Rabbit Hole (R4, R5)**: a lane's source in place of its instrument, a spectral working of another lane's sound
+     (`Rabbit.h`, `RabbitLive.h`), with an analysis, training and Freeze run off the audio thread in the system's
+     JavaScript engine (`RabbitCore.inc`, `RabbitWorker.h`). Ten controls, `rh_*`, on every lane's module. A frozen bank
+     is 57 voices of four bars, some 80 MB at 132 BPM, in the library's `rh-banks`.
+898. **KILL (R6)**: a key at the foot that clears the tail effects and, held, passes them dry (`SFProcessor::tailGate`).
+899. **The deck is named JUMBO-J (R6).** Wiley, Dec 21, of the instrument: "SF-000 (now called Jumbo-J)".
+
+Wiley's answers to the audit of Dec 21 (the audit: the doc "Jumbo-J Grid branch audit"):
+
+900. "usually 48000 and 512... 1-3 max rabbit holes". At 512 samples three lanes' transforms in one block cost about a
+     tenth of it on the slowest machine measured: no limit is put on live lanes.
+     - *Mine*: each lane's frames are put on their own samples all the same (`Voice::play`, as the first process did).
+901. "Experiment for now, but if I end up liking it we can make it permanent and move training etc. out of instrument."
+     Rabbit Hole stays as it is built; only what could silence a lane or crash is changed (902, 903).
+902. *Mine*: **nothing but a finite sample is let into Rabbit Hole.** One that was no number stayed in its smoothed
+     energies: the lane was silent until its source was picked again.
+903. *Mine*: **the analysis runs on a thread the screen owns and waits for** (it was let go, and could be inside the script
+     engine while the application was taken down). **A bank a recall cannot find is said** at the screen's foot (RH BANK
+     MISSING / LANE 04): the lane went back to its own voice and said nothing.
+904. "Ideally use the same library". Nothing is changed on main for it yet (907); the library's own dated copies, one
+     a launch and the last twenty kept, are what a visit from the other build is undone with.
+905. "Kill should take out anything that makes sound after transport stops." And, of the plan put to him (tails only
+     while it runs, everything once stopped): "Plan for Kill sounds good." **While the rig runs KILL clears the delays, the
+     reverbs, the convolution, GALAXY, the resonator and both returns; held, those pass dry.** PHASER, SHIFT and ENSEMBLE
+     are off its list: they ring on after nothing, and held it took a shifted lane back to its own pitch. **With the rig
+     stopped KILL is the whole of a panic**: voices in their release, DENSITY's echoes to come, Rabbit Hole's cloud, every
+     effect.
+     - *Mine*: KILL is let go by the screen's timer when no mouse button is down (a let-go the window never heard of
+       left every tail effect dry until it was pressed again).
+906. "5 letter limit should only apply to the knob labels". **A key, a tab, an insert's name, a slider: its whole name
+     where it fits, the short one where it does not. A knob: its short legend.**
+     - *Mine*: a knob whose name has no legend of its own in the table (a CONFIG control, a macro he named) is shown
+       whole where it fits and is cut to five letters only where nothing else will go in: VARIA, UNISO and IMPAC were
+       guesses at words. MODS, ARR, LIB, SNAP, MSTR, FIN and D-BUS on the bar and the foot are spelt out.
+907. "Let's wait for another iteration or two. I want some time playing it before making it main." Main stays at Build
+     178. What was to be fixed on both (the `--state` option of `--shot`, the test's reference to a returned pattern) is
+     fixed on `grid` and reaches main with the merge.
+908. "I'd like for you to take back the coding at this point." And: "Make all the proposed changes/fixes. We can wait for
+     now on bank traveling though. Ansd it's okay to land this onto grid."
+909. "I can't seem to adjust the Eq parameters", "in 3d can't adjust and in 2d its very laggy", "yes, band dots won't drag
+     in expanded config view". **Where the EQ's graph is is forgotten only by a paint of everything.** A part-paint (a
+     knob's patch, the stage's print of one tile) went through CONFIG's drawing, which forgot it, and never reached the
+     centre's EQ, which learns it: the dots answered no hand until the whole screen was next drawn. With R6's localized
+     redraws that was nearly always.
+910. *Mine*: **the deck is not painted over the old instrument's case.** The case's picture was drawn, scaled, under the
+     deck on every paint and never seen, and a plate's picture under every pad; every name was shaped twice to learn that
+     it fitted. A paint of the expanded view cost 343 ms at two pixels to the point on the machine it was measured on, and
+     costs 125.
+911. "the whole grid system turns all red leds and the master fader volume goes to zero (fader is up physically)", "it
+     might be a bump of the pogo pins." **A mixer fader's level is taken from where it stands the first time the rig hears
+     of its module, and not when a module comes back.** One that restarts mid-set says where its faders stand before it
+     has read them; the mix is left as it was, and a fader has its level again from the moment a hand moves it.
+     - *Mine*: a fader's move still going on at a module's last word (within 300 ms) is undone when the module is lost.
+912. "the step sweep on the screen e16s have a weird colored square that sweeps... it should just be the LEDs that show
+     this." The tinted cell and the filled name plate are gone; the lamp shows the step playing.
+913. *Mine*: **Rabbit Hole's ten are MOTION targets on a lane playing through it, and on no other** (every lane's list had
+     grown by ten that did nothing there). Each has a line of help; the names are locked.
+914. *Mine*: **Rabbit Hole's five ways are red, orange, yellow, green, blue** (Dec 13: ROYGBIV, in order, wherever colour
+     says where something is in a cycle). They were teal, blue, violet, orange, red.
+915. *Mine*: `--shot --3d --studio perform|design|wide` draws Grid's deck on the stage; `--eqprobe` with it takes the EQ's
+     fourth band by its dot there and turns LOW, and says what moved.
+
+921. Wiley, Dec 21: "I would like to add the Key display in the top bar next to the bpm." **The key stands beside the
+     tempo on the deck's bar** (KEY OFF, KEY A), read and dragged as the original bar's KEY is. R7.1.
+
+Asked for on Dec 21 and not built in R7:
+
+916. "the goal was to get rid of the perform/design modes and just have the lane show the sequencer LEDs until you hit
+     expand and then can edit that len's configs."
+917. "The expand and slide should be nice and smooth. As it stands now on the 3d, it seems to appear above the chassis ans
+     the slides are jerky."
+918. "It would be nice to alos edit ties and holds on the sequencer LEDs in the sidebar, as well as on the screen E16s
+     (so it matches how its done on the hardware)."
+919. "i like some of the new ui for snapshots and arrangement, but I'd like to work out a better full-instrument layour UI
+     for creating arrangements and managing the library. I especially like the larger more prominent lane selector
+     chips. But would like a more graphical way to work with snapshots for arrangements."
+922. Wiley, Dec 21: "module interface should have everything I need to create modules right there on the page, including
+     a robust way of sorting throgh snapshots. The same minimal snapshot organizer can also be used on the Arrange page as
+     well. then the library page is the same but with more tools to work with snapshots." Drawn first (the canvas "Jumbo-J
+     snapshot organizer: Modules, Arrange, Library"); not built until he has seen it.
+920. Banks travelling with exchange files: "Ideally travel", then "We can wait for now on bank traveling though." Full
+     panic stays in the menu: "I don't use full panic as I just kill sound at the audio interface."
+
+R8 (Dec 21, on `grid`): the knobs' light, and the three pages.
+
+923. Wiley, Dec 21: "I like the ide of a ver subtle underglow that indicates the knob position. The color should just be
+     the otange or cyan lane color and should look like a vey soft light leaking out from underneath the knob. For glides,
+     indicate with a slow pulsing and a white dot for its end target. Do this for all knobs." **Every knob on the deck has
+     a faint light under it, as far round as the knob is turned.** On the flat screen three soft strokes of an arc; on the
+     stage one patch of light lying on the plate under the cap, added to what is there and fading outward
+     (`kUnderglow`, 8 hundredths of a light's brightness: one number to turn if it is too much or too little on the Mac).
+     A lane's knobs, its mixer knob and its CONFIG knobs glow in their side's colour, orange left and cyan right.
+     *Mine*: a knob that belongs to no lane keeps the colour it was drawn in (the MASTER row pale, the DRUM BUS orange,
+     FINISH cyan, a stack knob yellow), since there is no lane to take a colour from; LEARN's yellow stays yellow.
+924. The same: **a knob gliding pulses, a slow swell every two seconds, and a white dot stands where it will stop.** The
+     deck's knobs no longer turn green while they glide. *Mine*: the outline look, which has no soft light, shows the
+     position as an arc of its own lights, in its glide colour while gliding (red on green, green on red and on white:
+     Nov 20), with the same white dot.
+925. Wiley, Dec 21: "when i have the glide knob selected (encoder 1) indicate that on the screen en16s." **While GLIDE is
+     taken on a bank's first encoder (the hardware's press of it), that bank's screen EN16 shows its first encoder as
+     GLIDE**: amber, outlined, with GLIDE's own value, until the press that lets it go. (`Grid::glideOn`, read each tick.)
+926. Wiley, Dec 21: "so let's build out the module, arrange, and library pages now, then we;ll ve on to building 1 and 2",
+     and "with those changes, let's build." **MODULES, ARRANGE and LIBRARY on the top bar open pages of the whole
+     instrument** (`GridPages.inc`), between the bar and the MASTER row, which stay. The lit key pressed again gives the
+     deck back; so do GRID and Escape. *Mine*: the panels those keys used to put down the deck's sides are gone, with
+     their keys to the "full" editors: there is one place for each now.
+927. 922, built: **the organizer, the same on all three pages.** SORT: NEWEST, ENERGY, BRIGHT, LIKE THIS. SHOW: RECENT,
+     FAVORITES, ALL, ARCHIVE. FIND: a name. TAKE: the chip's own keys, 1 to 11, R, B, K, N (and M on MODULES), which a
+     cue, a + and a recall all go by. Each snapshot: its name, the day it was taken, its picture with the lanes TAKE
+     takes lit, two bars (E, how much is going on; B, how bright), CUE, FAV and +. *Mine*: RECENT is the newest 24;
+     LIKE THIS is nearest in sound to the snapshot chosen when the key is pressed (to what is playing if none has a
+     sound kept), and does not reshuffle as others are chosen; ENERGY and BRIGHT put snapshots with no sound kept last.
+928. Wiley, Dec 21: "The module builder is based on the PBF4, so it has the 4 faders (each with 4 macros) but there are
+     only 4 stack knobs available. And those slots could be drawn as circles to better match the PBF4 and could
+     potentially just be knobs that can be selected to select the stack and to preview the stacks sound." **MODULES:
+     left, four stack knobs and four faders with their four macros each; middle, the one chosen; right, the organizer.**
+     A stack that does something is taken by its knob, which turns as it does on the deck (so it is heard); an empty
+     one by a press. A stack shows its travel (its stops along it and where the knob stands) and its stops, five to a
+     page: picture, CUE, < >, TAKE OUT and its keys. A macro shows LEARN and what it is tied to, as before. A
+     snapshot's + puts it on the chosen stack with what TAKE takes. *Mine*: stacks on knobs past the first four are
+     not on the page (the PBF4 has four); they stay in the session. *Mine*: the stack's own CUE mode and PREPARE CUE are
+     not on the page (Dec 15: with the stacks and the faders' macros he no longer uses the cue system); each stop's CUE is.
+929. **ARRANGE: the arrangement in rows of 64 bars, three rows to a page, each part as long as it lasts**, with its
+     number, its bars, its snapshot's picture (the lanes it takes lit), how much is going on in it up its left edge and
+     how it enters under it; a part that crosses a row's end goes on at the start of the next. A line over the rows is
+     the whole of it, with where it is playing. Under the rows, the part chosen: LENGTH, ENTERS, FILL, LEAD, HIT, its
+     own TAKE keys, CUE, EDIT PART, COPY BEFORE, COPY AFTER, EARLIER, LATER, TAKE OUT. A snapshot's + (and the key under
+     the organizer) puts it after the chosen part. FOLLOW turns the page with what is playing.
+930. **LIBRARY: left, which snapshots are shown** (TAKEN: any time, today, this week; USED: anywhere, in a stack, in the
+     arrangement, nowhere yet; the MAP: sixteen squares of energy by brightness, each saying how many it holds, one
+     press to show only that square). **Right, the snapshot chosen**: its picture lane by lane, its sound in seven
+     measures, where it is used (which stack and stop, which part), CUE, RECALL, FAVORITE, ARCHIVE, + STACK, + AFTER
+     PART. *Mine*: RECALL leaves the page where it is. *Mine*: there is no DELETE; ARCHIVE is the way out of sight, as
+     it was (this library is the main instrument's too).
+931. Wiley, Dec 21: "don't put the long descriptions of how to use things anywehre in the UI", "Labels are good, but not
+     these tip/hints", "5 letter limit should only apply to the knob labels", "give everything just a bit more padding",
+     "make sure to use the three fonts we've been using and keep the font sizes and type consistent to their function",
+     and then "gorton was only used on the jumbo-j nameplate I think". **The pages say what things are and nothing
+     more** (the old pages' "SAVED AUTOMATICALLY / GRID SET", "BRIGHTER STEPS PLAY LOUDER", "DRAG THE SIGNED DEPTH" and
+     the key legends are gone). One scale of type: a panel's title 26, a section's label 18 in grey, a name 22 to 26, a
+     key 20; numbers in the readouts' face and amber. *Mine*: these are the deck's own two faces, B612 and B612 Mono,
+     which is what the instrument has; B612 Bold and MS 33558 are not in it (asked).
+932. Wiley, Dec 21: "Make all the knobs match the standard knob style and size used on the main page." The pages' knobs
+     are the deck's own (`jumboDial`), not drawn again.
+933. *Mine*: with MODULES and ARRANGE pages, the master opened from one gives the deck, and closing it leaves the deck.
+     A snapshot added from the LIBRARY page leaves that page up.
+934. *Mine*: `--shot --glideprobe` sends two of the chosen lane's knobs on a long glide and takes GLIDE on the right
+     bank; `--shot --fillpages` puts the library's snapshots in the arrangement and on the first stack and gives each
+     made-up measures, for a picture of the pages. Both only ever on a stand-in's session.
+
+R8.1 (Dec 21, on `grid`): two things he found in SYNTH that evening.
+
+935. Wiley, Dec 21: "couple of weirs things with synth. Sometimes it gets a click on the hit but if I turn mono off it goes
+     away." **A note begun on a voice that is still sounding (MONO) no longer steps.** In MONO the voice that sounds takes
+     the next note where it is (its oscillators and filter run on: Build 102), and three things about it changed in one
+     sample: its level (the new note's velocity and accent: a step of up to four tenths of the sound's peak, and the
+     click), the filter (the MOD envelope thrown from where it had fallen to its top) and BODY (its modes retuned). Now
+     the level goes from the old note's to the new one's over 4 ms, the MOD envelope rises in 4 ms or more (the filter set
+     every 16 samples while it does; DIODE's begins where its own had fallen to), and whatever still steps at that sample
+     is taken up and let go over the same 4 ms. A slid note's level is eased the same way. Not from the Grid work: the
+     engine was as Build 126 left it (Nov 29), so Build 178 clicks too. A voice begun fresh (MONO off, or the last note
+     over) is to the sample what it was.
+936. The same message: "unison seems to make a sudden jump when you turn it up and I'm not sure it used to do that." It
+     always did: UNISON was a count of copies, 1 to 7, and the knob was rounded to it (Build 102). **UNISON between two
+     whole numbers is the next copy part of the way in**, the copies that are there part of the way to where they will
+     stand with it, and the level kept; any move of the copies' places or levels (UNISON, WIDTH) is crossed over a piece
+     of 64 samples, not at once. A whole number sounds as it did. *Mine*: a snapshot that holds a number between two
+     (2.4, which played as 2) now plays as what it says (Nov 19: old snapshots may change). A recall still jumps it, as
+     it did (it is one of the knobs a glide does not carry); say if a morph should carry it now that it can.
+937. *Mine*: `--synthprobe` plays both (hits on a sounding voice in a dozen sounds, MONO on and off; UNISON turned under
+     a held note) and says how hard each steps; the suite runs it as a check (`SF000_TEST_NEW=+`). The window's title
+     says R8.1 (R8's still said R7).
+
+R9 (Dec 22, on `grid`): the way a panel opens, and a lane's CONFIG on it.
+
+938. Wiley, Dec 22: "Now let's fix the slide out control panels (stuttery and the overlay flys in from off screen.)", and
+     Dec 21: "The expand and slide should be nice and smooth. As it stands now on the 3d, it seems to appear above the
+     chassis ans the slides are jerky." **The stage draws the way a layout changes; the screen no longer lays out every
+     frame of it.** Each frame of the old slide was the whole screen written down, its shapes built and its sheet printed
+     again (here 100 to 200 ms a frame: four frames in the 280 ms), and the panel began 745 units outside the case and
+     came in over its edge. Now the panel is laid out once, as it will stand, and handed to the stage whole (shapes and
+     print together: `Stage::hold`); the stage keeps the picture it had and for 280 ms draws the controller block (mixer,
+     banks, the EQ over them) sliding to its new place over the old picture, along the plates' own plane, while the rest
+     goes from the old picture to the new (`Stage::moveBlock`, one pass over the finished picture a frame). The block
+     uncovers the panel where the panel is; nothing is ever outside the case. A page opened or shut (MODULES, ARRANGE,
+     LIBRARY) and a mode changed go from one picture to the next in 160 ms.
+939. *Mine*: on the flat screen there is no way at all: the panel is simply there (he plays the stage: Nov 13). *Mine*:
+     if a card will not have the way's program, the new picture simply stands; nothing else depends on it. *Mine*: what
+     stands high (a knob's cap) slides as if it lay on its plate: for a quarter of a second the difference is not seen.
+940. Wiley, Dec 22: "clean up the config panels so they have controls (knobs, menus, etc) that arent quite so small. It's
+     a little hard to read. I like the current division with the tabs (setup, spource, etc.) but everything should be
+     brought up the the level of quality and design to match the new ui and make it a little easier to work in." **A
+     lane's CONFIG on the expanded panel is drawn as the deck is** (`GridConfig.inc`): SETUP, SOURCE, SHAPE and MOTION
+     as keys across its top; its display the panel's width; under it one line, what the module says and the file's keys
+     (RECORD, RESAMPLE, CHOP, PLAIN, LOAD); then the page, eight cells across and four down as before (each control in
+     the cell that is its own: Nov 19), but each cell 137 units wide where it was 68: the deck's own knob, keys 44 high,
+     each name whole at 17, and under each knob what it stands at. A section is its name and a rule in the lane's
+     colour. A cell whose control is on the deck says so, faintly; an empty cell is empty (the dashed boxes are gone).
+     MOTION's editor in the display has its print half as big again. What each control is and what a hand does to it
+     are unchanged.
+941. *Mine*: **the lane's three inserts are a row under its CONFIG**, each a card: its name (pressed, the list of what
+     it can be, which has the whole row), M, S, and its eight knobs as the deck's. **MORE puts the rest of an insert
+     (what it has of its own past the eight, and its MOTION) up in the lane's page's place**, at the same size; a page's
+     key puts the lane's page back. Before, each insert had all of it in 554 by 228 at 34-unit knobs. He asked (Dec 14)
+     that an insert be all in its slot with no jump to another screen: its eight knobs still are, and the rest is one
+     key away on the same panel; say if all of it should be in view at once, which would take the page's place for good.
+942. *Mine*: the strip under the old CONFIG that repeated the lane's EQ knobs, its sends, MUTE and SOLO is gone from the
+     expanded panel: the deck beside it has every one of them. *Mine*: with no file, the line says NO FILE (it said how
+     to drop one). *Mine*: the two-column view (BOTH) and the master's pages are as they were: 554 wide, there is no
+     room there for the deck's knobs.
+943. *Mine*: `--shot --slideprobe` opens and shuts a panel on the stage and says how many times the screen was made again
+     and how many frames of the way the stage drew by itself (`--slideat t`: a picture with the way held at t);
+     `--leftlane n`, `--fillinserts`, `--inspage n` for pictures of the panel.
+
+R9.1 (Dec 22, on `grid`): SYNTH's and SAMPLE's displays the width of the panel.
+
+944. Wiley, Dec 22: "lets make the synth and sampler displays use the whole screen." **SYNTH's display and SAMPLE's are
+     drawn as wide as they are given.** Each was drawn 544 across wherever it stood, so on the expanded panel it filled
+     the left third of its display. *Mine*: in SYNTH each pane keeps its share (the table two thirds, HARMONICS a
+     third, the strip all of it, FILTER and ENVELOPES half each) and the table's frames are drawn as much wider; in
+     SAMPLE the overview, the wave, the tabs under it and the slices are all the width, VOICES at the right end. A
+     press, a drag and the wheel read the same width, so a place pressed is the place meant. At 544 (the two-column
+     view, the suite's own windows) every number is what it was. *Mine*: the height is as R9 left it (236), and the
+     print in the two displays is the size it was; say if it should grow with them.
+945. *Mine*: SYNTH's top line said "Â·" before BODY (a dot written as two letters; in every build since BODY was put
+     there). It says the dot.
+
 ## Not verified
+
+- **R9.1 (944)** is checked on the drawn screen (both displays lit across their right third at the panel's width) and
+  by presses at a share of that width landing where they should. Not on the Mac, and not on your own samples.
+- **R9 (938 to 943)** is checked on Linux, where the stage is drawn by software at about half a second a frame: that the
+  way is begun once, that the screen is made again once for it, and stills of it held part of the way are seen; **how
+  smooth it is on his Mac is not**, nor whether his card takes the way's program (if it does not, panels change at once
+  with no way drawn). The camera following (M) while a panel opens is not tried. CONFIG on the expanded panel is looked
+  at for KICK FORGE and SYNTH on all four pages and for an insert's page; not with a sample loaded, not LOAD's list
+  open, not Rabbit Hole's panel. (SYNTH's own display, which was its old size in the display's corner, is the panel's width since R9.1.)
+- **SYNTH's two (935, 936)** are checked on made-up notes, by the size of the step and the level's moves; **not by ear,
+  and not on his snapshot** (his library cannot be read from here: the click was found by trying sounds until MONO
+  stepped and MONO off did not). If his still clicks, which lane and whether the hits differ in velocity would say what
+  is left. The renders against the Build 178 binary are still identical: none of them begins a note on a sounding
+  MONO voice or holds UNISON between two numbers.
+- **R8 (923 to 934)** is checked on Linux with no audio device and no controller. **Not on the Mac, and not with the
+  Grid modules.** The underglow is looked at in stills, flat and on the stage drawn by software: how bright it is on
+  his screen, and the pulse moving, are not seen. GLIDE on the screen EN16 (925) is checked with a made-up answer to
+  "is GLIDE taken"; no module has pressed encoder 1 here. The pages are checked by a made-up hand (--gridcheck: a
+  snapshot onto a stack and into the arrangement from the organizer, the M key, LEARN and back, the shows and sorts)
+  and looked at with a stand-in's seven snapshots, which have no sound kept: ENERGY, BRIGHT, LIKE THIS and the MAP
+  are seen only with made-up measures. Not seen: an arrangement of hundreds of bars, a library of hundreds.
+  Run on the R8 binary: Grid's list (27 of 27), --gridcheck (139), --uitest, --stagetest, --bridgetest, the fixtures,
+  the prints and the renders against the Build 178 binary (identical). The whole --test was not finished on R8 (the
+  machine here restarted twice under it); **on R8.1, which holds all of R8, it ran to its end: ALL CHECKS PASSED**, with
+  Grid's list (27 of 27) and the rest again.
+
+- **R7 (900 to 915)** is checked on Linux with no audio device and no controller: Grid's own list, the instrument's whole
+  regression suite, renders against the Build 178 binary. **Not on the Mac, not in 3D by eye, not with the Grid modules.**
+  The EQ's dots (909) are checked by a hand on the stage in a probe, in the expanded view where they failed. The
+  fader rule (911) is reasoned from his description and the protocol, not reproduced: nobody has knocked a module here.
+  If the master still falls when a module restarts, say whether the screen's fader fell too.
+- **KILL with the rig stopped (905)** takes what rings down by 20 dB at once, as the whole panic does, and what a panic
+  leaves is left: some 40 dB down, gone in two seconds, the same after either. Where that comes from is not found yet.
+- **A paint's cost (910)** is measured off the screen, on a slow machine. Whether the flat view feels quick on the Mac is
+  his to say.
 
 - **A CONFIG tie's name (891 to 893)** is checked as a rule (authoringTest: a tie to MOTION 4's route on a lane whose page
   shows MOTION 1) and looked at in both lists in a picture made here, with ties of the kind his picture shows. **Not seen

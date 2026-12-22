@@ -371,6 +371,7 @@ void Engine::applyBind (const Bind& b, float v)
 
 Engine::Engine()
 {
+    for(int i=0;i<4;i++)rhProfile[i].preset(i);
     SFProcessor::keyFromHost = true;        // KEY is this rig's own: the modules follow it with no SF CONTROL running
     for (auto& a : liveCloseAtA) a.store (-1.0);
     liveWasOpen.fill (true);
@@ -2417,7 +2418,7 @@ const CfgCell kForgeCells[] = { { "fg_char", 0 }, { "fg_body", 1 }, { "fg_tone",
                                 // (the hundred and second build: the Forge on every lane. Where the lane is not KICK these
                                 // five are the Forge's own, which on KICK are the lane's: PUNCH, PITCH TIME and CLICK at the
                                 // body's foot, TUNE and DRIVE beside them, rings marked ON PANEL while it is the model)
-                                { "fg_punch", 10 }, { "fg_ptime", 11 }, { "fg_click", 12 }, { "fg_tune", 14 }, { "fg_drive", 15 } };
+                                { "fg_punch", 10 }, { "fg_ptime", 11 }, { "fg_click", 12 }, { "fg_attack", 13 }, { "fg_tune", 14 }, { "fg_drive", 15 } };
 // (SF-000, the hundredth build) SAMPLE, the engine every lane has: all of its controls that are not on the panel, on one
 // view, in two grids, the same on every lane and whether it is the model or the layer. SOURCE (the third grid): what of the
 // file, and how it is cut. PLAY (the fourth): how it is read. (Wiley, Nov 21: "keep the config controls as consolidated
@@ -2606,7 +2607,7 @@ Engine::SetupPage Engine::setupPage (Target t, int motionAs) const
             { "fg_drive", 2, 0, 5, 1, false },
             { "fg_hdec", 2, 1, 0, 1, false },
             { "fg_curve", 2, 1, 4, 1, false }, { "fg_ptime", 2, 1, 5, 1, false }, { "fg_hang", 2, 1, 6, 1, false }, { "fg_hold", 2, 1, 7, 1, false },
-            { "decay", 2, 2, 0, 1, false }, { "gate", 2, 2, 0, 1, false },
+            { "fg_attack", 2, 2, 0, 1, false }, { "decay", 2, 2, 1, 1, false }, { "gate", 2, 2, 1, 1, false },
             { "fg_gduck", 2, 2, 4, 1, false }, { "fg_grec", 2, 2, 5, 1, false } };
         // (the hundred and sixtieth build) MOTION's page: the pair the chosen MOTION is in (M1 and M2, or M3 and M4) on its first
         // two rows, each as M1 and M2 always were (WAVE, SPEED, TARGET, AMOUNT) and its PHASE at the end; NOTE ENVELOPE on the
@@ -2756,6 +2757,7 @@ Engine::SetupPage Engine::setupPage (Target t, int motionAs) const
             for (int i = 0; i < p->numModuleParams(); ++i)
             {
                 const juce::String id (specs[(size_t) i].id);
+                if(id.startsWith("rh_"))continue;
                 if (specs[(size_t) i].hidden || std::any_of (std::begin (away), std::end (away), [&] (const char* a) { return id == a; })) continue;
                 const bool engines = id.startsWith ("sp_") || id.startsWith ("sy_") || id.startsWith ("fg_");
                 if (engines && ! id.startsWith (eng)) continue;
@@ -3186,6 +3188,8 @@ void Engine::patternRead (SFProcessor& p, const SetupState& st)
     }
 }
 
+// (R7) Rabbit Hole's ten controls are MOTION targets on a lane that is playing through it, and on no other: every
+// lane's list had grown by ten that did nothing there.
 std::vector<int> Engine::motionOrder (Target t, SFProcessor& p, const std::vector<int>& seen, int keep, juce::StringArray* names) const
 {
     const auto& targets = p.motionTargetParams();           // TARGET's choice c (1 on) moves module parameter targets[c - 1]
@@ -3208,7 +3212,7 @@ std::vector<int> Engine::motionOrder (Target t, SFProcessor& p, const std::vecto
         }
     // (then the rest of what is shown; and what this MOTION moves now, shown or not, so that the list says what it is)
     for (size_t c = 0; c < targets.size(); ++c)
-        if ((int) c + 1 == keep || std::find (seen.begin(), seen.end(), targets[c]) != seen.end()) add ((int) c + 1, juce::String (specs[(size_t) targets[c]].name));
+        if ((t.kind==0 && t.lane>=0 && t.lane<kLanes && rh[t.lane].source.load()>=0 && specs[(size_t)targets[c]].id.rfind("rh_",0)==0) || (int) c + 1 == keep || std::find (seen.begin(), seen.end(), targets[c]) != seen.end()) add ((int) c + 1, juce::String (specs[(size_t) targets[c]].name));
     return order;
 }
 
@@ -3294,7 +3298,7 @@ const std::vector<LaneList>* laneListsOf (const juce::String& module)
     static const std::vector<std::pair<juce::int64, std::vector<std::string>>> growth {
         { 1795455480, { "plays" } },
         { 1795634280, { "sy_span", "sy_scan_sync", "sy_frames" } },
-        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg" } } };
+        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix" } } };  // exclude Grid Attack from all pre-123 lists
     std::vector<LaneList> lists;
     for (size_t upTo = 0; upTo <= growth.size(); ++upTo)      // (upTo: how many of the additions it had)
     {
@@ -3989,6 +3993,8 @@ void Engine::prepare (double rate, int block)
     transBuf.setSize (2, maxBlock, false, true, true); trans.prepare (sr); punch.prepare (sr);
     for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry, &postBuf }) b->setSize (2, maxBlock, false, true, false);
     for (auto& b : heldBuf) b.setSize (2, maxBlock, false, true, false);
+    rhTap.setSize(2*kLanes,maxBlock);
+    for(int i=0;i<kLanes;i++){rhVoice[i].last=-1;rhVoice[i].stream.prepare(rate);}
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
     cueBuf.clear(); cueNow = nullptr; cueGain = 0.0f; cuePos = 0.0; splitGain = 0.0f;
@@ -4603,7 +4609,19 @@ void Engine::render (juce::AudioBuffer<float>& out)
 
     const int keyIdx = (int) std::lround (snd[(size_t) cx::kKey] * 12.0f);
     sf::Bus::get().d().keyRoot.store (keyIdx - 1);
-    const bool pan = panicNow.exchange (false);
+    // (R7) KILL (Wiley, Dec 21: "Kill should take out anything that makes sound after transport stops."). While the
+    // rig runs it clears what rings on after its input: the delays, the reverbs, the resonator, and both returns; held,
+    // those pass their input dry. A phaser, a shifter or an ensemble rings on after nothing and is left alone (held,
+    // KILL took a shifted lane back to its own pitch). With the rig stopped nothing is meant to sound, so KILL is the
+    // whole of a panic: voices in their release, DENSITY's echoes still to come, Rabbit Hole's cloud, every effect.
+    const bool kill=clearTails.exchange(false),holdFx=holdTails.load();
+    const bool pan = panicNow.exchange (false) || (kill && ! run);
+    auto gateInsert=[&](InsertInst* fx){
+        if(!fx || fx->type<0)return;
+        const auto* name=effects()[(size_t)fx->type].name;
+        for(auto tail:{"DELAY","REVERB","CONVOLUTION","GALAXY","RESONATOR"})
+            if(std::strcmp(name,tail)==0){fx->proc->tailGate(kill,holdFx,true);break;}
+    };
     const bool laneKeysClearNow = laneKeysClear.exchange (false);
 
     for (auto* b : { &mix, &sendA, &sendB, &busBuf }) b->clear (0, n);
@@ -4676,8 +4694,20 @@ void Engine::render (juce::AudioBuffer<float>& out)
     const int soloNow = solo.load();
     // Every lane is played into its own pair of channels first: POCKETS hears them all together
     // before any of them reaches the mix.
-    for (int l = 0; l < kLanes; ++l)
+    // Latch topology once. Render ordinary lanes first so any numbered lane
+    // can feed any number of wet lanes without feedback or a block of delay.
+    int routes[kLanes],order[kLanes],count=0;
+    bool tapped[kLanes]{};
+    for(int i=0;i<kLanes;i++)routes[i]=rh[i].source.load();
+    for(int i=0;i<kLanes;i++){
+        int src=routes[i];
+        if(src<0)order[count++]=i;
+        else if(src<kLanes && routes[src]<0)tapped[src]=true;
+    }
+    for(int i=0;i<kLanes;i++)if(routes[i]>=0)order[count++]=i;
+    for(int li=0;li<count;li++)
     {
+        const int l=order[li];
         auto& ln = lane[(size_t) l];
         juce::AudioBuffer<float> b2 (laneBuf.getArrayOfWritePointers() + 2 * l, 2, n);
         if (! run && ln.patWait.load()) { ln.patWait = false; ln.patDirty = true; }      // the clock stopped: nothing to wait for
@@ -4896,15 +4926,28 @@ void Engine::render (juce::AudioBuffer<float>& out)
             else if (m.isNoteOff()) { auto& k = keys[(size_t) m.getNoteNumber()]; if (k > 0) { --k; --held; } }
             else if (m.isAllNotesOff() || m.isAllSoundOff()) { keys.fill (0); held = 0; }
         };
-        if (const int src = laneInSrc[(size_t) l].load (std::memory_order_relaxed); src > 0)
+        auto& rhv=rhVoice[l];
+        int from=routes[l];
+        if(pan||starting||again||from<0)rhv.last=-1;
+        if(from>=0){
+            if(from>=kLanes || routes[from]>=0 || pan){ b2.clear();rhv.last=-1; }
+            else {
+                float offsets[10]{};
+                if(voice)for(int j=0;j<10;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-10+j);
+                rhv.play(*rhPlan,rhProfile,rh[l],l,from,
+                rhTap.getReadPointer(2*from),rhTap.getReadPointer(2*from+1),
+                b2.getWritePointer(0),b2.getWritePointer(1),n,sr,ppq,run?beats:0.,blockBpm,offsets);
+            }
+        }
+        if (const int src = laneInSrc[(size_t) l].load (std::memory_order_relaxed); src > 0 || from>=0)
         {
             // (the hundred and thirty-sixth build) LANE IN: what comes in, in the instrument's place. Through the lane's notes'
             // gate, if it has one (open in 2 ms, closed over 60 ms), and its level; nothing in (offline, or no input open):
             // silence.
-            const float* a = src == 2 ? liveR : liveL;
-            const float* c = src == 1 ? liveL : src == 2 ? liveR : (liveR != nullptr ? liveR : liveL);
-            const bool gate = laneInGate[(size_t) l].load (std::memory_order_relaxed);
-            const float g1 = juce::Decibels::decibelsToGain (laneInDb[(size_t) l].load (std::memory_order_relaxed)), g0 = laneInGainWas[(size_t) l];
+            const float* a = from>=0 ? b2.getReadPointer(0) : src == 2 ? liveR : liveL;
+            const float* c = from>=0 ? b2.getReadPointer(1) : src == 1 ? liveL : src == 2 ? liveR : (liveR != nullptr ? liveR : liveL);
+            const bool gate = from>=0 ? rh[l].gate.load() : laneInGate[(size_t) l].load (std::memory_order_relaxed);
+            const float g1 = from>=0 ? 1.f : juce::Decibels::decibelsToGain (laneInDb[(size_t) l].load (std::memory_order_relaxed)), g0 = from>=0 ? 1.f : laneInGainWas[(size_t) l];
             laneInGainWas[(size_t) l] = g1;
             float env = laneInEnv[(size_t) l];
             const float up = 1.0f - std::exp (-1.0f / (0.002f * (float) sr)), down = 1.0f - std::exp (-1.0f / (0.06f * (float) sr));
@@ -4941,6 +4984,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
             const float g1 = snd[(size_t) cx::insMute (l, sl)] > 0.5f ? 0.0f : 1.0f, g0 = ln.slotG[sl];
             ln.slotG[sl] = g1;
             if (in == nullptr && ! fade) continue;
+            gateInsert(in);gateInsert(og);
             if (in != nullptr)
             {
                 // SOLO on an insert: only what the effect makes (its MIX held at full, its DRY switch off)
@@ -5013,6 +5057,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
             eqCostDb[cs] = cost;
             if (eqWatch[1 - cs].load (std::memory_order_relaxed) == l) eqCostDb[1 - cs] = cost;     // (both sides on the one lane)
         }
+        if(tapped[l])for(int ch=0;ch<2;ch++)rhTap.copyFrom(2*l+ch,0,b2,ch,0,n);
         // the pocket, where the lane has it after its effects (and its shape, for the lane being watched)
         postPocket (l, b2, n, false);
         for (int ch = 0; ch < 2; ++ch)
@@ -5207,6 +5252,8 @@ void Engine::render (juce::AudioBuffer<float>& out)
     // whatever it held when it last ran, and comes up once that is done.
     const int spaceNext = spaceWant.load();
     const bool spaceSwap = spaceNext != spaceNow;
+    retA->tailGate(kill,holdFx,false);
+    space[(size_t)spaceNow]->tailGate(kill,holdFx,false);
     if (pan) { retA->panic(); space[(size_t) spaceNow]->panic(); }
     auto tr = clock();
     // (the hundred and forty-fifth build) the lanes thrown, into each return after its INPUT (GALAXY has none: added as a send)

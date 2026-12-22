@@ -1819,6 +1819,18 @@ int Session::indexOf (juce::int64 id) const
 Snapshot Session::capture() const
 {
     Snapshot s;
+    for(int l=0;l<kLanes;l++){
+        auto& row=s.rabbitLanes[l];
+        row.from=engine.rh[l].source.load();
+        row.gate=engine.rh[l].gate.load();
+        row.pattern=engine.rh[l].pattern.load();row.asset=engine.rh[l].asset;
+        if(row.from>=0){
+            juce::Array<var> models;
+            for(auto& model:engine.rhModels)models.add(model);
+            row.models=var(models);
+        }
+        for(int j=0;j<10;j++)row.xy[j]=engine.rh[l].val[j].load();
+    }
     s.id = takeIdNext > 0 ? takeIdNext : juce::Time::currentTimeMillis();
     while (findSnap (s.id) != nullptr) ++s.id;
     s.time = juce::Time::getCurrentTime();
@@ -2624,7 +2636,7 @@ juce::String Session::sampleFrom (int lane, juce::AudioBuffer<float>& audio, dou
 {
     // (a file holds no more than full scale: what ran over it is written that much quieter)
     if (const float peak = audio.getMagnitude (0, audio.getNumSamples()); peak > 0.98f) audio.applyGain (0.98f / peak);
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SF-000 resample");
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SF-000 Grid resample");
     dir.createDirectory();
     const auto file = dir.getChildFile (name + " " + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".wav");
     file.deleteFile();
@@ -2762,6 +2774,7 @@ juce::String Session::samplePlain (int lane)
 
 void Session::newTrack()
 {
+    for(auto& r:engine.rh)r.source=-1;
     ensureCleanSlate();
     cue (0);
     if (learning >= 0) learnDrop();
@@ -3110,6 +3123,23 @@ void Session::sweepSlots (const Held& toward, float f, float g0, float g1)
 
 void Session::applySnapshot (const Snapshot& s, double glide, const std::array<bool, kLanes>* notes)
 {
+    for(int l=0;l<kLanes;l++){
+        const auto& row=s.rabbitLanes[l];
+        auto& ctl=engine.rh[l];
+        const int src=row.from;
+        ctl.pattern=row.pattern;ctl.tour=false;
+        // (R7) a bank that is not in this library (a set from another machine): the lane goes back to its own voice, and
+        // says so (the screen's foot): it was silent about it.
+        if(!engine.openRh(l,row.asset)){ctl.source=-1;if(src>=0)engine.rhMissing.fetch_or(1u<<l);continue;}
+        if(src>=0 && row.models.size()==4)for(int p=0;p<4;p++){
+            if(row.models[p].isObject())engine.loadRhProfile(p,row.models[p]);
+            else {engine.rhModels[p]=var();engine.rhProfile[p].preset(p);
+                static const char* names[]={"Atmosphere","Scatter","Orbit","Drive"};engine.rhNames[p]=names[p];}
+        }
+        for(int j=0;j<10;j++)ctl.val[j]=row.xy[j];
+        ctl.gate=row.gate;
+        ctl.source=src>=0 && src<kLanes && src!=l && s.rabbitLanes[src].from<0?src:-1;
+    }
     // What can travel, travels: sound knobs glide to their places. What cannot (an effect put in or
     // taken out, a model, a menu, a switch) is crossed over instead, over the same time: the one
     // that was there carries on as it is and fades out while the new one arrives beside it.
@@ -3254,6 +3284,7 @@ void Session::recall (juce::int64 id, const Scope& scope)
         if (! notes[(size_t) l]) keep (cx::gen (l, 0), cx::gen (l, 0) + 4);
         if (scope.lane[(size_t) l]) continue;
         keep (l * cx::kPerLane, (l + 1) * cx::kPerLane);
+        m.rabbitLanes[l]=now.rabbitLanes[l];
         m.inserts[(size_t) l] = now.inserts[(size_t) l];
         if (m.hasSetup) { m.setup[(size_t) l] = now.setup[(size_t) l]; m.insSetup[(size_t) l] = now.insSetup[(size_t) l]; }
         if (m.hasInsFiles) m.insFiles[(size_t) l] = now.insFiles[(size_t) l];
@@ -3554,12 +3585,15 @@ juce::File Session::homeDir()
    #if JUCE_MAC
     dir = dir.getChildFile ("Application Support");
    #endif
-    return dir.getChildFile ("SF-000");
+    return dir.getChildFile ("SF-000 Grid");
 }
 
 static void readPlaces()
 {
     gPlaces = {}; gPlacesRead = true;
+    // Grid Studio never follows a library redirect, including an inherited places.json.
+    // The test suite uses its own explicitly provided home.
+    if (Session::homeForTests == juce::File()) return;
     if (Session::stateFileForTests != juce::File()) return;
     const var v = juce::JSON::parse (Session::homeFile ("places.json"));
     if (! v.isObject()) return;
@@ -3665,7 +3699,7 @@ juce::File Session::libraryDir()
     return gLibraryDir;
 }
 
-juce::File Session::usualRecordingsDir()    { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SF-000"); }
+juce::File Session::usualRecordingsDir()    { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SF-000 Grid"); }
 juce::File Session::recordingsDir()
 {
     const auto& p = places();
@@ -3685,6 +3719,7 @@ juce::File Session::libraryFolderFor (const juce::File& chosen)
 
 juce::String Session::chooseLibrary (const juce::File& chosen)
 {
+    if (homeForTests == juce::File()) return "GRID FOLLOWS SF-000. CHANGE LIBRARY LOCATION IN SF-000 WITH GRID CLOSED.";
     if (stateFileForTests != juce::File()) return {};
     if (! chosen.isDirectory()) return "THAT IS NOT A FOLDER";
     const juce::File to = libraryFolderFor (chosen), cur = libraryDir();
@@ -3700,6 +3735,7 @@ juce::String Session::chooseLibrary (const juce::File& chosen)
 
 juce::String Session::chooseRecordings (const juce::File& chosen)
 {
+    if (homeForTests == juce::File()) return "GRID EDITION RECORDS TO MUSIC / SF-000 GRID.";
     if (stateFileForTests != juce::File()) return {};
     if (! chosen.isDirectory()) return "THAT IS NOT A FOLDER";
     if (! chosen.hasWriteAccess()) return "SF-000 CANNOT WRITE IN " + said (chosen);
@@ -3977,6 +4013,15 @@ static var snapToVar (const Snapshot& s, const Engine& e)
     if (s.kept.isObject()) return s.kept;           // as it was read: nothing in it is lost (Session.h)
     auto* o = new juce::DynamicObject();
     o->setProperty ("id", s.id);
+    juce::Array<var> wet;
+    for(int l=0;l<kLanes;l++){
+        const auto& state=s.rabbitLanes[l];if(state.from<0)continue;
+        juce::Array<var> row;row.add(l);row.add(state.from);row.add(state.gate);
+        for(float v:state.xy)row.add(double(v));
+        row.add(state.pattern);row.add(juce::String(state.asset));row.add(state.models);
+        wet.add(var(row));
+    }
+    if(!wet.isEmpty())o->setProperty("gridRh1",var(wet));
     o->setProperty ("lists", Session::kListsNow);   // (which lists of models, and which knobs of theirs, it was taken on: fromListsBefore)
     if (s.uid.isNotEmpty()) o->setProperty ("uid", s.uid);
     o->setProperty ("name", s.name);
@@ -5440,10 +5485,17 @@ void Session::seqSet (int bank, bool on)
 
 bool Session::seqTap (int bank, int cell, bool twice)
 {
-    const int lane = seqLane (bank), i = seqStepAt (bank, cell);
-    if (lane < 0 || i < 0) return false;
+    return seqTapAt(bank,seqStepAt(bank,cell),twice);
+}
+
+bool Session::seqTapAt(int bank,int i,bool twice)
+{
+    if (!juce::isPositiveAndBelow(bank,kBanks)) return false;
     auto& b = banks[(size_t) bank];
+    const int lane=b.target;
+    if (!juce::isPositiveAndBelow(lane,kLanes)) return false;
     Pattern p = pattern (lane);
+    if (i<0 || i>=p.length || i>=kMaxSteps) return false;
     const int oct = lanes()[(size_t) lane].octave;
     if (engine.lanePlaysNotes (lane)) seqBank = bank;
     auto choose = [&] (int k) { b.seqChosen = k; ++b.revision; if (lane == activeLane) selStep = k; };
@@ -6352,6 +6404,20 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
 {
     Snapshot s;
     s.kept = v;
+    auto wet=v.getProperty("gridRh1",var());
+    for(int i=0;i<std::min(kLanes,wet.size());i++){
+        auto row=wet[i];if(row.size()!=9 && row.size()!=16)continue;
+        int l=int(row[0]),src=int(row[1]);
+        if(l<0||l>=kLanes||src<0||src>=kLanes||src==l)continue;
+        auto& state=s.rabbitLanes[l];state.from=src;state.gate=bool(row[2]);
+        state.pattern=5;
+        if(row.size()==16){
+            state.pattern=juce::jlimit(0,5,int(row[13]));state.asset=row[14].toString().toStdString();state.models=row[15];
+        }
+        for(int j=0;j<(row.size()==9?6:10);j++){
+            float x=float(row[j+3]);if(std::isfinite(x))state.xy[j]=juce::jlimit(0.f,1.f,x);
+        }
+    }
     s.id = (juce::int64) v.getProperty ("id", 0);
     s.uid = v.getProperty ("uid", "").toString();
     s.made = v.getProperty ("made", var());
@@ -6562,11 +6628,86 @@ bool Session::writeApart (const var& root, const std::vector<Snapshot>& lib, con
 
 // Everything the session file holds, as it stands now (the file is this, written out; a print's
 // own rig is made from it).
+// Immutable, session-local four-bar renders. Playback retains the backing
+// storage for the engine lifetime, including across asynchronous recalls.
+bool Engine::openRh(int l,const std::string& id){
+    auto& c=rh[l];
+    if(id.empty()){c.frozen=nullptr;c.asset.clear();return true;}
+    if(id.size()!=32 || id.find_first_not_of("0123456789abcdef")!=std::string::npos)return false;
+    if(!rhBanks.count(id)){
+        auto f=Session::libraryDir().getChildFile("rh-banks").getChildFile(juce::String(id)+".rhb");
+        juce::FileInputStream in(f);
+        if(!in.openedOk() || in.readInt()!=0x52483531)return false;
+        int n=in.readInt();
+        auto b=std::make_shared<rabbit::Bank>();
+        if(n<480 || n>768000 || f.getSize()!=juce::int64(8+sizeof(b->cov)+228*n))return false;
+        b->pcm.resize(114*n);
+        if(in.read(b->cov,sizeof(b->cov))!=sizeof(b->cov) || in.read(b->pcm.data(),228*n)!=228*n)return false;
+        for(float f0:b->cov)if(!std::isfinite(f0) || std::abs(f0)>1.e18f)return false;
+        rhBanks[id]=b;
+    }
+    c.asset=id;c.frozen=rhBanks[id].get();return true;
+}
+bool Engine::saveRh(int l,std::shared_ptr<rabbit::Bank> b){
+    auto id=juce::Uuid().toString();
+    auto dir=Session::libraryDir().getChildFile("rh-banks");
+    if(!dir.createDirectory())return false;
+    auto file=dir.getChildFile(id+".rhb");
+    juce::TemporaryFile tmp(file);
+    {
+        juce::FileOutputStream out(tmp.getFile());
+        if(!out.openedOk()||!out.writeInt(0x52483531)||!out.writeInt(b->frames())||
+           !out.write(b->cov,sizeof(b->cov))||!out.write(b->pcm.data(),2*b->pcm.size()))return false;
+        out.flush();if(out.getStatus().failed())return false;
+    }
+    if(!tmp.overwriteTargetFileWithTemporary())return false;
+    rhBanks[id.toStdString()]=b;return openRh(l,id.toStdString());
+}
+// Read only bounded numeric features from a v0.5 reference export.
+bool Engine::loadRhProfile(int p,const juce::var& model)
+{
+    if(p<0||p>=4||!model.isObject())return false;
+    auto ref=model.getProperty("ref",juce::var());
+    if(!ref.isObject())return false;
+    auto grid=ref.getProperty("grid",juce::var());
+    auto env=ref.getProperty("envelopes",juce::var());
+    auto knobs=ref.getProperty("knobs",juce::var());
+    auto valid=[](const juce::var& x){
+        return (x.isDouble()||x.isInt()||x.isInt64()) && std::isfinite(double(x)) && double(x)>=0 && double(x)<=1;
+    };
+    float amount=0;
+    if(env.size()==4 && env[3].size()==5 && knobs.size()>=3){
+        auto envelope=[](const juce::var& x){return (x.isInt()||x.isDouble()||x.isInt64()) && double(x)>=0 && double(x)<100;};
+        if(!envelope(env[3][0])||!envelope(env[3][2])||!valid(knobs[2]))return false;
+        float x=juce::jlimit(0.f,1.f,(.326f-float(env[3][0])*.58f-float(env[3][2])*.42f)/.273f);
+        amount=x*x*(3-2*x)*float(knobs[2]);
+    }else if(grid.size()!=256)return false;
+    if(grid.size()!=0 && grid.size()!=256)return false;
+    for(int i=0;i<grid.size();i++)if(!valid(grid[i]))return false;
+    auto& pr=rhProfile[p];
+    pr.preset(0);
+    pr.memory=amount;
+    for(int i=0;i<grid.size();i++)pr.steps[i]=float(grid[i]);
+    rhModels[p]=model;
+    rhNames[p]=model.getProperty("title","Learned").toString().substring(0,22);
+    return true;
+}
+
 var Session::stateVar (bool withChips)
 {
     sign();
     auto* root = new juce::DynamicObject();
     root->setProperty ("sf000", kFormat);
+    juce::Array<var> profiles;
+    for(int p=0;p<4;p++){
+        juce::Array<var> row;row.add(engine.rhNames[p]);row.add(double(engine.rhProfile[p].memory.load()));
+        for(auto& v:engine.rhProfile[p].steps)row.add(double(v.load()));
+        row.add(engine.rhModels[p]);profiles.add(var(row));
+    }
+    root->setProperty("gridRhProfiles1",var(profiles));
+    auto* pins=new juce::DynamicObject();
+    for(auto& key:jumboPins.getAllKeys())pins->setProperty(key,jumboPins[key]);
+    root->setProperty("jumboPins",var(pins));
     {
         auto* w = new juce::DynamicObject();
         w->setProperty ("app", juce::String (JUCE_APPLICATION_VERSION_STRING) + " " + SF000_COMMIT);
@@ -6955,6 +7096,20 @@ void Session::takeState (const var& root)
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
     static const char* const known[] = { "performances", "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack", "workspace", "workbench" };
+    auto pins=root.getProperty("jumboPins",var());
+    if(auto* data=pins.getDynamicObject()){
+        jumboPins.clear();
+        for(auto& kv:data->getProperties())jumboPins.set(kv.name.toString(),kv.value.toString());
+    }
+    auto profiles=root.getProperty("gridRhProfiles1",var());
+    auto norm=[](const var& v){float f=float(v);return std::isfinite(f)?juce::jlimit(0.f,1.f,f):0.f;};
+    if(profiles.size()==4)for(int p=0;p<4;p++){
+        auto row=profiles[p];if(row.size()!=258&&row.size()!=259)continue;
+        if(row.size()==259)engine.rhModels[p]=row[258];
+        engine.rhNames[p]=row[0].toString().substring(0,22);
+        engine.rhProfile[p].memory=norm(row[1]);
+        for(int j=0;j<256;j++)engine.rhProfile[p].steps[j]=norm(row[j+2]);
+    }
     rootMore.clear(); controlsMore.clear(); defsKept.clear();
     for (auto& p : root.getDynamicObject()->getProperties())
     {

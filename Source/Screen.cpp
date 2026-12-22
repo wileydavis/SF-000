@@ -1,3 +1,4 @@
+#include "RabbitWorker.h"
 #include "Screen.h"
 #include "Watch.h"
 #include "Groove.h"
@@ -13,6 +14,7 @@
 
 namespace sf0
 {
+namespace gs {static juce::String legend(juce::String);static bool known(juce::String,juce::String&);static juce::String pinParam(const juce::StringPairArray&,const juce::String&,int);}
 // (the hundred and seventy-fourth build) A CHIP'S KEYS ARE IN THE MIXER'S ORDER. A chip's keys for the lanes said 1 to 11 in
 // the order the lanes are kept in (KICK, CLOSED HAT, OPEN HAT ...), not the mixer's (KICK, RUMBLE, CLOSED HAT ...): the key
 // marked 2 was CLOSED HAT, which the mixer numbers 3 (Wiley's handoff, Dec 16: "make chip lane numbers match the mixer").
@@ -138,10 +140,14 @@ Screen::Screen (Session& s)
     startTimerHz (30);
 }
 
-Screen::~Screen() { ses.eqBankUp = false; juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
+Screen::~Screen() { if(rhThread.joinable())rhThread.join(); if(killPressed)eng.holdTails=false; faderWatch.enable(false); ses.eqBankUp = false; juce::PopupMenu::dismissAllActiveMenus(); cancelPendingUpdate(); stage = nullptr; ses.onChange = nullptr; eng.watchPockets (false); eng.watchEq (-1); eng.watchEq (-1, 1); eng.watchLow (-1); eng.watchGroove (false); }
 
 void Screen::setPage (Page p)
 {
+    if (studioOn()) {
+        gridOpen(p==pLibrary ? dBrowser : p==pMacros ? dRack : p==pArrange ? dSong : p==pPockets ? dSpace : dClosed);
+        return;
+    }
     endEdit (true);
     if (p != page && handId != 0 && ses.cueing() == handId) ses.cue (0);       // (a snapshot pressed on the page being left stops)
     if (p != page) named = {};         // (RENAME is for what is pressed on the page that is up)
@@ -161,6 +167,7 @@ void Screen::resized()
 
 void Screen::dirty (R r)
 {
+    if(r.isEmpty())return;
     r = toCase (r);         // (THE RIG is drawn smaller than its units, and in from the case's edges: see zoom())
     if (three && stage != nullptr)
     {
@@ -389,6 +396,20 @@ void Screen::knob (G& g, float cx, float cy, int size, float v, Kind kind, int s
     const float pi = juce::MathConstants<float>::pi, seg = pi / 8.0f;
     float a = 0.0f, b = 0.0f;       // the lit arc, in turns from six o'clock, clockwise
     v = juce::jlimit (0.0f, 1.0f, v);
+    if (studioOn())
+    {
+        // (R8) On the deck a knob's light is its side's colour, orange or cyan (Wiley, Dec 21: "The color should just be the
+        // orange or cyan lane color"): the underglow is drawn in it. A knob lit yellow by LEARN stays yellow.
+        if (litCol != col::yellow) litCol = Colour (cfgSide == 0 ? 0xffff921bu : 0xff2ae4e9u);
+        if (recording) skin.recordKnob(cx,cy,size,knobCtl,Parts::kSmallPointer,0,litCol,0,v,-1);
+        else if (!printing && !three) {
+            const G::ScopedSaveState saved(g);
+            const float scale=body/30.f;
+            g.addTransform(juce::AffineTransform::scale(scale).translated(cx,cy));
+            jumboDial(g,{-30,-20,60,60},v,{},litCol,false);
+        }
+        return;
+    }
     if (kind == Kind::Bipolar) { a = std::min (v, 0.5f); b = std::max (v, 0.5f); }
     else if (kind == Kind::List)
     {
@@ -1295,7 +1316,9 @@ void Screen::drawAll (G& g)
     for (auto& k : capsDrawn) k = {};
     inkCaps.clear();
     if (collect) { hits.clear(); namesAt.clear(); for (auto& r : stopRects) r = {}; kbStale = false; }
-    if (lit) { skin.begin (g); if (vis (g, R (0, 0, kW, kH))) skin.body (g, kW, kH); }
+    // (R7) Grid's deck paints the whole window over itself (below): the case's picture under it was drawn, scaled, on
+    // every paint and never seen, and was half of what a paint cost. On the stage (recording) the case is still the body.
+    if (lit) { skin.begin (g); if (! (studioOn() && ! recording) && vis (g, R (0, 0, kW, kH))) skin.body (g, kW, kH); }
     else if (vis (g, R (0, 0, kW, kH)))
     {
         g.setColour (col::sea);
@@ -1310,12 +1333,16 @@ void Screen::drawAll (G& g)
         handId = c; handParts = Session::kAllLanes;
         if (const auto* sc = ses.cueNarrowed (c)) handParts = Session::lanesOf (*sc) & Session::kAllLanes;
     }
-    drawBar (g);
-    if (page == pMain) { if (banksOn) drawBanks (g); else drawMain (g); }
-    else if (page == pLibrary) drawLibrary (g);
-    else if (page == pPockets) drawPockets (g);
-    else if (page == pArrange) drawArrange (g);
-    else drawMacros (g);
+    if (studioOn()) { if(!recording)g.fillAll(Colour(0xff081016)); gridBar (g); gridDraw (g); }
+    else
+    {
+        drawBar (g);
+        if (page == pMain) { if (banksOn) drawBanks (g); else drawMain (g); }
+        else if (page == pLibrary) drawLibrary (g);
+        else if (page == pPockets) drawPockets (g);
+        else if (page == pArrange) drawArrange (g);
+        else drawMacros (g);
+    }
     if (rackPage()) drawKb (g); else kbOn = false;
     keysDrawn = false;
     if (info && ! three && ! recording && ! printing) { drawKeys (g, keysBox(), false); keysDrawn = true; }      // (in 3D it is a tag at the foot of the window: see the timer)
@@ -1331,7 +1358,8 @@ void Screen::drawBar (G& g)
     if (vis (g, bar))
     {
         const float w = std::ceil (tw (fFlag, "SF-000")) + 28.0f;
-        if (lit) skin.badge (g, R (23, 17.5f, w, 40), "SF-000", fFlag);       // (the bar is the case itself, and the name stands on it)
+        if (gridVisited) gridKey(g,R(23,17.5f,w,40),"< GRID",sBackGrid,0,true,juce::Colour(0xff5cd9ef));
+        else if (lit) skin.badge (g, R (23, 17.5f, w, 40), "SF-000", fFlag);       // (the bar is the case itself, and the name stands on it)
         else
         {
             juce::Path p;
@@ -1593,6 +1621,11 @@ Engine::Target Screen::testSideTarget (int side) { return side == cfgSide ? cfg 
 
 int Screen::sideAt (juce::Point<float> p) const
 {
+    if (studioOn()) {
+        if (studioEq.contains (p)) return eqSide;
+        for (int b=0;b<2;++b) if (studioSidebar[b].contains (p) || colRect[(size_t)b].contains (p)) return b;
+        return -1;
+    }
     if (rig() && rigEq().contains (p)) return juce::jlimit (0, 1, eqSide);      // (the centre's EQ / GROOVE: its owner's)
     for (int s = 0; s < 2; ++s) if (bankCfgRect[(size_t) s].contains (p) || colRect[(size_t) s].contains (p)) return s;
     return -1;
@@ -2054,6 +2087,7 @@ void Screen::drawConfig (G& g, R r)
     cfgRect = r;
     hit (r, hBlock);
     panel (g, r, col::grey);
+    if(studioOn())gridPad(g,r,Colour(0xff1c2025));
     const float x0 = r.getX() + 5, y0 = r.getY() + 5;
     auto* p = eng.processorFor (cfg);
     String tag, name;
@@ -2069,10 +2103,17 @@ void Screen::drawConfig (G& g, R r)
     else if (cfg.kind == Engine::kMixPage) { tag = "M"; name = "MIX"; }
     else { tag = cfg.slot == 0 ? "A" : "B"; name = cfg.slot == 0 ? "DUB" : "SPACE"; }
     const bool mixPage = cfg.kind == Engine::kMixPage;       // (the mix: the engine's own page, no module's)
+    // (Grid R9) a lane's CONFIG on the expanded panel: drawn as the deck is (GridConfig.inc). The lane is named over the
+    // panel already, so the page's keys begin at its left edge.
+    const bool big = studioOn() && cfg.kind == 0 && r.getWidth() > 800.0f;
     const float wTag = std::max (30.0f, std::ceil (tw (fLegend, tag)) + 10.0f);
-    this->tag (g, R (x0, y0, wTag, 26), tag);
-    float x = x0 + wTag;
-    x += plate (g, x, y0, name, fLegend, 8, col::white, col::black) + 2;
+    float x = x0;
+    if (! big)
+    {
+        this->tag (g, R (x0, y0, wTag, 26), tag);
+        x = x0 + wTag;
+        x += plate (g, x, y0, name, fLegend, 8, col::white, col::black) + 2;
+    }
     // (the hundred and thirty-ninth build) a lane's CONFIG: four pages in one frame, the same for every lane and model (drawLanePage)
     const bool paged = cfg.kind == 0;
     if (! paged) x += plate (g, x, y0, "CONFIG", fNote, 6, col::white, col::black) + 6;
@@ -2104,6 +2145,15 @@ void Screen::drawConfig (G& g, R r)
         {
             const bool up = v == cfgViewShown;
             const R kr (kx, y0 + 1, tabW + (v == Engine::SetupPage::kPages ? 10.0f : 0.0f), 24);
+            if(big){
+                // (the page's name without its number; none lit while one of the inserts' own pages is up in its place)
+                gridKey(g,R(kx,y0+2,168,44),tabs[v]+2,aCfgView1+v,0,up&&insPage[juce::jlimit(0,1,cfgSide)]<0,cfgSide==0?Colour(0xffff921b):Colour(0xff2ae4e9),hAct);
+                kx+=174.0f;continue;
+            }
+            if(studioOn()){
+                gridKey(g,kr,tabs[v],aCfgView1+v,0,up,cfgSide==0?Colour(0xffff7841):Colour(0xff5cd9ef),hAct);
+                kx+=tabW+2.0f;continue;
+            }
             key (g, kr, up ? col::yellow : col::white, pressed (aCfgView1 + v) ? 6.0f : 2.0f, up);
             text (g, tabs[v], kr, fLbl, col::black);
             hit (kr.expanded (1), hAct, aCfgView1 + v, 0);
@@ -2133,7 +2183,7 @@ void Screen::drawConfig (G& g, R r)
             break;
         }
 
-    float y = y0 + 34;
+    float y = y0 + (big ? 56.0f : 34.0f);
     cfgDisplay = {};
     loudRect = {};
     if (p == nullptr && ! mixPage)
@@ -2153,7 +2203,8 @@ void Screen::drawConfig (G& g, R r)
         if (const int dh = paged ? lanePageDisplayH() : juce::jmin (230, m.displayHeight(), std::max (sf::SampleEngine::kDisplayHeight, (int) std::floor (roomFor))); dh > 0)
         {
             // the module's own display: waveform, in and out points, cue points. It takes the mouse.
-            cfgDisplay = R (x0, y, 544, (float) dh);
+            cfgDisplay = studioOn() && paged && r.getWidth()>800
+                ? R (x0, y, r.getWidth()-10, kBigDisplay) : R (x0, y, 544, (float) dh);
             if (vis (g, cfgDisplay))
             {
                 keepColour (cfgDisplay);
@@ -2181,7 +2232,7 @@ void Screen::drawConfig (G& g, R r)
             if (! paged || cfgViewShown < 2) hit (cfgDisplay, hDisplay);
             else hit (cfgDisplay, hCfgDisp);        // (SHAPE's and MOTION's: their points dragged)
             if (paged && cfgViewShown == 3 && cfg.kind == 0) motionHits (cfgDisplay);       // (the hundred and sixtieth build: MOTION's editor)
-            y += (float) dh + 6;
+            y += cfgDisplay.getHeight() + 6;
         }
         // what the module says of itself, and where a dropped file goes: onto this panel, for this panel
         String status = m.statusLine();
@@ -2198,7 +2249,7 @@ void Screen::drawConfig (G& g, R r)
             else if (loopStamp != eng.stateStamp() || loopLane != cfg.lane || loopTempo != eng.tempo() || loopSerial != saysOf.serial)      // (asked again only when something has moved)
             { loopStamp = eng.stateStamp(); loopLane = cfg.lane; loopTempo = eng.tempo(); loopSerial = saysOf.serial; loopText = ses.loopSays (cfg.lane, saysOf); }
             if (loopText.isNotEmpty()) status << (status.isEmpty() ? "" : "   ") << "LOOP " << loopText;
-            status << (status.isEmpty() ? "" : "   ") << (f.isNotEmpty() ? "FILE: " + f : m.fileHint() + " ON THIS LANE");
+            status << (status.isEmpty() ? "" : "   ") << (f.isNotEmpty() ? "FILE: " + f : big ? String ("NO FILE") : m.fileHint() + " ON THIS LANE");
             // (what the file is heard to be: its loudest point, which nothing here raises, and the note that plays it at its own pitch)
             if (f.isNotEmpty() && saysOf.has) status << "   PEAK " << String (saysOf.peakDb, 1) << " DB" << (saysOf.pitched ? "   ROOT " + saysOf.root : String());
         }
@@ -2213,7 +2264,13 @@ void Screen::drawConfig (G& g, R r)
                 for (auto& sp : cfgParams)
                     if (sp.id == "model" && sp.choices[juce::jlimit (0, std::max (0, sp.choices.size() - 1), (int) std::lround (sp.value * (float) std::max (1, sp.choices.size() - 1)))] == "SYNTH") chopAt = fi;
         const bool chopKey = chopAt >= 0;
-        if (status.isNotEmpty() || takesFile)
+        if (big)
+        {
+            // (Grid R9) one line, always there, so that nothing under it moves: what the module says, and the file's keys
+            gridCfgStatus (g, R (x0, y, r.getWidth() - 10.0f, 46.0f), status, takesFile, plain, chopKey, chopKey && p->param (chopAt)->getValue() > 0.5f);
+            y += 54.0f;
+        }
+        else if (status.isNotEmpty() || takesFile)
         {
             status = status.toUpperCase();
             float more = 0.0f;          // (the height of what a long line runs on into, under the keys)
@@ -2268,13 +2325,13 @@ void Screen::drawConfig (G& g, R r)
                     // RESAMPLE: the bars of the snapshot last taken or recalled become this lane's sample
                     const R rr (x0 + (plain ? 302.0f : 378.0f), y - 1, 90, 24);
                     key (g, rr, col::white, pressed (aResample) ? 6.0f : 2.0f);
-                    text (g, "RESAMPLE", rr, fLbl, col::black);
+                    text (g, studioOn()?"RSAMP":"RESAMPLE", rr, fLbl, col::black);
                     hit (rr.expanded (2), hAct, aResample, 0);
                     // RECORD (the hundred and thirty-second build): what comes in, into this lane's sampler. Red while it takes.
                     const bool on = takeLane == cfg.lane;
                     const R kr ((chopKey ? x0 + 302.0f : rr.getX()) - 76.0f, y - 1, 70, 24);
                     key (g, kr, on ? col::red : col::white, pressed (aRecordIn) ? 6.0f : 2.0f, on);
-                    text (g, "RECORD", kr, fLbl, on ? col::white : col::black);
+                    text (g, studioOn()?"REC":"RECORD", kr, fLbl, on ? col::white : col::black);
                     hit (kr.expanded (2), hAct, aRecordIn, 0);
                 }
                 if (chopKey)
@@ -2296,7 +2353,7 @@ void Screen::drawConfig (G& g, R r)
             }
             y += 28 + more;
         }
-        if (loadOpen && takesFile) { drawLoad (g, R (x0, y, 544, r.getBottom() - 8 - y)); return; }
+        if (loadOpen && takesFile) { drawLoad (g, R (x0, y, big ? std::min (r.getWidth() - 10.0f, 760.0f) : 544.0f, r.getBottom() - 8 - y)); return; }
         loadOpen = false;
     }
     // The controls (the ninety-fourth build): the page is six grids of four by four, each control in a cell that is its
@@ -2313,11 +2370,22 @@ void Screen::drawConfig (G& g, R r)
     const float eqH = eqPage() && ! rig() ? 286.0f : 0.0f;
     if (eqPage()) while (total > 0 && cfgParams[(size_t) total - 1].group.startsWith ("EQ ")) --total;
     const float floorY = r.getBottom() - 6 - eqH;
-    if (eqH > 0.0f) drawEq (g, R (x0, floorY + 4, 544, eqH - 4)); else { eqRect = {}; eqGraph = {}; }
+    // (R7) No EQ at this page's foot: where the graph is is forgotten only by a paint of everything. A part-paint (a knob's
+    // patch, the stage's print of one tile) came through here, forgot it, and never reached the centre's EQ to learn it
+    // again: its bands' dots then answered no hand until the whole screen was next drawn (Wiley, Dec 21: "band dots
+    // won't drag in expanded config view").
+    if (eqH > 0.0f) drawEq (g, R (x0, floorY + 4, 544, eqH - 4)); else if (collect) { eqRect = {}; eqGraph = {}; }
     layoutConfig (total);
+    if (paged && big)
+    {
+        const R area (x0 + 4.0f, y0 + 56.0f + kBigDisplay + 6.0f + 54.0f, r.getWidth() - 18.0f, r.getBottom() - 8.0f - (y0 + 56.0f + kBigDisplay + 6.0f + 54.0f));
+        if (const int ip = insPage[juce::jlimit (0, 1, cfgSide)]; ip >= 0) gridInsertPage (g, area, juce::jlimit (0, 1, cfgSide), ip);
+        else gridLanePage (g, area, total);
+        return;
+    }
     if (paged)
     {
-        drawLanePage (g, x0, r.getY() + 77.0f + (float) lanePageDisplayH(), total);
+        drawLanePage (g, x0, r.getY() + 77.0f + (cfgDisplay.isEmpty() ? (float) lanePageDisplayH() : cfgDisplay.getHeight()), total);
         return;
     }
     if (cfgSeek >= 0) { if (cfgSeek < total && cfgParams[(size_t) cfgSeek].grid >= 0) cfgView = cfgParams[(size_t) cfgSeek].grid / 2; cfgSeek = -1; }
@@ -2433,7 +2501,11 @@ void Screen::drawConfig (G& g, R r)
         const float left = cr.getX(), w = cellW;
         const float cxm = left + w * 0.5f, cy = cr.getY() + top;
         const R kr (cxm - 20, cy, 40, kd);
-        const String shown = nameIn (sp.grid, sp.cell, sp.name);
+        const String rawName = nameIn (sp.grid, sp.cell, sp.name);
+        // (R7) Grid: a knob's short legend where it has one of its own; every other name whole, on two lines as ever
+        // (it was cut to five letters whatever it was: VARIA, UNISO, IMPAC).
+        String shown = rawName;
+        if (String brief; studioOn() && sp.kind != Kind::Toggle && sp.kind != Kind::Hold && sp.kind != Kind::List && gs::known (rawName, brief)) shown = brief;
         if (vis (g, cr))
         {
             if (sp.kind == Kind::Toggle) key (g, kr, sp.value > 0.5f ? col::green : col::putty, 2.0f, sp.value > 0.5f);
@@ -2526,8 +2598,8 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         g.fillRect (R (br.getX(), br.getBottom() - 2.0f, br.getWidth(), 1.0f));
         const float w = std::min (br.getWidth(), std::ceil (tw (fLbl, b.name)) + 10.0f);
         const R tr (br.getX(), br.getY(), w, 14.0f);
-        g.setColour (tone (col::black)); g.fillRoundedRectangle (tr, 2.0f);
-        g.setColour (tone (col::white)); g.setFont (fLbl);
+        g.setColour (studioOn()?(cfgSide==0?Colour(0xffff7841):Colour(0xff5cd9ef)):tone (col::black)); g.fillRoundedRectangle (tr, 2.0f);
+        g.setColour (studioOn()?Colour(0xff101318):tone (col::white)); g.setFont (fLbl);
         g.drawFittedText (b.name, tr.reduced (4.0f, 0.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.6f);
     }
     // the graphs
@@ -2573,7 +2645,7 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         g.setColour (tone (col::black).withAlpha (0.42f)); g.setFont (fLbl);
         g.drawFittedText (gh.name, er.withTrimmedTop (er.getHeight() * 0.5f - 14.0f).withHeight (14.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
         g.setColour (tone (col::black).withAlpha (0.30f));
-        g.drawFittedText ("ON PANEL", er.withTrimmedTop (er.getHeight() * 0.5f + 1.0f).withHeight (13.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
+        g.drawFittedText (studioOn()?"PANEL":"ON PANEL", er.withTrimmedTop (er.getHeight() * 0.5f + 1.0f).withHeight (13.0f).getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.6f);
     }
     // the controls
     for (int i = 0; i < total; ++i)
@@ -2615,7 +2687,9 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
                 g.setColour (tone (col::white)); g.fillRoundedRectangle (mr, 3.0f);
                 g.setColour (tone (col::black).withAlpha (cfgMenuOf == i ? 0.9f : 0.45f)); g.drawRoundedRectangle (mr.reduced (0.5f), 3.0f, 1.0f);
                 g.setColour (tone (col::black)); g.setFont (fLbl);
-                g.drawFittedText (sp.text.toUpperCase(), mr.reduced (7.0f, 0.0f).withTrimmedRight (12.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.55f);
+                const bool rabbitActive = studioOn() && cfg.kind == 0 && sp.id == "model"
+                    && juce::isPositiveAndBelow(cfg.lane,kLanes) && eng.rh[cfg.lane].source.load() >= 0;
+                g.drawFittedText (rabbitActive ? String("RABBIT HOLE") : sp.text.toUpperCase(), mr.reduced (7.0f, 0.0f).withTrimmedRight (12.0f).getSmallestIntegerContainer(), juce::Justification::centredLeft, 1, 0.55f);
                 juce::Path chev; const float tx = mr.getRight() - 13.0f, ty = mr.getCentreY() - 2.0f;
                 chev.startNewSubPath (tx, ty); chev.lineTo (tx + 4.0f, ty + 4.0f); chev.lineTo (tx + 8.0f, ty);
                 g.strokePath (chev, juce::PathStrokeType (1.4f));
@@ -2644,7 +2718,17 @@ void Screen::drawLanePage (G& g, float x0, float y, int total)
         // its name (its value: the tag over it while it is in the hand, as the panel's knobs have)
         {
             const R nr (body.getX() + 2.0f, body.getY() + 43.0f, body.getWidth() - 4.0f, 13.0f);
-            if (tw (fLbl, sp.name) <= nr.getWidth()) text (g, sp.name, nr, fLbl, col::black);
+            if (studioOn())
+            {
+                // (R7) a knob's short legend where it has one of its own; any other name whole, drawn narrower where its
+                // cell is narrower than it (it was cut to five letters: IMPAC, KEY F)
+                String brief;
+                const bool isKnob = sp.kind != Kind::Toggle && sp.kind != Kind::Hold && sp.kind != Kind::List;
+                const String nm = isKnob && gs::known (sp.name, brief) ? brief : sp.name;
+                if (gridTw (16.0f, nm) <= nr.getWidth() / 0.8f) gridText (g, nr, nm, 16, tone (col::black));
+                else if (! recording) { g.setColour (tone (col::black)); g.setFont (fLbl); g.drawFittedText (nm, nr.getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.55f); }
+            }
+            else if (tw (fLbl, sp.name) <= nr.getWidth()) text (g, sp.name, nr, fLbl, col::black);
             else if (! recording) { g.setColour (tone (col::black)); g.setFont (fLbl); g.drawFittedText (sp.name, nr.getSmallestIntegerContainer(), juce::Justification::centred, 1, 0.55f); }
             if (recording) if (const float ww = std::min (tw (fLbl, sp.name), nr.getWidth()); true)
                 if (const R lr = R (cxm - ww * 0.5f, nr.getY() + 1.0f, ww, 12.0f).translated (shift, 0.0f); skin.clipNow().has (lr.getCentreX(), lr.getY() + 3.0f)) legendRects.push_back (lr);
@@ -2789,17 +2873,33 @@ void Screen::openCfgMenu (int i)
     const int at = nc > 1 ? juce::jlimit (0, nc - 1, (int) std::lround (sp.value * (float) (nc - 1))) : 0;
     juce::PopupMenu m;
     m.setLookAndFeel (&menuLook);
-    for (int c = 0; c < nc; ++c) m.addItem (c + 1, sp.choices[c].toUpperCase(), true, c == at);
+    // Keep the original normalized three-model parameter intact for legacy snapshots.
+    const bool laneMenu = studioOn() && cfg.kind == 0 && sp.id == "model" && juce::isPositiveAndBelow(cfg.lane,kLanes);
+    const bool wet = laneMenu && eng.rh[cfg.lane].source.load() >= 0;
+    for (int c = 0; c < nc; ++c) m.addItem (c + 1, sp.choices[c].toUpperCase(), true, !wet && c == at);
+    if (laneMenu) m.addItem (nc + 1, "RABBIT HOLE", true, wet);
     const int cols = std::max (1, (nc + 15) / 16);
     juce::Component::SafePointer<Screen> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumNumColumns (cols).withMaximumNumColumns (cols).withStandardItemHeight (22),
-                     [safe] (int r) { if (safe != nullptr) { if (r > 0) safe->chooseCfgMenu (r - 1); else { safe->cfgMenuOf = -1; safe->repaint(); } } });
+                     [safe, laneMenu, lane=cfg.lane, side=cfgSide] (int r) { if (safe != nullptr) { if (r > 0 && (!laneMenu || (safe->studioOn() && safe->cfgSide==side && safe->cfg.lane==lane && safe->cfg.kind==0))) safe->chooseCfgMenu (r - 1); else { safe->cfgMenuOf = -1; safe->repaint(); } } });
 }
 void Screen::chooseCfgMenu (int choice)
 {
     if (cfgMenuOf >= 0 && cfgMenuOf < (int) cfgParams.size())
     {
         const auto& sp = cfgParams[(size_t) cfgMenuOf];
+        if (studioOn() && cfg.kind==0 && sp.id=="model" && juce::isPositiveAndBelow(cfg.lane,kLanes))
+        {
+            if (choice == sp.choices.size())
+            {
+                cfgMenuOf=-1;
+                rhOpen[cfg.lane]=true;
+                hits.clear(); kbStale=true; repaint();
+                return;
+            }
+            eng.rh[cfg.lane].source=-1;
+        }
+        if (!juce::isPositiveAndBelow(choice,sp.choices.size())) { cfgMenuOf=-1; repaint(); return; }
         cfgName = sp.id;
         ses.setupByHand (cfg, sp.id, sp.choices.size() > 1 ? (float) choice / (float) (sp.choices.size() - 1) : 0.0f);
         cfgStale = true; ses.touch();
@@ -2902,8 +3002,8 @@ void Screen::drawPageDisplay (G& g, R d, int page)
     {
         if (model == "KICK FORGE")
         {
-            // its pitch's fall (PITCH TIME across, CURVE up) and its level's (the lane's DECAY)
-            const R a = pad.withWidth (pad.getWidth() * 0.6f - 6.0f);
+            // Pitch fall (PITCH TIME across, CURVE up) and amplitude (ATTACK and the lane's DECAY).
+            const R a = pad.withWidth (pad.getWidth() * 0.48f - 6.0f);
             g.setColour (grid); g.drawRect (a, 1.0f);
             say ("PITCH FALL   " + textOf ("fg_ptime") + "   CURVE " + textOf ("fg_curve"), R (a.getX() + 4, a.getY() + 2, a.getWidth() - 8, 14), label);
             const R in = a.reduced (8.0f).withTrimmedTop (14.0f);
@@ -2925,7 +3025,34 @@ void Screen::drawPageDisplay (G& g, R d, int page)
             }
             const R b (a.getRight() + 12.0f, pad.getY(), pad.getRight() - a.getRight() - 12.0f, pad.getHeight());
             const String dk = has ("gate") ? "gate" : "decay";
-            envelope (b, "AMP   " + textOf (dk), 0.001f, 0.02f * std::pow (100.0f, normOf (dk)), 0.0f, 0.02f, label, { {}, dk, {}, {}, {} });
+            // Stage lengths use knob travel. The handles stay reachable at both limits and
+            // a short attack gets the same fine control as the skewed knob (25 ms at centre).
+            g.setColour (grid); g.drawRect (b, 1.0f);
+            const R title (b.getX() + 5, b.getY() + 2, b.getWidth() - 10, 14);
+            const String ms = textOf ("fg_attack");
+            say ("AMP   ATTACK " + ms, title, yellow);
+            say (dk.toUpperCase() + " " + textOf (dk), title, label, juce::Justification::centredRight);
+            const R amp = b.reduced (10.0f, 9.0f).withTrimmedTop (15.0f);
+            const float w = amp.getWidth(), top = amp.getY(), bottom = amp.getBottom();
+            const float riseSpan = w * 0.46f, fallSpan = w * 0.36f;
+            const float peak = amp.getX() + riseSpan * normOf ("fg_attack");
+            const float release = peak + w * 0.10f * normOf ("fg_hold");
+            const float length = w * 0.08f + fallSpan * normOf (dk);
+            juce::Path rise, tail;
+            rise.startNewSubPath (amp.getX(), bottom);
+            rise.cubicTo (amp.getX() + (peak - amp.getX()) / 3.0f, bottom,
+                          peak - (peak - amp.getX()) / 3.0f, top, peak, top);
+            tail.startNewSubPath (peak, top);
+            tail.lineTo (release, top);
+            for (int i = 1; i <= 36; ++i)
+            {
+                const float u = (float) i / 36.0f;
+                tail.lineTo (release + length * u, bottom - amp.getHeight() * std::exp (-4.0f * u));
+            }
+            g.setColour (yellow); g.strokePath (rise, juce::PathStrokeType (2.0f));
+            g.setColour (label); g.strokePath (tail, juce::PathStrokeType (1.6f));
+            handle ({ peak, top }, "fg_attack", 1.0f / riseSpan, {}, 0.0f);
+            handle (tail.getCurrentPosition(), dk, 1.0f / fallSpan, {}, 0.0f);
             return;
         }
         const bool syn = model == "SYNTH";
@@ -3050,16 +3177,18 @@ void Screen::drawPageDisplay (G& g, R d, int page)
 Screen::MotLayout Screen::motionLayout (R d) const
 {
     MotLayout L;
+    const float k = motScale (d);        // (Grid R9: on the expanded panel its print and its keys are half as big again)
     const R pad = d.reduced (6.0f, 5.0f);
     const float leftW = std::floor (pad.getWidth() * 0.66f);
-    const R tabs (pad.getX(), pad.getY(), leftW, 26.0f);
-    for (int k = 0; k < 4; ++k) L.tabs[k] = R (tabs.getX() + tabs.getWidth() * (float) k / 4.0f, tabs.getY(), tabs.getWidth() / 4.0f - 3.0f, tabs.getHeight());
-    const float toolsY = pad.getBottom() - 16.0f;
-    L.edit = R (pad.getX(), tabs.getBottom() + 15.0f, leftW, toolsY - 3.0f - (tabs.getBottom() + 15.0f));      // (a line above it says what is chosen)
-    for (int i = 0; i < kMotTools; ++i) L.tools[i] = R (pad.getX() + pad.getWidth() * (float) i / (float) kMotTools, toolsY, pad.getWidth() / (float) kMotTools - 3.0f, 16.0f);
+    const R tabs (pad.getX(), pad.getY(), leftW, 26.0f * k);
+    for (int t = 0; t < 4; ++t) L.tabs[t] = R (tabs.getX() + tabs.getWidth() * (float) t / 4.0f, tabs.getY(), tabs.getWidth() / 4.0f - 3.0f, tabs.getHeight());
+    const float toolsY = pad.getBottom() - 16.0f * k;
+    L.edit = R (pad.getX(), tabs.getBottom() + 15.0f * k, leftW, toolsY - 3.0f - (tabs.getBottom() + 15.0f * k));      // (a line above it says what is chosen)
+    for (int i = 0; i < kMotTools; ++i) L.tools[i] = R (pad.getX() + pad.getWidth() * (float) i / (float) kMotTools, toolsY, pad.getWidth() / (float) kMotTools - 3.0f, 16.0f * k);
     const float rx = pad.getX() + leftW + 8.0f;
-    L.head = R (rx, pad.getY(), pad.getRight() - rx, 14.0f);
-    for (int r = 0; r < 9; ++r) L.rows[r] = R (rx, L.head.getBottom() + 2.0f + 15.0f * (float) r, pad.getRight() - rx, 14.0f);
+    L.head = R (rx, pad.getY(), pad.getRight() - rx, 14.0f * k);
+    const int most = k > 1.0f ? 6 : 9;       // (as many of its targets' rows as the display is high)
+    for (int r = 0; r < 9; ++r) L.rows[r] = r < most ? R (rx, L.head.getBottom() + 2.0f + 15.0f * k * (float) r, pad.getRight() - rx, 14.0f * k) : R();
     return L;
 }
 
@@ -3150,7 +3279,8 @@ void Screen::drawMotionEditor (G& g, R d)
     auto* pr = eng.processorFor (cfg);
     if (pr == nullptr || cfg.kind != 0) return;
     const Colour yellow (0xffe2c33c), label (0xfff4f4f0), dim (0xff5a5d5a), grid (0x24ffffff), faint (0x9963a7ff);
-    const juce::Font f = fLbl.withHeight (10.5f), fb = fLbl.withHeight (11.5f);
+    const float mz = motScale (d);       // (Grid R9: on the expanded panel its print is half as big again)
+    const juce::Font f = fLbl.withHeight (10.5f * mz), fb = fLbl.withHeight (11.5f * mz);
     auto say = [&] (const String& t, R r, Colour c, juce::Justification j = juce::Justification::centredLeft, const juce::Font& ff = juce::Font()) { g.setColour (c); g.setFont (ff.getHeight() > 1.0f ? ff : f); g.drawText (t, r, j, true); };
     auto txt = [&] (const String& id) -> String
     {
@@ -3167,8 +3297,8 @@ void Screen::drawMotionEditor (G& g, R d)
         const bool on = sk != sf::MOT_OFF, chosen = k == sel;
         g.setColour (chosen ? yellow.withAlpha (0.22f) : grid); g.fillRect (t);
         g.setColour (chosen ? yellow : grid); g.drawRect (t, 1.0f);
-        say ("M" + String (k + 1) + "  " + (on ? txt (motId (k, "_src")) : String ("OFF")), t.withHeight (13.0f).reduced (4.0f, 0.0f), on ? label : dim.brighter (0.5f), juce::Justification::centredLeft, fb);
-        if (on) say (txt (motId (k, "_rate")).removeCharacters (" ") + " " + txt (motId (k, "_depth")).removeCharacters (" "), t.withTrimmedTop (13.0f).reduced (3.0f, 0.0f), chosen ? yellow : dim.brighter (0.8f));
+        say ("M" + String (k + 1) + "  " + (on ? txt (motId (k, "_src")) : String ("OFF")), t.withHeight (13.0f * mz).reduced (4.0f, 0.0f), on ? label : dim.brighter (0.5f), juce::Justification::centredLeft, fb);
+        if (on) say (txt (motId (k, "_rate")).removeCharacters (" ") + " " + txt (motId (k, "_depth")).removeCharacters (" "), t.withTrimmedTop (13.0f * mz).reduced (3.0f, 0.0f), chosen ? yellow : dim.brighter (0.8f));
     }
     // the PATTERN, over the bars: the bars and beats, nought's line, the other MOTIONs faint behind, this one's shape and points
     const R e = L.edit;
@@ -3239,7 +3369,7 @@ void Screen::drawMotionEditor (G& g, R d)
         else note = String (pts.size()) + " POINTS   " + (bi ? "BIPOLAR" : "UNIPOLAR") + "   EDGE " + txt (motId (sel, "_edge"));
         if (const int heard = pr->motionRateHeard (sel); eng.isRunning() && heard >= 0 && std::abs (motPeriod (sel) - sf::motionRateBeats (heard, 4.0)) > 1e-9)
             note = "SPEED " + txt (motId (sel, "_rate")) + " FROM THE NEXT BAR";
-        say (note, R (e.getX(), e.getY() - 13.0f, e.getWidth(), 12.0f), label.withAlpha (0.85f));
+        say (note, R (e.getX(), e.getY() - 13.0f * mz, e.getWidth(), 12.0f * mz), label.withAlpha (0.85f));
     }
     // TARGETS: each route this MOTION moves, its amount (dragged up and down), x to take it off; one more to add
     {
@@ -3254,15 +3384,16 @@ void Screen::drawMotionEditor (G& g, R d)
             const String name = ci >= 0 ? cfgParams[(size_t) ci].text.toUpperCase() : txt (tId);
             if (name.isEmpty() || name == "OFF") { free = free || r > 1; continue; }
             const R rr = L.rows[row++];
+            if (rr.isEmpty()) continue;
             const float amt = pr->param (pr->paramIndex (aId.toStdString()))->convertFrom0to1 (normOf (aId));
             g.setColour (grid); g.fillRect (rr);
-            say (String (r) + "  " + name, rr.withTrimmedRight (66.0f).reduced (3.0f, 0.0f), label);
-            const R ar = R (rr.getRight() - 64.0f, rr.getY(), 46.0f, rr.getHeight());
+            say (String (r) + "  " + name, rr.withTrimmedRight (66.0f * mz).reduced (3.0f, 0.0f), label);
+            const R ar = R (rr.getRight() - 64.0f * mz, rr.getY(), 46.0f * mz, rr.getHeight());
             g.setColour (Colour (0xff0b0c0b)); g.fillRect (ar);
             say ((amt > 0.0f ? "+" : "") + String (juce::roundToInt (amt * 100.0f)) + "%", ar, amt == 0.0f ? dim.brighter (0.6f) : (amt < 0.0f ? Colour (0xff6fb0ff) : yellow), juce::Justification::centred);
-            say ("x", R (rr.getRight() - 16.0f, rr.getY(), 14.0f, rr.getHeight()), dim.brighter (0.8f), juce::Justification::centred);
+            say ("x", R (rr.getRight() - 16.0f * mz, rr.getY(), 14.0f * mz, rr.getHeight()), dim.brighter (0.8f), juce::Justification::centred);
         }
-        if (free && row < 9) say ("+ ADD A TARGET", L.rows[row].reduced (3.0f, 0.0f), yellow.withAlpha (0.85f));
+        if (free && row < 9 && ! L.rows[row].isEmpty()) say ("+ ADD A TARGET", L.rows[row].reduced (3.0f, 0.0f), yellow.withAlpha (0.85f));
         if (row == 0 && ! free) say ("MOVES NOTHING", L.rows[0].reduced (3.0f, 0.0f), dim.brighter (0.6f));
     }
     // the tools (a PATTERN's only)
@@ -3272,7 +3403,7 @@ void Screen::drawMotionEditor (G& g, R d)
         const bool lit = (i == 0 && motDraw) || (i == 1 && motSnap > 0);
         const bool can = pattern && (i != 7 || motClipped) && (i != 9 || ! motUndo.empty()) && (i != 10 || ! motRedo.empty());
         g.setColour (lit ? yellow.withAlpha (0.3f) : grid); g.fillRect (t);
-        g.setColour (can ? (lit ? yellow : label) : dim); g.setFont (fLbl.withHeight (9.5f)); g.drawText (motToolName (i), t, juce::Justification::centred, false);
+        g.setColour (can ? (lit ? yellow : label) : dim); g.setFont (fLbl.withHeight (9.5f * mz)); g.drawText (motToolName (i), t, juce::Justification::centred, false);
     }
 }
 
@@ -3297,11 +3428,13 @@ void Screen::motionHits (R d)
         const String name = ci >= 0 ? cfgParams[(size_t) ci].text.toUpperCase() : String();
         if (name.isEmpty() || name == "OFF") { if (r > 1 && firstFree < 0) firstFree = r; continue; }
         const R rr = L.rows[row++];
-        hit (rr.withTrimmedRight (66.0f), hMotRoute, r, 0);
-        hit (R (rr.getRight() - 64.0f, rr.getY(), 46.0f, rr.getHeight()), hMotRoute, r, 1);
-        hit (R (rr.getRight() - 16.0f, rr.getY(), 14.0f, rr.getHeight()), hMotRoute, r, 2);
+        if (rr.isEmpty()) continue;
+        const float mz = motScale (d);
+        hit (rr.withTrimmedRight (66.0f * mz), hMotRoute, r, 0);
+        hit (R (rr.getRight() - 64.0f * mz, rr.getY(), 46.0f * mz, rr.getHeight()), hMotRoute, r, 1);
+        hit (R (rr.getRight() - 16.0f * mz, rr.getY(), 14.0f * mz, rr.getHeight()), hMotRoute, r, 2);
     }
-    if (firstFree > 0 && row < 9) hit (L.rows[row], hMotRoute, firstFree, 3);
+    if (firstFree > 0 && row < 9 && ! L.rows[row].isEmpty()) hit (L.rows[row], hMotRoute, firstFree, 3);
 }
 
 void Screen::motToolPress (int i)
@@ -3377,14 +3510,14 @@ void Screen::drawEq (G& g, R r)
         // GROOVE (LOW END, before the hundred and thirtieth build): the graph gives its place to every lane across the bar
         const R kr (r.getRight() - 150, r.getY() + 1, 72, 24);
         key (g, kr, col::white, 2.0f);
-        text (g, "GROOVE", kr, fLbl, col::black);
+        text (g, studioOn()?"GRV":"GROOVE", kr, fLbl, col::black);
         hit (kr.expanded (1), hEqLane, -2, 0);
     }
     {
         // OTHERS: the other lanes' spectra behind this one's, shown or hidden
         const R kr (r.getRight() - 74, r.getY() + 1, 72, 24);
         key (g, kr, eqOthers ? col::yellow : col::white, eqOthers ? 6.0f : 2.0f);
-        text (g, "OTHERS", kr, fLbl, col::black);
+        text (g, studioOn()?"REST":"OTHERS", kr, fLbl, col::black);
         hit (kr.expanded (1), hEqLane, -1, 0);
     }
     // down the left of the graph, a key a lane, in the colour its shape is drawn in: pressed, that lane's shape is put out,
@@ -3515,7 +3648,7 @@ void Screen::drawEq (G& g, R r)
     {
         const R kr (kx0 + (float) k * kw, ky, kw - 3, 22);
         key (g, kr, sel.type == k ? col::yellow : col::white, sel.type == k ? 6.0f : 2.0f);
-        text (g, kinds[k], kr, fLbl, col::black);
+        text (g, studioOn() && (k==4||k==5)?(k==4?"LO CT":"HI CT"):kinds[k], kr, fLbl, col::black);
         hit (kr.expanded (1), hEqType, k, 0);
     }
 }
@@ -3644,7 +3777,7 @@ void Screen::drawLow (G& g, R r)
     const bool post = eng.pocketNow (l, 2) > 0.5f;
     const int kB = Engine::kGrooveBins;
     auto sign = [] (double v) { return v < -0.05 ? String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) : String ("+"); };
-    float x = r.getX() + plate (g, r.getX(), r.getY(), "GROOVE", fLegend, 8, col::white, col::black) + 4;
+    float x = r.getX() + plate (g, r.getX(), r.getY(), studioOn()?"GRV":"GROOVE", fLegend, 8, col::white, col::black) + 4;
     {
         const auto& st = grStat[(size_t) l];
         String says = grLowOnly ? "UNDER 200 HZ" : "ALL OF IT";
@@ -4237,7 +4370,7 @@ void Screen::drawInsert (G& g, int slot, R r)
 // one's face is its own CONFIG; INSERTS there comes back here.
 void Screen::drawInsertsPage (G& g, R r, int lane)
 {
-    cfgDisplay = {}; loudRect = {}; eqRect = {}; eqGraph = {}; cfgGraphRects.clear(); dispHandles.clear();
+    cfgDisplay = {}; loudRect = {}; if (collect) { eqRect = {}; eqGraph = {}; } cfgGraphRects.clear(); dispHandles.clear();      // (R7: as drawConfig, the graph's place outlives a part-paint)
     const float h = std::floor ((r.getHeight() - 5.0f) / (float) kSlots);
     insLane = lane; insWide = true;
     for (int sl = 0; sl < kSlots; ++sl) drawInsert (g, sl, R (r.getX() + 5.0f, r.getY() + (float) sl * h, r.getWidth() - 10.0f, h - 5.0f));
@@ -7571,7 +7704,7 @@ void Screen::act (int a)
             break;
         case aLoadUp:   if (loadDir.getParentDirectory() != loadDir) { loadDir = loadDir.getParentDirectory(); loadScroll = 0; readLoad(); } repaint(); break;
         case aCfgClose: cfgOpen = false; break;
-        case aCfgView1: case aCfgView2: case aCfgView3: case aCfgView4: case aCfgView5: case aCfgView6: cfgView = a - aCfgView1; repaint(); break;
+        case aCfgView1: case aCfgView2: case aCfgView3: case aCfgView4: case aCfgView5: case aCfgView6: cfgView = a - aCfgView1; insPage[juce::jlimit (0, 1, cfgSide)] = -1; repaint(); break;
         case aLufsReset: eng.lufsReset(); dirty (cfgRect); break;
         case aClipReset: eng.clipL = false; eng.clipR = false; break;
         case aSnapshot: selSnap = ses.take(); break;
@@ -7963,10 +8096,11 @@ void Screen::mouseDown (const juce::MouseEvent& e)
         for (int sd = 0; sd < 2; ++sd) if (seqRects[(size_t) sd].contains (p)) seqSideTo (sd);      // (and on that bank's steps: its lane is the active one)
         // (THE RIG: a side's CONFIG or bank worked on by hand: the centre's EQ is its; a bank in SEQ: its lane is the active one)
         for (int sd = 0; sd < 2; ++sd)
-            if (rig() && (rigCfg (sd).contains (p) || rigBank (sd).contains (p) || rigIns (sd, 0).getUnion (rigIns (sd, 2)).contains (p)))
+            if (studioOn() ? (colRect[(size_t)sd].contains (p) || ((studioMode == sDesign || studioMode == sPerform) && studioSidebar[sd].contains (p))) :
+                  (rig() && (rigCfg (sd).contains (p) || rigBank (sd).contains (p) || rigIns (sd, 0).getUnion (rigIns (sd, 2)).contains (p))))
             {
-                if (eqSide != sd) { eqSide = sd; repaint(); }
-                if (ses.banks[(size_t) sd].seq && rigBank (sd).contains (p)) rigSeqTo (sd);
+                if (eqSide != sd) { eqSide = sd; if(!studioOn()||studioMode==sDesign)repaint(); }
+                if (ses.banks[(size_t) sd].seq && colRect[(size_t) sd].contains (p)) rigSeqTo (sd);
             }
     }
     const auto* h = hitAt (p);
@@ -7979,6 +8113,39 @@ void Screen::mouseDown (const juce::MouseEvent& e)
         if (h != nullptr && h->kind == hAct && h->a == aArrPrint) { ses.printCancel(); repaint(); }
         return;
     }
+    if (h && h->kind == hStudio && (studioOn() || h->a==sBackGrid) && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown())
+    {
+        const auto cmd = *h;
+        if(cmd.a==sKill){
+            eng.clearTails=true;eng.holdTails=true;killPressed=true;dirty(cmd.r);return;
+        }
+        if(cmd.a==sLamp){
+            const int sd=cmd.b/256,l=ses.banks[sd].target;
+            if(l<0||l>=kLanes)return;
+            const int n=cmd.b%256%std::max(1,ses.pattern(l).length);
+            auto& bank=ses.banks[sd];
+            rigCellTap=-1;
+            // LED taps edit the absolute step without replacing the performance bank.
+            if(bank.seq)bank.seqPage=n/16;
+            if(downShift && bank.seq && bank.seqChosen>=0){
+                if(!ses.seqTie(sd,bank.seqChosen,n%16))say("TIE TO A LATER STEP");
+            }else if(!ses.seqTapAt(sd,n,true))say("STEP EDIT REFUSED");
+            if(bank.seq)rigSeqTo(sd);
+            repaint();return;
+        }
+        if(cmd.a==sPin){
+            int l=cmd.b/4;
+            auto id=gs::pinParam(ses.jumboPins,pinKey(l),cmd.b%4);
+            Engine::SetupParam sp;
+            if(!eng.setupParamOf({0,l,0},id,sp))return;
+            if(sp.kind==Kind::Toggle){ses.setupByHand({0,l,0},id,sp.value>.5f?0.f:1.f);repaint();return;}
+            pinDrag=cmd.b;pinY=p.y;pinStart=sp.value;pinId=id;pinLane=l;return;
+        }
+        if(cmd.a==sRhPad){rhDrag=cmd.b;rhArea=cmd.r;rabbitMove(p);return;}
+        if(cmd.a!=sSearch)searchFocus=false;
+        gridAction (cmd.a, cmd.b);
+        return;
+    }
     if (three && ! eyeLocked && (h == nullptr || e.mods.isRightButtonDown() || e.mods.isAltDown()))
     {
         // the view is unlocked and the hand is off the controls (or the right button is down): it moves the eye
@@ -7987,6 +8154,7 @@ void Screen::mouseDown (const juce::MouseEvent& e)
         if (stage != nullptr) stage->lookAt (nullptr);
         return;
     }
+    if(searchFocus){searchFocus=false;repaint();}
     mouseIsDown = true;
     if (hovering) { hovering = false; dirty (tipRect); tipRect = {}; }      // (the box is out of the hand's way)
     if (kbOn) { kbOn = false; repaint(); }                                  // (the mouse has it: the keyboard's mark is put away)
@@ -8039,10 +8207,14 @@ void Screen::downOn (Hit on, juce::Point<float> p)
             break;
         case hEqLane:
             // GROOVE: the EQ's graph gives its place to every lane across the bar, or takes it back
-            if (h->a == -2) { lowView = ! lowView; dirty (eqRect); break; }
+            if (h->a == -2) {
+                if(studioOn() && dualMeter){dualMeter=false;lowView=p.x<studioEq.getCentreX();}
+                else lowView=!lowView;
+                dirty(eqRect);break;
+            }
             // AFTER FX: this lane's pocket made after its effects and EQ, or in the instrument as it was
             if (h->a == -3) { if (cfgOpen && cfg.kind == 0) { ses.setupByHand ({ 0, cfg.lane, 0 }, "pocket_post", eng.pocketNow (cfg.lane, 2) > 0.5f ? 0.0f : 1.0f); cfgStale = true; ses.touch(); } dirty (eqRect); break; }
-            if (lowView) { if (h->a >= 0 && h->a < Engine::kGrooveRows) lowShown ^= 1u << h->a; dirty (eqRect); break; }      // (GROOVE: DUB and SPACE too)
+            if (lowView || (studioOn() && dualMeter && cfg.kind==0 && p.x>=studioEq.getCentreX())) { if (h->a >= 0 && h->a < Engine::kGrooveRows) lowShown ^= 1u << h->a; dirty (eqRect); break; }      // (GROOVE: DUB and SPACE too)
             // (the hundred and sixty-seventh build) THE RIG: a lane's number chooses the lane, for its bank, and the curve is its
             // (Wiley, Dec 14: "the curve needs to be for the selected lane. and each lane needs its own curve"). With SHIFT, as it
             // was: that lane's shape shown or hidden behind the curve.
@@ -8067,7 +8239,9 @@ void Screen::downOn (Hit on, juce::Point<float> p)
                 cfgStale = true; ses.touch(); dirty (eqRect);
             }
             break;
-        case hSnapKnob: drag.v0 = ses.value (cx::kSnap + h->a); if (page == pMacros) { selKnob = h->a; nameIs (2, 0, h->a); } break;
+        case hSnapKnob: drag.v0 = ses.value (cx::kSnap + h->a); if (page == pMacros) { selKnob = h->a; nameIs (2, 0, h->a); }
+                        if (studioOn() && desk == dRack && selKnob != h->a) { selKnob = h->a; rackTab = 0; deskPage = 0; pageStale = true; repaint(); }      // (R8: on MODULES a knob or fader taken is the one chosen)
+                        break;
         case hDepth:    drag.v0 = ses.knobs[(size_t) h->a].depth; selKnob = h->a; break;
         case hLen:      drag.v0 = (float) ses.pattern (drag.lane).length; break;
         case hToggle:   ses.userSet (h->a, ses.value (h->a) > 0.5f ? 0.0f : 1.0f); break;
@@ -8419,11 +8593,23 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         }
         default: break;
     }
+    if(studioOn() && desk==dClosed && (h->kind==hKnob || h->kind==hSnapKnob)){
+        if(three)showTags();else dirty(h->r);
+        return;
+    }
     repaint();
 }
 
 void Screen::mouseDrag (const juce::MouseEvent& e)
 {
+    if(killPressed)return;
+    if(pinDrag>=0){
+        float next=juce::jlimit(0.f,1.f,pinStart+(pinY-where(e).y)/(downShift?950.f:190.f));
+        ses.setupByHand({0,pinLane,0},pinId,next);
+        for(const auto& h:hits)if(h.kind==hStudio&&h.a==sPin&&h.b==pinDrag)dirty(h.r);
+        return;
+    }
+    if(rhDrag>=0){rabbitMove(where(e));return;}
     if (eyeDrag != 0)
     {
         if (stage != nullptr)
@@ -8459,9 +8645,15 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
                 v = drag.v0 + dy / (e.mods.isShiftDown() ? 160.0f : 800.0f);
                 v = std::round (juce::jlimit (0.0f, 1.0f, v) * 127.0f) / 127.0f;
             }
+            else if(studioOn() && desk==dClosed && drag.kind==hSnapKnob && Session::isMacro(drag.a))
+                v=drag.v0+dy/(std::max(1.f,gridMacros[(size_t)drag.a].getHeight()-28.f)*(e.mods.isShiftDown()?5.f:1.f));
             else v = drag.v0 + dy / (e.mods.isShiftDown() ? 800.0f : 160.0f);
             ses.userSet (ctl, v);
-            if (drag.kind == hSnapKnob || ctl >= cx::kTempo) repaint();
+            if(studioOn() && desk==dClosed && drag.kind==hSnapKnob && Session::isMacro(drag.a)){gridWatchFaders();break;}
+            if(studioOn()&&desk==dClosed&&drag.kind==hKnob){
+                if(three&&stage!=nullptr)stage->kick();
+                else for(const auto& h:hits)if(h.kind==hKnob&&h.a==ctl)dirty(h.r);
+            }else if (drag.kind == hSnapKnob || ctl >= cx::kTempo) repaint();
             break;
         }
         case hEq:
@@ -8526,6 +8718,8 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
                 const int nc = sp.choices.size();
                 const float v = sp.kind == Kind::List && nc > 1 ? drag.v0 + std::round (dy / (nc > 24 ? 4.0f : 14.0f)) / (float) (nc - 1)
                                                                : drag.v0 + dy / (e.mods.isShiftDown() ? 800.0f : 160.0f);
+                if(studioOn() && cfg.kind==0 && sp.id=="model" && juce::isPositiveAndBelow(cfg.lane,kLanes)
+                   && eng.rh[cfg.lane].source.load()>=0) break;
                 ses.setupByHand (cfg, sp.id, v);
                 cfgStale = true;
                 ses.touch();
@@ -8695,6 +8889,9 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
 
 void Screen::mouseUp (const juce::MouseEvent& e)
 {
+    if(killPressed){eng.holdTails=false;killPressed=false;repaint();return;}
+    if(pinDrag>=0){pinDrag=-1;return;}
+    if(rhDrag>=0){rhDrag=-1;return;}
     if (eyeDrag != 0)
     {
         eyeDrag = 0;
@@ -8785,6 +8982,12 @@ void Screen::release (const juce::MouseEvent* e)
                 else { ses.cueWith (id, Session::scopeOf (lanes)); heardSays (id, ses.cue (id)); }
             }
         }
+    }
+    if(studioOn() && desk==dClosed && (drag.kind==hKnob||drag.kind==hSnapKnob)){
+        for(const auto& h:hits)if(h.kind==drag.kind&&h.a==drag.a)dirty(h.r);
+        drag.kind=0;
+        if(three)showTags();
+        return;
     }
     drag.kind = 0;
     repaint();
@@ -8881,6 +9084,36 @@ bool Screen::recallHit (const Hit& h)
 
 void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
+    if(studioOn() && !mouseIsDown && !ses.printing() && w.deltaY!=0){
+        auto at=where(e);
+        if(desk==dClosed&&studioMode==sPerform){
+            for(int sd=0;sd<2;++sd)if(ledArea[sd].contains(at)){
+                int lane=ses.seqLane(sd);
+                if(lane<0)return;
+                int last=std::max(0,(ses.pattern(lane).length+15)/16-4);
+                auto& delta=wheelRows[sd];
+                if(delta*w.deltaY>0)delta=0;
+                delta-=w.deltaY;
+                if(!w.isSmooth||std::abs(delta)>=.12f){
+                    ledFirst[sd]=std::clamp(ledFirst[sd]+(delta>0?1:-1),0,last);
+                    delta=0;repaint();
+                }
+                return;
+            }
+        }
+        if(desk==dBrowser||desk==dRack||desk==dSong){
+            // (R8) over the organizer, its snapshots; over the rest of a page, what that page lists
+            const bool overOrg=desk==dBrowser?(at.x>458&&at.x<1548):at.x>2200-kOrgW;
+            int which=overOrg?3:desk==dRack&&rackTab?2:0;
+            gridAction(sDrawerPage,which*2+(w.deltaY<0?1:0));return;
+        }
+        int list=-1;
+        if(studioSidebar[0].contains(at))
+            list=studioMode==sArrange?0:studioMode==sLibrary?1:-1;
+        if(studioSidebar[1].contains(at) && studioMode==sModules && !masterVisible())
+            list=Session::isStack(selKnob)?3:2;
+        if(list>=0){gridAction(sScroll,list*2+(w.deltaY<0?1:0));return;}
+    }
     if (page == pArrange && where (e).x < 1146.0f) { arrScroll = std::max (0, arrScroll - (w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0)); repaint(); return; }      // (its parts; the library beside them, below)
     if (page == pLibrary || page == pMacros || page == pArrange)
     {
@@ -8956,6 +9189,27 @@ void Screen::mouseMagnify (const juce::MouseEvent&, float by)
 bool Screen::keyPressed (const juce::KeyPress& k)
 {
     if (ses.printing()) { if (k == juce::KeyPress::escapeKey) { ses.printCancel(); repaint(); } return true; }      // (a print is being made: nothing else is taken)
+    if (editor == nullptr && k.getKeyCode()==juce::KeyPress::F6Key) {
+        if(studioOn()) gridAction(sTools); else setStudio(true);
+        return true;
+    }
+    if (editor==nullptr && gridVisited && !studioOn() && k==juce::KeyPress::escapeKey && !loadOpen && cfgMenuOf<0 && ses.learning<0 && ses.arrEdit<0) { setStudio(true); return true; }
+    if (editor==nullptr && studioOn() && searchFocus && gridQueryKey(k))return true;
+    if (studioOn() && editor == nullptr && ! k.getModifiers().isCommandDown() && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isAltDown())
+    {
+        const int c = k.getKeyCode();
+        if(c=='B'){gridAction(sTools);return true;}
+        if(c==juce::KeyPress::escapeKey && desk!=dClosed){gridAction(sDone);return true;}
+        if (c == juce::KeyPress::F1Key || c == juce::KeyPress::F2Key || c == juce::KeyPress::F3Key || c == juce::KeyPress::F4Key)
+        { gridAction (c == juce::KeyPress::F1Key ? sPerform : c == juce::KeyPress::F2Key ? sDesign : c == juce::KeyPress::F3Key ? sModules : sArrange); return true; }
+        if (c == 'O' && ! k.getModifiers().isShiftDown()) { gridAction (sOutput); return true; }
+        if (k == juce::KeyPress::escapeKey && cfgMenuOf < 0 && !loadOpen)
+        {
+            if (studioMode==sDesign) { gridAction (sHome); return true; }
+
+            if (ses.banks[1].target==kLanes) { gridAction(sOutput); return true; }
+        }
+    }
     if (k == juce::KeyPress::spaceKey) { act (aRun); return true; }
     // The 3D stage. 3: on and off. V: the next view (from above, the player's, from the corner).
     // K: unlock the view, so that a drag off the controls turns it, and lock it where it is put.
@@ -9604,7 +9858,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     if (! three || stage == nullptr) return logical (e.position);
     // A knob in the hand turns by how far the hand has moved, as on the flat screen, however near
     // the eye is. Anything else is wherever the pointer is on the instrument.
-    if (mouseIsDown && (drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie || drag.kind == hTieEd))
+    if (mouseIsDown && (drag.kind == hBankCell || drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie || drag.kind == hTieEd))
         return drag.start + (e.position - pressAt) / std::max (0.05f, pointsPerUnit());
     return (stage->unitsAt (e.position) - pageAt()) / zoom();
 }
@@ -9641,8 +9895,8 @@ void Screen::followMoves()
         if (by == 2 && recent) bySequencer[i] = true; else if (! travelling) bySequencer[i] = false;
         if (bySequencer[i] || ctl >= cx::kSnap) continue;       // (a snapshot knob itself: what it moves is what is shown)
         if (mouseIsDown && drag.kind == hKnob && drag.a == ctl) continue;       // (in the hand on the screen: the hand is already there)
-        if (by == 1 && recent) direct.push_back (h.r);
-        else if (travelling) swept.push_back (h.r);
+        if (by == 1 && recent) direct.push_back (toCase(h.r));
+        else if (travelling) swept.push_back (toCase(h.r));
     }
     // Something chosen from a controller or the keyboard (a page turned to, the wheel's second
     // press, TAB, CONFIG opened or shut): the eye goes to it and stays. (Not for the mouse: the
@@ -9768,6 +10022,19 @@ juce::Image Screen::tagPicture (int ctl)
     return img;
 }
 
+const Parts::Knob* Screen::gridAnchor(int ctl,R area) const
+{
+    const auto box=toCase(area);
+    const Parts::Knob* best=nullptr;
+    float distance=1.e9f;
+    for(const auto& k:recorded.knobs){
+        if(k.ctl!=ctl||!box.contains(k.cx,k.cy)||!k.clip.has(k.cx,k.cy))continue;
+        float d=box.getCentre().getDistanceFrom({k.cx,k.cy});
+        if(d<distance){best=&k;distance=d;}
+    }
+    return best;
+}
+
 void Screen::showTags()
 {
     const watch::Doing doing ("the 3D stage's tags");
@@ -9786,7 +10053,15 @@ void Screen::showTags()
         if (ctl < 0 || ctl >= cx::kCount) continue;
         const bool inHand = mouseIsDown && ((drag.kind == hKnob && drag.a == ctl) || (drag.kind == hSnapKnob && cx::kSnap + drag.a == ctl));
         const bool onController = ses.movedBy[(size_t) ctl].load() == 1 && now - ses.movedAt[(size_t) ctl].load() < 1300u;
-        if (inHand || onController) moved.push_back ({ ctl, h.r, inHand ? now : ses.movedAt[(size_t) ctl].load() });
+        if(!inHand&&!onController)continue;
+        if(inHand&&!h.r.contains(drag.start))continue;
+        auto existing=std::find_if(moved.begin(),moved.end(),[&](auto& m){return m.ctl==ctl;});
+        if(existing!=moved.end()){
+            // A controller turn belongs to the physical module, even if also pinned.
+            if(studioOn()&&!inHand&&(colRect[0].contains(h.r.getCentre())||colRect[1].contains(h.r.getCentre())))existing->r=h.r;
+            continue;
+        }
+        moved.push_back ({ctl,h.r,inHand?now:ses.movedAt[(size_t)ctl].load()});
     }
     std::sort (moved.begin(), moved.end(), [] (const Moved& a, const Moved& b) { return a.at > b.at; });
     if (moved.size() > 3) moved.resize (3);
@@ -9797,7 +10072,7 @@ void Screen::showTags()
         t.id = 90;
         t.image = setupTagPicture (tagParam);
         t.stamp = tagPics[-10].stamp;
-        t.x = tagAt.getCentreX(); t.y = tagAt.getCentreY();
+        t.x = toCase(tagAt).getCentreX(); t.y = toCase(tagAt).getCentreY();
         t.height = stage->heightAt (t.x, t.y);
         t.reach = 13.65f;
         sig << "cfg:" << (int) t.stamp << ":" << juce::roundToInt (t.x) << "," << juce::roundToInt (t.y) << " ";
@@ -9819,7 +10094,7 @@ void Screen::showTags()
             for (const auto& h : hits) if (h.kind == hLen && h.a == lane) at = &h;
             if (at != nullptr)
             {
-                t.x = at->r.getCentreX(); t.y = at->r.getCentreY();
+                t.x = toCase(at->r).getCentreX(); t.y = toCase(at->r).getCentreY();
                 t.height = stage->heightAt (t.x, t.y);
                 t.reach = 13.65f;
             }
@@ -9836,11 +10111,13 @@ void Screen::showTags()
         t.id = 100 + m.ctl;
         t.image = tagPicture (m.ctl);
         t.stamp = tagPics[m.ctl].stamp;
-        t.x = m.r.getCentreX(); t.y = m.r.getCentreY();
-        t.height = stage->heightAt (t.x, t.y);
-        t.reach = 19.5f;
-        for (const auto& k : recorded.knobs) if (std::abs (k.cx - t.x) < 3.0f && std::abs (k.cy - t.y) < 3.0f) t.reach = k.big ? 19.5f : 13.65f;
-        sig << t.id << ":" << (int) t.stamp << " ";
+        const auto anchor=toCase(m.r).getCentre();
+        t.x=anchor.x;t.y=anchor.y;t.height=stage->heightAt(t.x,t.y);t.reach=19.5f;
+        if(auto* k=gridAnchor(m.ctl,m.r)){
+            t.x=k->cx;t.y=k->cy;t.height=k->base+k->height();
+            t.reach=k->pointer()?k->radius():(k->big?19.5f:13.65f);
+        }
+        sig << t.id << ":" << (int)t.stamp << "@" << t.x << "," << t.y << "," << t.height << " ";
         tagsUp.push_back (m.ctl);
         out.push_back (std::move (t));
     }
@@ -9924,11 +10201,25 @@ void Screen::showTags()
 // touch), then the print (drawn for real, onto the sheet, where it has changed).
 void Screen::refreshStage()
 {
+    // Capture bank changes before recording the frame consumes their revisions.
+    if (studioOn() && desk==dClosed)
+        for(int sd=0;sd<2;++sd)
+            if(bankRevSeen[sd]!=ses.banks[sd].revision)sheetAll=true;
     if (! three || stage == nullptr) return;
     // (the outline look is drawn from the dark instrument: its parts are recorded and its sheet printed as the dark
     // one's, here and only here, whichever the lit skin is showing)
     struct AsDark { Screen& s; bool was; ~AsDark() { if (s.dark != was) { s.dark = was; s.skin.setDark (was); } } } asDark { *this, dark };
     if (ink != 0 && ! dark) { dark = true; skin.setDark (true); }
+    // (Grid R9) The deck laid out anew (a lane's panel opened or shut, a page, a mode): the stage is given the new layout
+    // once, whole (its shapes and their print together), and draws the way there itself: the controller block sliding to
+    // its new place over the old picture, the rest going from the old picture to the new. Wiley, Dec 21: "The expand and
+    // slide should be nice and smooth. As it stands now on the 3d, it seems to appear above the chassis ans the slides are
+    // jerky", and Dec 22: "stuttery and the overlay flys in from off screen". Before, every frame of the way was the whole
+    // screen written down, built and printed again, and the panel began outside the case.
+    const bool moveNow = studioOn() && moveAsk;
+    const auto blockWas = blockShown;
+    struct Held { Stage* s; ~Held() { if (s != nullptr) s->hold (false); } } held { moveNow ? stage.get() : nullptr };
+    if (moveNow) { moveAsk = false; stage->hold (true); sheetAll = true; }
     {
         juce::Image none (juce::Image::ARGB, 1, 1, true, juce::SoftwareImageType());
         G g (none);
@@ -9949,6 +10240,13 @@ void Screen::refreshStage()
             for (auto& r : keepBoxes) r = toCase (r);
         }
         recorded.settle();
+        blockShown = studioOn() ? deckBlock : juce::Rectangle<float>();
+        if (moveNow)
+        {
+            const bool slides = ! blockWas.isEmpty() && ! deckBlock.isEmpty() && blockWas.getPosition().getDistanceFrom (deckBlock.getPosition()) > 1.0f && moveSlides;
+            if (slides) stage->moveBlock (toCase (deckBlock.expanded (7.0f, 6.0f)), (blockWas.getPosition() - deckBlock.getPosition()) * zoom(), kMoveMs);
+            else stage->moveBlock ({}, {}, kFadeMs);
+        }
         stage->setParts (recorded);
         // (the outline look keeps the colours of every display that shows colour, as the record pass drew them: the hundred and
         // fifty-eighth build. Before, two places at most, the side shown first's EQ and display filling both, so the other side's
@@ -9967,12 +10265,19 @@ void Screen::refreshStage()
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     for (const auto& r : px) img.clear (r, juce::Colours::transparentBlack);
     {
-        G g (img);
-        g.reduceClipRegion (px);
-        g.addTransform (juce::AffineTransform::scale (stage->sheetScale()));
         printing = true; collect = false;
         skin.setMode (Skin::Mode::print);
-        drawAll (g);
+        // A fragmented software clip can rasterise paths over the entire
+        // bounding box between distant meters. Keep small updates local.
+        auto printRegion = [&](const auto& region){
+            G g(img);
+            g.reduceClipRegion(region);
+            g.addTransform(juce::AffineTransform::scale(stage->sheetScale()));
+            drawAll(g);
+        };
+        if(studioOn() && px.getNumRectangles()>1 && (desk==dClosed||desk==dSong)){
+            for(auto box:px)printRegion(box);
+        }else printRegion(px);
         skin.setMode (Skin::Mode::pictures);
         printing = false;
     }
@@ -10001,6 +10306,11 @@ void Screen::takeFinish()
 
 void Screen::timerCallback()
 {
+    // (R7) KILL is held only while a hand holds it. A let-go the window never heard of (the pointer taken by another
+    // window, a touch that slid off the glass) left every tail effect passing dry until KILL was pressed again.
+    if (killPressed && ! juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown() && ! isMouseButtonDownAnywhere())
+    { eng.holdTails = false; killPressed = false; repaint(); }
+    if (studioOn()) gridTickUI();
     ses.eqBankUp = rig();           // (THE RIG's one EQ is up: an EF44's press on the other bank's lane brings it there)
     const watch::Doing doing ("the screen's timer");
     // (the hundred and fifty-first build) a PBF4 button on the screen held a fifth of a second: its effect
@@ -10086,9 +10396,21 @@ void Screen::timerCallback()
     }
     // repaint what moved on its own: gliding knobs, the meters, the step that is playing
     bool ringsMoved = false;
+    // The stage samples bound pointers directly from the engine. A glide
+    // changes the printed LED colour only at its beginning and end.
+    if(three && studioOn()){
+        auto now=gridGliding;
+        for(const auto& h:hits)if(h.kind==hKnob && juce::isPositiveAndBelow(h.a,cx::kCount)){
+            now[h.a]=eng.isGliding(h.a);
+            if(gridGliding[h.a]!=now[h.a])
+                dirty(h.r.withSizeKeepingCentre(26,26).translated(0,-48));
+        }
+        gridGliding=now;
+    }
     for (auto& h : hits)
         if (h.kind == hKnob || h.kind == hSnapKnob || h.kind == hToggle || h.kind == hHold)
         {
+            if(studioOn() && desk==dClosed && h.kind==hSnapKnob && Session::isMacro(h.a))continue;
             const int ctl = h.kind == hSnapKnob ? cx::kSnap + h.a : h.a;
             if (ctl >= 0 && ctl < cx::kCount && shownOf (ctl) != lastShown[(size_t) ctl])
             {
@@ -10096,9 +10418,14 @@ void Screen::timerCallback()
                 // the engine: nothing of the sheet or the record changes when one travels, so none
                 // of either is made again. A snapshot gliding moves a hundred at once.)
                 // (GLIDE is the one knob whose value is printed beside it, on the sheet: that is printed again, here as on the flat screen)
-                if (three && h.kind == hKnob && ctl != cx::kGlide) { lastShown[(size_t) ctl] = shownOf (ctl); ringsMoved = true; continue; }
+                if (three && h.kind==hKnob && ctl!=cx::kGlide
+                    && (!studioOn() || (ctl!=cx::kTempo && gridAnchor(ctl,h.r)!=nullptr))) {
+                    lastShown[(size_t)ctl]=shownOf(ctl);
+                    ringsMoved=true;
+                    continue;
+                }
                 if (three && h.kind == hKnob) ringsMoved = true;
-                dirty (ctl == cx::lane (ses.activeLane, cx::kSeqMute) ? seqRect : h.r.expanded (14, 6));       // a sequencer's mute greys its steps
+                dirty (!studioOn() && ctl == cx::lane (ses.activeLane, cx::kSeqMute) ? seqRect : h.r.expanded (14, 6));       // a sequencer's mute greys its steps
             }
         }
     if (ringsMoved && stage != nullptr) stage->kick();
@@ -10135,7 +10462,7 @@ void Screen::timerCallback()
         if (const auto* sn = cueLackedWas != 0 ? ses.findSnap (cueLackedWas) : nullptr)
         { recNote = "NO SOUND WAS KEPT WITH " + sn->name + " (TAKEN WITH THE CLOCK STOPPED): NOTHING TO HEAR"; recNoteAt = juce::Time::getMillisecondCounter(); dirty (R (8, 12, 1712, 52)); }
     }
-    if (barNow() != barSig) dirty (R (8, 12, 1712, 52));          // RUN and TEMPO, when an outside clock moves them; KEY; REC's time
+    if (!studioOn() && barNow() != barSig) dirty (R (8, 12, 1712, 52));          // RUN and TEMPO, when an outside clock moves them; KEY; REC's time
     if (online != nullptr && page == pLibrary && online->stamp() != onlineStamp) dirty (R (23, 980, 1682, 110));    // what ONLINE has to say
     if (online != nullptr && loadAsked)
     {
@@ -10152,6 +10479,7 @@ void Screen::timerCallback()
         loadSeen = loadSeen || busy;
     }
     const float want = cfgOpen && page == pMain ? 1.0f : 0.0f;
+    if(studioOn())cfgT=want; // Grid uses its own lane transition.
     if (cfgT != want)
     {
         cfgT = want > cfgT ? std::min (want, cfgT + 0.2f) : std::max (want, cfgT - 0.2f);
@@ -10159,6 +10487,7 @@ void Screen::timerCallback()
     }
     // the rows travel to wherever CONFIG wants them, in step with its panel
     if (const float goal = slideGoal(); goal != slideTo) { slideFrom = slideX; slideTo = goal; slideT = 0.0f; }
+    if(studioOn()){slideT=1.f;slideX=slideTo;}
     if (slideT < 1.0f)
     {
         slideT = std::min (1.0f, slideT + 0.2f);
@@ -10175,7 +10504,7 @@ void Screen::timerCallback()
     // stopped the lanes being listened to (Wiley, Dec 14: "the eq displays nothing when left lanes are selected"). So here the
     // owner is "the side in hand" until this is done, and the other side has no EQ.
     const int sideInHand = cfgSide;
-    const bool rigEqNow = rig() && page == pMain;
+    const bool rigEqNow = rig() && page == pMain && (!studioOn() || (desk==dClosed && studioMode==sDesign));
     if (rigEqNow) sideTo (juce::jlimit (0, 1, eqSide));
     if (banksOn && page == pMain)
     {
@@ -10197,15 +10526,15 @@ void Screen::timerCallback()
     }
     // (the lane EQ's graph: POCKETS looks at the lanes while it is up, and it is drawn again as they play)
     {
-        if (rigEqNow && eqRect.isEmpty()) eqRect = rigEq().reduced (5.0f);       // (not drawn yet: where it will be)
+        if (rigEqNow && eqRect.isEmpty()) eqRect = studioOn() ? studioEq : rigEq().reduced (5.0f);       // (not drawn yet: where it will be)
         const bool eqShown = rigEqNow || (page == pMain && cfgOpen && eqPage() && ! eqRect.isEmpty());       // (a lane's, or the master's on the mix page)
         const bool eqUp = eqShown && cfg.kind == 0;
-        if (eng.pocketsWatched() != (page == pPockets || eqShown)) eng.watchPockets (page == pPockets || eqShown);
+        if (eng.pocketsWatched() != (page == pPockets || desk==dSpace || eqShown)) eng.watchPockets (page == pPockets || desk==dSpace || eqShown);
         if (eqShown) { eng.pocketsSeen (pkSeen); dirty (eqRect); }
         // (the mix page: its meters and its loudness move by themselves)
         if (page == pMain && cfgOpen && cfg.kind == Engine::kMixPage) dirty (cfgRect);
         // (and what the EQ costs the lane; or, with GROOVE up, every lane across the bar and the lane's pocket over it)
-        const bool lowUp = eqUp && lowView;
+        const bool lowUp = eqUp && (lowView || (studioOn() && dualMeter));
         if (eng.eqWatched (banksOn ? cfgSide : 0) != (eqUp && ! lowView ? cfg.lane : -1)) eng.watchEq (eqUp && ! lowView ? cfg.lane : -1, banksOn ? cfgSide : 0);
         if (! banksOn && eng.eqWatched (1) >= 0) eng.watchEq (-1, 1);
         if (eng.lowWatched() != (lowUp ? cfg.lane : -1)) eng.watchLow (lowUp ? cfg.lane : -1);
@@ -10247,14 +10576,14 @@ void Screen::timerCallback()
         }
     }
     if (rigEqNow) sideTo (sideInHand);
-    if (page == pPockets)
+    if (page == pPockets || desk==dSpace)
     {
         // each row's map is drawn again when a bar of it has moved by a pixel, or its pocket has
         eng.pocketsSeen (pkSeen);
         for (int q = 0; q < Pockets::kParts; ++q)
         {
             if (const auto sig = pocketSig (q); sig != pkSig[(size_t) q] && ! pkMaps[(size_t) q].isEmpty()) dirty (pkMaps[(size_t) q]);
-            if (q < kLanes && pkSaid[(size_t) q] != eng.target (cx::pk (q, 0)) + 2.0f * eng.target (cx::pk (q, 1))) dirty (R (82.0f, 217.0f + (float) q * 70.0f, 104.0f, 22.0f));
+            if (desk!=dSpace && q < kLanes && pkSaid[(size_t) q] != eng.target (cx::pk (q, 0)) + 2.0f * eng.target (cx::pk (q, 1))) dirty (R (82.0f, 217.0f + (float) q * 70.0f, 104.0f, 22.0f));
         }
         if (pkNote.isNotEmpty() && juce::Time::getMillisecondCounter() - pkNoteAt > 6000) { pkNote = {}; dirty (R (23, 78, 1682, 96)); }
     }
@@ -10264,7 +10593,7 @@ void Screen::timerCallback()
         if (cfgOpen)
             if (auto* pr = eng.processorFor (cfg))
                 if (const String st = pr->mod().statusLine(); st != cfgStatus) { cfgStatus = st; cfgStale = true; dirty (cfgRect); }     // an import finishing says so
-        if (metersNow() != meterSig) { dirty (masterRect); if (rig() && ! loudBarRect.isEmpty()) dirty (loudBarRect); }       // the meters, when a bar has moved by a pixel or a number has changed
+        if (!studioOn() && metersNow() != meterSig) { dirty (masterRect); if (rig() && ! loudBarRect.isEmpty()) dirty (loudBarRect); }       // the meters, when a bar has moved by a pixel or a number has changed
         if (rig())
         {
             // (THE RIG: each strip's meter, when it has moved by a unit)
@@ -10314,7 +10643,7 @@ void Screen::timerCallback()
                 if (lane < 0 || lane >= kLanes || seqRects[(size_t) sd].isEmpty()) continue;
                 const int len = std::max (1, ses.pattern (lane).length);
                 const int now = run ? (int) (((juce::int64) std::floor (eng.songPos() / kStepBeats)) % len) : -1;
-                if (now != seqLast[(size_t) sd] || run != wasRunning) dirty (seqRects[(size_t) sd]);
+                if (!studioOn() && (now != seqLast[(size_t) sd] || run != wasRunning)) dirty (seqRects[(size_t) sd]);
             }
         }
         else if (run || wasRunning)
@@ -10351,8 +10680,13 @@ void Screen::timerCallback()
                 for (int sd = 0; sd < 2; ++sd)
                 {
                     const int lane = ses.banks[(size_t) sd].target;
-                    if (lane < 0 || lane >= kLanes || seqRects[(size_t) sd].isEmpty()) continue;
-                    if (const auto h = sigOf (lane); h != patSig[(size_t) sd]) { patSig[(size_t) sd] = h; dirty (seqRects[(size_t) sd]); }
+                    const bool board = studioOn() && desk==dClosed && studioMode==sPerform && !ledArea[sd].isEmpty();
+                    if (lane < 0 || lane >= kLanes || (!board && seqRects[sd].isEmpty())) continue;
+                    if (const auto h = sigOf (lane); h != patSig[sd]) {
+                        patSig[sd] = h;
+                        if(!seqRects[sd].isEmpty())dirty(seqRects[sd]);
+                        if(board)dirty(ledArea[sd]);
+                    }
                 }
             }
             else if (! seqRect.isEmpty())
@@ -11018,6 +11352,7 @@ void Screen::drawRigInsert (G& g, int side, int slot, R r)
     const int l = bk.target, t = eng.insertType (l, slot);
     hit (r, hDropFx, 1, slot + 8 * (l + 1));
     panel (g, r, col::putty);
+    if(studioOn())gridPad(g,r,Colour(0xff1c2025));
     const float x0 = r.getX() + 8, y0 = r.getY() + 6, w = r.getWidth() - 16;
     // its name
     const String name = String (slot + 1) + "  " + (t >= 0 ? String (effects()[(size_t) t].name) : String ("EMPTY"));
@@ -11194,7 +11529,7 @@ void Screen::drawRigEq (G& g, R r)
     const auto& b = ses.banks[(size_t) cfgSide];
     const String owner = String (cfgSide == 0 ? "LEFT" : "RIGHT") + " · " + (b.target == Session::kMasterTarget ? String ("MASTER") : String (lanes()[(size_t) b.target].name));
     const R lab (r.getRight() - 200, r.getY() - 12, 200, 12);
-    if (vis (g, lab)) { g.setColour (cfgSide == 0 ? kLeftHue : kRightHue); g.fillRect (lab); textRaw (g, "EQ / GROOVE: " + owner, lab, fNote, col::black); }
+    if (! studioOn() && vis (g, lab)) { g.setColour (cfgSide == 0 ? kLeftHue : kRightHue); g.fillRect (lab); textRaw (g, "EQ / GROOVE: " + owner, lab, fNote, col::black); }
     const juce::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion (r.getSmallestIntegerContainer());
     drawEq (g, r.reduced (5.0f));
@@ -11223,6 +11558,8 @@ void Screen::rigDown (const Hit& h, juce::Point<float> p, bool shift)
         {
             // a strip's name: its lane for its bank; pressed again on the lane chosen, SEQ (as the EF44's press is)
             const int b = Session::bankOf (h.a);
+            if (studioOn() && b==1) masterInspector=h.a==kLanes;
+            if (studioOn() && h.a==kLanes && ses.banks[1].target!=kLanes) { formerRight=ses.banks[1].target;prevFocus=eqSide;wideSide=-1; }
             if (b < 0) break;
             // (the hundred and sixty-eighth build) the lane chosen already, and the EQ the other bank's: the EQ comes here, and that
             // is all the press does; again, SEQ
@@ -11280,6 +11617,12 @@ void Screen::rigDown (const Hit& h, juce::Point<float> p, bool shift)
             if (ses.seqLane (side) < 0) break;
             rigSeqTo (side);
             const auto& b = ses.banks[(size_t) side];
+            const int index=ses.seqStepAt(side,h.b);
+            if(index<0){drag.fired=true;break;}
+            drag.lane=b.target;drag.v0=float(index);
+            if (!shift && b.seqChosen!=index) {
+                ses.banks[side].seqChosen=index;ses.bankMoved(side);rigSeqTo(side);
+            }
             if (shift && b.seqChosen >= 0)
             {
                 // SHIFT: a tie from the chosen step to this one (on the EN16: the chosen step held, this one pressed)
@@ -11332,10 +11675,10 @@ void Screen::rigDrag (float dy)
     {
         case hMixFader:
         {
-            const float v = juce::jlimit (0.0f, 1.0f, drag.v0 + dy / (drag.b == 1 ? 160.0f : 80.0f));
+            const float v = juce::jlimit (0.0f, 1.0f, drag.v0 + dy / (drag.b == 1 ? 160.0f : studioOn() ? std::max(1.f,gridTracks[(size_t)drag.a].getHeight()-28.f)*(downShift?5.f:1.f) : 80.0f));
             if (drag.a == Engine::kMixFaders) ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::kOutputMasterId, v);
             else ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::mixId (drag.a), v);
-            repaint();
+            if(studioOn() && drag.b==0)gridWatchFaders();else repaint();
             break;
         }
         case hInsSetup:
@@ -11359,7 +11702,7 @@ void Screen::rigDrag (float dy)
         case hBankCell:
         {
             // dragged up or down: the step's velocity, a twentieth every six points (and it is chosen)
-            if (drag.fired) break;
+            if (drag.fired || ses.seqLane(drag.a)!=drag.lane || ses.seqStepAt(drag.a,drag.b)!=int(drag.v0)) break;
             const float want = std::trunc (dy / 6.0f);
             if (want != rigDragDone)
             {
@@ -11415,12 +11758,15 @@ void Screen::rigUp()
     if (drag.kind != hBankCell || drag.fired || drag.moved) return;
     // a tap: chooses, lights; twice within 350 ms, puts out (a tie's step: unties)
     const auto now = juce::Time::getMillisecondCounter();
-    const bool twice = rigCellSide == drag.a && rigCellTap == drag.b && now - rigCellAt <= 350u;
-    rigCellSide = drag.a; rigCellTap = drag.b; rigCellAt = now;
+    if(ses.seqLane(drag.a)!=drag.lane || ses.seqStepAt(drag.a,drag.b)!=int(drag.v0))return;
+    int tap=drag.lane*kMaxSteps+int(drag.v0);
+    const bool twice = rigCellSide == drag.a && rigCellTap == tap && now - rigCellAt <= 350u;
+    rigCellSide = drag.a; rigCellTap = tap; rigCellAt = now;
     if (! ses.seqTap (drag.a, drag.b, twice)) say (ses.laneRecHeld (ses.seqLane (drag.a)) ? "RECORDING: THE LANE'S STEPS ARE THE TAKE'S" : "PAST LENGTH");
     if (twice) rigCellTap = -1;
     rigSeqTo (drag.a);
     repaint();
 }
 
+#include "GridStudio.inc"
 } // namespace sf0

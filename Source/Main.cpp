@@ -5071,6 +5071,20 @@ static void displayKnobTest (int& bad)
         const float said = q->apvts.getRawParameterValue ("sp_pos")->load();
         check (chosen && grain && posK >= 0 && std::abs (knob - 0.6f) < 0.02f && std::abs (said - 0.6f) < 0.02f,
                "SAMPLE on GRAIN: the wave clicked and dragged places POSITION, and the POSITION knob turns with it (" + juce::String (knob, 3) + ", heard at " + juce::String (said, 3) + ")");
+        // (Grid R9.1) given the expanded panel's width, the wave is across all of it
+        {
+            const juce::Rectangle<float> w (0.0f, 0.0f, 1716.0f, 236.0f);
+            q->mod().displayMouse ({ 8.0f + 1700.0f * 0.75f, 84.0f }, w, true);
+            q->mod().displayMouse ({ 8.0f + 1700.0f * 0.4f, 84.0f }, w, false);
+            q->mod().displayMouseUp();
+            for (int i = 0; i < 4; ++i) e.render (b);
+            const float wideSaid = q->apvts.getRawParameterValue ("sp_pos")->load();
+            juce::Image img (juce::Image::ARGB, 1716, 236, true);
+            { juce::Graphics g (img); q->mod().paint (g, w); }
+            int right = 0; for (int y = 0; y < 236; y += 2) for (int x = 1200; x < 1716; x += 2) if (img.getPixelAt (x, y).getBrightness() > 0.3f) ++right;
+            check (std::abs (wideSaid - 0.4f) < 0.02f && right > 150,
+                   "given 1716 across, the wave is drawn across all of it (" + juce::String (right) + " lit in its right third) and dragged to 40% of it places POSITION there (" + juce::String (wideSaid, 3) + ")");
+        }
         dir.deleteRecursively();
     }
 }
@@ -5376,6 +5390,120 @@ static void transLevelTest (int& bad)
 // it) to create movment and rythmic evolution in the synth parts, similar or in addition to what one does with a filter."
 // SPAN keeps SCAN's movement in a section of the table; SCAN SYNC moves through it once a note value, on the song's beat,
 // wherever the note began; CHOP cuts the recording into Live's slices; the display's table and strip set SHAPE and SPAN
+// (R8.1) --synthprobe: SYNTH played in hits with a note still sounding when the next comes, MONO on and off, and how
+// hard the sound steps at each hit; and UNISON turned up a step under a held note.
+static void synthProbe (int* bad = nullptr)
+{
+    using namespace synthcheck;
+    if (bad != nullptr) std::printf ("SYNTH: a note begun on a sounding voice (MONO) does not step, and UNISON turns smoothly (Grid R8.1)\n");
+    float worstMono = 0.0f, worstPoly = 0.0f; double smoothDb = 0.0, wholeDb = 0.0;
+    using namespace sf0;
+    int lane = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") lane = l;
+    using Set = std::vector<std::pair<const char*, float>>;
+    // the step at a hit: the largest second difference in the 3 ms from it, against the largest in the 20 ms before it
+    auto stepAt = [] (const std::vector<float>& x, int at)
+    {
+        auto d2 = [&x] (int i) { return i > 0 && i + 1 < (int) x.size() ? std::abs (x[(size_t) i + 1] - 2.0f * x[(size_t) i] + x[(size_t) i - 1]) : 0.0f; };
+        // (the largest step from one sample to the next in the millisecond from the hit, and in the 20 ms before it, each
+        // against the sound's own peak about there: a click is a step the sound did not have)
+        juce::ignoreUnused (d2);
+        auto d1 = [&x] (int i) { return i >= 0 && i + 1 < (int) x.size() ? std::abs (x[(size_t) i + 1] - x[(size_t) i]) : 0.0f; };
+        float hit = 0.0f, before = 1.0e-9f, peak = 1.0e-9f;
+        for (int i = at - 2; i < at + 48; ++i) hit = std::max (hit, d1 (i));
+        for (int i = at - 1100; i < at - 40; ++i) before = std::max (before, d1 (i));
+        for (int i = at - 1100; i < at + 1100; ++i) if (i >= 0 && i < (int) x.size()) peak = std::max (peak, std::abs (x[(size_t) i]));
+        return std::pair<float, float> (hit / peak, before / peak);
+    };
+    struct Case { const char* name; Set set; float velA, velB; };
+    const Set base { { "sy_noise", 0.0f }, { "sy_sustain", 1.0f }, { "sy_release", 600.0f }, { "sy_attack", 6.0f }, { "sy_unison", 1.0f }, { "sy_drift", 0.0f }, { "vel_sens", 1.0f }, { "plays", 0.0f },
+                     { "sy_cutoff", 0.3f }, { "sy_envamt", 0.0f }, { "sy_res", 0.0f } };       // (a dull, slow-rising sound: a step in it is a click)
+    auto with = [&] (Set more) { auto v = base; for (auto& kv : more) v.push_back (kv); return v; };
+    const std::vector<Case> cases {
+        { "as it opens, one velocity", with ({}), 0.8f, 0.8f },
+        { "two velocities", with ({}), 0.5f, 1.0f },
+        { "CLEAN LP, one velocity", with ({ { "sy_circuit", 0.0f } }), 0.8f, 0.8f },
+        { "CLEAN LP, two velocities", with ({ { "sy_circuit", 0.0f } }), 0.5f, 1.0f },
+        { "DIODE, one velocity", with ({ { "sy_circuit", 4.0f }, { "sy_accent", 0.0f } }), 0.8f, 0.8f },
+        { "DIODE, ENV AMT, one velocity", with ({ { "sy_circuit", 4.0f }, { "sy_accent", 0.0f }, { "sy_envamt", 0.5f } }), 0.8f, 0.8f },
+        { "DIODE, accent, two velocities", with ({ { "sy_circuit", 4.0f }, { "sy_accent", 0.8f } }), 0.6f, 1.0f },
+        { "ENV AMT, one velocity", with ({ { "sy_envamt", 0.5f } }), 0.8f, 0.8f },
+        { "CLEAN LP, ENV AMT, one velocity", with ({ { "sy_circuit", 0.0f }, { "sy_envamt", 0.5f } }), 0.8f, 0.8f },
+        { "SCAN, one velocity", with ({ { "sy_scan", 0.9f } }), 0.8f, 0.8f },
+        { "W VEL, two velocities", with ({ { "sy_wvel", 1.0f } }), 0.5f, 1.0f },
+        { "PHASE RESET, one velocity", with ({ { "sy_phase", 1.0f } }), 0.8f, 0.8f },
+        { "PITCH ENV 12, one velocity", with ({ { "sy_pitch_env", 12.0f } }), 0.8f, 0.8f },
+        { "SUB, one velocity", with ({ { "sy_sub", 0.6f } }), 0.8f, 0.8f },
+        { "UNISON 3, one velocity", with ({ { "sy_unison", 3.0f } }), 0.8f, 0.8f },
+        { "BODY, one velocity", with ({ { "sy_body", 2.0f } }), 0.8f, 0.8f },
+        { "GLIDE, one velocity", with ({ { "sy_glide", 0.3f } }), 0.8f, 0.8f },
+    };
+    std::printf ("synthprobe: hits every 250 ms on one key and on two, the note before still sounding (the step at a hit against what the sound does anyway)\n");
+    for (auto& c : cases)
+        for (const int twoKeys : { 0, 1 })
+        {
+            std::printf ("  %-34s %s", c.name, twoKeys ? "two keys " : "one key  ");
+            for (const float mono : { 1.0f, 0.0f })
+            {
+                auto set = c.set; set.push_back ({ "mono", mono });
+                std::vector<Note> notes;
+                for (int k = 0; k < 10; ++k)
+                {
+                    const int at = 4800 + k * 12000, key = 36 + (twoKeys && (k & 1) ? 7 : 0);
+                    notes.push_back ({ at, key, (k & 1) ? c.velB : c.velA, true });
+                    notes.push_back ({ at + 6000, key, 0.0f, false });
+                }
+                const auto x = play (lane, "SYNTH", set, notes, 3.0);
+                float worst = 0.0f, worstBefore = 0.0f;
+                for (int k = 2; k < 10; ++k) { const auto s = stepAt (x, 4800 + k * 12000); if (s.first > worst) { worst = s.first; worstBefore = s.second; } }
+                std::printf ("   MONO %s: step %.3f of peak (before it %.3f)", mono > 0.5f ? "on " : "off", worst, worstBefore);
+                if (! juce::String (c.name).startsWith ("UNISON")) (mono > 0.5f ? worstMono : worstPoly) = std::max (mono > 0.5f ? worstMono : worstPoly, worst);      // (three copies beating step of themselves)
+                if (std::getenv ("SF000_PROBE_DUMP") != nullptr && juce::String (c.name).contains (std::getenv ("SF000_PROBE_DUMP")) && ! twoKeys)
+                {
+                    const int at = 4800 + 3 * 12000;
+                    std::printf ("\n      MONO %s about the fourth hit:", mono > 0.5f ? "on" : "off");
+                    for (int i = at - 6; i < at + 40; ++i) std::printf (" %.4f", x[(size_t) i]);
+                    std::printf ("\n");
+                }
+            }
+            std::printf ("\n");
+        }
+    // UNISON turned up slowly under a held note, 1 to 7 in three seconds: the largest change of level from one 20 ms to the
+    // next (left and right), and the largest step from one sample to the next against the peak; then the same in whole steps
+    for (const int whole : { 0, 1 })
+    {
+        const auto& ln = lanes()[(size_t) lane];
+        SFProcessor q (sf::makeModule (ln.module));
+        auto setPlain = [&q] (const char* id, float v) { if (const int i = q.paramIndex (id); i >= 0) q.param (i)->setValueNotifyingHost (q.param (i)->convertTo0to1 (v)); };
+        for (auto& f : ln.fixed) if (! juce::String (f.param).startsWith ("sy_") && ! juce::String (f.param).startsWith ("fg_")) setPlain (f.param, f.value);
+        if (const int mi = q.paramIndex ("model"); mi >= 0) { const auto& ch = q.allSpecs()[(size_t) mi].choices; for (int k = 0; k < (int) ch.size(); ++k) if (ch[(size_t) k] == "SYNTH") setPlain ("model", (float) k); }
+        setPlain ("layer", 0.0f); setPlain ("density", 0.0f); setPlain ("plays", 1.0f); setPlain ("sy_sustain", 1.0f); setPlain ("sy_unison", 1.0f); setPlain ("sy_drift", 0.0f);
+        setPlain ("sy_cutoff", 0.3f); setPlain ("sy_envamt", 0.0f); setPlain ("sy_res", 0.0f);
+        setPlain ("sy_detune", 0.0f); setPlain ("sy_width", 0.0f);       // (the copies in tune and in the middle: no beating of their own, so the level's moves are the knob's)
+        q.setRateAndBufferSizeDetails (48000.0, 64); q.prepareToPlay (48000.0, 64);
+        std::vector<float> L, R; juce::AudioBuffer<float> b (2, 64);
+        const int blocks = 48000 * 4 / 64, from = 375, to = 375 + 2250;
+        for (int i = 0; i < blocks; ++i)
+        {
+            juce::MidiBuffer midi; if (i == 10) midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 0);
+            if (i >= from && i <= to) { const float u = 1.0f + 6.0f * (float) (i - from) / (float) (to - from); setPlain ("sy_unison", whole ? std::floor (u + 0.5f) : u); }
+            b.clear(); q.processBlock (b, midi);
+            for (int k = 0; k < 64; ++k) { L.push_back (b.getSample (0, k)); R.push_back (b.getSample (1, k)); }
+        }
+        double jump = 0.0; float step = 0.0f, peak = 1.0e-9f;
+        for (double t = 0.5; t < 3.5; t += 0.02) for (auto* x : { &L, &R }) jump = std::max (jump, std::abs (dbOf (*x, t, t + 0.0535) - dbOf (*x, t - 0.0535, t)));      // (seven cycles of the note a window)
+        for (size_t i = 24000; i + 1 < L.size(); ++i) { step = std::max (step, std::abs (L[i + 1] - L[i])); peak = std::max (peak, std::abs (L[i])); }
+        std::printf ("synthprobe: UNISON from 1 to 7 over three seconds under a held note, %s: the level moves at most %.1f dB from one 54 ms to the next; the largest step %.3f of peak\n",
+                     whole ? "in whole steps" : "turned smoothly", jump, step / peak);
+        (whole ? wholeDb : smoothDb) = jump;
+    }
+    if (bad != nullptr)
+    {
+        auto check = [bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++*bad; };
+        check (worstMono < 0.03f && worstPoly < 0.03f, "hits on a voice still sounding, with MONO: the largest step at a hit is " + juce::String (worstMono, 3) + " of the sound's peak (it was 0.4 with two velocities, an accent, BODY or ENV AMT); without MONO " + juce::String (worstPoly, 3));
+        check (smoothDb < 1.0 && wholeDb > 3.0, "UNISON turned from 1 to 7 under a held note moves its level by " + juce::String (smoothDb, 1) + " dB at most from one 54 ms to the next (sent in whole numbers, as it always sounded: " + juce::String (wholeDb, 1) + " dB)");
+    }
+}
+
 static void wavetableTest (int& bad)
 {
     using namespace synthcheck;
@@ -5515,6 +5643,22 @@ static void wavetableTest (int& bad)
         check (spanWas > 0.99f && std::abs (spanNow - 0.25f) < 0.02f && std::abs (shapeKept - placed) < 1.0e-4f && wheeled > spanNow + 0.01f,
                "the section's right edge dragged from the table's end to 55% makes SPAN 25% (" + juce::String (spanNow, 3) + "), SHAPE where it was; the wheel over the strip lengthens it (" + juce::String (wheeled, 3) + ")");
         check (std::abs (acrossTable - 0.75f) < 0.03f && drew, "the table pressed three quarters across puts SHAPE at 75% (" + juce::String (acrossTable, 3) + "); it draws at 230 and squeezed to 209, PITCH and CHOP");
+        // (Grid R9.1) given the expanded panel's width, the same places are the same shares of it
+        {
+            const juce::Rectangle<float> w (0.0f, 0.0f, 1716.0f, 236.0f);
+            const float k = (1716.0f - 16.0f) / 528.0f;
+            setPlain ("sy_span", 1.0f);
+            q.mod().displayMouse ({ 8.0f + 528.0f * k * 0.3f, 152.0f }, w, true); q.mod().displayMouseUp();
+            const float placedWide = sf::syn::shapePlace (plainOf ("sy_shape"));
+            q.mod().displayMouse ({ 8.0f + 8.0f + (348.0f * k - 16.0f) * 0.75f, 70.0f }, w, true); q.mod().displayMouseUp();
+            const float acrossWide = sf::syn::shapePlace (plainOf ("sy_shape"));
+            juce::Image img (juce::Image::ARGB, 1716, 236, true);
+            { juce::Graphics g (img); q.mod().paint (g, w); }
+            int right = 0; for (int y = 0; y < 236; y += 2) for (int x = 1200; x < 1716; x += 2) if (img.getPixelAt (x, y).getBrightness() > 0.3f) ++right;
+            check (std::abs (placedWide - 0.3f) < 0.02f && std::abs (acrossWide - 0.75f) < 0.03f && right > 150,
+                   "given 1716 across, it is drawn across all of it (" + juce::String (right) + " lit in its right third), and the strip at 30% and the table at 75% still say so ("
+                   + juce::String (placedWide, 3) + ", " + juce::String (acrossWide, 3) + ")");
+        }
     }
     // 5. CHOP is the key's, not a cell's (no CONFIG cell, the E16's pages as they were); a snapshot keeps it
     {
@@ -5775,7 +5919,8 @@ static void westCoastTest (int& bad)
             }
             return std::make_pair (ids, targets);
         };
-        const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg" };
+        const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack",
+                                                "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix" };      // (R7: Rabbit Hole's ten came after every list here, as Engine's growth table has them)
         auto before119 = new123; for (const char* id : { "sy_span", "sy_scan_sync", "sy_frames" }) before119.push_back (id);
         auto as = [&] (const std::pair<std::vector<std::string>, std::vector<int>>& l, const char* id) -> std::pair<float, float>
         {
@@ -7068,6 +7213,27 @@ static void gridTest (int& bad)
         check (laid && stillCaught && atOnce && follows && rumbleMoves && master && masterMoves && again,
                "the mixers' faders are where they stand: on connecting, the mix and MASTER are laid where the caps are; a move is the level at once, never a pickup, the screen's change included; "
                "fader 2 is RUMBLE; fader 12 is the output's MASTER and moves no lane, DUB or anything else");
+    }
+    {
+        auto queue = [&] (int role, int cc, int v) {
+            auto& seq = pseq[(size_t) role];
+            seq = (seq + 1) & 16383;
+            const auto frame = encode (opInput, role, sesOf[(size_t) role], seq, {role, cc, v});
+            g.fromWire (0, frame.data(), (int) frame.size(), t);
+        };
+        const auto outputs = sent.size();
+        queue (rMixLeft, kMoveCc, 81);
+        queue (rMixLeft, kMoveCc, 69);
+        queue (rMixRight, kMoveCc+3, 86);
+        g.serviceFaders();
+        const bool caught = std::abs(e.mixFader(kick)-69.f/127)<1.e-5f && std::abs(e.outputMaster()-86.f/127)<1.e-5f;
+        check (caught && sent.size()==outputs, "Grid R2: a fader sweep delivers the latest mixer and Master positions before the next MIDI tick without sending feedback");
+        queue (rMixLeft, kMoveCc, 79);
+        queue (rMixLeft, kTurnCc, 0);
+        g.serviceFaders();
+        const bool waited = std::abs(e.mixFader(kick)-69.f/127)<1.e-5f;
+        g.service(t);
+        check (waited && std::abs(e.mixFader(kick)-79.f/127)<1.e-5f, "Grid R2: a mixed queue stays in order for the existing MIDI service");
     }
     // 4. G03: presses select, each in its own bank; RIGHT's last is MASTER; held and turned is SEND B
     {
@@ -10805,7 +10971,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == '3') macroVelTest (bad); else if (w == '4') { exchangeTest (bad); authoringTest (bad); } else if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == '3') macroVelTest (bad); else if (w == '4') { exchangeTest (bad); authoringTest (bad); } else if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == '+') synthProbe (&bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -13259,6 +13425,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     breakTest (bad);                    // (the hundred and seventeenth build)
     transLevelTest (bad);               // (the hundred and eighteenth build)
     wavetableTest (bad);                // (the hundred and nineteenth build)
+    synthProbe (&bad);                  // (Grid R8.1: MONO's hits without a step, UNISON turned smoothly)
     westCoastTest (bad);                // (the hundred and twenty-third build)
     namesTest (bad);                    // (the hundred and twenty-fourth)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
@@ -16199,7 +16366,7 @@ static int uiTest()
     }
     {
         int fresh = -1;
-        for (int i = 15; i >= 0 && fresh < 0; --i) if (const auto& st = ses.pattern (7).steps[(size_t) i]; ! st.on && ! restHolds (st) && st.octave == lanes()[7].octave) fresh = i;
+        for (int i = 15; i >= 0 && fresh < 0; --i) if (const auto st = ses.pattern (7).steps[(size_t) i]; ! st.on && ! restHolds (st) && st.octave == lanes()[7].octave) fresh = i;      // (R7: a copy; pattern() returns by value, and a reference into it outlived it)
         if (fresh >= 0) click (stepKey (fresh));
         check (fresh >= 0 && ses.pattern (7).steps[(size_t) fresh].on && std::abs (ses.pattern (7).steps[(size_t) fresh].vel - 0.75f) < 0.001f && std::abs (ses.pattern (7).steps[(size_t) fresh].gate - 1.0f) < 0.001f,
                "a new step starts at velocity 75 and a whole step of gate");
@@ -20700,6 +20867,31 @@ static int shot (const juce::StringArray& args)
             const auto hb = juce::StringArray::fromTokens (args[gi + 1], ",", "");
             if (hb.size() == 2) sc.setGlow (hb[0].getFloatValue(), hb[1].getFloatValue());
         }
+        if (args.contains ("--fillpages"))
+        {
+            // (R8) --fillpages: the library's snapshots put into the arrangement and onto the first stack, so that a picture
+            // of ARRANGE or MODULES has something on it. Only ever for a picture: the session here is a stand-in's.
+            static const int lens[] = { 16, 8, 32, 16, 4, 24, 16, 8 };
+            int at = 0;
+            for (int pass = 0; pass < 2; ++pass)
+                for (const auto& sn : ses.library) { if (ses.arrAdd (sn.id)) { ses.arrangement.back().bars = lens[at % 8]; ses.arrangement.back().morph = at % 3; } ++at; }
+            for (const auto& sn : ses.library) ses.stackAdd (Session::kMacroKnobs, sn.id);
+            // (and each given a sound's measures, which a stand-in's snapshots have none of: so many steps round the scale)
+            int k = 0;
+            for (auto& sn : ses.library) { sn.profile.has = true; sn.profile.energy = (float) ((k * 37 + 11) % 100) / 100.0f; sn.profile.bright = (float) ((k * 61 + 23) % 100) / 100.0f;
+                                           sn.profile.weight = 0.6f; sn.profile.density = 0.4f; sn.profile.tone = 0.3f; sn.profile.movement = 0.5f; sn.profile.wet = 0.2f; ++k; }
+        }
+        if (args.contains ("--leftlane"))       // (R9, for pictures: the left bank on that lane, by its place among the eleven)
+            ses.selectTarget (0, Session::surfaceOrder()[(size_t) juce::jlimit (0, 5, arg ("--leftlane", "1").getIntValue() - 1)]);
+        if (args.contains ("--fillinserts"))
+        {
+            // (R9) --fillinserts: the first lane given an effect in each of its slots, so that a picture of its panel has them
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            const char* const want[3] = { "DISTORTION", "PHASER", "DELAY" };
+            for (int sl = 0; sl < 3; ++sl) for (int t = 0; t < (int) effects().size(); ++t) if (juce::String (effects()[(size_t) t].name) == want[sl]) ses.setInsert (lane, sl, t);
+        }
+        if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
+        if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());      // (R7: Grid's deck on the stage, for a picture of it)
         sc.setThree (true);
         for (int i = 0; i < 400 && sc.isThree() && ! sc.threeShowing(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
         if (! sc.threeShowing()) { std::printf ("the 3D stage did not start: %s\n", sc.threeNote().toRawUTF8()); return 1; }
@@ -20726,6 +20918,72 @@ static int shot (const juce::StringArray& args)
                 st->settle();
             }
         }
+        if (args.contains ("--glideprobe"))
+        {
+            // (R8) --glideprobe: two of the chosen lane's knobs sent on a long glide, so that the picture shows a knob on its way
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            e.set (cx::lane (lane, 2), 0.92f, 256.0); e.set (cx::lane (lane, 9), 0.10f, 256.0);
+            std::printf ("glideprobe: lane %d, gliding %d and %d\n", lane + 1, (int) e.isGliding (cx::lane (lane, 2)), (int) e.isGliding (cx::lane (lane, 9)));
+            sc.gridGlideOn = [] (int bank) { return bank == 1; };       // (and GLIDE taken on the right bank's first encoder)
+            sc.refreshNow(); sc.testTick(); sc.refreshNow();
+        }
+        if (args.contains ("--slideprobe"))
+        {
+            // (R9) --slideprobe: a lane's panel opened and shut on the stage: how many times the screen was made again for it
+            // and what that cost, and how many frames of the way the stage drew by itself. --slideat t: the picture is taken
+            // with the panel opening and the way held at t (0 to 1).
+            auto* st = sc.stageOrNull();
+            const float at = arg ("--slideat", "-1").getFloatValue();
+            for (const int open : { 1, 0 })
+            {
+                if (at >= 0.0f && ! open) break;
+                const int builds0 = st->builds(), moves0 = st->moves(), frames0 = st->moveFrames();
+                if (at >= 0.0f) st->moveClock (at);
+                sc.testStudioKey (open ? 0 : 1, 0);
+                int made = 0; double worst = 0.0, sum = 0.0;
+                const double began = juce::Time::getMillisecondCounterHiRes();
+                while (juce::Time::getMillisecondCounterHiRes() - began < (at >= 0.0f ? 300.0 : 1500.0))
+                {
+                    sc.testFrame();
+                    if (sc.testStageStale())
+                    {
+                        const double t0 = juce::Time::getMillisecondCounterHiRes();
+                        sc.refreshNow();
+                        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+                        if (ms > 30.0) { ++made; worst = std::max (worst, ms); sum += ms; }
+                    }
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (8);
+                }
+                std::printf ("slideprobe: %s: the whole screen made again %d times (%.0f ms in all, the worst %.0f), the stage's shapes built %d times; the stage began %d way and drew %d frames of it by itself\n",
+                             open ? "opening the left lane's panel" : "shutting it", made, sum, worst, st->builds() - builds0, st->moves() - moves0, st->moveFrames() - frames0);
+            }
+            if (at < 0.0f) st->settle();
+        }
+        if (args.contains ("--eqprobe"))
+        {
+            // (R7) --eqprobe: on the stage, the hand takes the EQ's fourth band by its dot and lifts it, then turns LOW: what moved
+            auto* st = sc.stageOrNull();
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            auto ev = [&] (juce::Point<float> p, juce::Point<float> from, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &sc, &sc, juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, moved); };
+            auto pull = [&] (juce::Point<float> u, const char* what, std::function<float()> read)
+            {
+                const auto p = st->pointsOf (u.x, u.y, st->heightAt (u.x, u.y)), p2 = p.translated (0.0f, -40.0f);
+                const float was = read();
+                sc.mouseDown (ev (p, p, false)); sc.mouseDrag (ev (p2, p, true));
+                sc.mouseUp (ev (p2, p, true));
+                sc.refreshNow();
+                std::printf ("eqprobe: %s at units %.0f,%.0f (points %.0f,%.0f): %.3f -> %.3f\n", what, u.x, u.y, p.x, p.y, was, read());
+            };
+            bool dot = false, knob = false;
+            for (auto& h : sc.testHits())
+            {
+                if (! dot && Screen::testIsEqDot (h, 3)) { dot = true; pull (h.r.getCentre(), "band 4's dot", [&] { return e.eqBand (lane, 3).db; }); }
+                if (! knob && Screen::testIsKnob (h, cx::lane (lane, cx::kEqLow))) { knob = true; pull (h.r.getCentre(), "the LOW knob", [&] { return e.eqBand (lane, 0).db; }); }
+            }
+            if (! dot) std::printf ("eqprobe: no dot for band 4 among the %d places a hand can go\n", (int) sc.testHits().size());
+            if (! knob) std::printf ("eqprobe: no LOW knob for lane %d\n", lane + 1);
+            st->settle();
+        }
         (void) sc.stageOrNull()->capture();
         const double t0 = juce::Time::getMillisecondCounterHiRes();
         sc.refreshNow();
@@ -20747,6 +21005,15 @@ static int shot (const juce::StringArray& args)
                 sc.testTick();
             }
         }
+        if (args.contains ("--glideprobe"))
+        {
+            // (R8) --glideprobe: two of the chosen lane's knobs sent on a long glide, so that the picture shows a knob on its way
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            e.set (cx::lane (lane, 2), 0.92f, 256.0); e.set (cx::lane (lane, 9), 0.10f, 256.0);
+            std::printf ("glideprobe: lane %d, gliding %d and %d\n", lane + 1, (int) e.isGliding (cx::lane (lane, 2)), (int) e.isGliding (cx::lane (lane, 9)));
+            sc.gridGlideOn = [] (int bank) { return bank == 1; };
+            sc.testTick();
+        }
         if (args.contains ("--lowend")) sc.testLowView (true);      // (the EQ's graph giving its place to LOW END)
         if (args.contains ("--grooveknobs"))        // (--grooveknobs G,A,L: every lane's GROOVE, AMOUNT and LIFE, as the knobs' values, nought to one)
         {
@@ -20755,6 +21022,31 @@ static int shot (const juce::StringArray& args)
         }
         if (args.contains ("--cfgpage")) sc.testCfgScroll (arg ("--cfgpage", "1").getIntValue() - 1);      // (CONFIG scrolled to that row)
         if (args.contains ("--e16cfg")) ses.cfgE16Page = arg ("--e16cfg", "1").getIntValue() - 1;           // (as while the E16 is on that page of CONFIG: its twelve numbered)
+        if (args.contains ("--fillpages"))
+        {
+            // (R8) --fillpages: the library's snapshots put into the arrangement and onto the first stack, so that a picture
+            // of ARRANGE or MODULES has something on it. Only ever for a picture: the session here is a stand-in's.
+            static const int lens[] = { 16, 8, 32, 16, 4, 24, 16, 8 };
+            int at = 0;
+            for (int pass = 0; pass < 2; ++pass)
+                for (const auto& sn : ses.library) { if (ses.arrAdd (sn.id)) { ses.arrangement.back().bars = lens[at % 8]; ses.arrangement.back().morph = at % 3; } ++at; }
+            for (const auto& sn : ses.library) ses.stackAdd (Session::kMacroKnobs, sn.id);
+            // (and each given a sound's measures, which a stand-in's snapshots have none of: so many steps round the scale)
+            int k = 0;
+            for (auto& sn : ses.library) { sn.profile.has = true; sn.profile.energy = (float) ((k * 37 + 11) % 100) / 100.0f; sn.profile.bright = (float) ((k * 61 + 23) % 100) / 100.0f;
+                                           sn.profile.weight = 0.6f; sn.profile.density = 0.4f; sn.profile.tone = 0.3f; sn.profile.movement = 0.5f; sn.profile.wet = 0.2f; ++k; }
+        }
+        if (args.contains ("--leftlane"))       // (R9, for pictures: the left bank on that lane, by its place among the eleven)
+            ses.selectTarget (0, Session::surfaceOrder()[(size_t) juce::jlimit (0, 5, arg ("--leftlane", "1").getIntValue() - 1)]);
+        if (args.contains ("--fillinserts"))
+        {
+            // (R9) --fillinserts: the first lane given an effect in each of its slots, so that a picture of its panel has them
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            const char* const want[3] = { "DISTORTION", "PHASER", "DELAY" };
+            for (int sl = 0; sl < 3; ++sl) for (int t = 0; t < (int) effects().size(); ++t) if (juce::String (effects()[(size_t) t].name) == want[sl]) ses.setInsert (lane, sl, t);
+        }
+        if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
+        if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());
         if (const double secs = arg ("--play", "0").getDoubleValue(); secs > 0.0)
         {
             // (--play N: the rig played for N seconds with the screen as it stands, its timer run before and after:
@@ -20771,7 +21063,9 @@ static int shot (const juce::StringArray& args)
         img = sc.createComponentSnapshot (sc.getLocalBounds(), false, scale);
     }
     rec.stop(); sc.recorder = nullptr; recDir.deleteRecursively();
-    sc.online = nullptr; online = nullptr; Session::stateFileForTests = juce::File(); onlineDir.deleteRecursively();
+    // (R7) --state: the session is saved as it goes, and where it is saved is the copy it was read from. Named no more
+    // before it had gone, it went to the instrument's own session.json: the copy stays named until the process ends.
+    sc.online = nullptr; online = nullptr; if (! given) Session::stateFileForTests = juce::File(); onlineDir.deleteRecursively();
     juce::File f (arg ("--shot", "sf000.png"));
     f.deleteFile();
     juce::FileOutputStream out (f);
@@ -24275,6 +24569,34 @@ static int stageTest()
         (void) fresh();
         std::printf ("  the screen recorded: %.2f ms; recorded and all of the sheet printed: %.1f ms (drawn %.1f, handed over %.1f); recorded and a knob's part printed: %.2f ms; a frame: %.0f ms\n", rec, printAll, drawn, sent, printPart, st->frameMs());
     }
+    // 9. (Grid R9) the deck laid out anew: the screen is made again once for it, and the stage draws the way there itself
+    {
+        auto rowsOff = [] (const juce::Image& x, const juce::Image& y)
+        {
+            if (x.getWidth() != y.getWidth() || x.getHeight() != y.getHeight()) return 9999;
+            int rows = 0;
+            for (int yy = 0; yy < x.getHeight(); ++yy) for (int xx = 0; xx < x.getWidth(); xx += 3) if (x.getPixelAt (xx, yy) != y.getPixelAt (xx, yy)) { ++rows; break; }
+            return rows;
+        };
+        sc.setStudio (true, "perform");
+        pump (60);
+        const auto was = fresh();
+        const int moves0 = st->moves(), frames0 = st->moveFrames();
+        st->moveClock (0.5f);
+        sc.testStudioKey (0, 0); sc.testFrame();
+        const auto half = fresh();
+        const int movesHalf = st->moves(), framesHalf = st->moveFrames();
+        st->moveClock (-1.0f);
+        pump (500);
+        const auto end = fresh();
+        const int a2 = rowsOff (was, half), b2 = rowsOff (half, end);
+        check (movesHalf == moves0 + 1 && framesHalf > frames0 && a2 > 20 && b2 > 20,
+               "a lane's panel opened: the stage begins one way to it and draws it itself; half way, the picture is neither the old one (" + juce::String (a2) + " rows different) nor the new (" + juce::String (b2) + ")");
+        const int framesEnd = st->moveFrames();
+        pump (200); (void) fresh();
+        check (st->moveFrames() == framesEnd, "and the way over, the stage draws the picture as it stands and no more of the way");
+        sc.setStudio (false);
+    }
     sc.setThree (false);
     sc.removeFromDesktop();
     std::printf (bad == 0 ? "all passed\n" : "%d FAILED\n", bad);
@@ -24285,7 +24607,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("SF-000  (BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R9  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -25824,7 +26146,7 @@ static void nameTheWindowManagersProperties()
 class SF000App : public juce::JUCEApplication, private juce::ChangeListener
 {
 public:
-    const juce::String getApplicationName() override    { return "SF-000"; }
+    const juce::String getApplicationName() override    { return "SF-000 Grid"; }
     const juce::String getApplicationVersion() override { return "0.1.0"; }
     // (one instrument at a time. The cue's rig is this program started again by the instrument itself: that one may be.
     // So may a render for SF-000 Analysis (--render): it has no screen and no sound device, and if it counted as the
@@ -25839,6 +26161,8 @@ public:
 
     void initialise (const juce::String& cmd) override
     {
+        // A trial rig never joins the production audio analysis bus.
+        sf::Bus::processLocal = true;
         const auto args = juce::StringArray::fromTokens (cmd, true);
         // (the hundred and second build: SYNTH's frames of a recording are made on a thread of their own while the instrument
         // plays; the cue's rig, the checks and every tool on the command line make them at once, so what they render is whole)
@@ -26539,8 +26863,16 @@ public:
             quit(); return;
         }
         if (args.contains ("--authoring")) { setApplicationReturnValue (sf0::authoringCli (args)); quit(); return; }      // (docs/authoring/CLI.md)
+        if (args.contains ("--synthprobe")) { synthProbe(); quit(); return; }
         if (args.contains ("--bridgetest")) { setApplicationReturnValue (bridgeTest()); quit(); return; }
         if (args.contains ("--bridgeserve")) { setApplicationReturnValue (bridgeServe (args)); quit(); return; }
+        if (args.contains ("--gridcheck"))
+        {
+            sf0::Engine e; e.prepare (48000.0,512);
+            sf0::Session ses(e,false);
+            sf0::Screen sc(ses); sc.setSize((int)sf0::Screen::kW,(int)sf0::Screen::kH);
+            setApplicationReturnValue(sc.gridCheck());quit();return;
+        }
         if (args.contains ("--uitest")) { setApplicationReturnValue (uiTest()); quit(); return; }
         if (args.contains ("--fxfuzz")) { const int at = args.indexOf ("--fxfuzz"); setApplicationReturnValue (fxFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
         if (args.contains ("--rigfuzz")) { const int at = args.indexOf ("--rigfuzz"); setApplicationReturnValue (rigFuzz (args[at + 1].getIntValue(), args[at + 2].getIntValue())); quit(); return; }
@@ -26659,11 +26991,55 @@ public:
         }
         if (args.contains ("--e16")) { const int i = args.indexOf ("--e16"); setApplicationReturnValue (writeScene (i + 1 < args.size() ? args[i + 1].unquoted() : juce::String ("SF-000.oxie16"))); quit(); return; }
 
-        sf0::Session::settlePlaces();        // where the library is this time (a folder chosen in SETUP is taken up here)
-        // (the hundred and seventy-fifth build) one writer to a library: held while the instrument has it open, so a tool's
-        // command that would write to it (--authoring import) is turned away, and waited for if one is writing now
-        libraryLock = std::make_unique<juce::InterProcessLock> (sf0::Session::libraryLockName (sf0::Session::libraryDir()));
-        libraryLock->enter (4000);
+        // Only a normal interactive launch shares main's session. Tests, renders
+        // and offline tools above keep their original isolated directories.
+        auto refuse=[](const juce::String& why){
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"SF-000 Grid",why,
+                "Close",nullptr,juce::ModalCallbackFunction::create([](int){juce::JUCEApplication::getInstance()->quit();}));
+        };
+        productionLock=std::make_unique<juce::InterProcessLock>("juceAppLock_SF-000");
+        if(!productionLock->enter(0)){refuse("Quit SF-000 before opening Grid.");return;}
+        auto mainHome=sf0::Session::homeDir().getSiblingFile("SF-000");
+        auto placesFile=mainHome.getChildFile("places.json");
+        auto places=juce::JSON::parse(placesFile);
+        if(placesFile.exists() && (!places.isObject() ||
+            (places.hasProperty("library") && !places.getProperty("library",juce::var()).isString()))){
+            refuse("Unable to read SF-000 library settings. Check places.json in SF-000.");return;
+        }
+        auto path=places.getProperty("library",juce::var()).toString();
+        if(places.getProperty("libraryNext",juce::var()).toString().isNotEmpty()){
+            refuse("Open SF-000 once to finish its pending library move, then quit it and restart Grid.");return;
+        }
+        if(path=="(home)")path.clear();
+        if(path.isNotEmpty() && !juce::File::isAbsolutePath(path)){refuse("Invalid SF-000 library path.");return;}
+        auto shared=path.isEmpty()?mainHome:juce::File(path);
+        if(!shared.isDirectory() || !shared.hasWriteAccess()){
+            refuse("Reconnect the writable SF-000 library or run SF-000 once first. Grid will not create a replacement.");return;
+        }
+        libraryLock=std::make_unique<juce::InterProcessLock>(sf0::Session::libraryLockName(shared));
+        if(!libraryLock->enter(4000)){refuse("Shared library is busy. Close the other writer first.");return;}
+        auto original=shared.getChildFile("session.json");
+        auto backup=shared.getChildFile("session-before-grid-r4.json");
+        if(!original.existsAsFile() || original.isSymbolicLink()){
+            refuse("No regular session.json in the SF-000 library. Check its location in SF-000 first.");return;
+        }
+        {
+            auto state=juce::JSON::parse(original);
+            if(!state.isObject() || int(state.getProperty("sf000",0))!=sf0::Session::kExchangeFormat()){
+                refuse("Cannot read this session version. The shared file has not been changed.");return;
+            }
+        }
+        if(!backup.exists()){
+            juce::TemporaryFile tmp(backup);
+            if(!original.copyFileTo(tmp.getFile()) || !tmp.getFile().hasIdenticalContentTo(original)
+                || !tmp.overwriteTargetFileWithTemporary()){
+                refuse("Could not verify the pre-Grid session backup. Check free space and permissions.");return;
+            }
+        }
+        if(!backup.existsAsFile() || backup.isSymbolicLink() || backup.getSize()==0){
+            refuse("Check session-before-grid-r4.json before launching Grid.");return;
+        }
+        sf0::Session::placeForRig(shared);
         const double startedAt = juce::Time::getMillisecondCounterHiRes();
         const sf0::watch::Doing opening ("the instrument opening (its session, the window, the stage started)");
         engine = std::make_unique<sf0::Engine>();
@@ -26723,7 +27099,7 @@ public:
         if (cueRigWanted) { cueRig->start(); if (startWatch != nullptr) startWatch->note ("the cue rig started"); }
         // (the hundred and seventy-seventh build) THE BRIDGE (Bridge.h): tools outside the instrument reach it here, from this
         // computer only, each let in by a secret made for it. It costs nothing until one calls. SF000_NO_BRIDGE=1: not started.
-        if (std::getenv ("SF000_NO_BRIDGE") == nullptr)
+        if (juce::SystemStats::getEnvironmentVariable ("SF000_GRID_BRIDGE", "") == "1" && std::getenv ("SF000_NO_BRIDGE") == nullptr)
             bridge = std::make_unique<sf0::Bridge> (*engine, *session, *cueRig, sf0::Session::homeDir().getChildFile ("authoring"));
         // ONLINE: snapshots go to the library on the web as they are taken (if it is lit and set up)
         online = std::make_unique<sf0::Online> (*session);
@@ -26731,6 +27107,8 @@ public:
         online->startSending();
 
         auto* screen = new sf0::Screen (*session);
+        screen->onGridFaders = [this] { if (midi != nullptr) midi->surface().serviceFaders(); };
+        screen->gridGlideOn = [this] (int bank) { return midi != nullptr && midi->surface().glideOn (bank); };
         screen->recorder = recorder.get();
         screen->onAudioSetup = [this] { audioSetup(); };
         screen->online = online.get();
@@ -26757,7 +27135,7 @@ public:
             if (look.isObject())
             {
                 screen->setLit ((bool) look.getProperty ("lit", true));
-                screen->setDark ((bool) look.getProperty ("dark", false));
+                screen->setDark ((bool) look.getProperty ("dark", true));
                 three = (bool) look.getProperty ("three", true);
                 if (const juce::var v = look.getProperty ("eye", juce::var()); v.isObject())
                 {
@@ -26789,7 +27167,8 @@ public:
                 o->setProperty ("lit", screen->isLit());
                 o->setProperty ("dark", screen->isDark());
                 o->setProperty ("three", screen->threeWanted() || screen->threeNote().isNotEmpty());     // (asked for, even if it could not start this time, or put by for THE BANKS)
-                o->setProperty ("banks", screen->banksView());
+                o->setProperty ("banks", true);
+                o->setProperty ("gridStudio", true);
                 const auto e = screen->eye();
                 auto* v = new juce::DynamicObject();
                 v->setProperty ("view", e.pose.view); v->setProperty ("turn", e.pose.turn); v->setProperty ("tilt", e.pose.tilt); v->setProperty ("away", e.pose.away);
@@ -26809,9 +27188,8 @@ public:
             stageGuard.settled();
             screen->onThreeStarting = [this] { stageGuard.starting(); };
             screen->onThreeSettled = [this] { stageGuard.settled(); if (startWatch != nullptr) startWatch->note ("the 3D stage is up and has drawn"); };
-            // (the hundred and forty-third build) THE BANKS, the main page as the two hands have it (B: the rig as it was, with its
-            // stage if it had one; the stage is not started under them)
-            const bool banks = look.isObject() ? (bool) look.getProperty ("banks", true) : true;
+            // Legacy views are temporary. Recover even if Grid 1 saved Banks on exit.
+            screen->setStudio (true);
             if (three && died)
             {
                 const juce::String why = "the 3D stage did not finish starting last time: it is left off (3 tries it again)";
@@ -26819,7 +27197,6 @@ public:
                 screen->sayOnBar ("3D DID NOT FINISH STARTING LAST TIME: LEFT OFF.  3 TRIES IT AGAIN");
             }
             else if (three) screen->setThree (true);
-            if (banks) screen->setBanksView (true);
         }
         window = std::make_unique<MainWindow> (screen);
         if (startWatch != nullptr) startWatch->note ("the window is open");
@@ -26911,7 +27288,7 @@ private:
         auto* sel = new SetupPanel (devices, *engine, *midi);
         sel->cueSays = [this] { return cueRig != nullptr ? cueRig->says() : juce::String(); };
         sel->onTools = [this] { if (bridge != nullptr) bridge->openInBrowser(); };
-        sel->toolsSays = [this] { return bridge != nullptr ? bridge->says() : juce::String ("THE BRIDGE FOR TOOLS IS OFF (SF000_NO_BRIDGE)"); };
+        sel->toolsSays = [this] { return bridge != nullptr ? bridge->says() : juce::String ("GRID BRIDGE OFF   /   LAUNCH WITH SF000_GRID_BRIDGE=1 TO ENABLE"); };
         sel->onCue = [this] (bool rig) { setCueRig (rig); };
         sel->setCue (cueRigWanted);
         if (auto* screen = window != nullptr ? dynamic_cast<sf0::Screen*> (window->getContentComponent()) : nullptr)
@@ -27064,7 +27441,7 @@ private:
         juce::AlertWindow::showAsync (box.withIconType (says.ok ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon).withButton ("OK"), [done] (int) { done(); });
     }
     std::unique_ptr<sf0::CueWorker> cueWorker;
-    std::unique_ptr<juce::InterProcessLock> libraryLock;
+    std::unique_ptr<juce::InterProcessLock> productionLock, libraryLock;
     bool cueRigWanted = true;
     std::unique_ptr<MainWindow> window;
     StageGuard stageGuard;
