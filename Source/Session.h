@@ -20,7 +20,8 @@ struct Snapshot
         std::string asset;
         juce::var models;
         bool gate=false;
-        int boost=0;
+        int boost=0,path=0;
+        std::array<float,5> fusion{};
     };
     std::array<RabbitState,kLanes> rabbitLanes{};
     juce::int64 id = 0;

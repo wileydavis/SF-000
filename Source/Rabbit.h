@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include "RabbitLive.h"
+#include "RabbitFuse.h"
 
 // Native live Cloud and Passage from Rabbit Hole 0.5. One FFT packs both
 // channels. Conjugate phase rotations keep the stereo image linked.
@@ -15,6 +16,7 @@ using C = std::complex<float>;
 constexpr int N=4096, mask=N-1, hop=N/4;
 constexpr float tau=6.28318530718f;
 struct Plan {
+    FusePlan fuse;
     std::unique_ptr<Score> score=std::make_unique<Score>();
     std::array<C,N> roots;
     std::array<int,N> reverse{};
@@ -60,18 +62,22 @@ struct Control {
     std::atomic<bool> gate{false};
     std::atomic<int> boost{0}; // dB
     // travel, variation, model east, model north, gravity, trim
-    std::atomic<float> val[10]{{0.f},{.5f},{0.f},{1.f},{1.f},{1.f},{.375f},{.25f},{1.f},{1.f}};
-    std::atomic<float> shown[10]{};
+    std::atomic<float> val[15]{{0.f},{.5f},{0.f},{1.f},{1.f},{1.f},{.375f},{.25f},{1.f},{1.f}};
+    std::atomic<float> shown[15]{};
+    std::atomic<int> path{0};
     std::atomic<int> pattern{0};
     std::atomic<const Bank*> frozen{nullptr};
     std::string asset;
     std::atomic<float> phase{0};
     std::atomic<float> scope[64]{};
+    // Packed frequency and amplitude pairs for the optional partial display.
+    std::atomic<uint32_t> partial[Fuse::voices]{};
     std::atomic<bool> tour{false};
     std::atomic<double> start{-1};
 };
 struct Voice {
     Stream stream;
+    Fuse fusion;
     float travel=0,trim=0,makeup=1,goalGain=1,gainStep=0;
     int rampLeft=0;
     void setBoost(int db,double rate,bool fresh){
@@ -150,7 +156,7 @@ struct Voice {
         }
         for(int j=0;j<10;j++)ctl.shown[j]=t[j];
         auto* bank=ctl.frozen.load();
-        stream.target(bank?bank->weights(t[6],t[7],t[8],t[9],t[0]*2):point(t[6],t[7],0,t[9]),bank,rate);
+        stream.target(bank?bank->weights(t[6],t[7],t[8],t[9],t[0]*2):point(t[6],t[7],0,t[9]*(1.f-fusion.wet)),bank,rate);
         int frames=int(std::round(rate*960/std::max(1.,bpm)));
         float c[3];for(int j=0;j<3;j++)c[j]=1.f-std::pow(1.f-(j==0?.019f:j==1?.079f:.322f),48000.f/float(rate));
         float wt[4],mem=0;

@@ -43,7 +43,7 @@ private:
     void jumboRead(G&,R,const juce::String&);
     juce::String pinKey(int) const;
     std::thread rhThread;        // (R7) Rabbit Hole's analysis: one at a time (rhBusy), waited for before another and before the screen goes
-    bool rhInputs[kLanes]{};
+    bool rhInputs[kLanes]{},rhFuse[kLanes]{};
     int rhCell=-1,rhInitial=0;
     float rhOrigin=0;
     bool rhMoved=false;

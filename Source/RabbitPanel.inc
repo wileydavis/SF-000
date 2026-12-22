@@ -31,7 +31,9 @@ void Screen::rabbitPanel(G& g,R r,int l)
     gridKey(g,row.removeFromRight(98).reduced(2),"SEQ GATE",sRhGate,l,c.gate.load(),green);
     const auto inputs=eng.inputsOf(l);
     gridKey(g,row.removeFromLeft(79).reduced(2),rhInputs[l]?"PAD":"INPUT",sRhInputs,l,rhInputs[l],ice);
-    gridText(g,row,from<0?String("PICK AUDIO"):String(inputs.count())+" IN   /   PRE FDR",16,dim);
+    bool canFuse=!frozen&&pattern!=5&&!rhInputs[l];
+    if(canFuse)task(row.removeFromRight(73),20,"FUSE",rhFuse[l],yellow);
+    gridText(g,row,from<0?String("AUDIO"):String(inputs.count())+" IN",16,dim);
     if(rhInputs[l]){
         // Same bounds in Perform and in the expanded editor. No change to
         // either pad's coordinates or its gesture handling.
@@ -140,7 +142,16 @@ void Screen::rabbitPanel(G& g,R r,int l)
     hit(pad,hStudio,sRhPad,l*16+(model?2:6));
     row=r.removeFromTop(32);
     if(!recording && vis(g,row)){
-        for(int j=0;j<64;j++){
+        if(canFuse&&rhFuse[l]&&c.shown[10].load()>0&&from>=0){
+            for(auto& packed:c.partial){
+                uint32_t p=packed.load(std::memory_order_relaxed);
+                if(!(p>>16)||!(p&65535))continue;
+                float pos=std::clamp(std::log2((p&65535)/32.f)/9.f,0.f,1.f);
+                float h=std::min(28.f,28.f*std::sqrt((p>>16)/5000.f));
+                g.setColour(ink);
+                g.fillRect(row.getX()+pos*(row.getWidth()-3),row.getBottom()-h,3.f,h);
+            }
+        }else for(int j=0;j<64;j++){
             float h=std::min(28.f,90*c.scope[j].load());
             g.setColour(j<int(c.phase.load()*64)?ice:dim);
             g.fillRect(cell(row,j,64).reduced(1,0).withSizeKeepingCentre(row.getWidth()/64-2,h));
@@ -152,7 +163,7 @@ void Screen::rabbitPanel(G& g,R r,int l)
     };
     buttons({{0,"ORIGIN"},{1,"EVOLVE"},{2,"AUTO 16"},{13,"BACK"}});
     auto slider=[&](int j,String title){
-        auto a=r.removeFromTop(33).reduced(2,3);
+        auto a=r.removeFromTop(j>=10?26:33).reduced(2,3);
         float v=c.val[j].load();
         auto label=a.removeFromLeft(98);
         gridText(g,label,gridName(title,label.getWidth(),16,false),16,paper,-1);
@@ -184,6 +195,14 @@ void Screen::rabbitPanel(G& g,R r,int l)
     row=r.removeFromTop(37);
     task(cell(row,0,5),15,"STORE",rhStore,yellow);
     for(int i=0;i<4;i++)task(cell(row,i+1,5),i+16,two(i+1),rhPins[l][i].from>=0,yellow);
+    if(canFuse&&rhFuse[l]){
+        row=r.removeFromTop(33);
+        task(row.removeFromLeft(60),22,"<");
+        task(row.removeFromRight(60),21,">");
+        gridText(g,row,"PATH  "+two(c.path.load()+1),16,yellow);
+        slider(10,"FUSE");slider(11,"SWAP");slider(12,"SPLAY");slider(13,"HOLD");slider(14,"NEXT");
+        return;
+    }
     row=r.removeFromTop(36);
     for(int i=0;i<4;i++)gridKey(g,cell(row,i,4).reduced(1),String::charToString(juce::juce_wchar('A'+i)),sRhCorner,i,rhCorner==i,yellow);
     gridText(g,r.removeFromTop(26),eng.rhNames[rhCorner],18,yellow);

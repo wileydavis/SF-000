@@ -3298,7 +3298,7 @@ const std::vector<LaneList>* laneListsOf (const juce::String& module)
     static const std::vector<std::pair<juce::int64, std::vector<std::string>>> growth {
         { 1795455480, { "plays" } },
         { 1795634280, { "sy_span", "sy_scan_sync", "sy_frames" } },
-        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix", "rh_audio", "rh_rhythm", "rh_pitch", "rh_shape", "rh_tone" } } };  // exclude Grid Attack from all pre-123 lists
+        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix", "rh_audio", "rh_rhythm", "rh_pitch", "rh_shape", "rh_tone", "rh_fuse", "rh_swap", "rh_scatter", "rh_hold", "rh_next" } } };  // exclude Grid Attack from all pre-123 lists
     std::vector<LaneList> lists;
     for (size_t upTo = 0; upTo <= growth.size(); ++upTo)      // (upTo: how many of the additions it had)
     {
@@ -3996,7 +3996,7 @@ void Engine::prepare (double rate, int block)
     rhTap.setSize(2*kLanes,maxBlock);
     rhPre.setSize(2*kLanes,maxBlock);rhSum.setSize(2,maxBlock);
     rhBus.prepare(maxBlock,rate);
-    for(int i=0;i<kLanes;i++){rhVoice[i].last=-1;rhVoice[i].stream.prepare(rate);}
+    for(int i=0;i<kLanes;i++){rhVoice[i].last=-1;rhVoice[i].fusion.clear(i);rhVoice[i].stream.prepare(rate);}
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
     cueBuf.clear(); cueNow = nullptr; cueGain = 0.0f; cuePos = 0.0; splitGain = 0.0f;
@@ -4954,21 +4954,87 @@ void Engine::render (juce::AudioBuffer<float>& out)
         auto& rhv=rhVoice[l];
         int from=routes[l];
         if(pan||starting||again||from<0)rhv.last=-1;
+        if((rhv.last<0||kill||stopping)&&rhv.fusion.running)rhv.fusion.clear(l);
         if(from>=0){
             if(from>=kLanes || routes[from]>=0 || pan){ b2.clear();rhv.last=-1; }
             else {
-                float offsets[15]{};
-                if(voice)for(int j=0;j<15;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-15+j);
+                float offsets[20]{};
+                if(voice)for(int j=0;j<20;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-20+j);
                 auto& d=rhBus.dst[l];
                 const bool direct=!d.remaining && d.map==rabbit::Inputs::single(from) && offsets[10]==0
                                   && std::abs(d.trim-1.f)<.0001f && d.env>.9999f && d.mix==0 && d.colour.amount<=.00001f;
                 if(d.remaining && rhv.last>=0)rhv.last=from; // keep the live bank through changes of primary
+                auto& control=rh[l];
+                auto value=[&](int j){
+                    return std::clamp(control.val[j].load()+offsets[j<10?j:j+5],0.f,1.f);
+                };
+                for(int j=10;j<15;j++)control.shown[j]=value(j);
+                auto& fusion=rhv.fusion;
+                // Crossfade from broadband imprint to individual partials.
+                // Applying the donor envelope at full strength twice would
+                // erase quiet harmonics before they could migrate.
+                const bool liveFuse=!control.frozen.load()&&control.pattern.load()!=5&&!kill;
+                float toneMod=offsets[14];
+                if(liveFuse&&value(10)>0)
+                    offsets[14]=(1+toneMod)*(1-value(10)*value(9)*rabbit::Fuse::travel(value(6)))-1;
                 if(!direct)rhBus.render(l,rhTap.getArrayOfReadPointers(),rhPre.getArrayOfReadPointers(),
                     rhSum.getWritePointer(0),rhSum.getWritePointer(1),n,sr,offsets+10);
                 const auto& input=direct?rhTap:rhSum;
                 int base=direct?2*from:0;
-                rhv.play(*rhPlan,rhProfile,rh[l],l,from,
-                input.getReadPointer(base),input.getReadPointer(base+1),
+                const float* left=input.getReadPointer(base);
+                const float* right=input.getReadPointer(base+1);
+                offsets[14]=toneMod;
+                if(!liveFuse){
+                    if(fusion.running)fusion.clear(l);
+                }else if(value(10)>0||fusion.running){
+                    rabbit::Fuse::Params fp;
+                    fp.amount=value(10);fp.swap=value(11);fp.scatter=value(12);
+                    fp.hold=value(13);fp.next=value(14);fp.mix=value(9);
+                    fp.x=value(6);fp.y=value(7);fp.seed=control.path.load()+1;
+                    const int step=int(std::floor(4*ppq));
+                    for(int i=0;i<kLanes;i++){
+                        if(routes[i]>=0||!d.map.row[i].active())continue;
+                        auto& row=d.level[i];
+                        if(row[rabbit::Tone]>0){
+                            auto& tap=row[rabbit::Pre]>.5f?rhPre:rhTap;
+                            fp.guide[i]={tap.getReadPointer(2*i),tap.getReadPointer(2*i+1),
+                                std::clamp(row[rabbit::Tone]*(1+offsets[14]),0.f,1.f)};
+                        }
+                        if(fp.next<=0||!run)continue;
+                        // Read only the audio thread's current pattern. No future
+                        // MIDI is triggered or queued by this prediction.
+                        auto& player=lane[i].player;
+                        int len=std::clamp(player.pat.length,1,kMaxSteps);
+                        float weight=*std::max_element(row,row+rabbit::Pre);
+                        for(int j=0;j<4;j++){
+                            auto& note=player.pat.steps[((step+j+1)%len+len)%len];
+                            if(!note.on)continue;
+                            float freq=std::log2(440.f)+(12*(note.octave+2)+note.note-69)/12.f;
+                            int b=player.pitched?rabbit::Fuse::band(freq):i==laneAtNumber(1)?0:3;
+                            fp.ahead[j][b]=std::max(fp.ahead[j][b],weight*note.vel);
+                        }
+                    }
+                    float mx=value(2),my=value(3);
+                    for(int i=0;i<4;i++){
+                        float w=(i&1?mx:1-mx)*(i&2?1-my:my);
+                        fp.memory+=w*rhProfile[i].memory.load();
+                        if(fp.next>0&&run)for(int j=0;j<4;j++)for(int b=0;b<4;b++){
+                            float guide=w*rhProfile[i].steps[b*64+((step+1+j)&63)].load();
+                            fp.ahead[j][b]=std::min(1.f,fp.ahead[j][b]+.55f*guide);
+                        }
+                    }
+                    fusion.process(rhPlan->fuse,fp,left,right,rhSum.getWritePointer(0),
+                        rhSum.getWritePointer(1),n,float(sr),ppq,run?beats:0.,l);
+                    left=rhSum.getReadPointer(0);right=rhSum.getReadPointer(1);
+                    for(int i=0;i<rabbit::Fuse::voices;i++){
+                        auto& t=fusion.track[i];
+                        float power=std::norm(t.l)+std::norm(t.r);
+                        uint32_t hz=uint32_t(std::clamp(t.hz,0.f,20000.f));
+                        uint32_t level=uint32_t(std::min(65535.f,65535.f*std::sqrt(power)));
+                        control.partial[i].store(hz|(level<<16),std::memory_order_relaxed);
+                    }
+                }
+                rhv.play(*rhPlan,rhProfile,rh[l],l,from,left,right,
                 b2.getWritePointer(0),b2.getWritePointer(1),n,sr,ppq,run?beats:0.,blockBpm,offsets);
             }
         }

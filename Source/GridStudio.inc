@@ -1543,9 +1543,13 @@ int Screen::gridCheck()
         check(!find(hStudio,sExpand,0).isEmpty(),"RH lane view exposes the lane editor");
         keypress(sRhTask,l*32+14);
         check(!find(hStudio,sRhPad,l*16+6).isEmpty(),"RH lane view returns to the square pad");
+        keypress(sRhTask,l*32+20);
+        keypress(sRhTask,l*32+21);
+        check(!find(hStudio,sRhPad,l*16+10).isEmpty()&&!find(hStudio,sRhPad,l*16+14).isEmpty()&&eng.rh[l].path.load()==1,"FUSE exposes controls and selects a path");
+        keypress(sRhTask,l*32+20);
         bool motion=false;
         for(auto& sp:eng.setupParams({0,l,0}))if(sp.id=="m1_target"){
-            motion=sp.choices.contains("RH EVOLUTION") && sp.choices.contains("RH VARIANT") &&
+            motion=sp.choices.contains("RH FUSE") && sp.choices.contains("RH NEXT") && sp.choices.contains("RH EVOLUTION") && sp.choices.contains("RH VARIANT") &&
                    sp.choices.contains("RH SUSTAIN") && sp.choices.contains("RH CONTINUITY");
         }
         check(motion,"RH axes, sustain and continuity available as Motion targets");
@@ -1555,7 +1559,7 @@ int Screen::gridCheck()
         auto bank=std::make_shared<rabbit::Bank>();bank->pcm.resize(114000);bank->pcm[33]=4321;
         check(eng.saveRh(l,bank),"Save frozen RH bank");
         eng.rh[l].val[6]=.71f;eng.rh[l].val[7]=.22f;eng.rh[l].val[8]=.32f;eng.rh[l].val[9]=.48f;
-        eng.rh[l].boost=39;eng.rh[l].pattern=3;eng.routeRh(l,matrix,r);
+        eng.rh[l].val[10]=.72f;eng.rh[l].val[14]=.24f;eng.rh[l].boost=39;eng.rh[l].pattern=3;eng.routeRh(l,matrix,r);
         const auto firstPin=pinKey(l)+"0";
         ses.jumboPins.set(firstPin,"#6");
         auto saved=juce::JSON::parse(juce::JSON::toString(ses.stateVar()));
@@ -1563,7 +1567,8 @@ int Screen::gridCheck()
         eng.openRh(l,"");eng.rhBanks.clear();eng.rh[l].pattern=0;
         for(int j=6;j<10;j++)eng.rh[l].val[j]=0;
         eng.rh[l].source=-1;eng.rh[l].val[0]=0;eng.rh[l].gate=false;
-        eng.routeRh(l,{});eng.rh[l].boost=0;ses.takeState(saved);
+        eng.routeRh(l,{});eng.rh[l].boost=0;eng.rh[l].path=0;eng.rh[l].val[10]=0;eng.rh[l].val[14]=0;ses.takeState(saved);
+        check(eng.rh[l].path.load()==1&&std::abs(eng.rh[l].val[10].load()-.72f)<.001f&&std::abs(eng.rh[l].val[14].load()-.24f)<.001f,"RH FUSE survives JSON round trip");
         check(eng.rh[l].boost.load()==39,"RH output boost survives JSON round trip");
         check(eng.inputsOf(l)==matrix,"RH independent sends survive JSON round trip");
         check(ses.jumboPins[firstPin]=="#6","Custom pins survive a session round trip");
@@ -1617,6 +1622,32 @@ int Screen::gridCheck()
         audio->routeRh(l,pair,r);
         for(int i=0;i<150;i++)audio->render(out);
         check(audio->laneSq[l]>.001 && audio->laneSq[donor]==0,"RH second input audible with silent primary and donor fader down");
+        audio->setSetup({0,l,0},"m1_depth",.5f); // bipolar depth, neutral for the pitch measurement
+        audio->rh[l].val[0]=0;audio->rh[l].val[6]=1;audio->rh[l].val[7]=.5f;
+        audio->rh[l].val[9]=1;audio->rh[l].val[10]=1;
+        pair.row[donor].v[rabbit::Audio]=0;
+        pair.row[donor].v[rabbit::Tone]=100;
+        audio->routeRh(l,pair,r);
+        float fundamental[256]{};
+        audio->setLiveInputForTests(fundamental,signal);
+        for(int i=0;i<180;i++){
+            for(int j=0;j<256;j++){
+                float a=float((i*256+j)*6.28318530718*440/48000);
+                fundamental[j]=.1f*std::sin(a);signal[j]=.1f*std::sin(2*a);
+            }
+            audio->render(out);
+        }
+        auto tape=audio->rhHistory(l).take(false,12000);
+        auto component=[&](double hz){
+            double re=0,im=0;
+            for(int i=0;i<int(tape.size())/2;i++){
+                double a=6.28318530718*hz*i/48000;
+                re+=tape[i*2]*std::cos(a);im+=tape[i*2]*std::sin(a);
+            }
+            return std::hypot(re,im)/(6000.*32768);
+        };
+        check(component(880)>.04&&component(440)<.01&&audio->mixDb[l].load()>-35,
+              "RH harmonic transfer reaches the live lane and Freeze history");
 
     }
     {

@@ -32,6 +32,9 @@ void Screen::rabbitTask(int l,int action)
         auto id=rhPast[l].back();if(eng.openRh(l,id))rhPast[l].pop_back();
     }}
     if(action==14){rhPanelOff[l]=!rhPanelOff[l];}
+    if(action==20){rhFuse[l]=!rhFuse[l];repaint();return;}
+    if(action==21)c.path=(c.path.load()+1)%16;
+    if(action==22)c.path=(c.path.load()+15)%16;
     if(action==15){rhStore=!rhStore;}
     if(action>=16 && action<20){
         auto& pin=rhPins[l][action-16];
@@ -41,6 +44,7 @@ void Screen::rabbitTask(int l,int action)
             for(int i=0;i<kLanes;i++)if(i==l||eng.rh[i].source.load()>=0)map.row[i]={};
             eng.routeRh(l,map,pin.from);
             for(int j=0;j<10;j++)c.val[j]=pin.xy[j];
+            c.path=pin.path;for(int j=0;j<5;j++)c.val[10+j]=pin.fusion[j];
             c.boost=pin.boost;c.pattern=pin.pattern;c.gate=pin.gate;c.tour=false;
         }
     }
@@ -73,7 +77,8 @@ void Screen::rabbitWork(int l,int action,juce::Array<juce::File> files)
     juce::String json=eng.rhModels[corner].isObject()?juce::JSON::toString(eng.rhModels[corner]):juce::String();
     rhStatus=action==6?"TRAINING REFERENCES ...":"ANALYSING ...";rhBusy=true;
     juce::Component::SafePointer<Screen> safe(this);
-    auto seed=action==5?juce::Random::getSystemRandom().nextInt(1000000):1681;
+    // A branch is repeatable for the same capture, profile and path.
+    auto seed=action==5?1681+eng.rh[l].path.load()*6151:1681;
     // (R7) A thread of the screen's own: it was let go (Thread::launch) and could still be inside the script engine while
     // the application was being taken down at quit.
     if(rhThread.joinable())rhThread.join();

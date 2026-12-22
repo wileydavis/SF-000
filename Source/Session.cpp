@@ -1823,6 +1823,8 @@ Snapshot Session::capture() const
         auto& row=s.rabbitLanes[l];
         row.from=engine.rh[l].source.load();row.inputs=engine.inputsOf(l);
         row.gate=engine.rh[l].gate.load();row.boost=engine.rh[l].boost.load();
+        row.path=engine.rh[l].path.load();
+        for(int j=0;j<5;j++)row.fusion[j]=engine.rh[l].val[10+j].load();
         row.pattern=engine.rh[l].pattern.load();row.asset=engine.rh[l].asset;
         if(row.from>=0){
             juce::Array<var> models;
@@ -2774,7 +2776,8 @@ juce::String Session::samplePlain (int lane)
 
 void Session::newTrack()
 {
-    for(int l=0;l<kLanes;l++){engine.routeRh(l,{});engine.rh[l].boost=0;}
+    for(int l=0;l<kLanes;l++){engine.routeRh(l,{});engine.rh[l].boost=0;engine.rh[l].path=0;
+        for(int j=10;j<15;j++)engine.rh[l].val[j]=0;}
     ensureCleanSlate();
     cue (0);
     if (learning >= 0) learnDrop();
@@ -3127,6 +3130,8 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
         const auto& row=s.rabbitLanes[l];
         auto& ctl=engine.rh[l];
         const int src=row.from;
+        ctl.path=row.path;
+        for(int j=0;j<5;j++)ctl.val[10+j]=row.fusion[j];
         ctl.boost=src>=0?row.boost:0;ctl.pattern=row.pattern;ctl.tour=false;
         // (R7) a bank that is not in this library (a set from another machine): the lane goes back to its own voice, and
         // says so (the screen's foot): it was silent about it.
@@ -4016,13 +4021,18 @@ static var snapToVar (const Snapshot& s, const Engine& e)
     if (s.kept.isObject()) return s.kept;           // as it was read: nothing in it is lost (Session.h)
     auto* o = new juce::DynamicObject();
     o->setProperty ("id", s.id);
-    juce::Array<var> wet,inputs,boostDb;int boosts=0;
+    juce::Array<var> wet,inputs,boostDb,fusions;int boosts=0;
     for(int l=0;l<kLanes;l++){
         const auto& state=s.rabbitLanes[l];if(state.from<0)continue;
         juce::Array<var> row;row.add(l);row.add(state.from);row.add(state.gate);
         for(float v:state.xy)row.add(double(v));
         row.add(state.pattern);row.add(juce::String(state.asset));row.add(state.models);
         wet.add(var(row));
+        if(state.path||*std::max_element(state.fusion.begin(),state.fusion.end())>0){
+            juce::Array<var> f;f.add(l);f.add(state.path);
+            for(float v:state.fusion)f.add(double(v));
+            fusions.add(var(f));
+        }
         if(state.boost==6)boosts|=1<<l;
         else if(state.boost>0){boostDb.add(l);boostDb.add(state.boost);}
         // Keep the old source row intact so R9.1 still opens the primary.
@@ -4032,6 +4042,7 @@ static var snapToVar (const Snapshot& s, const Engine& e)
             inputs.add(var(map));
         }
     }
+    if(!fusions.isEmpty())o->setProperty("gridRhFuse1",var(fusions));
     if(!boostDb.isEmpty())o->setProperty("gridRhGainDb1",var(boostDb));
     if(boosts)o->setProperty("gridRhBoost1",boosts);
     if(!inputs.isEmpty())o->setProperty("gridRhInputs1",var(inputs));
@@ -6434,6 +6445,15 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
         }
         for(int j=0;j<(row.size()==9?6:10);j++){
             float x=float(row[j+3]);if(std::isfinite(x))state.xy[j]=juce::jlimit(0.f,1.f,x);
+        }
+    }
+    auto fusions=v.getProperty("gridRhFuse1",var());
+    for(int i=0;i<std::min(kLanes,fusions.size());i++){
+        auto f=fusions[i];if(f.size()!=7)continue;
+        int l=int(f[0]);if(l<0||l>=kLanes||s.rabbitLanes[l].from<0)continue;
+        auto& state=s.rabbitLanes[l];state.path=juce::jlimit(0,15,int(f[1]));
+        for(int j=0;j<5;j++){
+            float a=float(f[2+j]);if(std::isfinite(a))state.fusion[j]=juce::jlimit(0.f,1.f,a);
         }
     }
     auto inputs=v.getProperty("gridRhInputs1",var());
