@@ -124,6 +124,7 @@ public:
     {
         float tune = 0, shape = 0.5f, cutoff = 0.55f, res = 0.2f, envamt = 0.35f, decay = 0.35f, accent = 0.5f, drive = 0;
         int tableA = 0, warpAs = 0, tableB = 0, phase = 0, circuit = 3, bursts = 1, voices = 8, chord = 0, unison = 1, body = 0;
+        float unisonIn = 1.0f;          // (SF-000, Grid R8.1) how far in the last of the unison's copies is: UNISON between two whole numbers
         float warp = 0, shapeB = 0.5f, pitchB = 0, fineB = 0, mix = 0, fm = 0, sub = 0, noise = 0, color = 0;
         bool sync = false;
         float keytrack = 0.5f, mattack = 0, attack = 1, sustain = 0.7f, release = 120, pitchEnv = 0, pitchTime = 60, burstGap = 10;
@@ -162,6 +163,14 @@ private:
         float vac = 0.0f; Svf lpgM, lpgS; int lpgAt = 0; float dcX = 0.0f, dcY = 0.0f;
         float cutNow = 1000.0f, sideK = 1.0f;
         bool driveOn = false;
+        // (SF-000, Grid R8.1) a note begun on a voice that is sounding (MONO): its level goes from what it was to what the
+        // note asks over 4 ms (easeFrom: the old against the new), its MOD envelope rises in no less (soft), and whatever
+        // still steps at that sample is taken up and let go over the same 4 ms (fix: the step, per side)
+        float easeFrom = 1.0f, fixL = 0.0f, fixR = 0.0f, outL = 0.0f, outR = 0.0f;
+        int easeLeft = 0, easeLen = 1, fixLeft = 0;
+        bool soft = false, fixArm = false;
+        // (SF-000, Grid R8.1) where the unison's copies stood, and how loud, as the last piece ended: a change is crossed in a piece, not at once
+        float pL[syn::kUnison] {}, pR[syn::kUnison] {}; int panU = 0;
         // noise
         float pink[3] {};
         // BODY

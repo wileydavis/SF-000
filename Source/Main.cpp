@@ -5376,6 +5376,120 @@ static void transLevelTest (int& bad)
 // it) to create movment and rythmic evolution in the synth parts, similar or in addition to what one does with a filter."
 // SPAN keeps SCAN's movement in a section of the table; SCAN SYNC moves through it once a note value, on the song's beat,
 // wherever the note began; CHOP cuts the recording into Live's slices; the display's table and strip set SHAPE and SPAN
+// (R8.1) --synthprobe: SYNTH played in hits with a note still sounding when the next comes, MONO on and off, and how
+// hard the sound steps at each hit; and UNISON turned up a step under a held note.
+static void synthProbe (int* bad = nullptr)
+{
+    using namespace synthcheck;
+    if (bad != nullptr) std::printf ("SYNTH: a note begun on a sounding voice (MONO) does not step, and UNISON turns smoothly (Grid R8.1)\n");
+    float worstMono = 0.0f, worstPoly = 0.0f; double smoothDb = 0.0, wholeDb = 0.0;
+    using namespace sf0;
+    int lane = 0; for (int l = 0; l < kLanes; ++l) if (juce::String (lanes()[(size_t) l].slug) == "bass") lane = l;
+    using Set = std::vector<std::pair<const char*, float>>;
+    // the step at a hit: the largest second difference in the 3 ms from it, against the largest in the 20 ms before it
+    auto stepAt = [] (const std::vector<float>& x, int at)
+    {
+        auto d2 = [&x] (int i) { return i > 0 && i + 1 < (int) x.size() ? std::abs (x[(size_t) i + 1] - 2.0f * x[(size_t) i] + x[(size_t) i - 1]) : 0.0f; };
+        // (the largest step from one sample to the next in the millisecond from the hit, and in the 20 ms before it, each
+        // against the sound's own peak about there: a click is a step the sound did not have)
+        juce::ignoreUnused (d2);
+        auto d1 = [&x] (int i) { return i >= 0 && i + 1 < (int) x.size() ? std::abs (x[(size_t) i + 1] - x[(size_t) i]) : 0.0f; };
+        float hit = 0.0f, before = 1.0e-9f, peak = 1.0e-9f;
+        for (int i = at - 2; i < at + 48; ++i) hit = std::max (hit, d1 (i));
+        for (int i = at - 1100; i < at - 40; ++i) before = std::max (before, d1 (i));
+        for (int i = at - 1100; i < at + 1100; ++i) if (i >= 0 && i < (int) x.size()) peak = std::max (peak, std::abs (x[(size_t) i]));
+        return std::pair<float, float> (hit / peak, before / peak);
+    };
+    struct Case { const char* name; Set set; float velA, velB; };
+    const Set base { { "sy_noise", 0.0f }, { "sy_sustain", 1.0f }, { "sy_release", 600.0f }, { "sy_attack", 6.0f }, { "sy_unison", 1.0f }, { "sy_drift", 0.0f }, { "vel_sens", 1.0f }, { "plays", 0.0f },
+                     { "sy_cutoff", 0.3f }, { "sy_envamt", 0.0f }, { "sy_res", 0.0f } };       // (a dull, slow-rising sound: a step in it is a click)
+    auto with = [&] (Set more) { auto v = base; for (auto& kv : more) v.push_back (kv); return v; };
+    const std::vector<Case> cases {
+        { "as it opens, one velocity", with ({}), 0.8f, 0.8f },
+        { "two velocities", with ({}), 0.5f, 1.0f },
+        { "CLEAN LP, one velocity", with ({ { "sy_circuit", 0.0f } }), 0.8f, 0.8f },
+        { "CLEAN LP, two velocities", with ({ { "sy_circuit", 0.0f } }), 0.5f, 1.0f },
+        { "DIODE, one velocity", with ({ { "sy_circuit", 4.0f }, { "sy_accent", 0.0f } }), 0.8f, 0.8f },
+        { "DIODE, ENV AMT, one velocity", with ({ { "sy_circuit", 4.0f }, { "sy_accent", 0.0f }, { "sy_envamt", 0.5f } }), 0.8f, 0.8f },
+        { "DIODE, accent, two velocities", with ({ { "sy_circuit", 4.0f }, { "sy_accent", 0.8f } }), 0.6f, 1.0f },
+        { "ENV AMT, one velocity", with ({ { "sy_envamt", 0.5f } }), 0.8f, 0.8f },
+        { "CLEAN LP, ENV AMT, one velocity", with ({ { "sy_circuit", 0.0f }, { "sy_envamt", 0.5f } }), 0.8f, 0.8f },
+        { "SCAN, one velocity", with ({ { "sy_scan", 0.9f } }), 0.8f, 0.8f },
+        { "W VEL, two velocities", with ({ { "sy_wvel", 1.0f } }), 0.5f, 1.0f },
+        { "PHASE RESET, one velocity", with ({ { "sy_phase", 1.0f } }), 0.8f, 0.8f },
+        { "PITCH ENV 12, one velocity", with ({ { "sy_pitch_env", 12.0f } }), 0.8f, 0.8f },
+        { "SUB, one velocity", with ({ { "sy_sub", 0.6f } }), 0.8f, 0.8f },
+        { "UNISON 3, one velocity", with ({ { "sy_unison", 3.0f } }), 0.8f, 0.8f },
+        { "BODY, one velocity", with ({ { "sy_body", 2.0f } }), 0.8f, 0.8f },
+        { "GLIDE, one velocity", with ({ { "sy_glide", 0.3f } }), 0.8f, 0.8f },
+    };
+    std::printf ("synthprobe: hits every 250 ms on one key and on two, the note before still sounding (the step at a hit against what the sound does anyway)\n");
+    for (auto& c : cases)
+        for (const int twoKeys : { 0, 1 })
+        {
+            std::printf ("  %-34s %s", c.name, twoKeys ? "two keys " : "one key  ");
+            for (const float mono : { 1.0f, 0.0f })
+            {
+                auto set = c.set; set.push_back ({ "mono", mono });
+                std::vector<Note> notes;
+                for (int k = 0; k < 10; ++k)
+                {
+                    const int at = 4800 + k * 12000, key = 36 + (twoKeys && (k & 1) ? 7 : 0);
+                    notes.push_back ({ at, key, (k & 1) ? c.velB : c.velA, true });
+                    notes.push_back ({ at + 6000, key, 0.0f, false });
+                }
+                const auto x = play (lane, "SYNTH", set, notes, 3.0);
+                float worst = 0.0f, worstBefore = 0.0f;
+                for (int k = 2; k < 10; ++k) { const auto s = stepAt (x, 4800 + k * 12000); if (s.first > worst) { worst = s.first; worstBefore = s.second; } }
+                std::printf ("   MONO %s: step %.3f of peak (before it %.3f)", mono > 0.5f ? "on " : "off", worst, worstBefore);
+                if (! juce::String (c.name).startsWith ("UNISON")) (mono > 0.5f ? worstMono : worstPoly) = std::max (mono > 0.5f ? worstMono : worstPoly, worst);      // (three copies beating step of themselves)
+                if (std::getenv ("SF000_PROBE_DUMP") != nullptr && juce::String (c.name).contains (std::getenv ("SF000_PROBE_DUMP")) && ! twoKeys)
+                {
+                    const int at = 4800 + 3 * 12000;
+                    std::printf ("\n      MONO %s about the fourth hit:", mono > 0.5f ? "on" : "off");
+                    for (int i = at - 6; i < at + 40; ++i) std::printf (" %.4f", x[(size_t) i]);
+                    std::printf ("\n");
+                }
+            }
+            std::printf ("\n");
+        }
+    // UNISON turned up slowly under a held note, 1 to 7 in three seconds: the largest change of level from one 20 ms to the
+    // next (left and right), and the largest step from one sample to the next against the peak; then the same in whole steps
+    for (const int whole : { 0, 1 })
+    {
+        const auto& ln = lanes()[(size_t) lane];
+        SFProcessor q (sf::makeModule (ln.module));
+        auto setPlain = [&q] (const char* id, float v) { if (const int i = q.paramIndex (id); i >= 0) q.param (i)->setValueNotifyingHost (q.param (i)->convertTo0to1 (v)); };
+        for (auto& f : ln.fixed) if (! juce::String (f.param).startsWith ("sy_") && ! juce::String (f.param).startsWith ("fg_")) setPlain (f.param, f.value);
+        if (const int mi = q.paramIndex ("model"); mi >= 0) { const auto& ch = q.allSpecs()[(size_t) mi].choices; for (int k = 0; k < (int) ch.size(); ++k) if (ch[(size_t) k] == "SYNTH") setPlain ("model", (float) k); }
+        setPlain ("layer", 0.0f); setPlain ("density", 0.0f); setPlain ("plays", 1.0f); setPlain ("sy_sustain", 1.0f); setPlain ("sy_unison", 1.0f); setPlain ("sy_drift", 0.0f);
+        setPlain ("sy_cutoff", 0.3f); setPlain ("sy_envamt", 0.0f); setPlain ("sy_res", 0.0f);
+        setPlain ("sy_detune", 0.0f); setPlain ("sy_width", 0.0f);       // (the copies in tune and in the middle: no beating of their own, so the level's moves are the knob's)
+        q.setRateAndBufferSizeDetails (48000.0, 64); q.prepareToPlay (48000.0, 64);
+        std::vector<float> L, R; juce::AudioBuffer<float> b (2, 64);
+        const int blocks = 48000 * 4 / 64, from = 375, to = 375 + 2250;
+        for (int i = 0; i < blocks; ++i)
+        {
+            juce::MidiBuffer midi; if (i == 10) midi.addEvent (juce::MidiMessage::noteOn (1, 48, 0.8f), 0);
+            if (i >= from && i <= to) { const float u = 1.0f + 6.0f * (float) (i - from) / (float) (to - from); setPlain ("sy_unison", whole ? std::floor (u + 0.5f) : u); }
+            b.clear(); q.processBlock (b, midi);
+            for (int k = 0; k < 64; ++k) { L.push_back (b.getSample (0, k)); R.push_back (b.getSample (1, k)); }
+        }
+        double jump = 0.0; float step = 0.0f, peak = 1.0e-9f;
+        for (double t = 0.5; t < 3.5; t += 0.02) for (auto* x : { &L, &R }) jump = std::max (jump, std::abs (dbOf (*x, t, t + 0.0535) - dbOf (*x, t - 0.0535, t)));      // (seven cycles of the note a window)
+        for (size_t i = 24000; i + 1 < L.size(); ++i) { step = std::max (step, std::abs (L[i + 1] - L[i])); peak = std::max (peak, std::abs (L[i])); }
+        std::printf ("synthprobe: UNISON from 1 to 7 over three seconds under a held note, %s: the level moves at most %.1f dB from one 54 ms to the next; the largest step %.3f of peak\n",
+                     whole ? "in whole steps" : "turned smoothly", jump, step / peak);
+        (whole ? wholeDb : smoothDb) = jump;
+    }
+    if (bad != nullptr)
+    {
+        auto check = [bad] (bool ok, const juce::String& what) { std::printf ("  %s: %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++*bad; };
+        check (worstMono < 0.03f && worstPoly < 0.03f, "hits on a voice still sounding, with MONO: the largest step at a hit is " + juce::String (worstMono, 3) + " of the sound's peak (it was 0.4 with two velocities, an accent, BODY or ENV AMT); without MONO " + juce::String (worstPoly, 3));
+        check (smoothDb < 1.0 && wholeDb > 3.0, "UNISON turned from 1 to 7 under a held note moves its level by " + juce::String (smoothDb, 1) + " dB at most from one 54 ms to the next (sent in whole numbers, as it always sounded: " + juce::String (wholeDb, 1) + " dB)");
+    }
+}
+
 static void wavetableTest (int& bad)
 {
     using namespace synthcheck;
@@ -10827,7 +10941,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     using namespace sf0;
     int bad = 0;
     // (SF000_TEST_NEW set: the newest checks alone, POCKETS', for when they are what is being worked on)
-    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == '3') macroVelTest (bad); else if (w == '4') { exchangeTest (bad); authoringTest (bad); } else if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
+    if (std::getenv ("SF000_TEST_NEW") != nullptr) { std::printf ("SF-000 offline checks: the newest only\n"); { const char w = std::getenv ("SF000_TEST_NEW")[0]; if (w == '3') macroVelTest (bad); else if (w == '4') { exchangeTest (bad); authoringTest (bad); } else if (w == 'm') knobMotionTest (bad); else if (w == 'a') arrangementTest (bad); else if (w == 's') stackNotesTest (bad); else if (w == 'h') stackBlendTest (bad); else if (w == 'p') samplerTest (bad); else if (w == 'f') forgeTest (bad); else if (w == 'c') pocketCurveTest (bad); else if (w == 'q') eqTest (bad); else if (w == 'w') stereoLoopTest (bad); else if (w == 'n') gainAndGlideNotesTest (bad); else if (w == 'x') markersTest (bad); else if (w == 'e') pitchBendTest (bad); else if (w == 'k') arrsKeptTest (bad); else if (w == 'v') seeingTest (bad); else if (w == 'l') stepLockTest (bad); else if (w == 'z') compressorTest (bad); else if (w == 'r') airwindowsTest (bad); else if (w == 'y') layerLiveTest (bad); else if (w == 'u') { sameEngineTest (bad); motionTargetsTest (bad); } else if (w == 'i') { loneStepTest (bad); levelSilentTest (bad); } else if (w == 'o') { mixTest (bad); plainSaysTest (bad); } else if (w == 'd') { reachTest (bad); insertsTest (bad); } else if (w == 'g') moveFxTest (bad); else if (w == 'j') { forgeMoreTest (bad); forgeFinishTest (bad); } else if (w == 'P') sampleEngineTest (bad); else if (w == 'Y') synthEngineTest (bad); else if (w == 'L') samePlaysTest (bad); else if (w == 'K') displayKnobTest (bad); else if (w == 'W') idleWatchTest (bad); else if (w == 'C') chaseTest (bad); else if (w == 'A') arrMorphTest (bad); else if (w == 'B') breakTest (bad); else if (w == 'V') transLevelTest (bad); else if (w == 'T') wavetableTest (bad); else if (w == '+') synthProbe (&bad); else if (w == 'Q') westCoastTest (bad); else if (w == 'N') namesTest (bad); else if (w == 'E') motionEnvTest (bad); else if (w == 'S') stoppedSoundsTest (bad); else if (w == 'O') laneOutTest (bad); else if (w == 'G') velocityTest (bad); else if (w == 'R') grooveTest (bad); else if (w == 'J') recordTest (bad); else if (w == 'H') grooveTableTest (bad); else if (w == 'D') stepRecTest (bad); else if (w == 'F') keptOverRestartTest (bad); else if (w == 'I') fillsInTest (bad); else if (w == 'M') auditTest (bad); else if (w == 'U') songTest (bad); else if (w == 'X') sampleShapeTest (bad); else if (w == 'Z') foundationTest (bad); else if (w == 't') gridTest (bad); else if (w == '5') liveThrowTest (bad); else if (w == '6') cueTakeTest (bad); else if (w == '7') morphOffTest (bad); else if (w == '8') workbenchTest (bad); else if (w == '9') motionRoutesTest (bad); else if (w == '0') saysKeptTest (bad); else if (w == '1') macroCfgTest (bad); else if (w == '2') callbackLengthsTest (bad); else { if (w != 'b') pocketsTest (bad); convolutionBandsTest (bad); } } std::printf ("%s\n", bad == 0 ? "(the newest checks only: passed)" : "(the newest checks only: FAILED)"); return bad; }
     std::array<float, kLanes> lanePk {};
     std::array<bool, kLanes> waitsForFile {};
     auto run = [&] (int block, double bars, std::vector<float>* keep, int solo, float* lufsOut, float* peakOut, std::array<double, kLanes>* laneRms, int* firstOnset)
@@ -13281,6 +13395,7 @@ static int selfTest (const juce::String& wavPath, double bars = 16.0)
     breakTest (bad);                    // (the hundred and seventeenth build)
     transLevelTest (bad);               // (the hundred and eighteenth build)
     wavetableTest (bad);                // (the hundred and nineteenth build)
+    synthProbe (&bad);                  // (Grid R8.1: MONO's hits without a step, UNISON turned smoothly)
     westCoastTest (bad);                // (the hundred and twenty-third build)
     namesTest (bad);                    // (the hundred and twenty-fourth)
     motionEnvTest (bad);                // (the hundred and twenty-fifth)
@@ -24382,7 +24497,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R7  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R8.1  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -26638,6 +26753,7 @@ public:
             quit(); return;
         }
         if (args.contains ("--authoring")) { setApplicationReturnValue (sf0::authoringCli (args)); quit(); return; }      // (docs/authoring/CLI.md)
+        if (args.contains ("--synthprobe")) { synthProbe(); quit(); return; }
         if (args.contains ("--bridgetest")) { setApplicationReturnValue (bridgeTest()); quit(); return; }
         if (args.contains ("--bridgeserve")) { setApplicationReturnValue (bridgeServe (args)); quit(); return; }
         if (args.contains ("--gridcheck"))

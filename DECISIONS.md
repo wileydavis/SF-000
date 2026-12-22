@@ -8432,8 +8432,36 @@ R8 (Dec 21, on `grid`): the knobs' light, and the three pages.
      bank; `--shot --fillpages` puts the library's snapshots in the arrangement and on the first stack and gives each
      made-up measures, for a picture of the pages. Both only ever on a stand-in's session.
 
+R8.1 (Dec 21, on `grid`): two things he found in SYNTH that evening.
+
+935. Wiley, Dec 21: "couple of weirs things with synth. Sometimes it gets a click on the hit but if I turn mono off it goes
+     away." **A note begun on a voice that is still sounding (MONO) no longer steps.** In MONO the voice that sounds takes
+     the next note where it is (its oscillators and filter run on: Build 102), and three things about it changed in one
+     sample: its level (the new note's velocity and accent: a step of up to four tenths of the sound's peak, and the
+     click), the filter (the MOD envelope thrown from where it had fallen to its top) and BODY (its modes retuned). Now
+     the level goes from the old note's to the new one's over 4 ms, the MOD envelope rises in 4 ms or more (the filter set
+     every 16 samples while it does; DIODE's begins where its own had fallen to), and whatever still steps at that sample
+     is taken up and let go over the same 4 ms. A slid note's level is eased the same way. Not from the Grid work: the
+     engine was as Build 126 left it (Nov 29), so Build 178 clicks too. A voice begun fresh (MONO off, or the last note
+     over) is to the sample what it was.
+936. The same message: "unison seems to make a sudden jump when you turn it up and I'm not sure it used to do that." It
+     always did: UNISON was a count of copies, 1 to 7, and the knob was rounded to it (Build 102). **UNISON between two
+     whole numbers is the next copy part of the way in**, the copies that are there part of the way to where they will
+     stand with it, and the level kept; any move of the copies' places or levels (UNISON, WIDTH) is crossed over a piece
+     of 64 samples, not at once. A whole number sounds as it did. *Mine*: a snapshot that holds a number between two
+     (2.4, which played as 2) now plays as what it says (Nov 19: old snapshots may change). A recall still jumps it, as
+     it did (it is one of the knobs a glide does not carry); say if a morph should carry it now that it can.
+937. *Mine*: `--synthprobe` plays both (hits on a sounding voice in a dozen sounds, MONO on and off; UNISON turned under
+     a held note) and says how hard each steps; the suite runs it as a check (`SF000_TEST_NEW=+`). The window's title
+     says R8.1 (R8's still said R7).
+
 ## Not verified
 
+- **SYNTH's two (935, 936)** are checked on made-up notes, by the size of the step and the level's moves; **not by ear,
+  and not on his snapshot** (his library cannot be read from here: the click was found by trying sounds until MONO
+  stepped and MONO off did not). If his still clicks, which lane and whether the hits differ in velocity would say what
+  is left. The renders against the Build 178 binary are still identical: none of them begins a note on a sounding
+  MONO voice or holds UNISON between two numbers.
 - **R8 (923 to 934)** is checked on Linux with no audio device and no controller. **Not on the Mac, and not with the
   Grid modules.** The underglow is looked at in stills, flat and on the stage drawn by software: how bright it is on
   his screen, and the pulse moving, are not seen. GLIDE on the screen EN16 (925) is checked with a made-up answer to

@@ -1,8 +1,10 @@
-# SF-000 Grid R8 · Jumbo-J
+# SF-000 Grid R8.1 · Jumbo-J
 
 R7 (Dec 21, Claude) is R6 at b6e2897 with the fixes of the audit of that day: DECISIONS.md, 900 to 915. It keeps the existing app identity and shared library. Back up your current session before rehearsing.
 
 R8 (Dec 21, Claude) adds to it: DECISIONS.md, 923 to 934. **MODULES**, **ARRANGE** and **LIBRARY** on the top bar are pages of the whole instrument now, each with the same snapshot organizer; press the lit key again for the deck. Every knob has a faint light under it in its side's colour, as far round as the knob is turned; a knob gliding pulses slowly with a white dot where it will stop; GLIDE taken on an EN16's first encoder shows on that bank's screen EN16.
+
+R8.1 mends two things in SYNTH (DECISIONS.md, 935 and 936): in MONO a hit that lands while the note before still sounds no longer clicks, and UNISON turns smoothly between its whole numbers (the next copy comes in gradually).
 
 What changed for the hands in R7: the EQ's dots drag again in every view; KILL follows one rule (below); names are spelt out everywhere but on knobs; a module that restarts mid-set no longer moves the mix; the flat view paints in about a third of the time.
 

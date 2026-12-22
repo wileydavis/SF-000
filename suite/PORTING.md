@@ -383,3 +383,10 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   plays exactly as before (renders against Build 178, byte for byte). None of it was marked when written; it is all
   `(SF-000)`: SF-Live-Suite has no host that kills tails or plays a lane through another, so nothing to carry back
   (DECISIONS 897, 898, 905).
+
+- **Grid R8.1 (Dec 21).** `modules/SynthEngine.cpp`, `.h`: a note begun on a voice that is sounding (MONO's own way since
+  the engine was written) eases what stepped: the level over 4 ms (`easeFrom`), the MOD envelope's rise in 4 ms or more
+  (`soft`, the filter set every 16 samples meanwhile), the rest of the step taken up over 4 ms (`fix`). UNISON between two
+  whole numbers is the next copy part of the way in (`Block::unisonIn`), and the copies' places and levels cross a piece
+  when they change (`pL`, `pR`). A voice begun fresh and a whole UNISON are to the sample what they were. Marked
+  `(SF-000, Grid R8.1)`. **Worth carrying back to SF-Live-Suite**: both are in its SF SYNTH too (DECISIONS 935, 936).

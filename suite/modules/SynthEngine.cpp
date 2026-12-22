@@ -364,7 +364,17 @@ SynthEngine::Block SynthEngine::blockOf (const Ids& d, const std::function<float
     b.sustain = v (d.sustain, 0.7f); b.release = v (d.release, 120); b.pitchEnv = v (d.pitchEnv, 0); b.pitchTime = v (d.pitchTime, 60);
     b.bursts = juce::jlimit (1, 4, ci (d.bursts, 1)); b.burstGap = v (d.burstGap, 10);
     b.voices = juce::jlimit (1, kVoices, ci (d.voices, 8)); b.glide = v (d.glide, 0); b.slide = v (d.slide, 0.3f); b.chord = juce::jlimit (0, 8, ci (d.chord, 0));
-    b.unison = juce::jlimit (1, kUnison, ci (d.unison, 1)); b.detune = v (d.detune, 0.3f); b.width = v (d.width, 0.5f); b.drift = v (d.drift, 0.1f);
+    // (SF-000, Grid R8.1) UNISON between two whole numbers: the next copy part of the way in, the others part of the way
+    // to where they will stand with it (Wiley, Dec 21: "unison seems to make a sudden jump when you turn it up"). A whole
+    // number is as it was.
+    {
+        const float uf = juce::jlimit (1.0f, (float) kUnison, v (d.unison, 1.0f));
+        const int whole = (int) std::floor (uf + 0.002f);
+        const float part = uf - (float) whole;
+        if (part < 0.004f || whole >= kUnison) { b.unison = juce::jlimit (1, kUnison, whole); b.unisonIn = 1.0f; }
+        else { b.unison = whole + 1; b.unisonIn = part; }
+    }
+    b.detune = v (d.detune, 0.3f); b.width = v (d.width, 0.5f); b.drift = v (d.drift, 0.1f);
     b.body = juce::jlimit (0, 6, ci (d.body, 0)); b.bodyMix = v (d.bodyMix, 0.6f); b.bodyDecay = v (d.bodyDecay, 0.5f); b.bodyTone = v (d.bodyTone, 0.5f);
     b.space = v (d.space, 0); b.gain = v (d.gain, 0); b.scan = v (d.scan, 0.5f);
     b.span = v (d.span, 1.0f); b.scanSync = juce::jlimit (0, 8, ci (d.scanSync, 0)); b.frames = juce::jlimit (0, 1, ci (d.frames, 0));
@@ -546,6 +556,10 @@ void SynthEngine::start (const Pending& p)
         {
             for (auto& v : voices) if (&v != cur && v.on && v.part == p.part && ! v.choked) v.choked = true;
             const bool tied = ! cur->releasing;
+            // (SF-000, Grid R8.1) what the voice is before the note changes it: nothing of it may step (Wiley, Dec 21:
+            // "Sometimes it gets a click on the hit but if I turn mono off it goes away")
+            const float wasLevel = cur->vel * cur->gain * (1.0f + (cur->accent ? 0.6f * blk.accent : 0.0f));
+            const float wasMeg = cur->modStage == 0 ? cur->meg * cur->mod : cur->meg;
             cur->key = p.key; cur->gen = p.gen; cur->vel = lerp (1.0f, clamp01 (p.vel), 0.6f); cur->gain = p.gain;
             cur->pitch = tunedPitch; cur->accent = p.vel > 0.85f && p.gen == 0 && blk.accent > 0.001f;      // (the hundred and eleventh build: as a new voice's)
             cur->slid = tied && blk.slide > 0.001f;
@@ -561,8 +575,19 @@ void SynthEngine::start (const Pending& p)
                 cur->pitchEnvSt = blk.pitchEnv;
                 cur->sync = blk.sync; cur->bursts = blk.bursts; cur->burstGap = blk.burstGap;      // (the hundred and eleventh build: a note begun again takes its NEXT ones, as a new voice does)
                 setBody (*cur);
+                // (SF-000, Grid R8.1) the MOD envelope rises from where it is in 4 ms or more, not in a sample (the voice is
+                // sounding: a filter thrown open under it is a click); DIODE's begins where its own had fallen to
+                if (blk.circuit == kDiode) cur->mod = clamp01 (wasMeg);
+                cur->soft = true;
             }
             else cur->releasing = false;
+            {
+                // (SF-000, Grid R8.1) the level: from the old note's to this one's over 4 ms (its velocity, its accent)
+                const float nowLevel = cur->vel * cur->gain * (1.0f + (cur->accent ? 0.6f * blk.accent : 0.0f));
+                cur->easeLen = cur->easeLeft = std::max (1, (int) (0.004 * sr * cur->os));
+                cur->easeFrom = nowLevel > 1.0e-6f ? juce::jlimit (0.05f, 20.0f, wasLevel / nowLevel) : 1.0f;
+                cur->fixLeft = cur->easeLen; cur->fixArm = true;
+            }
             return;
         }
     }
@@ -672,6 +697,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
     const int nA = ta->frames(), nB = tb->frames();
     const bool levA = b.tableA == kTableRecording && ta != basic.get(), levB = b.tableB == kTableRecording && tb != basic.get();
     const int U = b.unison;
+    const float uIn = b.unisonIn; const bool uPart = uIn < 0.998f && U > 1;      // (SF-000, Grid R8.1: the last copy on its way in)
     const bool useB = b.mix > 0.001f || b.fm > 0.001f || v.sync || b.am > 0.001f;
     // TIMBRE: A folded (a triangle fold, its corners rounded: sine-like folds, as the 261e's), up to some six folds; SYMMETRY
     // moves where it folds, which brings in the even harmonics. Faded in over its first tenth, so that a touch of it is a touch
@@ -697,14 +723,32 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
     const float level = dbToGain (b.gain) * v.vel * v.gain * (1.0f + (v.accent ? 0.6f * b.accent : 0.0f)) * partGain * 0.5f;
     // unison: the copies' detune (up to half a semitone either way) and place across
     float uniR[kUnison], panL[kUnison], panR[kUnison];
-    const float uniN = 1.0f / std::sqrt ((float) U);
+    const float uniN = uPart ? 1.0f / std::sqrt ((float) (U - 1) + uIn * uIn) : 1.0f / std::sqrt ((float) U);
     for (int u = 0; u < U; ++u)
     {
-        const float x = U == 1 ? 0.0f : (float) u / (float) (U - 1) * 2.0f - 1.0f;
+        float x = U == 1 ? 0.0f : (float) u / (float) (U - 1) * 2.0f - 1.0f;
+        if (uPart && u < U - 1) { const float was = U == 2 ? 0.0f : (float) u / (float) (U - 2) * 2.0f - 1.0f; x = was + (x - was) * uIn; }
         uniR[u] = semis (x * b.detune * 0.5f);
         const float pan = 0.5f + 0.5f * x * b.width;
         panL[u] = std::sqrt (1.0f - pan) * 1.41421f * uniN; panR[u] = std::sqrt (pan) * 1.41421f * uniN;
+        if (uPart && u == U - 1) { panL[u] *= uIn; panR[u] *= uIn; }
     }
+    // (SF-000, Grid R8.1) the copies' places and levels since the last piece: if any moved (UNISON, WIDTH turning), each
+    // goes there across this piece; a copy that was not there comes up from nothing
+    bool panRamp = false; float pl0[kUnison] {}, pr0[kUnison] {}, dpl[kUnison] {}, dpr[kUnison] {};
+    if (v.panU > 0)
+    {
+        for (int u = 0; u < U; ++u)
+        {
+            pl0[u] = u < v.panU ? v.pL[u] : 0.0f; pr0[u] = u < v.panU ? v.pR[u] : 0.0f;
+            dpl[u] = (panL[u] - pl0[u]) / (float) n; dpr[u] = (panR[u] - pr0[u]) / (float) n;
+            panRamp = panRamp || pl0[u] != panL[u] || pr0[u] != panR[u];
+        }
+    }
+    for (int u = 0; u < U; ++u) { v.pL[u] = panL[u]; v.pR[u] = panR[u]; }
+    v.panU = U;
+    const float softK = 1.0f / (0.004f * (float) vr);      // (SF-000, Grid R8.1: a MOD envelope begun again on a sounding voice)
+    float lastM = 0.0f, lastS = 0.0f, lastLv = level, lastFixL = 0.0f, lastFixR = 0.0f;
     // DRIFT: the slot's own tuning, and its slow wander
     const float driftSt = b.drift * (0.05f * v.driftTune + 0.04f * std::sin (kTwoPi * (0.071f * (float) v.t * v.driftRate + v.driftPh)));
     // the noise's colour: white to pink to metal
@@ -740,7 +784,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             case 3: v.amp *= relK; if (v.amp < 1.0e-5f) { v.amp = 0.0f; v.ampStage = 4; } break;
             default: break;
         }
-        if (v.modStage == 0) { v.mod += mattK; if (v.mod >= 1.0f) { v.mod = 1.0f; v.modStage = 1; } }
+        if (v.modStage == 0) { v.mod += v.soft ? std::min (mattK, softK) : mattK; if (v.mod >= 1.0f) { v.mod = 1.0f; v.modStage = 1; } }
         else v.mod *= v.accent ? std::sqrt (decK) * decK : decK;
         v.meg *= megK;
         if (v.ampStage == 4 && (v.nModes == 0 || v.bodyEnergy < 1.0e-6f) && (! lpgOn || v.vac < 1.0e-5f)) { v.on = false; return; }     // (the gate's fall rings out too)
@@ -834,7 +878,8 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             v.pa[u] += ia;
             if (v.pa[u] >= 1.0) { v.pa[u] -= 1.0; if (v.sync) v.pb[u] = v.pa[u] * ratioB; }
             const float s = av * (1.0f - b.mix) + bv * b.mix;
-            l += s * panL[u]; r += s * panR[u];
+            if (panRamp) { l += s * (pl0[u] + dpl[u] * (float) (i + 1)); r += s * (pr0[u] + dpr[u] * (float) (i + 1)); }
+            else { l += s * panL[u]; r += s * panR[u]; }
         }
         float mono = 0.0f;
         if (b.sub > 0.001f) { mono += b.sub * 0.9f * std::sin (kTwoPi * (float) v.psub); v.psub += inc * 0.5; wrap (v.psub); }
@@ -924,13 +969,34 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             bodyPeak = std::max (bodyPeak, std::abs (bs));
             outM = outM * (1.0f - b.bodyMix) + bs * b.bodyMix * 1.5f;
         }
-        L[i] += (outM + outS) * level;
-        R[i] += (outM - outS) * level;
+        if (v.easeLeft > 0 || v.fixLeft > 0)
+        {
+            // (SF-000, Grid R8.1) a note begun on this voice as it sounded: its level on its way, and the step taken up
+            float lv = level;
+            if (v.easeLeft > 0) { lv = level * (1.0f + (v.easeFrom - 1.0f) * (float) v.easeLeft / (float) v.easeLen); --v.easeLeft; }
+            float oL = (outM + outS) * lv, oR = (outM - outS) * lv;
+            lastFixL = lastFixR = 0.0f;
+            if (v.fixLeft > 0)
+            {
+                if (v.fixArm) { v.fixL = v.outL - oL; v.fixR = v.outR - oR; v.fixArm = false; }
+                const float w = 0.5f - 0.5f * std::cos (0.5f * kTwoPi * (float) v.fixLeft / (float) v.easeLen);
+                lastFixL = v.fixL * w; lastFixR = v.fixR * w; --v.fixLeft;
+            }
+            L[i] += oL + lastFixL; R[i] += oR + lastFixR;
+            lastLv = lv;
+        }
+        else
+        {
+            L[i] += (outM + outS) * level;
+            R[i] += (outM - outS) * level;
+        }
+        lastM = outM; lastS = outS;
         v.t += (double) invVr;
         if (v.tRel >= 0.0) v.tRel += (double) invVr;
         ++v.age;
     }
     v.bodyEnergy = bodyPeak;
+    v.outL = (lastM + lastS) * lastLv + lastFixL; v.outR = (lastM - lastS) * lastLv + lastFixR;      // (what it last put out: a note begun on it goes on from there)
 }
 
 void SynthEngine::render (const Ctx& c, float* L, float* R, int n, float layerGain)
@@ -958,7 +1024,11 @@ void SynthEngine::render (const Ctx& c, float* L, float* R, int n, float layerGa
                     if (v.on && v.held && ! v.releasing && (p.key < 0 || (v.key == p.key && (p.gen == 0 || v.gen == p.gen)))) release (v);
         }
         if (i0 >= n) break;
-        const int i1 = e < numPending ? std::min (n, std::max (i0 + 1, pending[(size_t) e].offset)) : n;
+        // (SF-000, Grid R8.1) while a MOD envelope begun again on a sounding voice rises, the filter is set every 16 samples
+        // (it is set once a piece: 64 would be three steps of it in the rise)
+        bool easing = false;
+        for (auto& v : voices) easing = easing || (v.on && v.soft && v.modStage == 0);
+        const int i1 = std::min (easing ? i0 + 16 : n, e < numPending ? std::min (n, std::max (i0 + 1, pending[(size_t) e].offset)) : n);
         const int m = i1 - i0;
         chunkBeat = c.ppq + (double) i0 * c.bpm / 60.0 / sr;       // (SCAN SYNC: where in the song this piece begins)
         bool any4 = false, any2 = false;
