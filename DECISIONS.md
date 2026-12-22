@@ -8470,8 +8470,9 @@ R8.1 (Dec 21, on `grid`): two things he found in SYNTH that evening.
   and looked at with a stand-in's seven snapshots, which have no sound kept: ENERGY, BRIGHT, LIKE THIS and the MAP
   are seen only with made-up measures. Not seen: an arrangement of hundreds of bars, a library of hundreds.
   Run on the R8 binary: Grid's list (27 of 27), --gridcheck (139), --uitest, --stagetest, --bridgetest, the fixtures,
-  the prints and the renders against the Build 178 binary (identical). **The whole --test was not finished on it**: the
-  machine here restarted twice under it, an hour's run; 166 checks had passed and none failed when it went.
+  the prints and the renders against the Build 178 binary (identical). The whole --test was not finished on R8 (the
+  machine here restarted twice under it); **on R8.1, which holds all of R8, it ran to its end: ALL CHECKS PASSED**, with
+  Grid's list (27 of 27) and the rest again.
 
 - **R7 (900 to 915)** is checked on Linux with no audio device and no controller: Grid's own list, the instrument's whole
   regression suite, renders against the Build 178 binary. **Not on the Mac, not in 3D by eye, not with the Grid modules.**
