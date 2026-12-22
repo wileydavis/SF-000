@@ -8496,14 +8496,29 @@ R9 (Dec 22, on `grid`): the way a panel opens, and a lane's CONFIG on it.
      and how many frames of the way the stage drew by itself (`--slideat t`: a picture with the way held at t);
      `--leftlane n`, `--fillinserts`, `--inspage n` for pictures of the panel.
 
+R9.1 (Dec 22, on `grid`): SYNTH's and SAMPLE's displays the width of the panel.
+
+944. Wiley, Dec 22: "lets make the synth and sampler displays use the whole screen." **SYNTH's display and SAMPLE's are
+     drawn as wide as they are given.** Each was drawn 544 across wherever it stood, so on the expanded panel it filled
+     the left third of its display. *Mine*: in SYNTH each pane keeps its share (the table two thirds, HARMONICS a
+     third, the strip all of it, FILTER and ENVELOPES half each) and the table's frames are drawn as much wider; in
+     SAMPLE the overview, the wave, the tabs under it and the slices are all the width, VOICES at the right end. A
+     press, a drag and the wheel read the same width, so a place pressed is the place meant. At 544 (the two-column
+     view, the suite's own windows) every number is what it was. *Mine*: the height is as R9 left it (236), and the
+     print in the two displays is the size it was; say if it should grow with them.
+945. *Mine*: SYNTH's top line said "Â·" before BODY (a dot written as two letters; in every build since BODY was put
+     there). It says the dot.
+
 ## Not verified
 
+- **R9.1 (944)** is checked on the drawn screen (both displays lit across their right third at the panel's width) and
+  by presses at a share of that width landing where they should. Not on the Mac, and not on your own samples.
 - **R9 (938 to 943)** is checked on Linux, where the stage is drawn by software at about half a second a frame: that the
   way is begun once, that the screen is made again once for it, and stills of it held part of the way are seen; **how
   smooth it is on his Mac is not**, nor whether his card takes the way's program (if it does not, panels change at once
   with no way drawn). The camera following (M) while a panel opens is not tried. CONFIG on the expanded panel is looked
   at for KICK FORGE and SYNTH on all four pages and for an insert's page; not with a sample loaded, not LOAD's list
-  open, not Rabbit Hole's panel. SYNTH's own display on SETUP and SOURCE is still its old size in the display's corner.
+  open, not Rabbit Hole's panel. (SYNTH's own display, which was its old size in the display's corner, is the panel's width since R9.1.)
 - **SYNTH's two (935, 936)** are checked on made-up notes, by the size of the step and the level's moves; **not by ear,
   and not on his snapshot** (his library cannot be read from here: the click was found by trying sounds until MONO
   stepped and MONO off did not). If his still clicks, which lane and whether the hits differ in velocity would say what

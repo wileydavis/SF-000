@@ -21,7 +21,10 @@ namespace
 constexpr float kHead = 0, kOv = 20, kOvH = 11, kTab = 33, kTabH = 17, kWave = 52, kWaveH = 64, kSteps = 118, kStepsH = 20, kFoot = 139;      // (156 high: 196 left CONFIG's grids no room above the EQ)
 // (SF-000, the hundred and thirty-ninth build) CONFIG's display is 200 high for every lane: what it is given over 156 goes to the wave
 float growOf (juce::Rectangle<float> r) { return juce::jlimit (0.0f, 120.0f, r.getHeight() - 156.0f); }
-constexpr float kX = 8, kW = 528;
+constexpr float kX = 8, kW0 = 528;
+// (SF-000, Grid R9.1) as wide as it is given (it was drawn 544 wide wherever it stood). Wiley, Dec 22: "lets make the synth
+// and sampler displays use the whole screen." At 544 it is what it was.
+inline float wideOf (juce::Rectangle<float> r) { return std::max (kW0, r.getWidth() - 2.0f * kX); }
 const juce::Colour kYellow { 0xffe2c33c };
 const juce::Colour kRedMark { 0xffff3b30 };
 juce::Colour bandColour (int lo, int mid, int hi)
@@ -94,22 +97,23 @@ struct Across
     const View* v = nullptr;
     float xOfSrc (double src) const
     {
-        if (v->beatsAcross) return r.getX() + kX + (float) (v->map.beatAt (src) / std::max (1.0e-9, v->beats)) * kW;
-        return r.getX() + kX + (float) ((src / n - za) / std::max (1.0e-9, zb - za)) * kW;
+        if (v->beatsAcross) return r.getX() + kX + (float) (v->map.beatAt (src) / std::max (1.0e-9, v->beats)) * wideOf (r);
+        return r.getX() + kX + (float) ((src / n - za) / std::max (1.0e-9, zb - za)) * wideOf (r);
     }
     double srcOfX (float x) const
     {
-        const double f = (double) (x - r.getX() - kX) / kW;
+        const double f = (double) (x - r.getX() - kX) / wideOf (r);
         if (v->beatsAcross) return v->map.srcAt (juce::jlimit (0.0, 1.0, f) * v->beats);
         return (za + f * (zb - za)) * n;
     }
-    float xOfBeat (double b) const { return r.getX() + kX + (float) (b / std::max (1.0e-9, v->beats)) * kW; }
-    double beatOfX (float x) const { return juce::jlimit (0.0, 1.0, (double) (x - r.getX() - kX) / kW) * v->beats; }
+    float xOfBeat (double b) const { return r.getX() + kX + (float) (b / std::max (1.0e-9, v->beats)) * wideOf (r); }
+    double beatOfX (float x) const { return juce::jlimit (0.0, 1.0, (double) (x - r.getX() - kX) / wideOf (r)) * v->beats; }
 };
 
 void SampleEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Module& m, const SampleData* s, bool lit)
 {
     juce::ignoreUnused (lit);
+    const float kW = wideOf (r);        // (SF-000, Grid R9.1)
     g.setColour (juce::Colours::black); g.fillRect (r);
     if (s == nullptr || s->length() < 64 || ! ids.ok())
     {
@@ -135,8 +139,8 @@ void SampleEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Mod
         if (v.loop) h << " \xc2\xb7 LOOP";
         if (v.rev) h << " \xc2\xb7 REVERSE";
         g.setColour (ui::kDim); g.setFont (font (11.0f));
-        g.drawText (h, juce::Rectangle<float> (X + 8, Y + 2, 420, 15), juce::Justification::centredLeft, false);
-        g.drawText ("VOICES " + juce::String (seen.voices.load()) + " / 16", juce::Rectangle<float> (X + 400, Y + 2, 136, 15), juce::Justification::centredRight, false);
+        g.drawText (h, juce::Rectangle<float> (X + 8, Y + 2, kW - 108, 15), juce::Justification::centredLeft, false);
+        g.drawText ("VOICES " + juce::String (seen.voices.load()) + " / 16", juce::Rectangle<float> (X + kX + kW - 128, Y + 2, 128, 15), juce::Justification::centredRight, false);
         g.setColour (juce::Colour (0xff202020)); g.fillRect (X, Y + 18.0f, r.getWidth(), 1.0f);
     }
     // ---- overview: the whole file
@@ -428,7 +432,7 @@ void SampleEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Mod
         if (s->rootHz > 0.0f) f << " \xc2\xb7 ROOT " << noteName ((int) std::lround (s->rootNote));
         f << " \xc2\xb7 PEAK " << juce::String (gainToDb (s->chanPeak), 1) << " DB";
         g.setColour (ui::kDim); g.setFont (font (10.0f, false));
-        g.drawText (f, juce::Rectangle<float> (X + 8, Y + kFoot + growOf (r) + 1, 420, 16), juce::Justification::centredLeft, true);
+        g.drawText (f, juce::Rectangle<float> (X + 8, Y + kFoot + growOf (r) + 1, kW - 108, 16), juce::Justification::centredLeft, true);
         juce::String chip = zoomed ? "ZOOM " + juce::String ((int) std::lround (1.0 / std::max (1.0e-6f, zoomB - zoomA))) + "\xc3\x97" : v.notes == 1 ? juce::String (v.slices.n) + (v.slices.n == 1 ? " SLICE" : " SLICES") : juce::String();
         if (v.method == kStretch && v.warp) { int w = 0; for (int k = 0; k < kWarps; ++k) w += v.ws[k] > 0.0f ? 1 : 0; chip = juce::String (w) + " WARP MARKERS"; }
         if (chip.isNotEmpty())
@@ -445,6 +449,7 @@ void SampleEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Mod
 // ------------------------------------------------------------------------------------------------ the mouse
 void SampleEngine::mouse (juce::Point<float> p, juce::Rectangle<float> r, bool down, Module& m, const SampleData* s)
 {
+    const float kW = wideOf (r);        // (SF-000, Grid R9.1)
     if (s == nullptr || ! ids.ok() || ! m.getParam || ! m.setParam) return;
     const float bpm = seen.bpm.load(), bpb = std::max (1.0f, seen.beatsPerBar.load());
     const View v = viewOf (*this, m, *s, bpm, bpb);
@@ -553,6 +558,7 @@ void SampleEngine::mouse (juce::Point<float> p, juce::Rectangle<float> r, bool d
 
 void SampleEngine::doubleClick (juce::Point<float> p, juce::Rectangle<float> r, Module& m, const SampleData* s)
 {
+    const float kW = wideOf (r);        // (SF-000, Grid R9.1)
     if (s == nullptr || ! ids.ok() || ! m.getParam || ! m.setParam) return;
     const float bpm = seen.bpm.load(), bpb = std::max (1.0f, seen.beatsPerBar.load());
     const View v = viewOf (*this, m, *s, bpm, bpb);
@@ -604,6 +610,7 @@ void SampleEngine::doubleClick (juce::Point<float> p, juce::Rectangle<float> r, 
 
 bool SampleEngine::wheel (juce::Point<float> p, juce::Rectangle<float> r, float dy, const SampleData* s)
 {
+    const float kW = wideOf (r);        // (SF-000, Grid R9.1)
     if (s == nullptr || std::abs (dy) < 1.0e-4f) return false;
     const float f = juce::jlimit (0.0f, 1.0f, (p.x - r.getX() - kX) / kW);
     const float at = zoomA + f * (zoomB - zoomA);

@@ -390,3 +390,7 @@ To take newer suite code: copy the three folders again and re-apply the changes 
   whole numbers is the next copy part of the way in (`Block::unisonIn`), and the copies' places and levels cross a piece
   when they change (`pL`, `pR`). A voice begun fresh and a whole UNISON are to the sample what they were. Marked
   `(SF-000, Grid R8.1)`. **Worth carrying back to SF-Live-Suite**: both are in its SF SYNTH too (DECISIONS 935, 936).
+- **Grid R9.1 (Dec 22).** `modules/SynthDisplay.cpp`, `modules/SampleDisplay.cpp`: each display is drawn, and read by
+  the mouse and the wheel, as wide as the rectangle it is given (`wide`, `wideOf (r)`), where it was 544 whatever it was
+  given; at 544 nothing is changed. SYNTH's top line: the dot before BODY is a dot (it was two letters). Marked
+  `(SF-000, Grid R9.1)`. Nothing the suite needs unless a plugin's window is ever made wider (DECISIONS 944, 945).

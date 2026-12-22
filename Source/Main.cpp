@@ -5071,6 +5071,20 @@ static void displayKnobTest (int& bad)
         const float said = q->apvts.getRawParameterValue ("sp_pos")->load();
         check (chosen && grain && posK >= 0 && std::abs (knob - 0.6f) < 0.02f && std::abs (said - 0.6f) < 0.02f,
                "SAMPLE on GRAIN: the wave clicked and dragged places POSITION, and the POSITION knob turns with it (" + juce::String (knob, 3) + ", heard at " + juce::String (said, 3) + ")");
+        // (Grid R9.1) given the expanded panel's width, the wave is across all of it
+        {
+            const juce::Rectangle<float> w (0.0f, 0.0f, 1716.0f, 236.0f);
+            q->mod().displayMouse ({ 8.0f + 1700.0f * 0.75f, 84.0f }, w, true);
+            q->mod().displayMouse ({ 8.0f + 1700.0f * 0.4f, 84.0f }, w, false);
+            q->mod().displayMouseUp();
+            for (int i = 0; i < 4; ++i) e.render (b);
+            const float wideSaid = q->apvts.getRawParameterValue ("sp_pos")->load();
+            juce::Image img (juce::Image::ARGB, 1716, 236, true);
+            { juce::Graphics g (img); q->mod().paint (g, w); }
+            int right = 0; for (int y = 0; y < 236; y += 2) for (int x = 1200; x < 1716; x += 2) if (img.getPixelAt (x, y).getBrightness() > 0.3f) ++right;
+            check (std::abs (wideSaid - 0.4f) < 0.02f && right > 150,
+                   "given 1716 across, the wave is drawn across all of it (" + juce::String (right) + " lit in its right third) and dragged to 40% of it places POSITION there (" + juce::String (wideSaid, 3) + ")");
+        }
         dir.deleteRecursively();
     }
 }
@@ -5629,6 +5643,22 @@ static void wavetableTest (int& bad)
         check (spanWas > 0.99f && std::abs (spanNow - 0.25f) < 0.02f && std::abs (shapeKept - placed) < 1.0e-4f && wheeled > spanNow + 0.01f,
                "the section's right edge dragged from the table's end to 55% makes SPAN 25% (" + juce::String (spanNow, 3) + "), SHAPE where it was; the wheel over the strip lengthens it (" + juce::String (wheeled, 3) + ")");
         check (std::abs (acrossTable - 0.75f) < 0.03f && drew, "the table pressed three quarters across puts SHAPE at 75% (" + juce::String (acrossTable, 3) + "); it draws at 230 and squeezed to 209, PITCH and CHOP");
+        // (Grid R9.1) given the expanded panel's width, the same places are the same shares of it
+        {
+            const juce::Rectangle<float> w (0.0f, 0.0f, 1716.0f, 236.0f);
+            const float k = (1716.0f - 16.0f) / 528.0f;
+            setPlain ("sy_span", 1.0f);
+            q.mod().displayMouse ({ 8.0f + 528.0f * k * 0.3f, 152.0f }, w, true); q.mod().displayMouseUp();
+            const float placedWide = sf::syn::shapePlace (plainOf ("sy_shape"));
+            q.mod().displayMouse ({ 8.0f + 8.0f + (348.0f * k - 16.0f) * 0.75f, 70.0f }, w, true); q.mod().displayMouseUp();
+            const float acrossWide = sf::syn::shapePlace (plainOf ("sy_shape"));
+            juce::Image img (juce::Image::ARGB, 1716, 236, true);
+            { juce::Graphics g (img); q.mod().paint (g, w); }
+            int right = 0; for (int y = 0; y < 236; y += 2) for (int x = 1200; x < 1716; x += 2) if (img.getPixelAt (x, y).getBrightness() > 0.3f) ++right;
+            check (std::abs (placedWide - 0.3f) < 0.02f && std::abs (acrossWide - 0.75f) < 0.03f && right > 150,
+                   "given 1716 across, it is drawn across all of it (" + juce::String (right) + " lit in its right third), and the strip at 30% and the table at 75% still say so ("
+                   + juce::String (placedWide, 3) + ", " + juce::String (acrossWide, 3) + ")");
+        }
     }
     // 5. CHOP is the key's, not a cell's (no CONFIG cell, the E16's pages as they were); a snapshot keeps it
     {

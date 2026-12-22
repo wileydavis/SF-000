@@ -103,6 +103,12 @@ void SynthEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Modu
     juce::ignoreUnused (lit);
     g.setColour (juce::Colours::black); g.fillRect (r);
     if (! ids.ok() || ! m.getParam) return;
+    // (SF-000, Grid R9.1) as wide as it is given, each pane keeping its share (it was drawn 544 wide wherever it stood, and
+    // on the expanded panel filled half its display). Wiley, Dec 22: "lets make the synth and sampler displays use the whole
+    // screen." At 544 every number here is what it was.
+    const float wide = std::max (1.0f, (r.getWidth() - 16.0f) / 528.0f);
+    const float kStackW = 348.0f * wide, kHarmX = 8.0f + 356.0f * wide, kHarmW = 172.0f * wide, kStripW = 528.0f * wide, kPaneW = 260.0f * wide;
+    const float kPaneX[2] = { 8.0f, 8.0f + 268.0f * wide };
     const Rows rows = rowsFor (r, panes); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY, kFootY = rows.footY;
     const Block b = blockOf (ids, [&m] (int i) { return m.getParam (i); });
     const float X = r.getX(), Y = r.getY();
@@ -112,7 +118,7 @@ void SynthEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Modu
     int sounding = 0; for (int k = 0; k < kSlots; ++k) sounding += seen.v[k].key.load() >= 0 ? 1 : 0;
     // ---- header
     g.setFont (font (10.5f, true)); g.setColour (kLabel);
-    g.drawText ("PATCH " + juce::String (pn[(size_t) patch].name) + " \xc2\xb7 CIRCUIT " + circuitName (b.circuit) + (b.body > 0 ? " \xc2\xb7 BODY " + juce::String (b.body == 1 ? "MEMBRANE" : b.body == 2 ? "BAR" : b.body == 3 ? "PLATE" : b.body == 4 ? "TUBE" : b.body == 5 ? "BELL" : "GONG") : juce::String()),
+    g.drawText ("PATCH " + juce::String (pn[(size_t) patch].name) + " \xc2\xb7 CIRCUIT " + circuitName (b.circuit) + (b.body > 0 ? juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 BODY ")) + juce::String (b.body == 1 ? "MEMBRANE" : b.body == 2 ? "BAR" : b.body == 3 ? "PLATE" : b.body == 4 ? "TUBE" : b.body == 5 ? "BELL" : "GONG") : juce::String()),
                 juce::Rectangle<float> (X + 8, Y + 2, 380, 14), juce::Justification::centredLeft, true);
     g.drawText ("VOICES " + juce::String (sounding) + " / " + juce::String (monoNow ? 1 : b.voices) + " \xc2\xb7 UNISON " + juce::String (b.unison),
                 juce::Rectangle<float> (X + r.getWidth() - 200, Y + 2, 192, 14), juce::Justification::centredRight, true);
@@ -152,7 +158,7 @@ void SynthEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Modu
             // front to back: the first frame at the front, low and left; the last at the back, high and right
             constexpr int kPts = 72;
             const float k = kBigH / 112.0f;
-            const float w = 250.0f, dx = 84.0f, dy = 60.0f * k, amp = 12.0f * k;
+            const float w = 250.0f * wide, dx = 84.0f * wide, dy = 60.0f * k, amp = 12.0f * k;        // (SF-000, Grid R9.1: across with the pane)
             const float bx = x0 + 6.0f, by = top + kBigH - 8.0f - amp * 1.2f;
             const int shown = std::min (nFrames, 24);        // (more, and a recording's frames are a thicket)
             auto placeOf = [&] (int k) { return shown < 2 ? 0.0f : (float) k / (float) (shown - 1); };
@@ -370,7 +376,7 @@ void SynthEngine::paint (juce::Graphics& g, juce::Rectangle<float> r, const Modu
             f << " \xc2\xb7 " << (t == nullptr ? juce::String ("NO FILE ON THIS LANE: BASIC PLAYS") : b.tableA == kTableFile ? (t->file != nullptr ? t->fileSays : juce::String ("NOT A WAVETABLE FILE: BASIC PLAYS")) : scanState->slot.audio() != nullptr && scanState->slot.audio()->table != nullptr ? (b.frames == 1 && scanState->slot.audio()->chop != nullptr ? juce::String (scanState->slot.audio()->chop->frames()) + " SLICES OF " + juce::String (scanState->slot.audio()->chopSeconds, 1) + " S" : juce::String (scanState->slot.audio()->table->frames()) + " FRAMES OF " + juce::String (scanState->slot.audio()->seconds, 1) + " S") + (b.tableA == kTableRecording ? ", ITS LEVELS KEPT" : "")
                                      : scanState->slot.audio() != nullptr ? juce::String ("TOO SHORT A RECORDING: BASIC PLAYS") : juce::String ("MAKING ITS FRAMES: BASIC PLAYS TILL THEN"));
         }
-        g.drawText (f, juce::Rectangle<float> (X + 8, Y + kFootY + 1, 528, 16), juce::Justification::centredLeft, true);
+        g.drawText (f, juce::Rectangle<float> (X + 8, Y + kFootY + 1, kStripW, 16), juce::Justification::centredLeft, true);
     }
 }
 
@@ -399,6 +405,10 @@ void SynthEngine::mouse (juce::Point<float> p, juce::Rectangle<float> r, bool do
 {
     if (! ids.ok() || ! m.getParam || ! m.setParam) return;
     const float X = r.getX(), Y = r.getY();
+    // (SF-000, Grid R9.1: as wide as it is given; see paint)
+    const float wide = std::max (1.0f, (r.getWidth() - 16.0f) / 528.0f);
+    const float kStackW = 348.0f * wide, kHarmX = 8.0f + 356.0f * wide, kHarmW = 172.0f * wide, kStripW = 528.0f * wide, kPaneW = 260.0f * wide;
+    const float kPaneX[2] = { 8.0f, 8.0f + 268.0f * wide };
     const Rows rows = rowsFor (r, panes); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY;
     const Block b = blockOf (ids, [&m] (int i) { return m.getParam (i); });
     const auto cv = stripCover (b);
@@ -452,6 +462,10 @@ bool SynthEngine::wheel (juce::Point<float> p, juce::Rectangle<float> r, float d
 {
     if (! ids.ok() || ! m.getParam || ! m.setParam || std::abs (dy) < 1.0e-4f) return false;
     const float X = r.getX(), Y = r.getY();
+    // (SF-000, Grid R9.1: as wide as it is given; see paint)
+    const float wide = std::max (1.0f, (r.getWidth() - 16.0f) / 528.0f);
+    const float kStackW = 348.0f * wide;
+    const float kPaneX[2] = { 8.0f, 8.0f + 268.0f * wide };
     const Rows rows = rowsFor (r, panes); const float kBigH = rows.bigH, kStripY = rows.stripY, kPaneY = rows.paneY;
     int id = -1;
     if (p.y >= Y + kBigY && p.y <= Y + kBigY + kBigH && p.x <= X + kStackX + kStackW) id = ids.shape;
