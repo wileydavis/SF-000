@@ -8344,6 +8344,9 @@ Wiley's answers to the audit of Dec 21 (the audit: the doc "Jumbo-J Grid branch 
 915. *Mine*: `--shot --3d --studio perform|design|wide` draws Grid's deck on the stage; `--eqprobe` with it takes the EQ's
      fourth band by its dot there and turns LOW, and says what moved.
 
+921. Wiley, Dec 21: "I would like to add the Key display in the top bar next to the bpm." **The key stands beside the
+     tempo on the deck's bar** (KEY OFF, KEY A), read and dragged as the original bar's KEY is. R7.1.
+
 Asked for on Dec 21 and not built in R7:
 
 916. "the goal was to get rid of the perform/design modes and just have the lane show the sequencer LEDs until you hit
@@ -8355,6 +8358,10 @@ Asked for on Dec 21 and not built in R7:
 919. "i like some of the new ui for snapshots and arrangement, but I'd like to work out a better full-instrument layour UI
      for creating arrangements and managing the library. I especially like the larger more prominent lane selector
      chips. But would like a more graphical way to work with snapshots for arrangements."
+922. Wiley, Dec 21: "module interface should have everything I need to create modules right there on the page, including
+     a robust way of sorting throgh snapshots. The same minimal snapshot organizer can also be used on the Arrange page as
+     well. then the library page is the same but with more tools to work with snapshots." Drawn first (the canvas "Jumbo-J
+     snapshot organizer: Modules, Arrange, Library"); not built until he has seen it.
 920. Banks travelling with exchange files: "Ideally travel", then "We can wait for now on bank traveling though." Full
      panic stays in the menu: "I don't use full panic as I just kill sound at the audio interface."
 

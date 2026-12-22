@@ -224,7 +224,7 @@ void Screen::gridTickUI()
     if(recorder&&recorder->recording()!=recWas)dirty(R(1300,17,122,55));
     if(++gridTick%2==0){
         const int beat=int(std::floor(eng.songPos()/kStepBeats));
-        if(beat!=lastGridBeat){lastGridBeat=beat;dirty(R(1510,15,192,56));}
+        if(beat!=lastGridBeat){lastGridBeat=beat;dirty(R(1430,15,192,56));}
         if(recorder&&recorder->recording())dirty(R(1300,17,122,55));
         dirty(R(1376,1312,671,92));
         if(desk==dClosed && (studioMode==sPerform||studioMode==sDesign))

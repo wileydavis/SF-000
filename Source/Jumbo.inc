@@ -137,12 +137,17 @@ void Screen::gridBar(G& g){
     gridKey(g,{1300,17,122,52},rec?"HOLD":"REC",aRec,0,rec,red,hAct);
     if(rec&&mouseIsDown&&drag.kind==hAct&&drag.a==aRec){g.setColour(paper);g.fillRect(R(1300,67,122.f*std::min(1.f,(gs::now()-drag.t0)/700.f),3));}
     int beat=std::max(0,int(std::floor(eng.songPos()*4)));
-    R time(1510,15,192,56),bpm(1722,15,206,56);
-    gridPad(g,time,black);gridPad(g,bpm,black);
+    // (R7.1) The key beside the tempo (Wiley, Dec 21: "I would like to add the Key display in the top bar next to the
+    // bpm."): read and dragged as the original bar's KEY is. The song's place and the tempo move left to make room.
+    R time(1430,15,192,56),bpm(1632,15,200,56),key(1842,15,150,56);
+    gridPad(g,time,black);gridPad(g,bpm,black);gridPad(g,key,black);
     jumboRead(g,time,String(beat/16+1).paddedLeft('0',3)+"."+String(beat/4%4+1)+"."+String(beat%4+1));
     jumboRead(g,bpm,String(eng.tempo(),1)+" BPM");
+    jumboRead(g,key,"KEY "+eng.valueText(cx::kKey));
     if(seen(g,bpm))lastShown[cx::kTempo]=shownOf(cx::kTempo);
+    if(seen(g,key))lastShown[cx::kKey]=shownOf(cx::kKey);
     hit(bpm,hKnob,cx::kTempo,0);
+    hit(key,hRead,cx::kKey,0);
     gridKey(g,{2000,17,172,52},"SNAPSHOT",aSnapshot,0,false,paper,hAct);
 }
 void Screen::jumboFoot(G& g){
