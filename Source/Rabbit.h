@@ -57,7 +57,8 @@ struct Profile {
 };
 struct Control {
     std::atomic<int> source{-1};
-    std::atomic<bool> gate{false},boost{false};
+    std::atomic<bool> gate{false};
+    std::atomic<int> boost{0}; // dB
     // travel, variation, model east, model north, gravity, trim
     std::atomic<float> val[10]{{0.f},{.5f},{0.f},{1.f},{1.f},{1.f},{.375f},{.25f},{1.f},{1.f}};
     std::atomic<float> shown[10]{};
@@ -71,14 +72,23 @@ struct Control {
 };
 struct Voice {
     Stream stream;
-    float travel=0,trim=0,makeup=1;
+    float travel=0,trim=0,makeup=1,goalGain=1,gainStep=0;
+    int rampLeft=0;
+    void setBoost(int db,double rate,bool fresh){
+        float target=std::pow(10.f,.05f*std::clamp(db,0,42));
+        if(fresh){makeup=goalGain=target;rampLeft=0;return;}
+        if(target==goalGain)return;
+        goalGain=target;
+        rampLeft=std::max(1,int(.03*rate));
+        gainStep=(goalGain-makeup)/rampLeft;
+    }
     // Only the lane output gets makeup. Branching must not compound the boost.
     float outputSample(float x)const{
         if(makeup==1)return x;
         return x+(limit(x*makeup)-x)*std::min(1.f,(makeup-1.f)*10.f);
     }
-    void rampBoost(float target,float step){
-        makeup+=std::clamp(target-makeup,-step,step);
+    void rampBoost(){
+        if(rampLeft>0)makeup=--rampLeft?makeup+gainStep:goalGain;
     }
     bool legacy=false;
     C input[N]{},output[N]{},frame[N]{};
@@ -125,6 +135,7 @@ struct Voice {
         bool old=pattern==5;
         if(old!=legacy){last=-1;legacy=old;}
         if(old){process(plan,profiles,ctl,lane,src,left,right,L,R,n,rate,beat,beats);return;}
+        setBoost(ctl.boost.load(),rate,last!=src);
         if(last!=src){
             // (R7) Each lane's frames fall on their own samples, as the first process had them: three live lanes then
             // never do their two 4096-point transforms in the same block. The seed stays the one R5 gave every lane.
@@ -148,7 +159,6 @@ struct Voice {
             mem+=wt[p]*profiles[p].memory.load();
         }
         float peak=0;
-        float targetGain=ctl.boost.load()?1.9952623f:1.f,stepGain=float(100./rate);
         for(int i=0;i<n;i++){
             double phase=(beat+beats*i/n)/16;phase-=std::floor(phase);
             Stereo raw(sane(left[i]),sane(right[i])),z=stream.tick(raw,phase,frames);
@@ -209,7 +219,7 @@ struct Voice {
             out*=1+.73f*m;
             out={limit(out.real()),limit(out.imag())};
             if(bank && beats<=0)out={};
-            rampBoost(targetGain,stepGain);
+            rampBoost();
             L[i]=outputSample(out.real()*trim);R[i]=outputSample(out.imag()*trim);
             peak=std::max(peak,std::abs(L[i]));
             if(beats>0)stream.tape.put(raw,out);
@@ -222,8 +232,8 @@ struct Voice {
     void process(const Plan& plan,const Profile* profiles,const Control& ctl,int lane,int src,
                  const float* left,const float* right,float* L,float* R,int n,double rate,double beat,double beats){
         float goal[6];
-        float targetGain=ctl.boost.load()?1.9952623f:1.f,stepGain=float(100./rate);
         for(int i=0;i<6;i++)goal[i]=ctl.val[i].load(std::memory_order_relaxed);
+        setBoost(ctl.boost.load(),rate,src!=last);
         if(src!=last){
             reset(src,lane);
             std::copy_n(goal,6,v);
@@ -234,7 +244,7 @@ struct Voice {
         float weights[4]{},memory=0;
         for(int i=0;i<n;i++){
             for(int j=0;j<6;j++)v[j]+=speed*(goal[j]-v[j]);
-            rampBoost(targetGain,stepGain);
+            rampBoost();
             if(!(i&31)){
                 memory=0;
                 for(int p=0;p<4;p++){

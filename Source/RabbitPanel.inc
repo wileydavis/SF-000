@@ -155,7 +155,6 @@ void Screen::rabbitPanel(G& g,R r,int l)
         auto a=r.removeFromTop(33).reduced(2,3);
         float v=c.val[j].load();
         auto label=a.removeFromLeft(98);
-        if(j==5)gridKey(g,label.removeFromRight(51).reduced(1),"+6 dB",sRhBoost,l,c.boost.load(),yellow);
         gridText(g,label,gridName(title,label.getWidth(),16,false),16,paper,-1);
         gridText(g,a.removeFromRight(40),String(juce::roundToInt(100*v)),15,ink,1);
         gridPad(g,a,line);
@@ -169,6 +168,14 @@ void Screen::rabbitPanel(G& g,R r,int l)
     slider(0,"CONTINUITY");
     if(frozen)slider(8,"SUSTAIN");else gridText(g,r.removeFromTop(33),"FREEZE FOR SUSTAIN",15,dim);
     slider(9,"MIX");slider(4,"GRAVITY");slider(5,"LEVEL");
+    row=r.removeFromTop(37).reduced(2,2);
+    const int gain=c.boost.load();
+    gridText(g,row.removeFromLeft(67),"GAIN",16,paper,-1);
+    gridKey(g,row.removeFromLeft(45).reduced(1),"-",sRhBoost,l*2,false,gain?paper:dim);
+    gridText(g,row.removeFromLeft(74),String(gain?"+":"")+String(gain)+" dB",16,gain?yellow:paper);
+    gridKey(g,row.removeFromLeft(45).reduced(1),"+",sRhBoost,l*2+1,false,gain<42?paper:dim);
+    const float peak=eng.mixDb[l].load();
+    gridText(g,row,peak<=-99.f?String("PK --"):"PK "+String(peak,1),16,peak>0?red:peak>-9?yellow:green,1);
     if(pattern==5)slider(1,"R4 VARIANT");
     row=r.removeFromTop(37);
     const char* rhythms[]={"BROKEN","HALF","DRIVE","3:4","MODEL","R4"};

@@ -12,7 +12,7 @@ This test branch starts at Grid R9.1 (`435e68d`). RH still occupies one lane. Th
 
 ## Controls
 
-Click to switch between off and full. Drag vertically for amounts from 0 to 100. Leave one AUDIO source active. BYPASS clears routing and restores the lane's original voice. Use INPUT to add lanes. The optional +6 dB switch boosts the output without changing the recorded branch material.
+Click to switch between off and full. Drag vertically for amounts from 0 to 100. Leave one AUDIO source active. BYPASS clears routing and restores the lane's original voice. Use INPUT to add lanes. GAIN adds 0 to 42 dB in 3 dB steps without changing the recorded branch material. PK shows the post-fader lane peak in dBFS.
 
 | Column | Contribution |
 | --- | --- |

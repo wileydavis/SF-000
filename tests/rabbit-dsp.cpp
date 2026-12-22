@@ -38,7 +38,7 @@ int main(){
             ctl.pattern=pattern;ctl.val[6]=0;
             std::vector<float> in(256,.1f),left(256),right(256);
             float mod[10]{};
-            auto play=[&](bool boost){
+            auto play=[&](int boost){
                 ctl.boost=boost;
                 for(int j=0;j<40;j++){
                     v->play(plan,profiles,ctl,3,7,in.data(),in.data(),left.data(),right.data(),
@@ -47,11 +47,18 @@ int main(){
                 }
                 return left.back();
             };
-            float normal=play(false);
-            assert(normal>.09f && std::abs(play(true)/normal-1.9952623f)<.001f);
-            assert(std::abs(play(false)-normal)<.0001f);
+            float normal=play(0);
+            assert(normal>.09f && std::abs(play(6)/normal-1.9952623f)<.001f);
+            assert(std::abs(play(0)-normal)<.0001f);
+            std::fill(in.begin(),in.end(),.003f);
+            float quiet=play(0);
+            for(int db=3;db<=42;db+=3){
+                float measured=play(db);
+                assert(std::abs(20*std::log10(measured/quiet)-db)<.01f);
+            }
             std::fill(in.begin(),in.end(),.9f);
-            assert(play(true)>.95f);
+            assert(play(42)>.95f);
+            assert(play(6)>.95f);
         }
         auto a=render(rate,128,0,0,1);
         assert(diff(a,render(rate,512,0,16,1))<.00001);
