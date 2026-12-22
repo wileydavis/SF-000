@@ -17782,7 +17782,9 @@ static int uiTest()
                 seedMoved = seedMoved && std::abs (e2.target (cx::gen (1, 3)) - seedWas) > 0.5f / 127.0f;
                 seen.insert (says (s2.pattern (1)));
             }
-            check (fresh && armed && seedMoved && seen.size() >= 10, ("RANDOM writes a new pattern at every press: twelve presses, each a rhythm that was not the one before ("
+            // (R9.2: SEED is drawn by chance, so how many of the twelve differ from all the others is chance too: 12, 12, 12, 9, 11
+            // on five runs of one build. That each differs from the one before is the rule and is not chance; of the count, 7 is asked.)
+            check (fresh && armed && seedMoved && seen.size() >= 7, ("RANDOM writes a new pattern at every press: twelve presses, each a rhythm that was not the one before ("
                                                                          + juce::String ((int) seen.size()) + " different), SEED at a new place each time, and the key still lit").toRawUTF8());
             // the knobs say what plays: the same four knobs write the same pattern again
             const Pattern made = s2.pattern (1);
@@ -24607,7 +24609,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R9  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R9.2  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);

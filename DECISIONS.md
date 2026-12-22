@@ -8523,7 +8523,8 @@ Grid is main (Dec 22).
      other must know before a merge. *Mine*: that place is in AGENTS.md and not here, so one short file holds it.
      Rabbit Hole with several inputs (asked Dec 22, 00:24) is Codex's: its 0d4e22d has it. Nothing of it is built here.
 948. *Mine*: nothing in the source was renamed for the merge: the app is still "SF-000 Grid", built by
-     `Build Grid.command` into `build-grid/`, bundle ID `...sf000.gridstudio`, window title R9.1 (ON BUILD 178). The
+     `Build Grid.command` into `build-grid/`, bundle ID `...sf000.gridstudio`, window title R9 (ON BUILD 178): R9.1's change of the title never took, and the
+     title says R9.2 from 950 on. The
      tree that was checked as R9.1 is the tree of `main`. Whether the app takes the name SF-000 or Jumbo-J again
      (which changes its bundle ID, and so what macOS remembers of it) is his to say.
 949. *Mine*: a library written by this tree against one written by Build 178 from the same session
@@ -8534,11 +8535,33 @@ Grid is main (Dec 22).
      top-level keys and drops the lane keys: going back to Build 178 keeps every snapshot and loses each lane's
      Rabbit Hole settings and Kick Forge's ATTACK.
 
+R9.2 (Dec 22, on `main`): the underglow fainter and thinner; the app's icon.
+
+950. Wiley, Dec 22: "make the knob underglow a little more subtle and a thinner line that doesn't extand as far outside
+     the knob. it looks good just needs to be a little more subtle." **On the stage the light reaches two fifths of a
+     cap's radius past the cap's edge (it reached a whole radius), at 0.065 of full (0.08). On the flat screen the arc
+     is 30 out and 8 wide at its widest (31 and 15), a little fainter**: 6 units past the cap where it was 10. The
+     pulse of a glide and the white dot at its end are as they were.
+951. Wiley, Dec 22: "And a new Jumbo-J app icon." *Mine*: **sixteen knobs on a dark case, as a Grid EN16's, six of them
+     lit so that they spell a J**: five in the left bank's orange down the right and along the foot, the tip of the hook
+     in the right bank's cyan, each lit knob with its pointer up and a ring of light under it; the other ten at rest.
+     No letters: at Dock size the J is the lit knobs. `assets/icon.png`, drawn by `tools/jumbo-icon.py`. The SF-000
+     tag it replaces is still made by `tools/icon.py`. The app's name and bundle ID are not changed by it (948).
+952. *Mine*: the screen check "RANDOM writes a new pattern at every press" failed once on the first build of `main`
+     (9 of its twelve patterns unlike all the others, where it asked 10) and passed when run again (11). SEED is drawn
+     by chance, so that count is chance; it asks 7 now. That each press differs from the one before, which is the
+     rule, is still asked of every press.
+
 ## Not verified
 
+- **R9.2 (950, 951)**: the underglow is looked at on the stage and the flat screen here, drawn by software; how faint
+  it is on his screen is his to say. The icon is looked at as a picture at 1024, 256, 64, 32 and 16; **not in the Dock**:
+  macOS may keep showing the old one until the app is built again and the Dock restarted.
 - **The merge (946)**: the tag `main-before-grid-merge` at 5f4bdd0 was made here and **could not be pushed** (this
   session may push branches, not tags). Build 178 is the merge's first parent and is not lost; on the Mac:
-  `git tag main-before-grid-merge 5f4bdd0 && git push origin main-before-grid-merge`. The library check (949) is on
+  `git tag main-before-grid-merge 5f4bdd0 && git push origin main-before-grid-merge`. **`grid` could not be deleted
+  from GitHub from here either** (refused the same way): it stands at 435e68d, all of which is in `main`;
+  `git push origin --delete grid` retires it. The library check (949) is on
   the repository's fixture, not on his library, which cannot be read from here.
 - **R9.1 (944)** is checked on the drawn screen (both displays lit across their right third at the panel's width) and
   by presses at a share of that width landing where they should. Not on the Mac, and not on your own samples.

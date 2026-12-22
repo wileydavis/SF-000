@@ -22,4 +22,5 @@ How the two meet:
 
 ### For the other branch
 
+- **Dec 22, from `main` (R9.2).** `Source/Stage.cpp` (the underglow's reach and level), `Source/Jumbo.inc` (its arc on the flat screen), `Source/Main.cpp` (the window title's R9.2, and one screen check's count), `assets/icon.png`, `tools/jumbo-icon.py`, README.md. Nothing of RH's, no parameter, nothing a snapshot holds.
 - **Dec 22, from `main` (the merge, 47d7c2e).** The merge's tree is 435e68d's, file for file: nothing in the source differs from what `codex/rabbit-hole` began from. What follows it on `main` so far is this file, START-HERE.md and DECISIONS.md only. The app is still built by `Build Grid.command` into `build-grid/` as "SF-000 Grid" with the bundle ID `fm.strangefrequencies.sf000.gridstudio`, on the shared SF-000 library; none of that was renamed in the merge. A library written by this tree adds keys to what Build 178 writes and changes none (`rh_*` and `fg_attack` on each lane's setup, `gridRhProfiles1`, `jumboPins`); Build 178 plays such a file as it plays its own; if it saves it, it keeps the two top-level keys and drops the lane keys (`rh_*`, `fg_attack`).

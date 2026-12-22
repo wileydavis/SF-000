@@ -1,4 +1,4 @@
-# SF-000 Grid R9.1 · Jumbo-J
+# Jumbo-J R9.2 (SF-000)
 
 **Dec 22: this is `main` now.** Grid R9.1 was merged into `main` (47d7c2e) and the `grid` branch is retired; `main` before it was Build 178 (5f4bdd0). Rabbit Hole is developed on `codex/rabbit-hole` by ChatGPT/Codex: see "Development coordination" in AGENTS.md.
 
@@ -7,6 +7,8 @@ R7 (Dec 21, Claude) is R6 at b6e2897 with the fixes of the audit of that day: DE
 R8 (Dec 21, Claude) adds to it: DECISIONS.md, 923 to 934. **MODULES**, **ARRANGE** and **LIBRARY** on the top bar are pages of the whole instrument now, each with the same snapshot organizer; press the lit key again for the deck. Every knob has a faint light under it in its side's colour, as far round as the knob is turned; a knob gliding pulses slowly with a white dot where it will stop; GLIDE taken on an EN16's first encoder shows on that bank's screen EN16.
 
 R9 (DECISIONS.md, 938 to 943): a lane's panel opens and shuts with the deck sliding over it, drawn by the stage (in 3D; on the flat screen it is simply there). A lane's CONFIG on the expanded panel is drawn at the deck's size: SETUP, SOURCE, SHAPE and MOTION as keys, the deck's knobs with each one's value under it, and the lane's three inserts as a row of cards under it (MORE on a card puts the rest of that insert up in the page's place).
+
+R9.2 (DECISIONS.md, 950 and 951): the knobs' underglow is fainter and thinner and stays close to the knob; the app has a Jumbo-J icon.
 
 R9.1 (DECISIONS.md, 944): on the expanded panel SYNTH's display and SAMPLE's are the whole width of the panel (each was a third of it).
 

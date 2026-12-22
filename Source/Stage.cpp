@@ -333,11 +333,13 @@ void main()
         // (R8) A knob's underglow: light on the plate from under the cap (whose edge is half way out along the patch), fading to
         // nothing at the patch's edge, and only as far round as the knob is turned. It is added to what is there.
         float r = length (vLocal);
-        if (r >= 1.0) discard;
+        if (r >= 0.70) discard;                                     // (R9.2: it stops well short of the patch's edge)
         float a = atan (vLocal.x, -vLocal.y);                       // (the pointer's own angle: none at the top, clockwise)
         float to = 4.95 * (vTurn - 0.5);
         float round_ = smoothstep (-2.62, -2.36, a) * (1.0 - smoothstep (to - 0.16, to + 0.10, a)) * smoothstep (0.0, 0.03, vTurn);
-        float out_ = 1.0 - smoothstep (0.46, 1.0, r);
+        // (R9.2) Wiley, Dec 22: "make the knob underglow a little more subtle and a thinner line that doesn't extand as far
+        // outside the knob." It reached a whole cap's radius past the cap's edge; now two fifths of one.
+        float out_ = 1.0 - smoothstep (0.46, 0.70, r);
         oColour = vec4 (vColour * round_ * out_ * out_, 1.0);
         return;
     }
@@ -938,7 +940,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     bool gotSheet = false, looked = false, blankForTest = false; int lookedBad = 0;
     juce::uint64 shapeWas = 0;
     struct Live { float v = -2.0f, target = -2.0f; bool gliding = false, taught = false; };
-    static constexpr float kUnderglow = 0.08f;      // (R8) how much of a light's full brightness a knob's underglow has: faint
+    static constexpr float kUnderglow = 0.065f;      // (R8) how much of a light's full brightness a knob's underglow has: faint
     std::vector<Live> liveWas;
     // The keys travel. Each stands at a height of its own, on its way to where its state says it
     // should be: up, low (latched on) or all the way in (under a finger). A key that changes between
