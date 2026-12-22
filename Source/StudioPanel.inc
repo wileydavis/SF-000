@@ -2,6 +2,8 @@
 public:
     int gridCheck();
     std::function<void()> onGridFaders;
+    std::function<bool(int)> gridGlideOn;       // (R8) GLIDE is taken on that bank's first encoder (the Grid surface's own state)
+    bool glideShown[2]{};
     bool studioEnabled() const { return studio; }
     void setStudio (bool, juce::String workspace = {});
 private:
@@ -10,7 +12,8 @@ private:
         sStackKey,sStopPick,sStackMove,sStackDelete,sTarget,sCue,sStackAppend,sDrill,sLock,sStep,sEdit,sExit,
         sVisible,sBoth,sTools,sBackGrid,sDone,sTab,sDrawerPage,sSearch,sClearQuery,sFilter,sFav,
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
-        sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini };
+        sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini,
+        sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell };      // (R8: the organizer and the LIBRARY page)
     bool killPressed=false;
     int pinDrag=-1,pinLane=-1;
     float pinY=0,pinStart=0;
@@ -56,6 +59,17 @@ private:
     int deskPage=0, savedPage=0, browserFilter=0, rackTab=0, savedPick=-1, rackOffset=0;
     juce::String query;
     void gridOpen(Desk);
+    // (R8) the pages (GridPages.inc): the organizer they share, and what it and they keep between paints
+    static constexpr int kOrgW=716,kOrgRecent=24,kStopRows=5,kArrRowBars=64,kArrRows=3;
+    int orgSort=0,orgPage=0,orgPer=12,libTaken=0,libUsed=0,libCell=-1,savedRows=4;
+    juce::int64 orgLike=0;
+    R travelRect;float travelWas=-1;
+    bool pageStale=false;       // (a page's places are to be found again once the hand is off: what is chosen changed under it)
+    void gridOrganizer(G&,R,int);
+    std::vector<int> orgList(int);
+    void gridRead(G&,R,const juce::String&,float,int=0);
+    int arrPageOf(int) const;
+    juce::StringArray usedSays(juce::int64,int) const;
     void gridDesk(G&);
     void gridBrowser(G&,R);
     void gridRack(G&,R);
@@ -94,7 +108,7 @@ private:
     int pinnedBank = 0;      // 0 follows focus, 1 and 2 hold left and right
     bool masterInspector = false;
     bool masterVisible() const { return ses.banks[1].target==kLanes && (studioMode==sPerform || studioMode==sDesign || masterInspector); }
-    bool pairedColumns() const { return studioMode==sArrange || (studioMode==sLibrary && previousWorkspace==sArrange); }
+    bool pairedColumns() const { return false; }       // (R8: ARRANGE is a page; the deck no longer puts two columns side by side for it)
     float spread = 0.0f, spreadFrom = 0.0f;
     juce::uint32 spreadBegan = 0;
     bool dualMeter = false;
@@ -112,10 +126,6 @@ private:
     void gridPerform (G&, R, int);
     void gridDesign (G&, R, int);
     void gridOutput (G&, R);
-    void gridModules (G&, R, int);
-    void gridArrange (G&, R, int);
-    void gridLibrary (G&, R, int);
-    void gridList (G&, R, int);
     void gridScope (G&, R, juce::uint32, int, int);
     void gridLevel (G&, R, float, juce::Colour);
     void gridFader (G&, R, float, juce::Colour);

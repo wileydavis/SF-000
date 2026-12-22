@@ -299,6 +299,7 @@ in vec3 aPos;
 in vec4 iPos; in vec4 iColour; in vec4 iMat; in vec4 iClip;
 uniform mat4 uVP; uniform float uGrow;
 out vec3 vPos; out vec3 vColour; out vec4 vClip; flat out vec2 vId; flat out float vWhat;
+out vec2 vLocal; flat out float vTurn;          // (R8, a knob's underglow: where on its patch a point is, and how far round the knob is)
 // (whose a point is: two numbers that go with one part and no other, for the outline look's lines)
 vec2 idOf (vec4 a, float b)
 {
@@ -309,7 +310,7 @@ vec2 idOf (vec4 a, float b)
 void main()
 {
     vId = idOf (vec4 (iPos.xyz, 0.0), 7.0);          // (all the lights round one knob are one thing)
-    vWhat = iMat.x;
+    vWhat = iMat.x; vLocal = aPos.xz; vTurn = iMat.y;
     float c = cos (iPos.w), s = sin (iPos.w);
     vec3 p = vec3 (aPos.x * c + aPos.z * s, aPos.y, aPos.z * c - aPos.x * s) * iColour.a;
     p.xz *= 1.0 + uGrow;         // (the outline look's lights stand a little way off their knob: an arc of its own, clear of the cap's line)
@@ -321,11 +322,25 @@ void main()
 
 const char* const kLightFrag = R"(#version 150
 in vec3 vPos; in vec3 vColour; in vec4 vClip; flat in vec2 vId; flat in float vWhat;
-uniform float uInk; uniform vec3 uGlideCol; uniform vec3 uTaughtCol;
+uniform float uInk; uniform vec3 uGlideCol; uniform vec3 uTaughtCol; uniform float uUnder;
+in vec2 vLocal; flat in float vTurn;
 out vec4 oColour; out vec4 oData;
 void main()
 {
     if (vPos.x < vClip.x || vPos.z < vClip.y || vPos.x > vClip.z || vPos.z > vClip.w) discard;
+    if (uUnder > 0.5)
+    {
+        // (R8) A knob's underglow: light on the plate from under the cap (whose edge is half way out along the patch), fading to
+        // nothing at the patch's edge, and only as far round as the knob is turned. It is added to what is there.
+        float r = length (vLocal);
+        if (r >= 1.0) discard;
+        float a = atan (vLocal.x, -vLocal.y);                       // (the pointer's own angle: none at the top, clockwise)
+        float to = 4.95 * (vTurn - 0.5);
+        float round_ = smoothstep (-2.62, -2.36, a) * (1.0 - smoothstep (to - 0.16, to + 0.10, a)) * smoothstep (0.0, 0.03, vTurn);
+        float out_ = 1.0 - smoothstep (0.46, 1.0, r);
+        oColour = vec4 (vColour * round_ * out_ * out_, 1.0);
+        return;
+    }
     if (uInk > 0.5)
     {
         // (the outline look: a light that is on is filled in; one that is off is not drawn at all)
@@ -858,6 +873,8 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         int instances() const { return stride > 0 ? (int) data.size() / stride : 0; }
     };
     Batch slabs, keySlabs, pointerCaps, capBig, capSmall, baseBig, baseSmall, lens, segBig, segSmall, lensLit;
+    Batch glideDots;        // (R8) where a knob on its way somewhere will come to rest: a small white light beside it
+    Batch underglow;        // (R8) a soft light on the plate from under each pointer knob, as far round as the knob is turned
     GLuint quadVao = 0, quadVbo = 0;
     std::unique_ptr<juce::OpenGLShaderProgram> pSlab, pTurned, pSlabDepth, pTurnedDepth, pLight, pRoom, pGlow, pDown, pUp, pFinal, pCopy, pTag, pInk, pInkOut;
     GLuint sheetTex = 0, shadowTex = 0, shadowFbo = 0;
@@ -879,6 +896,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
     bool gotSheet = false, looked = false, blankForTest = false; int lookedBad = 0;
     juce::uint64 shapeWas = 0;
     struct Live { float v = -2.0f, target = -2.0f; bool gliding = false, taught = false; };
+    static constexpr float kUnderglow = 0.08f;      // (R8) how much of a light's full brightness a knob's underglow has: faint
     std::vector<Live> liveWas;
     // The keys travel. Each stands at a height of its own, on its way to where its state says it
     // should be: up, low (latched on) or all the way in (under a finger). A key that changes between
@@ -1069,6 +1087,13 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             Mesh bare; bare.stride = 3; bare.i = dome.i;
             for (size_t k = 0; k + 7 <= dome.v.size(); k += 7) for (int j = 0; j < 3; ++j) bare.v.push_back (dome.v[k + (size_t) j]);
             makeBatch (lensLit, bare, { { 0, 3 } }, lightCopy);
+            makeBatch (glideDots, bare, { { 0, 3 } }, lightCopy);
+        }
+        {
+            Mesh flat; flat.stride = 3;         // (a patch lying on the plate, two units square about its knob)
+            flat.v = { -1.0f, 0.12f, -1.0f,   1.0f, 0.12f, -1.0f,   1.0f, 0.12f, 1.0f,   -1.0f, 0.12f, 1.0f };
+            flat.i = { 0, 1, 2, 0, 2, 3 };
+            makeBatch (underglow, flat, { { 0, 3 } }, lightCopy);
         }
         makeBatch (segBig, segmentMesh (12.5f, 18.4f, 0.2f, 1.39f), { { 0, 3 } }, lightCopy);
         makeBatch (segSmall, segmentMesh (8.75f, 12.9f, 0.2f, 1.39f), { { 0, 3 } }, lightCopy);
@@ -1163,7 +1188,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
 
     void openGLContextClosing() override
     {
-        for (Batch* b : { &slabs, &keySlabs, &pointerCaps, &capBig, &capSmall, &baseBig, &baseSmall, &lens, &lensLit, &segBig, &segSmall })
+        for (Batch* b : { &slabs, &keySlabs, &pointerCaps, &capBig, &capSmall, &baseBig, &baseSmall, &lens, &lensLit, &segBig, &segSmall, &glideDots, &underglow })
         {
             if (b->vao != 0) glDeleteVertexArrays (1, &b->vao);
             for (GLuint* buf : { &b->vbo, &b->ibo, &b->inst }) if (*buf != 0) glDeleteBuffers (1, buf);
@@ -1469,12 +1494,15 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             // is yellow, with the lane's own setting marked: Engine::handShown)
             if (k.ctl >= 0 && k.ctl < cx::kCount) { now.v = eng.handShown (k.ctl); now.taught = eng.teachHolds (k.ctl); now.gliding = ! now.taught && eng.isGliding (k.ctl); now.target = now.taught || now.gliding ? eng.target (k.ctl) : -1.0f; }
             if (i < liveWas.size() && (now.v != liveWas[i].v || now.gliding != liveWas[i].gliding || now.taught != liveWas[i].taught || now.target != liveWas[i].target)) { changed = true; liveWas[i] = now; }
+            if (now.gliding && k.pointer()) changed = true;         // (R8: its underglow pulses while it travels)
         }
         if (! changed) return false;
         const Look l = look();
         const Rgb white = glowOf (juce::Colour (0xffE9E6E2)), green = glowOf (juce::Colour (0xff428F47)), yellow = glowOf (juce::Colour (0xffD7C352));
         pointerCaps.data.clear();
-        segBig.data.clear(); segSmall.data.clear();
+        segBig.data.clear(); segSmall.data.clear(); glideDots.data.clear(); underglow.data.clear();
+        // (R8) how bright a travelling knob's underglow is now: a slow swell, a beat every two seconds
+        const float beat = 0.55f + 0.45f * std::sin ((float) (juce::Time::getMillisecondCounter() % 2000u) * 0.0031416f);
         for (size_t i = 0; i < parts.knobs.size(); ++i)
         {
             const auto& k = parts.knobs[i];
@@ -1483,6 +1511,37 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
                 const float v=k.ctl>=0 && k.ctl<cx::kCount ? liveWas[i].v : k.b;
                 turnedAt(pointerCaps,k.cx,k.cy,k.base,k.scale(),lin(juce::Colour(0xff202022)),
                          .54f,-1.f,k.clip,juce::jlimit(0.f,1.f,v));
+                // (R8) The underglow: a soft light on the plate from under the knob, as far round as the knob is turned, in the
+                // colour it was drawn with (its lane's). Wiley, Dec 21: "a very subtle underglow that indicates the knob
+                // position... like a very soft light leaking out from underneath the knob. For glides, indicate with a slow
+                // pulsing and a white dot for its end target." The ring's own lights, grown to stand just clear of the cap and
+                // lit faintly: the picture's own glow does the softening.
+                {
+                    const bool live = k.ctl >= 0 && k.ctl < cx::kCount && i < liveWas.size();
+                    const bool gliding = live && liveWas[i].gliding;
+                    const float vv = juce::jlimit (0.0f, 1.0f, v);
+                    const Rgb hue = glowOf (juce::Colour (k.light != 0 ? k.light : 0xffE9E6E2u));
+                    const float gain = kUnderglow * (gliding ? beat : 1.0f), grown = 1.30f * k.scale();
+                    // (the patch: the cap's edge half way out along it; the outline look, which has no soft light, keeps an arc of lights)
+                    if (ink == Stage::inkNone)
+                    {
+                        for (float f : { k.cx - kW * 0.5f, k.cy - kH * 0.5f, k.base, 0.0f, hue.r * gain, hue.g * gain, hue.b * gain, 2.0f * Parts::kPointerRadius * k.scale(), gliding ? 1.0f : 0.0f, vv, 0.0f, 0.0f }) underglow.data.push_back (f);
+                        clipTo (underglow.data, k.clip);
+                    }
+                    constexpr int kArc = 18;
+                    for (int s = 0; ink != Stage::inkNone && s < kArc; ++s)
+                    {
+                        const float lo = (float) s / (float) kArc, part = juce::jlimit (0.0f, 1.0f, (vv - lo) * (float) kArc);
+                        if (part <= 0.02f) break;
+                        const float turn = 4.95f * (((float) s + 0.5f) / (float) kArc - 0.5f);        // (the pointer's own travel)
+                        lightAt (segBig, k.cx, k.cy, k.base - 0.12f, kPi - turn, { hue.r * gain * part, hue.g * gain * part, hue.b * gain * part }, grown, k.clip, gliding ? 1.0f : 0.0f);
+                    }
+                    if (gliding)
+                    {
+                        const float turn = 4.95f * (juce::jlimit (0.0f, 1.0f, liveWas[i].target) - 0.5f), out = 22.5f * k.scale();
+                        lightAt (glideDots, k.cx + std::sin (turn) * out, k.cy - std::cos (turn) * out, k.base + 0.05f, 0.0f, white, 2.1f * k.scale(), k.clip, 0.0f);
+                    }
+                }
                 continue;
             }
             float a = k.a, b = k.b, mark = k.mark;
@@ -1514,7 +1573,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
                 lightAt (batch, k.cx, k.cy, k.base, -(((float) s + 0.5f) / 16.0f) * 2.0f * kPi, c, 1.0f, k.clip, what);
             }
         }
-        fill (pointerCaps); fill (segBig); fill (segSmall);
+        fill (pointerCaps); fill (segBig); fill (segSmall); fill (glideDots); fill (underglow);
         return true;
     }
 
@@ -1833,7 +1892,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         glUniform3f (glGetUniformLocation (pLight->getProgramID(), "uTaughtCol"), il.taught.r / kKeepGain, il.taught.g / kKeepGain, il.taught.b / kKeepGain);
         draw (segBig); draw (segSmall);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uGrow"), 0.0f);
-        draw (lensLit);
+        draw (lensLit); draw (glideDots);
         glDrawBuffer (GL_COLOR_ATTACHMENT0);
         inking = false;
 
@@ -1935,7 +1994,13 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
         pLight->use(); glUniformMatrix4fv (glGetUniformLocation (pLight->getProgramID(), "uVP"), 1, GL_FALSE, vp.m);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uInk"), 0.0f);
         glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uGrow"), 0.0f);
-        draw (segBig); draw (segSmall); draw (lensLit);
+        draw (segBig); draw (segSmall); draw (lensLit); draw (glideDots);
+        // (R8) the knobs' underglow: added to the plate, behind whatever stands in front of it, writing no depth
+        glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uUnder"), 1.0f);
+        glEnable (GL_BLEND); glBlendFunc (GL_ONE, GL_ONE); glDepthMask (GL_FALSE);
+        draw (underglow);
+        glDisable (GL_BLEND); glDepthMask (GL_TRUE);
+        glUniform1f (glGetUniformLocation (pLight->getProgramID(), "uUnder"), 0.0f);
 
         // the smoothed picture, as one layer
         glBindFramebuffer (GL_READ_FRAMEBUFFER, msFbo); glBindFramebuffer (GL_DRAW_FRAMEBUFFER, sceneFbo);

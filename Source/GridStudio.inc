@@ -110,7 +110,7 @@ void Screen::gridDial(G& g,R r,int ctl,const String& label,Colour c,int size)
     float v=shownOf(ctl);
     if(seen(g,r))lastShown[(size_t)ctl]=v;
     knobCtl=ctl;knobLight=c;
-    jumboDial(g,r,v,label,eng.isGliding(ctl)?gs::green:c,size!=0);
+    jumboDial(g,r,v,label,c,size!=0);       // (R8: a glide is said by the underglow's pulse and a white dot at its end, not by a green knob)
     knobCtl=-1;
     hit(r.reduced(3,2),param.kind==Kind::Toggle?hToggle:param.kind==Kind::Hold?hHold:hKnob,ctl,0);
 }
@@ -130,7 +130,7 @@ void Screen::setStudio(bool on,String workspace)
             lowView=workspace=="groove";dualMeter=workspace=="both";
             wideSide=workspace=="wide"?0:-1;spread=wideSide==0?1.f:0.f;
             if(workspace=="master")gridMaster(true);
-            if(workspace=="library"&&!ses.library.empty())grChip=ses.library.back().id;
+
             if(workspace=="seq"){ses.seqSet(0,true);ses.seqSet(1,true);}
             if(workspace=="output"){gridMaster(true);studioMode=sDesign;}
             if(workspace=="rabbit" || workspace=="motion" || workspace=="shape" || workspace=="attack" || workspace=="source"){
@@ -141,9 +141,9 @@ void Screen::setStudio(bool on,String workspace)
                 if(workspace=="attack") ses.setupByHand(cfg,"fg_attack",eng.plainPlace(cfg,"fg_attack",65.f));
                 cfgSeek=-1;
             }
-            if(workspace=="browser")gridOpen(dBrowser);
-            if(workspace=="rack"||workspace=="stacks"){gridOpen(dRack);if(workspace=="stacks")selKnob=4;}
-            if(workspace=="timeline")gridOpen(dSong);
+            if(workspace=="browser"||workspace=="library")gridOpen(dBrowser);
+            if(workspace=="rack"||workspace=="stacks"||workspace=="modules"){gridOpen(dRack);if(workspace=="stacks")selKnob=4;}
+            if(workspace=="timeline"||workspace=="arrange")gridOpen(dSong);
             if(workspace=="pockets")gridOpen(dSpace);
             if(workspace=="tools")gridOpen(dTools);
             slideNow=slideEnd=pairedColumns()?1.f:0.f;
@@ -155,7 +155,7 @@ void Screen::setStudio(bool on,String workspace)
 void Screen::gridChoose(int mode)
 {
     if(desk!=dClosed)gridOpen(dClosed);
-    if(mode==sLibrary && studioMode!=sLibrary)previousWorkspace=studioMode;
+    if(mode==sLibrary && studioMode!=sLibrary)previousWorkspace=sPerform;
     if(studioMode==sDesign && mode!=sDesign)insPick=-1;
     if(studioMode==sLibrary && mode!=sLibrary && ses.cueing()!=0)ses.cue(0);
     flySide=-1;flyingOut=false;studioMode=mode;wideSide=-1;spread=0;masterInspector=false;
@@ -217,8 +217,21 @@ void Screen::gridTickUI()
         for(int l=0;l<kLanes;l++)if(gone&(1u<<l))lanesSaid+=(lanesSaid.isEmpty()?"":", ")+gs::two(laneNumber(l));
         gridNotice("RH BANK MISSING   /   LANE "+lanesSaid);
     }
-    if(desk==dSong && followPart && ses.arrPart()>=0 && deskPage!=ses.arrPart()/7 && !mouseIsDown){
-        deskPage=ses.arrPart()/7;hits.clear();repaint();
+    if(desk==dSong && followPart && ses.arrPart()>=0 && deskPage!=arrPageOf(ses.arrPart()) && !mouseIsDown){
+        deskPage=arrPageOf(ses.arrPart());hits.clear();repaint();
+    }
+    if(pageStale && !mouseIsDown){pageStale=false;hits.clear();kbStale=true;repaint();}
+    // (R8) MODULES: the chosen stack's travel follows its knob
+    if(desk==dRack && Session::isStack(selKnob) && !travelRect.isEmpty()){
+        const float v=eng.shown(cx::kSnap+selKnob);
+        if(v!=travelWas){travelWas=v;dirty(travelRect);}
+    }
+    // (R8) a knob on its way somewhere pulses: its patch is painted again while it travels. And GLIDE taken on a bank's
+    // first encoder (the hardware's press of it) is shown on that bank's EN16.
+    if(!three)for(const auto& h:hits)if(h.kind==hKnob&&h.a>=0&&h.a<cx::kCount&&eng.isGliding(h.a))dirty(h.r.expanded(12));      // (on the stage the knobs are the stage's own, and it pulses them)
+    for(int sd=0;sd<2;sd++){
+        const bool on=gridGlideOn&&gridGlideOn(sd);
+        if(on!=glideShown[sd]){glideShown[sd]=on;dirty(colRect[(size_t)sd]);if(three)triggerAsyncUpdate();}
     }
     if(eng.isRunning()!=wasRunning)dirty(R(1156,17,121,55));
     if(recorder&&recorder->recording()!=recWas)dirty(R(1300,17,122,55));
@@ -281,7 +294,7 @@ void Screen::gridMix(G& g,R r)
             R a(p.getX()+7+cw*i,p.getY()+32,cw,p.getHeight()-40);
             if(sel){g.setColour(c.withAlpha(.078f));g.fillRoundedRectangle(a,4);}
             R dial=a.withHeight(104-22*compact);
-            if(!master)gridDial(g,dial,cx::lane(l,cx::kSendA),"",sel?c:line,52);
+            if(!master)gridDial(g,dial,cx::lane(l,cx::kSendA),"",c,52);        // (R8: every lane's knob glows in its side's colour, chosen or not)
             else{
                 knobCtl=-1;knobLight=c;
                 jumboDial(g,dial,eng.mixFader(Engine::kMixDub),"",line);
@@ -347,7 +360,14 @@ void Screen::gridBank(G& g,R r,int sd)
         for(int e=0;e<16;e++){
             int ctl=cx::lane(l,e<kLaneKnobs?e:row4[e-kLaneKnobs]);
             R a(body.getX()+cw*(e%4),body.getY()+rh*(e/4),cw,rh);
-            gridDial(g,a,ctl,eng.control(ctl).label,e>=13?paper:c,rh<110?42:58);
+            // (R8) GLIDE taken on the hardware's first encoder: the screen's first encoder is GLIDE too, in amber, until it
+            // is let go (Wiley, Dec 21: "when i have the glide knob selected (encoder 1) indicate that on the screen en16s").
+            if(e==0&&gridGlideOn&&gridGlideOn(sd)){
+                if(!recording&&vis(g,a)){g.setColour(yellow.withAlpha(.16f));g.fillRoundedRectangle(a.reduced(5,3),8);g.setColour(yellow);g.drawRoundedRectangle(a.reduced(5,3),8,2);}
+                gridDial(g,a,cx::kGlide,"GLIDE",yellow,rh<110?42:58);
+                continue;
+            }
+            gridDial(g,a,ctl,eng.control(ctl).label,c,rh<110?42:58);     // (R8: LOW, MID and HIGH glow in the lane's colour as the rest do)
 
         }
     }
@@ -627,200 +647,8 @@ void Screen::gridScope(G& g,R r,juce::uint32 mask,int kind,int index)
         else gridKey(g,cell.reduced(2),scopePartName(bit),kind,index*16+bit,(mask>>bit)&1,c);
     }
 }
-void Screen::gridList(G& g,R r,int id)
-{
-    using namespace gs;
-    gridKey(g,r.removeFromLeft(76),"< PREV",sScroll,id*2,false,paper);
-    gridKey(g,r.removeFromRight(76),"NEXT >",sScroll,id*2+1,false,paper);
-    gridText(g,r,"PAGE    "+String(gridScroll[id]+1),18,dim);
-}
-void Screen::gridModules(G& g,R r,int sd)
-{
-    using namespace gs;
-    if(off(g,r))return;
-    gridPad(g,r,gs::base);r.reduce(12,12);
-    if(!sd){
-        gridText(g,r.removeFromTop(58),"MODULES",34,paper,-1);
-        gridKey(g,r.removeFromTop(47),"OPEN MODULE RACK",sGo,pMacros,false,yellow);
-        r.removeFromTop(14);
-        for(int i=0;i<4;i++){
-            int slot=ses.bankUp[(size_t)i];
-            gridText(g,r.removeFromTop(29),"FADER   "+String(i+1),17,gs::slots[slot],-1);
-            auto row=r.removeFromTop(126);
-            for(int j=0;j<4;j++) {
-                auto name=ses.slotKnob(i,j).name;
-                auto q=R(row.getX()+row.getWidth()/2*(j%2),row.getY()+63*(j/2),row.getWidth()/2,63);
-                gridKey(g,q.reduced(3),String(j+1)+"   "+(name.isEmpty()?"EMPTY":name),sSlot,4*i+j,slot==j,gs::slots[j]);
-            }
-        }
-        r.removeFromTop(19);
-        gridText(g,r.removeFromTop(42),"STACK     /     MORPH",19,yellow,-1);
-        int n=0;
-        for(int k=4;k<16;k++)if(Session::isStack(k)){
-            auto q=R(r.getX()+r.getWidth()/2*(n%2),r.getY()+73*(n/2),r.getWidth()/2,73);
-            auto name=ses.knobs[(size_t)k].name;
-            gridKey(g,q.reduced(3),two(k+1)+"   "+(name.isEmpty()?"STACK":name),sKnob,k,k==selKnob,yellow);++n;
-        }
-        return;
-    }
-    const auto& kn=ses.knobs[(size_t)selKnob];
-    const bool stack=Session::isStack(selKnob);
-    gridText(g,r.removeFromTop(40),String(stack?"STACK    /    ":"MACRO    /    ")+two(selKnob+1),19,stack?yellow:fire,-1);
-    gridText(g,r.removeFromTop(66),kn.name.isEmpty()?"UNTITLED":kn.name,34,paper,-1);
-    gridKey(g,r.removeFromBottom(47),"FULL EDITOR",sGo,pMacros,false,paper);
-    r.removeFromBottom(16);
-    if(stack) {
-        gridKey(g,r.removeFromTop(47),"+  ADD SNAPSHOT",sStackAppend,0,false,yellow);
-        const int n=(int)kn.snaps.size();
-        gridScroll[3]=juce::jlimit(0,std::max(0,(n-1)/5),gridScroll[3]);
-        gridList(g,r.removeFromBottom(42),3);
-        for(int i=gridScroll[3]*5;i<std::min(n,gridScroll[3]*5+5);i++){
-            auto card=r.removeFromTop(175).reduced(0,5);
-            gridPad(g,card,black);card.reduce(6,7);
-            auto h=card.removeFromTop(42);
-            auto* sn=ses.findSnap(kn.snaps[(size_t)i]);
-            gridKey(g,h.removeFromRight(37),"X",sStackDelete,i,false,red);
-            for(int j=1;j>=0;--j)gridKey(g,h.removeFromRight(37).reduced(2,0),j?">":"<",sStackMove,i*2+j,false,paper);
-            gridKey(g,h.reduced(2,0),sn?sn->name:String("GONE"),sStopPick,i,ses.cueing()==kn.snaps[(size_t)i],yellow);
-            gridScope(g,card.reduced(1,5),kn.keysAt((size_t)i),sStackKey,i);
-        }
-        gridText(g,r.removeFromTop(36),"N   NOTES      M   MODEL BLEND",17,dim);
-    }else if(Session::isMacro(selKnob)){
-        gridKey(g,r.removeFromTop(53),ses.learning==selKnob?"KEEP LEARN":"LEARN",sControl,aLearn,ses.learning==selKnob,fire);
-        const int n=(int)(kn.links.size()+kn.cfg.size());
-        gridText(g,r.removeFromTop(56),String(n)+"   TARGETS     /     DRAG AMOUNT",18,dim,-1);
-        gridScroll[2]=juce::jlimit(0,std::max(0,(n-1)/12),gridScroll[2]);gridList(g,r.removeFromBottom(42),2);
-        for(int i=gridScroll[2]*12;i<std::min(n,gridScroll[2]*12+12);i++){
-            String label,loc;float amount=0;
-            if(i<(int)kn.links.size()){
-                const auto& link=kn.links[(size_t)i];const char* what=nullptr;
-                describe(link.ctl,loc,label,what);amount=link.amount;
-            }else{
-                const auto& link=kn.cfg[(size_t)i-kn.links.size()];
-                label=ses.cfgName(link);amount=link.amount;
-                Engine::Target t;loc=ses.cfgTarget(link,t)?"CONFIG":"WAITING";
-            }
-            auto q=r.removeFromTop(71).reduced(0,4);
-            gridPad(g,q,black);q.reduce(5,5);
-            gridKey(g,q.removeFromRight(31).reduced(0,6),"X",i,1,false,red,hTieEd);
-            gridKey(g,q.removeFromRight(67).reduced(3,6),String(amount>0?"+":"")+String(juce::roundToInt(amount*100)),i,0,false,ice,hTieEd);
-            gridText(g,q.removeFromTop(23),loc,16,dim,-1);gridText(g,q,label,20,paper,-1);
-        }
-        if(!n)gridText(g,r.removeFromTop(60),"LEARN, MOVE CONTROLS, THEN KEEP",17,dim);
-    }
-}
-void Screen::gridArrange(G& g,R r,int sd)
-{
-    using namespace gs;
-    if(off(g,r))return;
-    gridPad(g,r,gs::base);r.reduce(12,12);
-    const int n=(int)ses.arrangement.size();
-    if(selPart>=n)selPart=n-1;
-    if(!sd) {
-        auto h=r.removeFromTop(59);
-        gridText(g,h,"ARRANGE",32,paper,-1);
-        gridText(g,h,String(n)+"   PARTS",18,dim,1);
-        gridKey(g,r.removeFromTop(53),"+    SNAPSHOT",sInsert,0,false,yellow);
-        gridScroll[0]=juce::jlimit(0,std::max(0,(n-1)/6),gridScroll[0]);
-        gridList(g,r.removeFromBottom(45),0);
-        r.removeFromTop(9);
-        for(int i=gridScroll[0]*6;i<std::min(n,gridScroll[0]*6+6);i++){
-            auto& p=ses.arrangement[(size_t)i];
-            auto card=r.removeFromTop(167).reduced(0,5);
-            gridPad(g,card,black);card.reduce(5,5);
-            auto top=card.removeFromTop(46);
-            auto sn=ses.findSnap(p.snap);bool playing=ses.arrPart()==i;
-            gridKey(g,top.removeFromRight(71).reduced(2,1),p.isBreak()?Session::breakName(p.breakQ):String(p.bars)+" BAR",i,0,false,dim,hArrBars);
-            gridKey(g,top.reduced(2,1),two(i+1)+"    "+(p.isBreak()?String("BREAK"):sn?sn->name:String("GONE")),i,0,i==selPart||playing,playing?green:paper,hArrPart);
-            if(!p.isBreak())gridScope(g,card.reduced(0,3),p.lanes|(p.notes?Session::kNotesKey:0),hArrKey,i);
-            else gridText(g,card,"SILENCE",18,dim);
-        }
-        if(!n)gridText(g,r.removeFromTop(110),"ADD A SNAPSHOT TO BEGIN",19,dim);
-        return;
-    }
-    gridText(g,r.removeFromTop(59),"PART    /    "+(selPart>=0?two(selPart+1):String("-")),31,paper,-1);
-    auto pair=[&](String a,String b,int x,int y,int kind=hAct,Colour c=gs::paper){
-        auto h=r.removeFromTop(60).reduced(0,4);
-        gridKey(g,h.removeFromLeft(h.getWidth()*.5f).reduced(2,0),a,x,0,false,c,kind);
-        gridKey(g,h.reduced(2,0),b,y,0,false,c,kind);
-    };
-    pair(ses.arrPlaying()?"STOP":"PLAY","FROM HERE",aArrPlay,aArrHere,hAct,green);
-    if(desk!=dSong)gridKey(g,r.removeFromBottom(46),"FULL ARRANGEMENT",sGo,pArrange,false,dim);
-    else gridKey(g,r.removeFromBottom(46),"BACK TO DECK",sDone,0,false,ice);
-    if(selPart<0)return;
-    const auto& p=ses.arrangement[(size_t)selPart];auto sn=ses.findSnap(p.snap);
-    gridText(g,r.removeFromTop(85),p.isBreak()?String("BREAK"):sn?sn->name:String("GONE"),31,paper,-1);
-    gridText(g,r.removeFromTop(38),"START    /    BAR "+String(ses.arrBarsBefore(selPart)+1),18,dim,-1);
-    auto field=[&](String name,String val,int kind,int arg=0) {
-        auto q=r.removeFromTop(62).reduced(0,4);
-        gridText(g,q,name,20,dim,-1);
-        gridKey(g,q.removeFromRight(174),val,selPart,arg,false,paper,kind);
-    };
-    field(p.isBreak()?"LEN":"BARS",p.isBreak()?Session::breakName(p.breakQ):String(p.bars),hArrBars);
-    if(!p.isBreak()){
-        if(selPart>0){
-            field("MORPH",Session::morphName(p.morph),hArrMorph);
-            field("FILL",!p.fillQ?String("OFF"):Session::breakName(p.fillQ),hArrFill);
-        }
-        field("LEAD",String(p.transIn==0?"OFF":p.transIn==1?"ON":"FILE")+"   "+String(p.inDb)+" dB",hArrTrans,0);
-        field("HIT",String(p.transHit==0?"OFF":p.transHit==1?"ON":"FILE")+"   "+String(p.hitDb)+" dB",hArrTrans,1);
-        r.removeFromTop(16);
-        gridKey(g,r.removeFromTop(50),"EDIT THIS PART",sEdit,aArrEdit,false,yellow);
-        auto h=r.removeFromTop(62).reduced(0,5);
-        gridKey(g,h.removeFromLeft(h.getWidth()*.5f).reduced(2,0),"COPY BEFORE",sEdit,aArrCopyBefore,false,yellow);
-        gridKey(g,h.reduced(2,0),"COPY AFTER",sEdit,aArrCopyAfter,false,yellow);
-    }
-    pair("EARLIER","LATER",aArrEarlier,aArrLater);
-    pair("+ BREAK","TAKE OUT",aArrBreak,aArrRemove);
-    pair("TO STACK","PRINT",aArrStack,aArrPrint);
-    r.removeFromTop(20);
-    gridText(g,r.removeFromTop(32),"R   RTN     B   D-BUS",17,dim);
-    gridText(g,r.removeFromTop(32),"K   MSTR      N   NOTES",17,dim);
-}
-void Screen::gridLibrary(G& g,R r,int sd)
-{
-    using namespace gs;
-    if(off(g,r))return;
-    gridPad(g,r,gs::base);r.reduce(12,12);
-    int n=(int)ses.library.size();
-    if(!sd){
-        std::vector<int> visible;
-        for(int i=n-1;i>=0;--i)if(!ses.isArchived(ses.library[(size_t)i].id))visible.push_back(i);
-        n=(int)visible.size();
-        gridText(g,r.removeFromTop(61),"SNAPS",33,paper,-1);
-        gridKey(g,r.removeFromTop(51),"OPEN FULL LIBRARY",sGo,pLibrary,false,yellow);
-        gridScroll[1]=juce::jlimit(0,std::max(0,(n-1)/13),gridScroll[1]);
-        gridList(g,r.removeFromBottom(46),1);
-        r.removeFromTop(16);
-        for(int q=13*gridScroll[1];q<std::min(n,13*gridScroll[1]+13);q++){
-            int i=visible[(size_t)q];
-            const auto& sn=ses.library[(size_t)i];
-            auto row=r.removeFromTop(77).reduced(0,5);
-            gridKey(g,row.removeFromRight(64).reduced(2,0),ses.cueing()==sn.id?"STOP":"CUE",sCue,i,ses.cueing()==sn.id,green);
-            gridKey(g,row.reduced(2,0),sn.name,sSelectChip,i,sn.id==grChip,paper);
-        }
-        if(!n)gridText(g,r.removeFromTop(100),"CAPTURE A SOUND TO START",19,dim);
-        return;
-    }
-    gridKey(g,r.removeFromTop(48),"BACK",sReturn,0,false,paper);
-    auto sn=ses.findSnap(grChip);if(!sn)return;
-    gridText(g,r.removeFromTop(98),sn->name,34,paper,-1);
-    gridText(g,r.removeFromTop(41),"INCL",18,dim,-1);
-    gridScope(g,r.removeFromTop(129),grKeys,sChipKey,0);
-    r.removeFromTop(18);
-    gridText(g,r.removeFromTop(34),"R   RTN     B   D-BUS",17,dim);
-    gridText(g,r.removeFromTop(34),"K   MSTR      N   NOTES",17,dim);
-    r.removeFromTop(37);
-    gridKey(g,r.removeFromTop(60),ses.cueing()==grChip?"STOP CUE":"CUE IN PHONES",sCue,-1,ses.cueing()==grChip,green);
-    r.removeFromTop(14);
-    gridKey(g,r.removeFromTop(60),"RECALL",sRecall,0,false,fire);
-    r.removeFromTop(14);
-    gridKey(g,r.removeFromTop(60),selPart<0?"+    ADD TO ARRANGEMENT":"+    AFTER PART "+two(selPart+1),sAdd,0,previousWorkspace==sArrange,yellow);
-    if(Session::isStack(selKnob)){
-        r.removeFromTop(14);
-        gridKey(g,r.removeFromTop(60),"+    STACK "+two(selKnob+1),sStackAppend,1,previousWorkspace==sModules,ice);
-    }
-}
+// (R8) MODULES, ARRANGE and LIBRARY were once drawn here as panels down the deck's sides. They are pages now
+// (GridPages.inc), with the organizer on each, and the side panels are gone.
 
 void Screen::gridDraw(G& g)
 {
@@ -890,10 +718,7 @@ void Screen::gridDraw(G& g)
         if(sr.isEmpty())continue;
         if(design)gridDesign(g,sr,sd);
         else if(sd==1 && masterVisible())gridOutput(g,sr);
-        else if(studioMode==sPerform)gridPerform(g,sr,sd);
-        else if(studioMode==sModules)gridModules(g,sr,sd);
-        else if(studioMode==sArrange)gridArrange(g,sr,sd);
-        else if(studioMode==sLibrary)gridLibrary(g,sr,sd);
+        else gridPerform(g,sr,sd);
     }
     gridMix(g,mix);
     gridCenter(g,center);
@@ -918,9 +743,22 @@ void Screen::gridDraw(G& g)
 }
 void Screen::gridAction(int a,int b)
 {
-    auto goLibrary=[&]{
-        gridChoose(sLibrary);
-        if(!ses.findSnap(grChip)&&!ses.library.empty())grChip=ses.library.back().id;
+    auto goLibrary=[&]{gridOpen(dBrowser);};
+    // (R8) a snapshot onto the chosen stack, or into the arrangement after the chosen part, from whichever page asks: the
+    // page stays where it is
+    auto toStack=[&]{
+        if(Session::isStack(selKnob) && ses.findSnap(grChip) && ses.stackAdd(selKnob,grChip,grKeys&Session::kAllKeys)){
+            const int stops=(int)ses.knobs[(size_t)selKnob].snaps.size();
+            gridScroll[3]=std::max(0,stops-1)/5;
+            if(desk==dRack){rackTab=0;deskPage=std::max(0,stops-1)/kStopRows;}
+        }else gridNotice("COULD NOT ADD TO THIS STACK");
+    };
+    auto toArrangement=[&]{
+        const int at=selPart>=0?std::min(selPart+1,(int)ses.arrangement.size()):(int)ses.arrangement.size();
+        if(ses.arrAdd(grChip,at,grKeys&Session::kAllLanes)){
+            ses.arrNotes(at,(grKeys&Session::kNotesKey)!=0);selPart=at;gridScroll[0]=at/6;
+            if(desk==dSong)deskPage=arrPageOf(at);
+        }else gridNotice("CHECK SNAPSHOT AND ARRANGEMENT CAPACITY");
     };
     auto scope=[&]{
         auto sc=Session::scopeOf(grKeys&Session::kAllLanes);sc.notes=(grKeys&Session::kNotesKey)!=0;return sc;
@@ -967,11 +805,16 @@ void Screen::gridAction(int a,int b)
                 });
             break;
         }
-        case sModules:case sArrange:afterAdd=dClosed;gridChoose(studioMode==a?sPerform:a);break;
+        // (R8) the top bar's MODULES, ARRANGE and LIBRARY: each opens its page; pressed again, it gives the deck back
+        case sModules:case sArrange:case sLibrary:{
+            const Desk want=a==sModules?dRack:a==sArrange?dSong:dBrowser;
+            afterAdd=dClosed;
+            if(desk==want)gridChoose(sPerform);else gridOpen(want);
+            break;
+        }
         case sPerform:case sDesign:afterAdd=dClosed;gridChoose(a);break;
-        case sLibrary:afterAdd=dClosed;if(studioMode==sLibrary)gridChoose(previousWorkspace);else goLibrary();break;
-        case sInsert:afterAdd=desk;goLibrary();if(afterAdd==dSong)gridOpen(dBrowser);break;
-        case sReturn:gridChoose(previousWorkspace);break;
+        case sInsert:afterAdd=dClosed;if(desk!=dSong)gridOpen(dSong);break;
+        case sReturn:gridChoose(sPerform);break;
         case sOutput:if(desk!=dClosed){gridOpen(dClosed);gridMaster(true);}else gridMaster(!masterVisible());break;
         case sOriginal:setStudio(false);if(b>0)setPage((Page)b);break;
         case sBackGrid:setStudio(true);break;
@@ -1013,7 +856,7 @@ void Screen::gridAction(int a,int b)
             if(ses.bankUp[(size_t)f]!=slot && !ses.macroToSlot(f,slot)){gridNotice("FINISH LEARN BEFORE CHANGING SLOTS");break;}
             selKnob=f;gridScroll[2]=0;deskPage=0;break;
         }
-        case sKnob:deskPage=0;selKnob=b;gridScroll[2]=gridScroll[3]=0;if(studioMode!=sModules)gridChoose(sModules);break;
+        case sKnob:deskPage=0;selKnob=b;rackTab=0;gridScroll[2]=gridScroll[3]=0;if(desk!=dRack)gridOpen(dRack);selKnob=b;break;
         case sScroll:gridScroll[b/2]=std::max(0,gridScroll[b/2]+(b%2?1:-1));break;
         case sSelectChip:case sCue:{
             if(juce::isPositiveAndBelow(b,(int)ses.library.size()))grChip=ses.library[(size_t)b].id;
@@ -1027,20 +870,15 @@ void Screen::gridAction(int a,int b)
             if(ses.cueing()==grChip && grChip){auto sc=scope();ses.cueWith(grChip,sc,sc.notes?1:0);}
             break;
         }
-        case sAdd:{
-            int at=selPart>=0?std::min(selPart+1,(int)ses.arrangement.size()):(int)ses.arrangement.size();
-            if(ses.arrAdd(grChip,at,grKeys&Session::kAllLanes)){
-                ses.arrNotes(at,(grKeys&Session::kNotesKey)!=0);selPart=at;gridScroll[0]=at/6;gridChoose(sArrange);if(afterAdd==dSong)gridOpen(dSong);afterAdd=dClosed;
-            }else gridNotice("CHECK SNAPSHOT AND ARRANGEMENT CAPACITY");
+        case sAdd:toArrangement();break;
+        case sOrgAdd:
+            if(juce::isPositiveAndBelow(b,(int)ses.library.size())){
+                grChip=ses.library[(size_t)b].id;
+                if(desk==dRack)toStack();else if(desk==dSong)toArrangement();
+            }
             break;
-        }
-        case sRecall:if(ses.findSnap(grChip)){ses.recall(grChip,scope());gridChoose(previousWorkspace);}break;
-        case sStackAppend:
-            if(!b){afterAdd=desk;goLibrary();if(afterAdd==dRack)gridOpen(dBrowser);}
-            else if(Session::isStack(selKnob) && ses.stackAdd(selKnob,grChip,grKeys&Session::kAllKeys)){
-                gridScroll[3]=std::max(0,(int)ses.knobs[(size_t)selKnob].snaps.size()-1)/5;gridChoose(sModules);if(afterAdd==dRack)gridOpen(dRack);afterAdd=dClosed;
-            }else gridNotice("COULD NOT ADD TO THIS STACK");
-            break;
+        case sRecall:if(ses.findSnap(grChip))ses.recall(grChip,scope());break;
+        case sStackAppend:if(desk!=dRack&&desk!=dBrowser)gridOpen(dRack);else toStack();break;
         case sStackKey:case sStopPick:case sStackMove:case sStackDelete:{
             if(!Session::isStack(selKnob))break;
             const auto& kn=ses.knobs[(size_t)selKnob];
@@ -1058,14 +896,15 @@ void Screen::gridAction(int a,int b)
         case sEdit:afterEdit=desk;act(b);if(ses.arrEdit>=0)gridChoose(sPerform);break;
         case sExit:
             act(b);if(page!=pMain)setPage(pMain);
-            gridChoose(b==aLearnKeep||b==aLearnDrop?sModules:sArrange);
-            gridScroll[0]=std::max(0,selPart)/6;if(afterEdit!=dClosed)gridOpen(afterEdit);afterEdit=dClosed;break;
+            gridScroll[0]=std::max(0,selPart)/6;
+            gridOpen(b==aLearnKeep||b==aLearnDrop?dRack:dSong);afterEdit=dClosed;break;
         default:gridEditAction(a,b);break;
     }
     hits.clear();kbStale=true;repaint();
 }
 
 #include "GridEditors.inc"
+#include "GridPages.inc"
 
 // Offline integration check. Exercise the same hit regions and mouse events used on stage.
 int Screen::gridCheck()
@@ -1355,34 +1194,46 @@ int Screen::gridCheck()
     for(int mode:{sPerform,sDesign,sModules,sArrange}){
         keypress(mode);keypress(sOutput);
         check(ses.banks[1].target==kLanes && !find(hStudio,sTarget,1).isEmpty() && !find(hAct,aFinish).isEmpty(),"Master, drum bus and finish reachable");
-        keypress(sOutput);check(ses.banks[1].target==r && studioMode==mode,"Closing master restores the bank and workspace");
+        // (R8: MODULES and ARRANGE are pages; the master opened over one gives the deck, and closing it leaves the deck)
+        keypress(sOutput);check(ses.banks[1].target==r && studioMode==(mode==sModules||mode==sArrange?(int)sPerform:mode),"Closing master restores the bank and workspace");
     }
     keypress(sOutput);keypress(sTarget,2);
     check(ses.banks[1].inspect.kind==4 && studioMode==sDesign,"Compressor opens in master configuration");
     keypress(sOutput);keypress(sPerform);
     auto count=ses.library.size();click(hAct,aSnapshot);check(ses.library.size()==count+1,"Capture stores a real snapshot");
     if(!ses.library.empty()){
-        keypress(sArrange);keypress(sInsert);
-        check(studioMode==sLibrary && ses.findSnap(grChip)!=nullptr,"Newly captured snapshot is available to arrange");
+        // (R8) ARRANGE and MODULES are pages with the organizer on them: a snapshot goes where the page puts it and the page stays
+        keypress(sArrange);
+        check(desk==dSong && studioMode==sArrange && ses.findSnap(grChip)!=nullptr && !find(hStudio,sOrgAdd,ses.indexOf(grChip)).isEmpty(),
+              "ARRANGE opens its page with the newly captured snapshot in the organizer");
         keypress(sChipKey,1);keypress(sAdd);
-        check(ses.arrangement.size()==1 && (ses.arrangement[0].lanes&2)==0,"Insert carries the selected scope into part one");
-        keypress(sInsert);keypress(sAdd);
+        check(desk==dSong && ses.arrangement.size()==1 && (ses.arrangement[0].lanes&2)==0,"The page's key adds with the selected scope and stays on the page");
+        keypress(sOrgAdd,ses.indexOf(grChip));
         if(ses.arrangement.size()==2){
             click(hArrKey,1,1);click(hArrKey,1,kLanes+3);
             auto& first=ses.arrangement[0];auto& second=ses.arrangement[1];
             check(first.snap==second.snap && first.lanes!=second.lanes && first.notes!=second.notes,
                   "Two instances of one snapshot retain independent lanes and notes");
-            check(studioSidebar[0].getRight()<studioSidebar[1].getX() && studioSidebar[1].getRight()<colRect[0].getX(),
-                  "Arrangement columns are adjacent on the left");
+            keypress(sGoPart,0);
+            check(selPart==0 && !find(hArrKey,0,0).isEmpty() && find(hArrKey,1,0).isEmpty(),"A part chosen on its row is the part the panel edits");
+            keypress(sGoPart,1);
             keypress(sEdit,aArrCopyAfter);
-            check(ses.arrangement.size()==3 && ses.arrEdit>=0 && studioMode==sPerform,"Copy after opens a new part in Edit");
+            check(ses.arrangement.size()==3 && ses.arrEdit>=0 && studioMode==sPerform && desk==dClosed,"Copy after opens a new part in Edit");
             if(ses.arrEdit>=0)keypress(sExit,aEditDrop);
+            check(desk==dSong,"Leaving Edit returns to the ARRANGE page");
         }else check(false,"Two parts inserted");
-        keypress(sModules);keypress(sKnob,4);keypress(sStackAppend);keypress(sStackAppend,1);
+        keypress(sModules);
+        // (a stack that already does something is taken by its knob, as on the deck; an empty one by a press)
+        if(find(hStudio,sKnob,4).isEmpty())click(hSnapKnob,4);else keypress(sKnob,4);
+        testTick();draw();
+        check(desk==dRack && selKnob==4 && !find(hStudio,sSlot,15).isEmpty() && find(hStudio,sKnob,8).isEmpty(),
+              "MODULES opens its page: four stack knobs and sixteen macro places");
+        keypress(sOrgSort,1);keypress(sOrgSort,0);
+        keypress(sOrgAdd,ses.indexOf(grChip));
         if(!ses.knobs[4].snaps.empty() && ses.knobs[4].snaps.back()==grChip){
             int stop=(int)ses.knobs[4].snaps.size()-1;
             auto mask=ses.knobs[4].keysAt((size_t)stop);keypress(sStackKey,16*stop+15);
-            check((ses.knobs[4].keysAt((size_t)stop)^mask)==Session::kBlendKey,"Stack chips include the independent M switch");
+            check(desk==dRack && (ses.knobs[4].keysAt((size_t)stop)^mask)==Session::kBlendKey,"Stack chips include the independent M switch");
         }else check(false,"Stack stop added");
     }
     if(studioMode==sModules){
@@ -1495,8 +1346,8 @@ int Screen::gridCheck()
     float home=eng.target(cx::pk(l,1));click(hPocket,l,0,home>.5f?-28.f:28.f);
     check(eng.target(cx::pk(l,1))!=home,"Pocket width follows map drag");
     keypress(sDone);check(!eng.pocketsWatched(),"Leaving Pockets releases analysis");
-    keypress(sLibrary);keypress(sGo,pLibrary);
-    check(studioOn() && desk==dBrowser,"Full snapshot browser stays in Grid");
+    keypress(sLibrary);
+    check(studioOn() && desk==dBrowser && studioMode==sLibrary,"LIBRARY opens its page");
     if(!ses.library.empty()){
         auto id=ses.library.back().id;
         int index=ses.indexOf(id);keypress(sSelectChip,index);bool fav=ses.isFav(id);
@@ -1504,17 +1355,26 @@ int Screen::gridCheck()
         keypress(sFav,index);keypress(sSearch);
         keyPressed(juce::KeyPress('B',juce::ModifierKeys(),'b'));draw();
         check(desk==dBrowser && query=="b","Search consumes shortcuts as text");
-        keypress(sClearQuery);keypress(sScopeSet,1);
+        keypress(sClearQuery);gridAction(sScopeSet,1);draw();
         bool mask=true;for(int i=0;i<kLanes;++i)mask&=(((grKeys>>Session::surfaceOrder()[(size_t)i])&1u)!=0)==(i<6);
         check(mask,"Left scope uses hardware order");keypress(sScopeSet,0);
+        // (R8) the page's own tools: which snapshots are shown, and in what order
+        const int shownAll=(int)orgList(2).size();
+        keypress(sLibUsed,3);const int unused=(int)orgList(2).size();keypress(sLibUsed,0);
+        keypress(sLibTaken,1);const int today=(int)orgList(2).size();keypress(sLibTaken,0);
+        check(shownAll>0 && unused<shownAll && today==shownAll,"LIBRARY shows by use and by when a snapshot was taken");
+        keypress(sOrgSort,3);check(orgSort==3 && orgLike==grChip && (int)orgList(2).size()==shownAll,"LIKE THIS orders by the chosen snapshot and drops none");
+        keypress(sOrgSort,0);
+        keypress(sLibrary);check(desk==dClosed && studioMode==sPerform,"LIBRARY pressed again gives the deck back");
     }
-    keypress(sArrange);keypress(sGo,pArrange);
+    keypress(sArrange);
+    if(!ses.arrangement.empty())keypress(sGoPart,0);
     check(studioOn() && desk==dSong && !find(hArrKey,0,0).isEmpty(),"Timeline provides per-instance switches");
     if(!ses.arrangement.empty()){
         auto before=ses.arrangement[0].lanes;click(hArrKey,0,0);
         check(ses.arrangement[0].lanes==(before^1u),"Timeline edits only its own chip");
-        auto n=ses.arrangement.size();keypress(sInsert);keypress(sAdd);
-        check(desk==dSong && ses.arrangement.size()==n+1,"Insert returns to timeline");
+        auto n=ses.arrangement.size();keypress(sAdd);
+        check(desk==dSong && ses.arrangement.size()==n+1,"Insert stays on the timeline");
         int part=selPart;keypress(sEdit,aArrCopyBefore);
         check(ses.arrEdit>=0 && desk==dClosed,"Copy before returns to deck for editing");
         if(ses.arrEdit>=0)keypress(sExit,aEditDrop);
@@ -1523,21 +1383,32 @@ int Screen::gridCheck()
     int old=ses.arrsIndex();keypress(sCopySaved);
     check(ses.arrsIndex()!=old,"Arrangement copy is independently editable");
     keypress(sSelectSaved,old);keypress(sSelectSaved,-1);check(ses.arrsIndex()==old,"Confirmed selection restores arrangement");
-    keypress(sModules);keypress(sGo,pMacros);
+    keypress(sModules);
     check(studioOn() && desk==dRack && !find(hStudio,sSlot,15).isEmpty(),"Module rack opens with all sixteen macro slots");
     keypress(sSlot,0);keypress(sControl,aLearn);
     check(ses.learning==0 && studioMode==sDesign && desk==dClosed,"Rack learn opens Design");
     if(ses.learning>=0)keypress(sExit,aLearnDrop);
     check(desk==dRack,"Learn returns to rack");
-    keypress(sKnob,4);keypress(sStackAppend);keypress(sStackAppend,1);
-    check(desk==dRack && !find(hStudio,sStackKey,15).isEmpty(),"Stack append returns to rack with blend switches");
-    keypress(sMacroOp,1);keypress(sTab,1);keypress(sTab,2);
+    if(selKnob!=4)gridAction(sKnob,4);
+    draw();keypress(sStackAppend,1);
+    check(desk==dRack && !find(hStudio,sStackKey,16*((int)ses.knobs[4].snaps.size()-1)+15).isEmpty(),"Stack append stays on the rack with blend switches");
+    keypress(sMacroOp,1);keypress(sTab,2);
     check(!ses.stacks.empty()&&!find(hStudio,sPaste,0).isEmpty(),"Stack saved to reusable controls");
     old=ses.moduleIndex();keypress(sCopySaved);
     check(ses.moduleIndex()!=old,"Module copy is independent");
     keypress(sSelectSaved,old);keypress(sSelectSaved,-1);
     check(ses.moduleIndex()==old,"Confirmed selection restores original module");
     keypress(sPerform);
+    {
+        // (R8) GLIDE taken on the hardware's first encoder is said on that bank's screen EN16
+        const bool before=!find(hKnob,cx::kGlide).isEmpty();
+        auto keep=gridGlideOn;
+        gridGlideOn=[](int bank){return bank==0;};testTick();draw();
+        const bool shown=!find(hKnob,cx::kGlide).isEmpty();
+        const bool lit=glideShown[0]&&!glideShown[1];
+        gridGlideOn=keep;testTick();draw();
+        check(!before && shown && lit && find(hKnob,cx::kGlide).isEmpty(),"GLIDE taken on a bank's first encoder is shown on its screen EN16");
+    }
     bool tracked=true;
     for(int i=0;i<12;++i){
         int fader=i<11?Session::surfaceOrder()[(size_t)i]:Engine::kMixFaders;

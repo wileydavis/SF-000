@@ -81,6 +81,25 @@ void Screen::jumboDial(G& g,R r,float v,String name,Colour c,bool led){
     }
     if(led)gs::lamp(g,x,y-38,c);
     if(!three&&!printing){
+        // (R8) A soft light from under the knob, as far round as the knob is turned, in its lane's colour (Wiley, Dec 21: "a
+        // very subtle underglow that indicates the knob position... like a very soft light leaking out from underneath the
+        // knob. For glides, indicate with a slow pulsing and a white dot for its end target."). Wide and faint, then narrower
+        // and a little less faint: three strokes stand in for a blur.
+        const bool gliding=knobCtl>=0&&knobCtl<cx::kCount&&eng.isGliding(knobCtl);
+        const float from=-2.475f,to=4.95f*(juce::jlimit(0.f,1.f,v)-.5f);
+        const float beat=gliding?.55f+.45f*std::sin(float(gs::now()%2000u)*.0031416f):1.f;
+        if(to>from+.02f){
+            juce::Path arc;arc.addCentredArc(x,y,31,31,0,from,to,true);
+            const float wide[]={15,10,6},faint[]={.045f,.07f,.11f};
+            for(int i=0;i<3;i++){
+                g.setColour(c.withAlpha(faint[i]*beat));
+                g.strokePath(arc,juce::PathStrokeType(wide[i],juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            }
+        }
+        if(gliding){
+            const float at=4.95f*(juce::jlimit(0.f,1.f,eng.target(knobCtl))-.5f);
+            g.setColour(gs::paper);g.fillEllipse(x+std::sin(at)*34-3.5f,y-std::cos(at)*34-3.5f,7,7);
+        }
         g.setColour(juce::Colours::black.withAlpha(.55f));g.fillEllipse(x-29,y-24,59,61);
         g.setGradientFill(juce::ColourGradient(Colour(0xff393939),x-14,y-28,Colour(0xff090a0c),x+10,y+25,false));
         g.fillEllipse(x-28,y-28,56,56);

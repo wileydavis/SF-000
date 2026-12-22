@@ -138,6 +138,9 @@ private:
     static constexpr juce::uint32 kDoubleTapMs = 350;   // (the hundred and fifty-seventh build) SEQ: two taps of a step within it, the second deletes     // (glide: encoder 1 is GLIDE, the hundred and forty-ninth build)
     std::array<BankHand, Session::kBanks> hands;
 public:
+    bool glideOn (int bank) const { return bank >= 0 && bank < Session::kBanks && hands[(size_t) bank].glide; }     // (R8) message thread: GLIDE is on that bank's first encoder
+private:
+public:
     // SEQ (the hundred and fifty-fifth build): the lane a bank's EN16 is the steps of (-1: it is not in SEQ, or not on a lane)
     int seqLane (int bank) const;
     int seqPage (int bank) const                    { return ses.banks[(size_t) bank].seqPage; }

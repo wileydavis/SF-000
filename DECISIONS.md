@@ -8365,7 +8365,85 @@ Asked for on Dec 21 and not built in R7:
 920. Banks travelling with exchange files: "Ideally travel", then "We can wait for now on bank traveling though." Full
      panic stays in the menu: "I don't use full panic as I just kill sound at the audio interface."
 
+R8 (Dec 21, on `grid`): the knobs' light, and the three pages.
+
+923. Wiley, Dec 21: "I like the ide of a ver subtle underglow that indicates the knob position. The color should just be
+     the otange or cyan lane color and should look like a vey soft light leaking out from underneath the knob. For glides,
+     indicate with a slow pulsing and a white dot for its end target. Do this for all knobs." **Every knob on the deck has
+     a faint light under it, as far round as the knob is turned.** On the flat screen three soft strokes of an arc; on the
+     stage one patch of light lying on the plate under the cap, added to what is there and fading outward
+     (`kUnderglow`, 8 hundredths of a light's brightness: one number to turn if it is too much or too little on the Mac).
+     A lane's knobs, its mixer knob and its CONFIG knobs glow in their side's colour, orange left and cyan right.
+     *Mine*: a knob that belongs to no lane keeps the colour it was drawn in (the MASTER row pale, the DRUM BUS orange,
+     FINISH cyan, a stack knob yellow), since there is no lane to take a colour from; LEARN's yellow stays yellow.
+924. The same: **a knob gliding pulses, a slow swell every two seconds, and a white dot stands where it will stop.** The
+     deck's knobs no longer turn green while they glide. *Mine*: the outline look, which has no soft light, shows the
+     position as an arc of its own lights, in its glide colour while gliding (red on green, green on red and on white:
+     Nov 20), with the same white dot.
+925. Wiley, Dec 21: "when i have the glide knob selected (encoder 1) indicate that on the screen en16s." **While GLIDE is
+     taken on a bank's first encoder (the hardware's press of it), that bank's screen EN16 shows its first encoder as
+     GLIDE**: amber, outlined, with GLIDE's own value, until the press that lets it go. (`Grid::glideOn`, read each tick.)
+926. Wiley, Dec 21: "so let's build out the module, arrange, and library pages now, then we;ll ve on to building 1 and 2",
+     and "with those changes, let's build." **MODULES, ARRANGE and LIBRARY on the top bar open pages of the whole
+     instrument** (`GridPages.inc`), between the bar and the MASTER row, which stay. The lit key pressed again gives the
+     deck back; so do GRID and Escape. *Mine*: the panels those keys used to put down the deck's sides are gone, with
+     their keys to the "full" editors: there is one place for each now.
+927. 922, built: **the organizer, the same on all three pages.** SORT: NEWEST, ENERGY, BRIGHT, LIKE THIS. SHOW: RECENT,
+     FAVORITES, ALL, ARCHIVE. FIND: a name. TAKE: the chip's own keys, 1 to 11, R, B, K, N (and M on MODULES), which a
+     cue, a + and a recall all go by. Each snapshot: its name, the day it was taken, its picture with the lanes TAKE
+     takes lit, two bars (E, how much is going on; B, how bright), CUE, FAV and +. *Mine*: RECENT is the newest 24;
+     LIKE THIS is nearest in sound to the snapshot chosen when the key is pressed (to what is playing if none has a
+     sound kept), and does not reshuffle as others are chosen; ENERGY and BRIGHT put snapshots with no sound kept last.
+928. Wiley, Dec 21: "The module builder is based on the PBF4, so it has the 4 faders (each with 4 macros) but there are
+     only 4 stack knobs available. And those slots could be drawn as circles to better match the PBF4 and could
+     potentially just be knobs that can be selected to select the stack and to preview the stacks sound." **MODULES:
+     left, four stack knobs and four faders with their four macros each; middle, the one chosen; right, the organizer.**
+     A stack that does something is taken by its knob, which turns as it does on the deck (so it is heard); an empty
+     one by a press. A stack shows its travel (its stops along it and where the knob stands) and its stops, five to a
+     page: picture, CUE, < >, TAKE OUT and its keys. A macro shows LEARN and what it is tied to, as before. A
+     snapshot's + puts it on the chosen stack with what TAKE takes. *Mine*: stacks on knobs past the first four are
+     not on the page (the PBF4 has four); they stay in the session. *Mine*: the stack's own CUE mode and PREPARE CUE are
+     not on the page (Dec 15: with the stacks and the faders' macros he no longer uses the cue system); each stop's CUE is.
+929. **ARRANGE: the arrangement in rows of 64 bars, three rows to a page, each part as long as it lasts**, with its
+     number, its bars, its snapshot's picture (the lanes it takes lit), how much is going on in it up its left edge and
+     how it enters under it; a part that crosses a row's end goes on at the start of the next. A line over the rows is
+     the whole of it, with where it is playing. Under the rows, the part chosen: LENGTH, ENTERS, FILL, LEAD, HIT, its
+     own TAKE keys, CUE, EDIT PART, COPY BEFORE, COPY AFTER, EARLIER, LATER, TAKE OUT. A snapshot's + (and the key under
+     the organizer) puts it after the chosen part. FOLLOW turns the page with what is playing.
+930. **LIBRARY: left, which snapshots are shown** (TAKEN: any time, today, this week; USED: anywhere, in a stack, in the
+     arrangement, nowhere yet; the MAP: sixteen squares of energy by brightness, each saying how many it holds, one
+     press to show only that square). **Right, the snapshot chosen**: its picture lane by lane, its sound in seven
+     measures, where it is used (which stack and stop, which part), CUE, RECALL, FAVORITE, ARCHIVE, + STACK, + AFTER
+     PART. *Mine*: RECALL leaves the page where it is. *Mine*: there is no DELETE; ARCHIVE is the way out of sight, as
+     it was (this library is the main instrument's too).
+931. Wiley, Dec 21: "don't put the long descriptions of how to use things anywehre in the UI", "Labels are good, but not
+     these tip/hints", "5 letter limit should only apply to the knob labels", "give everything just a bit more padding",
+     "make sure to use the three fonts we've been using and keep the font sizes and type consistent to their function",
+     and then "gorton was only used on the jumbo-j nameplate I think". **The pages say what things are and nothing
+     more** (the old pages' "SAVED AUTOMATICALLY / GRID SET", "BRIGHTER STEPS PLAY LOUDER", "DRAG THE SIGNED DEPTH" and
+     the key legends are gone). One scale of type: a panel's title 26, a section's label 18 in grey, a name 22 to 26, a
+     key 20; numbers in the readouts' face and amber. *Mine*: these are the deck's own two faces, B612 and B612 Mono,
+     which is what the instrument has; B612 Bold and MS 33558 are not in it (asked).
+932. Wiley, Dec 21: "Make all the knobs match the standard knob style and size used on the main page." The pages' knobs
+     are the deck's own (`jumboDial`), not drawn again.
+933. *Mine*: with MODULES and ARRANGE pages, the master opened from one gives the deck, and closing it leaves the deck.
+     A snapshot added from the LIBRARY page leaves that page up.
+934. *Mine*: `--shot --glideprobe` sends two of the chosen lane's knobs on a long glide and takes GLIDE on the right
+     bank; `--shot --fillpages` puts the library's snapshots in the arrangement and on the first stack and gives each
+     made-up measures, for a picture of the pages. Both only ever on a stand-in's session.
+
 ## Not verified
+
+- **R8 (923 to 934)** is checked on Linux with no audio device and no controller. **Not on the Mac, and not with the
+  Grid modules.** The underglow is looked at in stills, flat and on the stage drawn by software: how bright it is on
+  his screen, and the pulse moving, are not seen. GLIDE on the screen EN16 (925) is checked with a made-up answer to
+  "is GLIDE taken"; no module has pressed encoder 1 here. The pages are checked by a made-up hand (--gridcheck: a
+  snapshot onto a stack and into the arrangement from the organizer, the M key, LEARN and back, the shows and sorts)
+  and looked at with a stand-in's seven snapshots, which have no sound kept: ENERGY, BRIGHT, LIKE THIS and the MAP
+  are seen only with made-up measures. Not seen: an arrangement of hundreds of bars, a library of hundreds.
+  Run on the R8 binary: Grid's list (27 of 27), --gridcheck (139), --uitest, --stagetest, --bridgetest, the fixtures,
+  the prints and the renders against the Build 178 binary (identical). **The whole --test was not finished on it**: the
+  machine here restarted twice under it, an hour's run; 166 checks had passed and none failed when it went.
 
 - **R7 (900 to 915)** is checked on Linux with no audio device and no controller: Grid's own list, the instrument's whole
   regression suite, renders against the Build 178 binary. **Not on the Mac, not in 3D by eye, not with the Grid modules.**

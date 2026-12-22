@@ -20722,6 +20722,20 @@ static int shot (const juce::StringArray& args)
             const auto hb = juce::StringArray::fromTokens (args[gi + 1], ",", "");
             if (hb.size() == 2) sc.setGlow (hb[0].getFloatValue(), hb[1].getFloatValue());
         }
+        if (args.contains ("--fillpages"))
+        {
+            // (R8) --fillpages: the library's snapshots put into the arrangement and onto the first stack, so that a picture
+            // of ARRANGE or MODULES has something on it. Only ever for a picture: the session here is a stand-in's.
+            static const int lens[] = { 16, 8, 32, 16, 4, 24, 16, 8 };
+            int at = 0;
+            for (int pass = 0; pass < 2; ++pass)
+                for (const auto& sn : ses.library) { if (ses.arrAdd (sn.id)) { ses.arrangement.back().bars = lens[at % 8]; ses.arrangement.back().morph = at % 3; } ++at; }
+            for (const auto& sn : ses.library) ses.stackAdd (Session::kMacroKnobs, sn.id);
+            // (and each given a sound's measures, which a stand-in's snapshots have none of: so many steps round the scale)
+            int k = 0;
+            for (auto& sn : ses.library) { sn.profile.has = true; sn.profile.energy = (float) ((k * 37 + 11) % 100) / 100.0f; sn.profile.bright = (float) ((k * 61 + 23) % 100) / 100.0f;
+                                           sn.profile.weight = 0.6f; sn.profile.density = 0.4f; sn.profile.tone = 0.3f; sn.profile.movement = 0.5f; sn.profile.wet = 0.2f; ++k; }
+        }
         if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));      // (R7: Grid's deck on the stage, for a picture of it)
         sc.setThree (true);
         for (int i = 0; i < 400 && sc.isThree() && ! sc.threeShowing(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
@@ -20748,6 +20762,15 @@ static int shot (const juce::StringArray& args)
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
                 st->settle();
             }
+        }
+        if (args.contains ("--glideprobe"))
+        {
+            // (R8) --glideprobe: two of the chosen lane's knobs sent on a long glide, so that the picture shows a knob on its way
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            e.set (cx::lane (lane, 2), 0.92f, 256.0); e.set (cx::lane (lane, 9), 0.10f, 256.0);
+            std::printf ("glideprobe: lane %d, gliding %d and %d\n", lane + 1, (int) e.isGliding (cx::lane (lane, 2)), (int) e.isGliding (cx::lane (lane, 9)));
+            sc.gridGlideOn = [] (int bank) { return bank == 1; };       // (and GLIDE taken on the right bank's first encoder)
+            sc.refreshNow(); sc.testTick(); sc.refreshNow();
         }
         if (args.contains ("--eqprobe"))
         {
@@ -20795,6 +20818,15 @@ static int shot (const juce::StringArray& args)
                 sc.testTick();
             }
         }
+        if (args.contains ("--glideprobe"))
+        {
+            // (R8) --glideprobe: two of the chosen lane's knobs sent on a long glide, so that the picture shows a knob on its way
+            const int lane = juce::jlimit (0, kLanes - 1, ses.banks[0].target);
+            e.set (cx::lane (lane, 2), 0.92f, 256.0); e.set (cx::lane (lane, 9), 0.10f, 256.0);
+            std::printf ("glideprobe: lane %d, gliding %d and %d\n", lane + 1, (int) e.isGliding (cx::lane (lane, 2)), (int) e.isGliding (cx::lane (lane, 9)));
+            sc.gridGlideOn = [] (int bank) { return bank == 1; };
+            sc.testTick();
+        }
         if (args.contains ("--lowend")) sc.testLowView (true);      // (the EQ's graph giving its place to LOW END)
         if (args.contains ("--grooveknobs"))        // (--grooveknobs G,A,L: every lane's GROOVE, AMOUNT and LIFE, as the knobs' values, nought to one)
         {
@@ -20803,6 +20835,20 @@ static int shot (const juce::StringArray& args)
         }
         if (args.contains ("--cfgpage")) sc.testCfgScroll (arg ("--cfgpage", "1").getIntValue() - 1);      // (CONFIG scrolled to that row)
         if (args.contains ("--e16cfg")) ses.cfgE16Page = arg ("--e16cfg", "1").getIntValue() - 1;           // (as while the E16 is on that page of CONFIG: its twelve numbered)
+        if (args.contains ("--fillpages"))
+        {
+            // (R8) --fillpages: the library's snapshots put into the arrangement and onto the first stack, so that a picture
+            // of ARRANGE or MODULES has something on it. Only ever for a picture: the session here is a stand-in's.
+            static const int lens[] = { 16, 8, 32, 16, 4, 24, 16, 8 };
+            int at = 0;
+            for (int pass = 0; pass < 2; ++pass)
+                for (const auto& sn : ses.library) { if (ses.arrAdd (sn.id)) { ses.arrangement.back().bars = lens[at % 8]; ses.arrangement.back().morph = at % 3; } ++at; }
+            for (const auto& sn : ses.library) ses.stackAdd (Session::kMacroKnobs, sn.id);
+            // (and each given a sound's measures, which a stand-in's snapshots have none of: so many steps round the scale)
+            int k = 0;
+            for (auto& sn : ses.library) { sn.profile.has = true; sn.profile.energy = (float) ((k * 37 + 11) % 100) / 100.0f; sn.profile.bright = (float) ((k * 61 + 23) % 100) / 100.0f;
+                                           sn.profile.weight = 0.6f; sn.profile.density = 0.4f; sn.profile.tone = 0.3f; sn.profile.movement = 0.5f; sn.profile.wet = 0.2f; ++k; }
+        }
         if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
         if (const double secs = arg ("--play", "0").getDoubleValue(); secs > 0.0)
         {
@@ -26836,6 +26882,7 @@ public:
 
         auto* screen = new sf0::Screen (*session);
         screen->onGridFaders = [this] { if (midi != nullptr) midi->surface().serviceFaders(); };
+        screen->gridGlideOn = [this] (int bank) { return midi != nullptr && midi->surface().glideOn (bank); };
         screen->recorder = recorder.get();
         screen->onAudioSetup = [this] { audioSetup(); };
         screen->online = online.get();

@@ -398,6 +398,9 @@ void Screen::knob (G& g, float cx, float cy, int size, float v, Kind kind, int s
     v = juce::jlimit (0.0f, 1.0f, v);
     if (studioOn())
     {
+        // (R8) On the deck a knob's light is its side's colour, orange or cyan (Wiley, Dec 21: "The color should just be the
+        // orange or cyan lane color"): the underglow is drawn in it. A knob lit yellow by LEARN stays yellow.
+        if (litCol != col::yellow) litCol = Colour (cfgSide == 0 ? 0xffff921bu : 0xff2ae4e9u);
         if (recording) skin.recordKnob(cx,cy,size,knobCtl,Parts::kSmallPointer,0,litCol,0,v,-1);
         else if (!printing && !three) {
             const G::ScopedSaveState saved(g);
@@ -8205,7 +8208,9 @@ void Screen::downOn (Hit on, juce::Point<float> p)
                 cfgStale = true; ses.touch(); dirty (eqRect);
             }
             break;
-        case hSnapKnob: drag.v0 = ses.value (cx::kSnap + h->a); if (page == pMacros) { selKnob = h->a; nameIs (2, 0, h->a); } break;
+        case hSnapKnob: drag.v0 = ses.value (cx::kSnap + h->a); if (page == pMacros) { selKnob = h->a; nameIs (2, 0, h->a); }
+                        if (studioOn() && desk == dRack && selKnob != h->a) { selKnob = h->a; rackTab = 0; deskPage = 0; pageStale = true; repaint(); }      // (R8: on MODULES a knob or fader taken is the one chosen)
+                        break;
         case hDepth:    drag.v0 = ses.knobs[(size_t) h->a].depth; selKnob = h->a; break;
         case hLen:      drag.v0 = (float) ses.pattern (drag.lane).length; break;
         case hToggle:   ses.userSet (h->a, ses.value (h->a) > 0.5f ? 0.0f : 1.0f); break;
@@ -9066,7 +9071,9 @@ void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDe
             }
         }
         if(desk==dBrowser||desk==dRack||desk==dSong){
-            int which=desk==dBrowser?0:at.x<410?1:desk==dRack&&rackTab?2:0;
+            // (R8) over the organizer, its snapshots; over the rest of a page, what that page lists
+            const bool overOrg=desk==dBrowser?(at.x>458&&at.x<1548):at.x>2200-kOrgW;
+            int which=overOrg?3:desk==dRack&&rackTab?2:0;
             gridAction(sDrawerPage,which*2+(w.deltaY<0?1:0));return;
         }
         int list=-1;
@@ -9168,7 +9175,7 @@ bool Screen::keyPressed (const juce::KeyPress& k)
         if (k == juce::KeyPress::escapeKey && cfgMenuOf < 0 && !loadOpen)
         {
             if (studioMode==sDesign) { gridAction (sHome); return true; }
-            if (studioMode==sLibrary) { gridAction (sReturn); return true; }
+
             if (ses.banks[1].target==kLanes) { gridAction(sOutput); return true; }
         }
     }
