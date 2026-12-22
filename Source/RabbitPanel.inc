@@ -1,4 +1,17 @@
 #include "RabbitActions.inc"
+void Screen::rabbitInput(int key,int amount){
+    const int pair=key/rabbit::Width,l=pair/kLanes,i=pair%kLanes,j=key%rabbit::Width;
+    if(l<0||l>=kLanes||l==i||eng.rh[i].source.load()>=0)return;
+    for(int k=0;k<kLanes;k++)if(eng.inputsOf(k).row[l].active()){
+        gridNotice("REMOVE THIS LANE FROM OTHER RH INPUTS FIRST");return;
+    }
+    auto m=eng.inputsOf(l);
+    if(m.row[i].v[j]==amount)return;
+    m.row[i].v[j]=amount;
+    if(m.first()<0){gridNotice("KEEP ONE AUDIO INPUT OR USE BYPASS");return;}
+    eng.routeRh(l,m,eng.rh[l].source.load());
+    ses.touch();repaint();
+}
 void Screen::rabbitPanel(G& g,R r,int l)
 {
     using namespace gs;
@@ -16,11 +29,48 @@ void Screen::rabbitPanel(G& g,R r,int l)
     gridText(g,row,"RH "+two(laneNumber(l))+(frozen?"  /  FROZEN":"  /  LIVE"),21,ice,-1);
     row=r.removeFromTop(35);
     gridKey(g,row.removeFromRight(98).reduced(2),"SEQ GATE",sRhGate,l,c.gate.load(),green);
-    gridText(g,row,from<0?String("PICK SOURCE"):"SOURCE   "+two(laneNumber(from))+"   /   PRE FADER",17,dim,-1);
+    const auto inputs=eng.inputsOf(l);
+    gridKey(g,row.removeFromLeft(79).reduced(2),rhInputs[l]?"PAD":"INPUT",sRhInputs,l,rhInputs[l],ice);
+    gridText(g,row,from<0?String("PICK AUDIO"):String(inputs.count())+" IN   /   PRE FDR",16,dim);
+    if(rhInputs[l]){
+        // Same bounds in Perform and in the expanded editor. No change to
+        // either pad's coordinates or its gesture handling.
+        const float label=compact?83.f:200.f;
+        auto head=r.removeFromTop(57);
+        gridText(g,head.removeFromLeft(label),"LANE",18,dim,-1);
+        const char* titles[]={"AUDIO","RHYTH","PITCH","SHAPE","TAP"};
+        Colour inks[]={ice,fire,yellow,green,paper};
+        for(int j=0;j<rabbit::Width;j++)gridText(g,cell(head,j,rabbit::Width),titles[j],compact?15:21,inks[j]);
+        const float h=(r.getHeight()-107)/kLanes;
+        for(int n=0;n<kLanes;n++){
+            int src=laneAtNumber(n+1);
+            auto lineArea=r.removeFromTop(h);
+            bool ok=src!=l&&eng.rh[src].source.load()<0;
+            auto& in=inputs.row[src];
+            auto titleArea=lineArea.removeFromLeft(label);
+            gridText(g,titleArea,two(n+1)+" "+String(lanes()[src].name).substring(0,5),compact?17:21,!ok?line:in.active()?paper:dim,-1);
+            if(!ok){gridText(g,lineArea,src==l?"SELF":"RH",16,line);continue;}
+            for(int j=0;j<rabbit::Width;j++){
+                int value=in.v[j];
+                auto box=cell(lineArea,j,rabbit::Width).reduced(2,6);
+                String name=j==rabbit::Pre?String(value?"PRE":"POST"):value?String(value):String("-");
+                int id=(l*kLanes+src)*rabbit::Width+j;
+                gridKey(g,box,name,sRhCell,id,value>0,inks[j]);
+                if(j!=rabbit::Pre&&value&&!recording&&vis(g,box)){
+                    g.setColour(black.withAlpha(.55f));
+                    g.fillRect(box.reduced(4).withTrimmedTop(box.getHeight()-12).withWidth((box.getWidth()-8)*value*.01f));
+                }
+            }
+        }
+        gridText(g,r.removeFromTop(34),"TAP ON / OFF     DRAG FOR AMOUNT",16,paper);
+        gridText(g,r.removeFromTop(31),"PRE / POST INSERTS    •    PRE FADER",15,dim);
+        gridText(g,r,"RHYTH & PITCH USE NOTES",16,dim);
+        return;
+    }
     row=r.removeFromTop(38);
     for(int i=0;i<kLanes;i++){
         int src=laneAtNumber(i+1);auto area=cell(row,i,kLanes).reduced(1);
-        if(src!=l&&eng.rh[src].source.load()<0)gridKey(g,area,two(i+1),sRhSource,l*kLanes+src,src==from,ice);
+        if(src!=l&&eng.rh[src].source.load()<0)gridKey(g,area,two(i+1),sRhSource,l*kLanes+src,inputs.row[src].v[rabbit::Audio]>0,ice);
         else gridText(g,area,"-",16,line);
     }
     row=r.removeFromTop(38);

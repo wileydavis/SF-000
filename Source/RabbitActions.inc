@@ -37,6 +37,9 @@ void Screen::rabbitTask(int l,int action)
         auto& pin=rhPins[l][action-16];
         if(rhStore){pin=ses.capture().rabbitLanes[l];rhStore=false;}
         else if(pin.from==c.source.load() && pin.from>=0 && eng.openRh(l,pin.asset)){
+            auto map=pin.inputs;
+            for(int i=0;i<kLanes;i++)if(i==l||eng.rh[i].source.load()>=0)map.row[i]={};
+            eng.routeRh(l,map,pin.from);
             for(int j=0;j<10;j++)c.val[j]=pin.xy[j];
             c.pattern=pin.pattern;c.gate=pin.gate;c.tour=false;
         }
@@ -48,7 +51,7 @@ void Screen::rabbitWork(int l,int action,juce::Array<juce::File> files)
 {
     if(rhBusy)return;
     const int from=eng.rh[l].source.load(),corner=rhCorner,timing=rhTiming;
-    auto old=eng.rh[l].asset;
+    auto old=eng.rh[l].asset;auto inputs=eng.inputsOf(l);
     const double bpm=juce::jlimit(70.,190.,eng.tempo()),rate=eng.sampleRate();
     int n=juce::roundToInt(rate*960/bpm);
     std::vector<int16_t> raw,post;
@@ -74,7 +77,7 @@ void Screen::rabbitWork(int l,int action,juce::Array<juce::File> files)
     // (R7) A thread of the screen's own: it was let go (Thread::launch) and could still be inside the script engine while
     // the application was being taken down at quit.
     if(rhThread.joinable())rhThread.join();
-    rhThread=std::thread([safe,l,from,action,files,corner,timing,bpm,old,seed,apply,json,
+    rhThread=std::thread([safe,l,from,inputs,action,files,corner,timing,bpm,old,seed,apply,json,
             raw=std::move(raw),post=std::move(post)]()mutable{
         std::shared_ptr<rabbit::Bank> result;
         juce::String error,name;
@@ -130,13 +133,13 @@ void Screen::rabbitWork(int l,int action,juce::Array<juce::File> files)
             }
         }catch(const std::exception& e){error=juce::String::fromUTF8(e.what());}
         catch(...){error="ANALYSIS FAILED";}
-        juce::MessageManager::callAsync([safe,l,from,old,corner,model,result,error,action]{
+        juce::MessageManager::callAsync([safe,l,from,inputs,old,corner,model,result,error,action]{
             if(!safe)return;
             auto& s=*safe.getComponent();auto& c=s.eng.rh[l];
             s.rhBusy=false;
             if(error.isNotEmpty())s.rhStatus=error;
             else if(result){
-                if(c.source.load()!=from||c.asset!=old)s.rhStatus="SOURCE CHANGED - TRY AGAIN";
+                if(c.source.load()!=from||!(s.eng.inputsOf(l)==inputs)||c.asset!=old)s.rhStatus="SOURCE CHANGED - TRY AGAIN";
                 else if(s.eng.saveRh(l,result)){
                     s.rhPast[l].push_back(old);c.val[0]=0;c.tour=false;
                     if(action==5){c.val[6]=0;c.val[7]=.5f;}

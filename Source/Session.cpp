@@ -1821,7 +1821,7 @@ Snapshot Session::capture() const
     Snapshot s;
     for(int l=0;l<kLanes;l++){
         auto& row=s.rabbitLanes[l];
-        row.from=engine.rh[l].source.load();
+        row.from=engine.rh[l].source.load();row.inputs=engine.inputsOf(l);
         row.gate=engine.rh[l].gate.load();
         row.pattern=engine.rh[l].pattern.load();row.asset=engine.rh[l].asset;
         if(row.from>=0){
@@ -2774,7 +2774,7 @@ juce::String Session::samplePlain (int lane)
 
 void Session::newTrack()
 {
-    for(auto& r:engine.rh)r.source=-1;
+    for(int l=0;l<kLanes;l++)engine.routeRh(l,{});
     ensureCleanSlate();
     cue (0);
     if (learning >= 0) learnDrop();
@@ -3130,7 +3130,7 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
         ctl.pattern=row.pattern;ctl.tour=false;
         // (R7) a bank that is not in this library (a set from another machine): the lane goes back to its own voice, and
         // says so (the screen's foot): it was silent about it.
-        if(!engine.openRh(l,row.asset)){ctl.source=-1;if(src>=0)engine.rhMissing.fetch_or(1u<<l);continue;}
+        if(!engine.openRh(l,row.asset)){engine.routeRh(l,{});if(src>=0)engine.rhMissing.fetch_or(1u<<l);continue;}
         if(src>=0 && row.models.size()==4)for(int p=0;p<4;p++){
             if(row.models[p].isObject())engine.loadRhProfile(p,row.models[p]);
             else {engine.rhModels[p]=var();engine.rhProfile[p].preset(p);
@@ -3138,7 +3138,10 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
         }
         for(int j=0;j<10;j++)ctl.val[j]=row.xy[j];
         ctl.gate=row.gate;
-        ctl.source=src>=0 && src<kLanes && src!=l && s.rabbitLanes[src].from<0?src:-1;
+        // Partial recalls can turn a previously valid donor into another RH.
+        auto map=row.inputs.first()<0?rabbit::Inputs::single(src):row.inputs;
+        for(int i=0;i<kLanes;i++)if(i==l||s.rabbitLanes[i].from>=0)map.row[i]={};
+        engine.routeRh(l,src<0?rabbit::Inputs{}:map,src,float(glide));
     }
     // What can travel, travels: sound knobs glide to their places. What cannot (an effect put in or
     // taken out, a model, a menu, a switch) is crossed over instead, over the same time: the one
@@ -4013,14 +4016,21 @@ static var snapToVar (const Snapshot& s, const Engine& e)
     if (s.kept.isObject()) return s.kept;           // as it was read: nothing in it is lost (Session.h)
     auto* o = new juce::DynamicObject();
     o->setProperty ("id", s.id);
-    juce::Array<var> wet;
+    juce::Array<var> wet,inputs;
     for(int l=0;l<kLanes;l++){
         const auto& state=s.rabbitLanes[l];if(state.from<0)continue;
         juce::Array<var> row;row.add(l);row.add(state.from);row.add(state.gate);
         for(float v:state.xy)row.add(double(v));
         row.add(state.pattern);row.add(juce::String(state.asset));row.add(state.models);
         wet.add(var(row));
+        // Keep the old source row intact so R9.1 still opens the primary.
+        if(state.inputs.first()>=0 && !(state.inputs==rabbit::Inputs::single(state.from))){
+            juce::Array<var> map;map.add(l);
+            for(auto& r:state.inputs.row)map.add(juce::int64(r.pack()));
+            inputs.add(var(map));
+        }
     }
+    if(!inputs.isEmpty())o->setProperty("gridRhInputs1",var(inputs));
     if(!wet.isEmpty())o->setProperty("gridRh1",var(wet));
     o->setProperty ("lists", Session::kListsNow);   // (which lists of models, and which knobs of theirs, it was taken on: fromListsBefore)
     if (s.uid.isNotEmpty()) o->setProperty ("uid", s.uid);
@@ -6409,7 +6419,7 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
         auto row=wet[i];if(row.size()!=9 && row.size()!=16)continue;
         int l=int(row[0]),src=int(row[1]);
         if(l<0||l>=kLanes||src<0||src>=kLanes||src==l)continue;
-        auto& state=s.rabbitLanes[l];state.from=src;state.gate=bool(row[2]);
+        auto& state=s.rabbitLanes[l];state.from=src;state.inputs=rabbit::Inputs::single(src);state.gate=bool(row[2]);
         state.pattern=5;
         if(row.size()==16){
             state.pattern=juce::jlimit(0,5,int(row[13]));state.asset=row[14].toString().toStdString();state.models=row[15];
@@ -6417,6 +6427,18 @@ static Snapshot snapFromVar (const var& v, const Engine& e)
         for(int j=0;j<(row.size()==9?6:10);j++){
             float x=float(row[j+3]);if(std::isfinite(x))state.xy[j]=juce::jlimit(0.f,1.f,x);
         }
+    }
+    auto inputs=v.getProperty("gridRhInputs1",var());
+    for(int j=0;j<std::min(kLanes,inputs.size());j++){
+        auto m=inputs[j];if(m.size()!=1+kLanes)continue;
+        int l=int(m[0]);if(l<0||l>=kLanes)continue;
+        auto& state=s.rabbitLanes[l];if(state.from<0)continue;
+        rabbit::Inputs decoded;
+        for(int i=0;i<kLanes;i++){
+            auto val=juce::int64(m[1+i]);
+            if(i!=l&&val>=0&&val<(juce::int64(2)<<32))decoded.row[i]=rabbit::Row::unpack(val);
+        }
+        if(decoded.row[state.from].v[rabbit::Audio])state.inputs=decoded;
     }
     s.id = (juce::int64) v.getProperty ("id", 0);
     s.uid = v.getProperty ("uid", "").toString();

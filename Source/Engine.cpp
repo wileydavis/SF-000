@@ -3298,7 +3298,7 @@ const std::vector<LaneList>* laneListsOf (const juce::String& module)
     static const std::vector<std::pair<juce::int64, std::vector<std::string>>> growth {
         { 1795455480, { "plays" } },
         { 1795634280, { "sy_span", "sy_scan_sync", "sy_frames" } },
-        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix" } } };  // exclude Grid Attack from all pre-123 lists
+        { std::numeric_limits<juce::int64>::max(), { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack", "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix", "rh_audio", "rh_rhythm", "rh_pitch", "rh_shape" } } };  // exclude Grid Attack from all pre-123 lists
     std::vector<LaneList> lists;
     for (size_t upTo = 0; upTo <= growth.size(); ++upTo)      // (upTo: how many of the additions it had)
     {
@@ -3994,6 +3994,8 @@ void Engine::prepare (double rate, int block)
     for (auto* b : { &buf, &mix, &sendA, &sendB, &work, &pre, &ghost, &recBuf, &cueBuf, &busBuf, &busDry, &postBuf }) b->setSize (2, maxBlock, false, true, false);
     for (auto& b : heldBuf) b.setSize (2, maxBlock, false, true, false);
     rhTap.setSize(2*kLanes,maxBlock);
+    rhPre.setSize(2*kLanes,maxBlock);rhSum.setSize(2,maxBlock);
+    rhBus.prepare(maxBlock);
     for(int i=0;i<kLanes;i++){rhVoice[i].last=-1;rhVoice[i].stream.prepare(rate);}
     laneBuf.setSize (2 * kLanes, maxBlock, false, true, false);
     pockets.prepare (sr, maxBlock);
@@ -4698,11 +4700,16 @@ void Engine::render (juce::AudioBuffer<float>& out)
     // can feed any number of wet lanes without feedback or a block of delay.
     int routes[kLanes],order[kLanes],count=0;
     bool tapped[kLanes]{};
-    for(int i=0;i<kLanes;i++)routes[i]=rh[i].source.load();
+    for(int i=0;i<kLanes;i++){
+        auto& d=rhBus.dst[i];
+        d.latch(rhRoutes[i],rh[i].source,sr,blockBpm,pan||starting||again);
+        routes[i]=d.primary;
+    }
     for(int i=0;i<kLanes;i++){
         int src=routes[i];
         if(src<0)order[count++]=i;
-        else if(src<kLanes && routes[src]<0)tapped[src]=true;
+        else for(int j=0;j<kLanes;j++)if(routes[j]<0 &&
+            (rhBus.dst[i].map.row[j].active()||rhBus.dst[i].fading(j)))tapped[j]=true;
     }
     for(int i=0;i<kLanes;i++)if(routes[i]>=0)order[count++]=i;
     for(int li=0;li<count;li++)
@@ -4866,6 +4873,24 @@ void Engine::render (juce::AudioBuffer<float>& out)
             liveWasOpen[(size_t) l] = ! shut && cut < 0;
         }
 
+        auto& detector=rhBus.detector[l];
+        if(pan||starting||again||!tapped[l])detector={};
+        if(tapped[l]){
+            const float decay=float(std::exp(-blockBpm/(60.*.28*sr)));
+            auto it=ln.midi.begin();
+            for(int k=0;k<n;k++){
+                while(it!=ln.midi.end()&&(*it).samplePosition<=k){
+                    auto event=*it;++it;
+                    if(event.numBytes>3)continue;
+                    auto msg=event.getMessage();
+                    if(msg.isNoteOn())detector.strike(msg.getNoteNumber(),msg.getFloatVelocity(),sr);
+                    else if(msg.isNoteOff())detector.release(msg.getNoteNumber());
+                    else if(msg.isAllNotesOff()||msg.isAllSoundOff())detector.release(-1);
+                }
+                rhBus.lane(l)[k]={detector.hit,0,detector.tune};
+                detector.hit*=decay;
+            }
+        }
         if (grLive)
         {
             // GROOVE: where each note is struck (the instrument's notes as it is given them: steps and notes from outside)
@@ -4932,10 +4957,18 @@ void Engine::render (juce::AudioBuffer<float>& out)
         if(from>=0){
             if(from>=kLanes || routes[from]>=0 || pan){ b2.clear();rhv.last=-1; }
             else {
-                float offsets[10]{};
-                if(voice)for(int j=0;j<10;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-10+j);
+                float offsets[14]{};
+                if(voice)for(int j=0;j<14;j++)offsets[j]=voice->proc->routeOffset(voice->proc->numModuleParams()-14+j);
+                auto& d=rhBus.dst[l];
+                const bool direct=!d.remaining && d.map==rabbit::Inputs::single(from) && offsets[10]==0
+                                  && std::abs(d.trim-1.f)<.0001f && d.env>.9999f && d.mix==0;
+                if(d.remaining && rhv.last>=0)rhv.last=from; // keep the live bank through changes of primary
+                if(!direct)rhBus.render(l,rhTap.getArrayOfReadPointers(),rhPre.getArrayOfReadPointers(),
+                    rhSum.getWritePointer(0),rhSum.getWritePointer(1),n,sr,offsets+10);
+                const auto& input=direct?rhTap:rhSum;
+                int base=direct?2*from:0;
                 rhv.play(*rhPlan,rhProfile,rh[l],l,from,
-                rhTap.getReadPointer(2*from),rhTap.getReadPointer(2*from+1),
+                input.getReadPointer(base),input.getReadPointer(base+1),
                 b2.getWritePointer(0),b2.getWritePointer(1),n,sr,ppq,run?beats:0.,blockBpm,offsets);
             }
         }
@@ -4970,6 +5003,14 @@ void Engine::render (juce::AudioBuffer<float>& out)
         {
             laneInEnv[(size_t) l] = 0.0f;
             for (const auto m : ln.midi) keyAt (m.getMessage());
+        }
+        if(tapped[l]){
+            for(int ch=0;ch<2;ch++)rhPre.copyFrom(2*l+ch,0,b2,ch,0,n);
+            float attack=float(1-std::exp(-1/(sr*.003))),fall=float(1-std::exp(-1/(sr*.08)));
+            for(int k=0;k<n;k++){
+                float a=b2.getSample(0,k),b=b2.getSample(1,k);
+                rhBus.lane(l)[k].shape=detector.follow(std::isfinite(a)?a:0,std::isfinite(b)?b:0,attack,fall);
+            }
         }
         profLane[(size_t) l] += since (tp);
         tp = clock();

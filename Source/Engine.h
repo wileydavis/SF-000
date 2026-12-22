@@ -1,6 +1,7 @@
 #pragma once
 #include <bitset>
 #include "Rabbit.h"
+#include "RabbitInputs.h"
 // SF-000 engine: one clock, eleven lanes of the suite's instruments, three inserts a lane, two
 // returns, a built-in lane EQ and master chain, in one fixed graph with delay compensation.
 // Every screen control is a Control with a stable id and a value from 0 to 1; the engine glides
@@ -88,7 +89,13 @@ float tempoToValue (double bpm);
 class Engine : public juce::AudioIODeviceCallback, private juce::AudioPlayHead
 {
 public:
+    static_assert(kLanes==rabbit::sources);
     rabbit::Control rh[kLanes];
+    rabbit::Routing rhRoutes[kLanes];
+    rabbit::Inputs inputsOf(int lane)const{return rhRoutes[lane].read(rh[lane].source.load());}
+    void routeRh(int lane,const rabbit::Inputs& m,int preferred=-1,float beats=0){
+        rhRoutes[lane].set(rh[lane].source,m,preferred,beats);
+    }
     juce::var rhModels[4];
     std::map<std::string,std::shared_ptr<rabbit::Bank>> rhBanks;
     rabbit::History& rhHistory(int l){return rhVoice[l].stream.tape;}
@@ -1139,7 +1146,8 @@ private:
     double sr = 48000.0;
     std::unique_ptr<rabbit::Plan> rhPlan = std::make_unique<rabbit::Plan>();
     std::unique_ptr<rabbit::Voice[]> rhVoice = std::make_unique<rabbit::Voice[]>(kLanes);
-    juce::AudioBuffer<float> rhTap;
+    rabbit::InputBus rhBus;
+    juce::AudioBuffer<float> rhTap,rhPre,rhSum;
     int maxBlock = 512;
     bool prepared = false;
     juce::AudioBuffer<float> buf, mix, sendA, sendB, work, pre, ghost, busBuf, busDry, transBuf;

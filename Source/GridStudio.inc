@@ -822,15 +822,16 @@ void Screen::gridAction(int a,int b)
         case sRhEdit:rhOpen[b]=!rhOpen[b];break;
         case sRhTab:rhMode[b/2]=b%2;break;
         case sRhGate:eng.rh[b].gate=!eng.rh[b].gate.load();ses.touch();break;
-        case sRhOff:eng.rh[b].source=-1;ses.touch();break;
+        case sRhInputs:rhInputs[b]=!rhInputs[b];break;
+        case sRhOff:eng.routeRh(b,{});rhInputs[b]=false;ses.touch();break;
         case sRhSource:{
             int l=b/kLanes,src=b%kLanes;
             bool feeding=false;
-            for(auto& v:eng.rh)if(v.source.load()==l)feeding=true;
+            for(int i=0;i<kLanes;i++)if(eng.inputsOf(i).row[l].active())feeding=true;
             if(feeding||l==src||eng.rh[src].source.load()>=0){
                 gridNotice("THIS LANE IS A SOURCE. BYPASS ITS RH DESTINATIONS FIRST.");break;
             }
-            eng.rh[l].source=src;ses.touch();break;
+            eng.routeRh(l,rabbit::Inputs::single(src),src);ses.touch();break;
         }
         case sRhLoad:{
             int lane=b/4;b%=4;
@@ -1192,6 +1193,19 @@ int Screen::gridCheck()
     check(rhOpen[l] && eng.rh[l].source.load()<0,"Model menu opens Rabbit Hole without routing before a source is selected");
     keypress(sRhSource,l*kLanes+r);
     check(eng.rh[l].source.load()==r,"Higher lane feeds an earlier wet lane");
+    keypress(sRhInputs,l);
+    int donor=laneAtNumber(2);
+    int role=(l*kLanes+donor)*rabbit::Width;
+    keypress(sRhCell,role);
+    click(hStudio,sRhCell,role,-35);
+    keypress(sRhCell,role+rabbit::Rhythm);
+    keypress(sRhCell,role+rabbit::Pre);
+    auto matrix=eng.inputsOf(l);
+    check(matrix.row[r].v[0]==100 && matrix.row[donor].v[0]==65 && matrix.row[donor].v[1]==100 &&
+          matrix.row[donor].v[rabbit::Pre]==1,"RH input matrix adds, trims and taps a second source");
+    gridAction(sRhSource,donor*kLanes+r);draw();
+    check(eng.rh[donor].source.load()<0,"RH secondary send blocks a nested route");
+    keypress(sRhInputs,l);
     keypress(sRhTab,l*2+1);
     click(hStudio,sRhPad,l*16+2,40);
     keypress(sRhGate,l);
@@ -1543,7 +1557,7 @@ int Screen::gridCheck()
         auto bank=std::make_shared<rabbit::Bank>();bank->pcm.resize(114000);bank->pcm[33]=4321;
         check(eng.saveRh(l,bank),"Save frozen RH bank");
         eng.rh[l].val[6]=.71f;eng.rh[l].val[7]=.22f;eng.rh[l].val[8]=.32f;eng.rh[l].val[9]=.48f;
-        eng.rh[l].pattern=3;
+        eng.rh[l].pattern=3;eng.routeRh(l,matrix,r);
         const auto firstPin=pinKey(l)+"0";
         ses.jumboPins.set(firstPin,"#6");
         auto saved=juce::JSON::parse(juce::JSON::toString(ses.stateVar()));
@@ -1551,7 +1565,8 @@ int Screen::gridCheck()
         eng.openRh(l,"");eng.rhBanks.clear();eng.rh[l].pattern=0;
         for(int j=6;j<10;j++)eng.rh[l].val[j]=0;
         eng.rh[l].source=-1;eng.rh[l].val[0]=0;eng.rh[l].gate=false;
-        ses.takeState(saved);
+        eng.routeRh(l,{});ses.takeState(saved);
+        check(eng.inputsOf(l)==matrix,"RH independent sends survive JSON round trip");
         check(ses.jumboPins[firstPin]=="#6","Custom pins survive a session round trip");
         check(eng.rh[l].source.load()==r && eng.rh[l].gate.load() && std::abs(eng.rh[l].val[0].load()-.63f)<.001f,
               "RH routing, gate and pad survive JSON round trip");
@@ -1592,6 +1607,18 @@ int Screen::gridCheck()
         }
         check(high-low>.1f,"Motion drives audible RH evolution during playback");
         check(finite && audio->laneSq[l]>.001 && audio->laneSq[r]==0,"RH audible with silent source fader and destination soloed");
+        float silent[256]{};
+        audio->setLiveInputForTests(silent,signal);
+        audio->setLaneIn(r,1,false,0.f);
+        audio->setLaneIn(donor,2,false,0.f);
+        audio->setMixFader(donor,0.f);
+        audio->rh[l].val[9]=0;
+        auto pair=rabbit::Inputs::single(r);
+        pair.row[donor].v[rabbit::Audio]=100;
+        audio->routeRh(l,pair,r);
+        for(int i=0;i<150;i++)audio->render(out);
+        check(audio->laneSq[l]>.001 && audio->laneSq[donor]==0,"RH second input audible with silent primary and donor fader down");
+
     }
     {
         eng.setInsertType(l,0,effectIndex("DELAY"));

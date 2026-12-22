@@ -13,6 +13,7 @@ namespace sf0
 struct Snapshot
 {
     struct RabbitState {
+        rabbit::Inputs inputs;
         int from=-1;
         std::array<float,10> xy{{0,.5f,0,1,1,1,.375f,.25f,1,1}};
         int pattern=0;

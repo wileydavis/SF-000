@@ -5920,7 +5920,7 @@ static void westCoastTest (int& bad)
             return std::make_pair (ids, targets);
         };
         const std::vector<std::string> new123 { "sy_timbre", "sy_symmetry", "sy_am", "sy_lpg", "fg_attack",
-                                                "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix" };      // (R7: Rabbit Hole's ten came after every list here, as Engine's growth table has them)
+                                                "rh_continuity", "rh_variation", "rh_model_x", "rh_model_y", "rh_gravity", "rh_level", "rh_evolution", "rh_variant", "rh_sustain", "rh_mix", "rh_audio", "rh_rhythm", "rh_pitch", "rh_shape" };      // (R7: Rabbit Hole's controls came after every list here, as Engine's growth table has them)
         auto before119 = new123; for (const char* id : { "sy_span", "sy_scan_sync", "sy_frames" }) before119.push_back (id);
         auto as = [&] (const std::pair<std::vector<std::string>, std::vector<int>>& l, const char* id) -> std::pair<float, float>
         {

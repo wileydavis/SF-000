@@ -14,7 +14,7 @@ private:
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
         sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini,
         sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell,
-        sInsPage };                                         // (R9: an insert's own page put up in the lane's page's place, or put away)      // (R8: the organizer and the LIBRARY page)
+        sInsPage,sRhInputs,sRhCell };                                         // (R9: an insert's own page put up in the lane's page's place, or put away)      // (R8: the organizer and the LIBRARY page)
     bool killPressed=false;
     int pinDrag=-1,pinLane=-1;
     float pinY=0,pinStart=0;
@@ -43,6 +43,11 @@ private:
     void jumboRead(G&,R,const juce::String&);
     juce::String pinKey(int) const;
     std::thread rhThread;        // (R7) Rabbit Hole's analysis: one at a time (rhBusy), waited for before another and before the screen goes
+    bool rhInputs[kLanes]{};
+    int rhCell=-1,rhInitial=0;
+    float rhOrigin=0;
+    bool rhMoved=false;
+    void rabbitInput(int,int);
     int rhCorner=0;bool rhBusy=false;juce::String rhStatus;int rhMode[kLanes]{},rhDrag=-1;
     int rhTiming=0;bool rhStore=false,rhPanelOff[kLanes]{};
     Snapshot::RabbitState rhPins[kLanes][4];

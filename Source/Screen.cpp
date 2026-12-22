@@ -2897,7 +2897,7 @@ void Screen::chooseCfgMenu (int choice)
                 hits.clear(); kbStale=true; repaint();
                 return;
             }
-            eng.rh[cfg.lane].source=-1;
+            eng.routeRh(cfg.lane,{});rhInputs[cfg.lane]=false;
         }
         if (!juce::isPositiveAndBelow(choice,sp.choices.size())) { cfgMenuOf=-1; repaint(); return; }
         cfgName = sp.id;
@@ -8141,6 +8141,12 @@ void Screen::mouseDown (const juce::MouseEvent& e)
             if(sp.kind==Kind::Toggle){ses.setupByHand({0,l,0},id,sp.value>.5f?0.f:1.f);repaint();return;}
             pinDrag=cmd.b;pinY=p.y;pinStart=sp.value;pinId=id;pinLane=l;return;
         }
+        if(cmd.a==sRhCell){
+            rhCell=cmd.b;rhMoved=false;rhOrigin=e.position.y;
+            int pair=rhCell/rabbit::Width;
+            rhInitial=eng.inputsOf(pair/kLanes).row[pair%kLanes].v[rhCell%rabbit::Width];
+            return;
+        }
         if(cmd.a==sRhPad){rhDrag=cmd.b;rhArea=cmd.r;rabbitMove(p);return;}
         if(cmd.a!=sSearch)searchFocus=false;
         gridAction (cmd.a, cmd.b);
@@ -8609,6 +8615,13 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
         for(const auto& h:hits)if(h.kind==hStudio&&h.a==sPin&&h.b==pinDrag)dirty(h.r);
         return;
     }
+    if(rhCell>=0){
+        float dy=rhOrigin-e.position.y;
+        if(rhCell%rabbit::Width!=rabbit::Pre && (rhMoved||std::abs(dy)>3)){
+            rhMoved=true;rabbitInput(rhCell,juce::jlimit(0,100,rhInitial+juce::roundToInt(dy)));
+        }
+        return;
+    }
     if(rhDrag>=0){rabbitMove(where(e));return;}
     if (eyeDrag != 0)
     {
@@ -8891,6 +8904,10 @@ void Screen::mouseUp (const juce::MouseEvent& e)
 {
     if(killPressed){eng.holdTails=false;killPressed=false;repaint();return;}
     if(pinDrag>=0){pinDrag=-1;return;}
+    if(rhCell>=0){
+        if(!rhMoved)rabbitInput(rhCell,rhInitial?0:rhCell%rabbit::Width==rabbit::Pre?1:100);
+        rhCell=-1;return;
+    }
     if(rhDrag>=0){rhDrag=-1;return;}
     if (eyeDrag != 0)
     {
