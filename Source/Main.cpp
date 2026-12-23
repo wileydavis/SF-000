@@ -16,6 +16,7 @@
 #include "modules/Forge.h"
 #include "Screen.h"
 #include "Watch.h"
+#include "Box.h"
 #include "Midi.h"
 #include "Recorder.h"
 #include "Online.h"
@@ -26186,7 +26187,7 @@ public:
        #endif
         // (the hundred and second build: SYNTH's frames of a recording are made on a thread of their own while the instrument
         // plays; the cue's rig, the checks and every tool on the command line make them at once, so what they render is whole)
-        if (sf0::CueWorker::wanted (cmd) || cmd.contains ("--")) sf::tables::asyncScans = false;
+        if (sf0::CueWorker::wanted (cmd) || (cmd.contains ("--") && ! args.contains ("--box"))) sf::tables::asyncScans = false;
         if (sf0::CueWorker::wanted (cmd))
         {
             // The cue's rig (CueRig.h): started by the instrument, with no window, no audio device and nothing written
@@ -26886,6 +26887,7 @@ public:
         if (args.contains ("--synthprobe")) { synthProbe(); quit(); return; }
         if (args.contains ("--bridgetest")) { setApplicationReturnValue (bridgeTest()); quit(); return; }
         if (args.contains ("--bridgeserve")) { setApplicationReturnValue (bridgeServe (args)); quit(); return; }
+        if (args.contains ("--boxcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::boxCheck()); quit(); return; }
         if (args.contains ("--minicheck")) 
         {
             int bad = sf0::miniCheck();
@@ -27037,6 +27039,7 @@ public:
             libraryLock=std::make_unique<juce::InterProcessLock>(sf0::Session::libraryLockName(home));
             if(!libraryLock->enter(0)){refuse("Mini-J is already open.");return;}
             sf0::Session::placeForRig(home);
+            if(args.contains("--box")){startBox();return;}
         }else{
         productionLock=std::make_unique<juce::InterProcessLock>("juceAppLock_SF-000");
         if(!productionLock->enter(0)){refuse("Quit SF-000 before opening Grid.");return;}
@@ -27255,8 +27258,41 @@ public:
                                                     p.note.upToFirstOccurrenceOf ("\n", false, false), p.note.fromFirstOccurrenceOf ("\n\n", false, false));
     }
 
+    // (Mini-J, --box) The instrument in its box (Box.h): no window, no second rig, nothing online. It comes up playing.
+    //   MINIJ_PORT       the wire (/dev/ttyAMA0)            MINIJ_BUFFER   samples a buffer (128)
+    //   MINIJ_FIRMWARE   the board's firmware file, given to a board that has another version
+    void startBox()
+    {
+        auto env = [] (const char* n, const char* def) { return juce::SystemStats::getEnvironmentVariable (n, def); };
+        engine = std::make_unique<sf0::Engine>();
+        engine->prepare (48000.0, juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue()));
+        session = std::make_unique<sf0::Session> (*engine);
+        devices.addAudioCallback (engine.get());
+        midi = std::make_unique<sf0::Midi> (*engine, *session);
+        session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
+        session->applyLaneOuts();
+        sf0::Box::Setup su;
+        su.ports = juce::StringArray::fromTokens (env ("MINIJ_PORT", "/dev/ttyAMA0"), ",", "");
+        if (const auto f = env ("MINIJ_FIRMWARE", ""); juce::File::isAbsolutePath (f)) su.firmware = juce::File (f);
+        su.logs = sf0::Session::homeDir().getChildFile ("box");
+        su.devices = &devices;
+        su.buffer = juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue());
+        box = std::make_unique<sf0::Box> (*engine, *session, su);
+        sf0::Box::endWhenTold();
+        if (session->notSavingWhy.isNotEmpty()) box->say ("NOTHING IS SAVED: " + session->notSavingWhy);
+        engine->setRunning (true);
+    }
+
     void shutdown() override
     {
+        if (box != nullptr)
+        {
+            box = nullptr;
+            devices.removeAudioCallback (engine.get()); devices.closeAudioDevice();
+            session->save();
+            midi = nullptr; session = nullptr; engine = nullptr;
+            return;
+        }
         if (cueWorker != nullptr) { cueWorker = nullptr; return; }      // (the cue's rig, if that is what this process is: it has nothing else to put away)
         stageGuard.settled();               // (leaving in good order, even with the stage still coming up, is not a start that died)
         startWatch = nullptr;
@@ -27396,6 +27432,7 @@ private:
     std::unique_ptr<sf0::Online> online;
     juce::Component::SafePointer<juce::DialogWindow> onlineDialog, laneOutDialog;
     std::unique_ptr<sf0::Midi> midi;
+    std::unique_ptr<sf0::Box> box;            // (Mini-J in its box: --box)
     std::unique_ptr<sf0::Recorder> recorder;
     std::unique_ptr<sf0::CueRig> cueRig;
     std::unique_ptr<sf0::Bridge> bridge;

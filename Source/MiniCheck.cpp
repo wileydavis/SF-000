@@ -121,7 +121,7 @@ int miniCheck()
         e.setMixFader (mini::laneAt (0), 1.0f);
         for (int i = 0; i < MiniPanel::kRing; ++i) ring = ring && p.ringAt (0, i) > 0.99f;
         e.setMixFader (mini::laneAt (0), 0.5f);
-        ring = ring && p.ringAt (0, 0) > 0.99f && p.ringAt (0, 11) < 0.01f;
+        ring = ring && p.ringAt (0, 0) > 0.99f && p.ringAt (0, MiniPanel::kRing - 1) < 0.01f;
         check (ring, "Its ring fills as far round as the value is");
         p.key (0, true, now);
         while (p.mode (0) != MiniPanel::stack) press (0, 80);

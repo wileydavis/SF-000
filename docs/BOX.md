@@ -1,0 +1,62 @@
+# Mini-J in its box
+
+The four-lane instrument with no screen: a Raspberry Pi 5 plays it, and the control board (Mini J fader module, rev A) is its panel. All of it is on the branch `mini-j`.
+
+| Part | Where | What it is |
+|---|---|---|
+| The link | `box/link/minij_link.h` | The serial protocol, one file compiled into both ends |
+| The board | `box/board/core.h`, `main.cpp` | Firmware for the RP2350B. `core.h` has no chip in it; `main.cpp` is the pins |
+| The Pi | `Source/Box.h`, `Box.cpp` | `Mini-J --box`: the link to `MiniPanel`, the lights, the sound device, the log, the board's updates |
+| The checks | `Source/BoxCheck.cpp` | `Mini-J --boxcheck`: the board's own `core.h` against the real engine over a pretended wire |
+| Putting it in | `box/pi/` | Installer, service, and the report on a test |
+
+## Wires
+
+| Pi header | Board | |
+|---|---|---|
+| 4 | CHAIN IN 1 | 5 V |
+| 6 | CHAIN IN 4 | ground |
+| 8 (TX) | EXPANSION 4 | lights and updates to the board |
+| 10 (RX) | EXPANSION 3 | the controls to the Pi |
+
+CHAIN IN's two middle wires go nowhere: insulate them. Never have a computer on the board's USB-C while the Pi powers it.
+
+## First time, for each unit
+
+1. **Board alone, over USB-C, before any wire is on it.** Hold BOOT, tap RESET, let go of BOOT: a drive appears on the computer. Copy `minij_board.uf2` onto it. A dim amber light goes round each knob: it is running and waiting for the Pi.
+2. **Card.** Raspberry Pi Imager: Raspberry Pi OS Lite (64-bit), with a user, Wi-Fi and SSH set. Start the Pi with it.
+3. **Program.** From the Mac, in the Pi folder: `./put-on-pi.sh you@minij.local`, then restart the Pi once.
+4. **Wires.** Everything unplugged. Solder the four, then check with a meter: no short between 5 V and ground, and 5 V on the right one.
+5. **Close it and turn it on.** The knobs light and it plays.
+
+After that the board never needs its USB-C again: when the Pi has another version of the firmware, it writes it over the wire as it starts (about ten seconds). **Do not cut the power during that.** If it happens in the last two seconds of it, the board has to be loaded over USB-C again.
+
+## What the lights say
+
+| | |
+|---|---|
+| Ring | the encoder's value; white a stack, blue a level, red, orange, yellow or green a parameter |
+| Foot of the ring | the beat; faint and steady when stopped |
+| Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there |
+| All rings alike, for a second | the module's number |
+| Amber going round | the board has not heard from the Pi |
+| Red going round | it had, and has lost it |
+
+## The closed-box test
+
+Leave it playing for an hour with the lid on, then on the Pi: `/opt/mini-j/report.py`. It passes on an hour run, under 80 C, no late buffer, nothing wrong with the supply, no silence, and nothing lost on the wire. A line a second is kept in `~/.config/Mini-J/box/`, for the last 30 starts.
+
+## Never tried on the real thing
+
+Everything here is checked in simulation; no board or Pi has run it. To look at first, in this order:
+
+- **The lights' data level.** The chain runs on 5 V and is fed 3.3 V. Some of this maker's lights take that and some ask for 3.5 V. If they flicker or show wrong colours, this is the likely cause.
+- **Which way an encoder counts:** `kTurnSign` in `core.h`. **Which end of a fader is up:** `kFaderFlips`.
+- **The light's current:** 5 mA a colour is assumed. The board's log line `light_ma` is worked out, not measured.
+- **The update's last step** (the board writing over its own firmware) is compiled and read through, not run.
+- **How much of the Pi the engine takes**, and so whether 128 samples a buffer is right (`MINIJ_BUFFER` in the service).
+
+## Building
+
+- Board: `box/build-board.sh`
+- Pi: `SF000_MINI=1 ./build.sh` on the Pi itself, or cross-compiled with `box/pi/arm64.cmake`

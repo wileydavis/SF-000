@@ -22,7 +22,7 @@ int miniCheck();        // the checks of all this (MiniCheck.cpp): --mini --mini
 class MiniPanel
 {
 public:
-    static constexpr int kCols = mini::kLanesUp, kRing = 12, kParams = 4;
+    static constexpr int kCols = mini::kLanesUp, kRing = 11, kParams = 4;
     static constexpr juce::uint32 kKeyHoldMs = 200, kPressHoldMs = 450;        // (the key's: Grid::kFxHoldMs, as on a PBF4)
     enum Mode { stack = 0, level, parameter, kModes };
 
@@ -147,7 +147,8 @@ public:
         }
     }
     bool bipolar (int c) const       { const int ctl = cols[(size_t) c].mode == parameter ? control (c) : -1; return ctl >= 0 && eng.control (ctl).kind == Kind::Bipolar; }
-    // How bright each of its ring's twelve is, 0 to 1, from the lower left round to the lower right.
+    // How bright each of the eleven round its ring is, 0 to 1, from the lower left round to the lower right (thirty degrees apart,
+    // as the board has them). The twelfth light, at the foot between the two ends, is the beat's.
     float ringAt (int c, int i) const
     {
         if (! live (c)) return 0.0f;
@@ -158,6 +159,13 @@ public:
             return juce::jlimit (0.0f, 1.0f, 1.0f - std::max (lo - at, at - hi));
         }
         return i == 0 ? 1.0f : juce::jlimit (0.0f, 1.0f, v - at + 1.0f);
+    }
+    // The light at the foot of every ring: the beat, the bar's first the brightest; out while it is stopped.
+    float beat() const
+    {
+        if (! eng.isRunning()) return 0.0f;
+        const double p = eng.songPos(), in = p - std::floor (p);
+        return (float) std::exp (-in * 5.0) * (((int) std::floor (p) & 3) == 0 ? 1.0f : 0.45f);
     }
     int slot (int c) const           { return ses.bankUp[(size_t) c]; }            // which of its four macros the fader has
     juce::String says (int c) const                                                // what its encoder is on

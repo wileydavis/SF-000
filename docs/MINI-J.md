@@ -37,6 +37,10 @@ Jumbo-J's deck with the box in the PBF4's place, between the two EN16s and their
 
 Rabbit Hole (its source is untouched; only the way into it is left out) and arrangements.
 
+## The box itself
+
+The engine with no screen, the board's firmware and how they are put together: docs/BOX.md.
+
 ## Still to do
 
-Sending a module to the box (USB-C, with a stick as the other way); the engine with no screen on the Raspberry Pi; the board's firmware.
+Sending a module to the box (USB-C, with a stick as the other way).

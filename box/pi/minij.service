@@ -1,0 +1,23 @@
+[Unit]
+Description=Mini-J
+After=sound.target local-fs.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+SupplementaryGroups=audio dialout video
+Environment=HOME=@HOME@
+Environment=MINIJ_PORT=/dev/ttyAMA0
+Environment=MINIJ_BUFFER=128
+Environment=MINIJ_FIRMWARE=/opt/mini-j/minij_board.bin
+UnsetEnvironment=DISPLAY
+ExecStart=/opt/mini-j/Mini-J --box
+Restart=always
+RestartSec=2
+TimeoutStopSec=15
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+Nice=-10
+
+[Install]
+WantedBy=multi-user.target

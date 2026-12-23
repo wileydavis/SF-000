@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Makes a Raspberry Pi 5 (Raspberry Pi OS Lite, 64-bit, Trixie) into a Mini-J: run on the Pi, in the folder this file is in.
+#   ./install.sh          put it in, and start it with the Pi from now on      ./install.sh off    stop it starting by itself
+set -euo pipefail
+cd "$(dirname "$0")"
+if [ "${1:-}" = "off" ]; then sudo systemctl disable --now minij; echo "Mini-J no longer starts with the Pi."; exit 0; fi
+[ "$(uname -m)" = "aarch64" ] || { echo "This needs the 64-bit Raspberry Pi OS."; exit 1; }
+for f in Mini-J minij_board.bin minij.service; do [ -f "$f" ] || { echo "$f is missing from this folder."; exit 1; }; done
+WHO="$(id -un)"
+[ "$WHO" != "root" ] || { echo "Run it as your own user, not as root: it asks for what it needs."; exit 1; }
+
+echo "1/4  What it needs from the system"
+sudo apt-get update -qq
+sudo apt-get install -y -qq --no-install-recommends libasound2t64 libfreetype6 libfontconfig1 libgl1 python3
+if ldd ./Mini-J | grep -E "not found"; then echo "This Raspberry Pi OS is too old for this build: use the current one (Trixie, 64-bit)."; exit 1; fi
+
+echo "2/4  The program"
+sudo systemctl stop minij 2>/dev/null || true
+sudo install -d /opt/mini-j
+sudo install -m 755 Mini-J report.py /opt/mini-j/
+sudo install -m 644 minij_board.bin /opt/mini-j/
+sed "s|@USER@|$WHO|; s|@HOME@|$HOME|" minij.service | sudo tee /etc/systemd/system/minij.service >/dev/null
+# the processor at its full speed always: a set is not the time to be waiting for it
+printf '[Unit]\nDescription=Processor at full speed\n[Service]\nType=oneshot\nExecStart=/bin/sh -c "echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"\n[Install]\nWantedBy=multi-user.target\n' | sudo tee /etc/systemd/system/minij-speed.service >/dev/null
+
+echo "3/4  The wire to the control board (header pins 8 and 10)"
+CFG=/boot/firmware/config.txt; CMD=/boot/firmware/cmdline.txt
+AGAIN=0
+if ! grep -q '^# Mini-J' "$CFG"; then
+  sudo cp "$CFG" "$CFG.before-minij"
+  printf '\n[all]\n# Mini-J: the control board is on the header'"'"'s serial port (/dev/ttyAMA0)\ndtparam=uart0=on\n' | sudo tee -a "$CFG" >/dev/null
+  AGAIN=1
+fi
+if grep -qE 'console=(ttyAMA0|serial0)[^ ]* ' "$CMD"; then
+  sudo cp "$CMD" "$CMD.before-minij"
+  sudo sed -i -E 's/console=(ttyAMA0|serial0)[^ ]* //g' "$CMD"
+  AGAIN=1
+fi
+sudo systemctl mask --now serial-getty@ttyAMA0.service >/dev/null 2>&1 || true
+
+echo "4/4  Starting it with the Pi"
+sudo systemctl daemon-reload
+sudo systemctl enable --now minij-speed minij
+if [ "$AGAIN" = 1 ]; then echo; echo "Done. Restart the Pi once:  sudo reboot"; else echo; echo "Done. It is running."; fi
+echo "How it is doing:  /opt/mini-j/report.py"

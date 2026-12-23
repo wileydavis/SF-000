@@ -59,8 +59,8 @@ void Screen::gridMini(G& g,R r)
             g.setGradientFill(juce::ColourGradient(rust.brighter(.15f),x-10,y-16,rust.darker(.1f),x+10,y+16,false));g.fillEllipse(x-18,y-18,36,36);
             g.setColour(rust.darker(.3f));g.drawEllipse(x-12,y-12,24,24,1.2f);
         }
-        if(!recording&&vis(g,dial.expanded(4)))for(int i=0;i<MiniPanel::kRing;i++){
-            const float t=(-135.f+270.f*i/(MiniPanel::kRing-1))*juce::MathConstants<float>::pi/180.f,v=m.ringAt(c,i);
+        if(!recording&&vis(g,dial.expanded(4)))for(int i=0;i<=MiniPanel::kRing;i++){       // (the last is the foot's: on the box it beats, here it is lit while it plays)
+            const float t=(-150.f+30.f*i)*juce::MathConstants<float>::pi/180.f,v=i<MiniPanel::kRing?m.ringAt(c,i):eng.isRunning()?.6f:0.f;
             const float px=x+std::sin(t)*ring,py=y-std::cos(t)*ring;
             g.setColour(etch);g.fillEllipse(px-5.5f,py-5.5f,11,11);
             if(v>.03f){

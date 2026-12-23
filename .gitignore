@@ -4,3 +4,5 @@
 .DS_Store
 *.swp
 __pycache__/
+/box/.pico-sdk/
+/box/board/build/

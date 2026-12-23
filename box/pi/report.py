@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""How the box did: reads the newest log (or the one named) and says whether it passes the closed-box test."""
+import glob, json, os, sys
+
+want = float(os.environ.get("MINIJ_MINUTES", "60"))
+args = sys.argv[1:]
+files = args or sorted(glob.glob(os.path.expanduser("~/.config/Mini-J/box/box-*.jsonl")))
+if not files:
+    sys.exit("No log yet.")
+rows, said = [], []
+for line in open(files[-1], encoding="utf-8"):
+    try:
+        r = json.loads(line)
+    except ValueError:
+        continue                                    # (the power went in the middle of a line)
+    (said if "say" in r else rows).append(r)
+if not rows:
+    sys.exit("Nothing in " + files[-1])
+
+mins = (rows[-1]["t"] - rows[0]["t"]) / 60
+steady = [r for r in rows if r["t"] > 15] or rows   # (the start, with the interface being opened, aside)
+hot = max(r["temp"] for r in rows)
+late = sum(r["late"] for r in steady)
+power, known = 0, any(r["power"] >= 0 for r in rows)
+for r in rows:
+    if r["power"] >= 0:
+        power |= r["power"]
+silent = sum(1 for r in steady if r["run"] and (r["peak"] < -60 or not r["sound"]))
+gone = sum(1 for r in steady if not r["board"])
+b0, b1 = steady[0]["bad"], steady[-1]["bad"]
+checks = [
+    (mins >= want, f"ran {mins:.0f} minutes (wanted {want:.0f})"),
+    (0 < hot < 80, f"hottest {hot:.1f} C (the Pi slows itself from 80)"),
+    (late == 0, f"{late} buffers late (each is a click in the sound)"),
+    (known and not power & 0x70007, "supply and speed: " + ("not known" if not known else "nothing wrong" if not power & 0x70007 else
+        ", ".join(n for b, n in ((0, "voltage too low"), (1, "speed capped"), (2, "slowed down")) if power & (0x10001 << b)))),
+    (silent == 0, f"{silent} s silent while playing"),
+    (gone == 0, f"control board missing for {gone} s"),
+    (b1 - b0 == 0, f"{b1 - b0} damaged messages from the board"),
+    (not any(r["light_fault"] for r in rows), "lights: " + ("the supply complained" if any(r["light_fault"] for r in rows) else "within their current")),
+]
+print(files[-1])
+for ok, what in checks:
+    print("  ok   " if ok else "  FAIL ", what)
+print(f"  processor: {100 * sum(r['cpu'] for r in steady) / len(steady):.0f} % of the time there is on average, {100 * max(r['cpu_most'] for r in steady):.0f} % at worst")
+for r in said:
+    print(f"  {r['t'] / 60:6.1f} min  {r['say']}")
+sys.exit(0 if all(ok for ok, _ in checks) else 1)

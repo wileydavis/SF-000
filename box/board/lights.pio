@@ -1,0 +1,11 @@
+.program lights
+.side_set 1
+; one bit in 1.25 us: ten steps of 125 ns. High 3 for a nought, 6 for a one.
+.wrap_target
+bit:
+    out x, 1       side 0 [3]
+    jmp !x nought  side 1 [2]
+    jmp bit        side 1 [2]
+nought:
+    nop            side 0 [2]
+.wrap
