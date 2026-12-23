@@ -40,18 +40,20 @@ else
 fi
 echo "JUCE: $(git -C JUCE describe --tags --always) ($(git -C JUCE rev-parse --short HEAD)), CoreAudio fix f6df3e3: $(grep -c sf000CoreAudioFix JUCE/modules/juce_audio_devices/native/juce_CoreAudio_mac.cpp) mark(s) in the file that is compiled"
 
+# SF000_MINI=1 builds Mini-J instead (Build Mini-J.command), in a folder of its own: the same source, the other instrument.
+if [ -n "${SF000_MINI:-}" ]; then DIR="build-mini"; NAME="Mini-J"; MINI="ON"; else DIR="build-grid"; NAME="SF-000 Grid"; MINI="OFF"; fi
 if [ "$(uname)" = "Darwin" ]; then
-  cmake -B build-grid -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+  cmake -B "$DIR" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DSF000_MINI="$MINI"
   JOBS="$(sysctl -n hw.ncpu)"
-  APP="build-grid/SF000_artefacts/Release/SF-000 Grid.app"
-  BIN="$APP/Contents/MacOS/SF-000 Grid"
+  APP="$DIR/SF000_artefacts/Release/$NAME.app"
+  BIN="$APP/Contents/MacOS/$NAME"
 else
-  cmake -B build-grid -DCMAKE_BUILD_TYPE=Release
+  cmake -B "$DIR" -DCMAKE_BUILD_TYPE=Release -DSF000_MINI="$MINI"
   JOBS="$(nproc)"
-  APP="build-grid/SF000_artefacts/Release/SF-000 Grid"
+  APP="$DIR/SF000_artefacts/Release/$NAME"
   BIN="$APP"
 fi
-cmake --build build-grid --config Release -j "${GRID_JOBS:-$JOBS}"
+cmake --build "$DIR" --config Release -j "${GRID_JOBS:-$JOBS}"
 
 if [ "$(uname)" = "Darwin" ]; then
   # macOS keeps its own picture of an app's icon and looks again only when the app itself looks

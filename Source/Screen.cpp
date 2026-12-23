@@ -134,6 +134,7 @@ Screen::Screen (Session& s)
     menuLook.setColour (juce::PopupMenu::textColourId, Colour (0xff2B2B28));
     menuLook.setColour (juce::PopupMenu::highlightedBackgroundColourId, Colour (0xffE2C33C));
     menuLook.setColour (juce::PopupMenu::highlightedTextColourId, Colour (0xff1A1A18));
+    miniMake();
     lastShown.fill (-1.0f);
     laneLu.fill (-70); lowPkSeen.fill (1.0f);
     ses.onChange = [this] { cfgStale = true; repaint(); };
@@ -1696,7 +1697,7 @@ void Screen::stepBank (int side, int by)
 {
     if (side < 0 || side > 1) return;
     std::vector<int> stops;
-    for (int n = side == 0 ? 0 : Session::kLeftLanes; n < (side == 0 ? Session::kLeftLanes : kLanes); ++n) stops.push_back (laneOrder()[(size_t) n]);
+    for (int n = side == 0 ? 0 : Session::kLeftLanes; n < (side == 0 ? Session::kLeftLanes : kLanes); ++n) if (! mini::hides (laneOrder()[(size_t) n])) stops.push_back (laneOrder()[(size_t) n]);
     const int n = (int) stops.size();
     const int now = (int) (std::find (stops.begin(), stops.end(), ses.banks[(size_t) side].target) - stops.begin());
     // (RIGHT on MASTER, from a controller: down to its first lane, up to its last)
@@ -3525,17 +3526,18 @@ void Screen::drawEq (G& g, R r)
     auto colourOf = [] (int lane) { return Colour::fromHSV ((float) lane / (float) kLanes, 0.60f, 1.0f, 1.0f); };
     const R gr (r.getX() + 32, r.getY() + 32, r.getWidth() - 34, r.getHeight() - 32 - 30);
     {
-        const float kh = gr.getHeight() / (float) kLanes;
-        for (int q = 0; q < kLanes; ++q)
+        const float kh = gr.getHeight() / (float) (mini::on ? mini::kLanesUp : kLanes);
+        for (int q = 0, at = 0; q < kLanes; ++q)
         {
-            const R kr (r.getX() + 1, gr.getY() + (float) q * kh, 28, kh - 2.0f);
+            if (mini::hides (q)) continue;
+            const R kr (r.getX() + 1, gr.getY() + (float) at++ * kh, 28, kh - 2.0f);
             const bool out = q != l && (! eqOthers || (eqHidden & (1u << q)) != 0);
             if (vis (g, kr))
             {
                 g.setColour (q == l ? juce::Colours::white : out ? Colour (0xff2a2b2a) : colourOf (q));
                 g.fillRoundedRectangle (kr, 3.0f);
                 g.setColour (out ? colourOf (q).withAlpha (0.8f) : juce::Colours::black); g.setFont (fLbl);
-                g.drawText (String (q + 1), kr, juce::Justification::centred, false);
+                g.drawText (String (mini::on ? laneNumber (q) : q + 1), kr, juce::Justification::centred, false);
             }
             if (q != l) hit (kr, hEqLane, q, 0);
         }
@@ -3573,7 +3575,7 @@ void Screen::drawEq (G& g, R r)
                 for (int q = 0; q < kLanes; ++q)
                 {
                     if ((pass == 1) != (q == l)) continue;
-                    if (q != l && (! eqOthers || (eqHidden & (1u << q)) != 0)) continue;
+                    if (q != l && (mini::hides (q) || ! eqOthers || (eqHidden & (1u << q)) != 0)) continue;
                     juce::Path p;
                     bool any = false;
                     for (int b = 0; b < Pockets::kBands; ++b)
@@ -3797,7 +3799,7 @@ void Screen::drawLow (G& g, R r)
         text (g, "EQ", kr, fLbl, col::black);
         hit (kr.expanded (1), hEqLane, -2, 0);
     }
-    if (lowShown == 0) for (int q = 0; q < kLanes; ++q) { const String m (lanes()[(size_t) q].module); if (m == "KICK" || m == "BASS" || m == "RUMBLE") lowShown |= 1u << q; }
+    if (lowShown == 0) for (int q = 0; q < kLanes; ++q) { const String m (lanes()[(size_t) q].module); if (! mini::hides (q) && (m == "KICK" || m == "BASS" || m == "RUMBLE")) lowShown |= 1u << q; }
     // (the hundred and thirty-third build) the lane's GROOVE, AMOUNT, LIFE and FEEL down the right of the graph: turned while
     // the bars are watched
     const R gk (r.getRight() - 50, r.getY() + 30, 50, r.getHeight() - 30 - 28);
@@ -3809,17 +3811,18 @@ void Screen::drawLow (G& g, R r)
     {
         // the rows' keys: a lane each, then DUB and SPACE
         const int rows = Engine::kGrooveRows;
-        const float kh = gr.getHeight() / (float) rows;
-        for (int q = 0; q < rows; ++q)
+        const float kh = gr.getHeight() / (float) (rows - (mini::on ? kLanes - mini::kLanesUp : 0));
+        for (int q = 0, at = 0; q < rows; ++q)
         {
-            const R kr (r.getX() + 1, gr.getY() + (float) q * kh, 28, kh - 2.0f);
+            if (mini::hides (q)) continue;
+            const R kr (r.getX() + 1, gr.getY() + (float) at++ * kh, 28, kh - 2.0f);
             const bool out = q != l && (lowShown & (1u << q)) == 0;
             if (vis (g, kr))
             {
                 g.setColour (q == l ? juce::Colours::white : out ? Colour (0xff2a2b2a) : groove::colourOf (q));
                 g.fillRoundedRectangle (kr, 3.0f);
                 g.setColour (out ? groove::colourOf (q).withAlpha (0.8f) : juce::Colours::black); g.setFont (fLbl);
-                g.drawText (q < kLanes ? String (q + 1) : String (q == kLanes ? "A" : "B"), kr, juce::Justification::centred, false);
+                g.drawText (q < kLanes ? String (mini::on ? laneNumber (q) : q + 1) : String (q == kLanes ? "A" : "B"), kr, juce::Justification::centred, false);
             }
             if (q != l) hit (kr, hEqLane, q, 0);
         }
@@ -8113,6 +8116,7 @@ void Screen::mouseDown (const juce::MouseEvent& e)
         if (h != nullptr && h->kind == hAct && h->a == aArrPrint) { ses.printCancel(); repaint(); }
         return;
     }
+    if (h && studioOn() && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown() && miniDown (*h, p)) return;
     if (h && h->kind == hStudio && (studioOn() || h->a==sBackGrid) && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown())
     {
         const auto cmd = *h;
@@ -8603,6 +8607,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
 void Screen::mouseDrag (const juce::MouseEvent& e)
 {
     if(killPressed)return;
+    if(miniDrag(where(e),e.mods.isShiftDown()))return;
     if(pinDrag>=0){
         float next=juce::jlimit(0.f,1.f,pinStart+(pinY-where(e).y)/(downShift?950.f:190.f));
         ses.setupByHand({0,pinLane,0},pinId,next);
@@ -8890,6 +8895,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
 void Screen::mouseUp (const juce::MouseEvent& e)
 {
     if(killPressed){eng.holdTails=false;killPressed=false;repaint();return;}
+    if(miniUp())return;
     if(pinDrag>=0){pinDrag=-1;return;}
     if(rhDrag>=0){rhDrag=-1;return;}
     if (eyeDrag != 0)
@@ -9156,6 +9162,13 @@ void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDe
     }
     if (cfgOpen && cfgRect.contains (where (e))) return;        // (CONFIG's views are its three keys': the wheel moves nothing there)
     const auto* h = hitAt (where (e));
+    if (h != nullptr && studioOn() && h->kind == hStudio && h->a == sMiniKnob && miniPanel != nullptr && w.deltaY != 0)
+    {
+        // (a notch is a click of the encoder: one of its 24 to the turn, which is one of a stack's 127)
+        miniPanel->turn (h->b, (w.deltaY > 0 ? 1.0f : -1.0f) * (miniPanel->mode (h->b) == MiniPanel::stack ? 1.0f / 127.0f : 0.02f));
+        miniTick();
+        return;
+    }
     if (three && ! eyeLocked && stage != nullptr && (h == nullptr || ! (h->kind == hKnob || h->kind == hSnapKnob || h->kind == hRead)))
     {
         // the view is unlocked and the wheel is off the knobs: nearer or further
@@ -10311,6 +10324,7 @@ void Screen::timerCallback()
     if (killPressed && ! juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown() && ! isMouseButtonDownAnywhere())
     { eng.holdTails = false; killPressed = false; repaint(); }
     if (studioOn()) gridTickUI();
+    miniTick();
     ses.eqBankUp = rig();           // (THE RIG's one EQ is up: an EF44's press on the other bank's lane brings it there)
     const watch::Doing doing ("the screen's timer");
     // (the hundred and fifty-first build) a PBF4 button on the screen held a fifth of a second: its effect

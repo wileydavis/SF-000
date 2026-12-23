@@ -1,0 +1,200 @@
+#pragma once
+// Mini-J's front panel, as behaviour and nothing else: four encoders, four faders and four keys in, and what its lights
+// show out. It draws nothing and knows no screen and no wire, so the 3D Mini-J on the stage and the board in the box
+// (through its serial link, on the Pi) are the same panel, played the same way.
+//
+//   A fader        its macro, always.
+//   An encoder     what its column's mode says. Pressed, the next mode: STACK (the column's snapshot stack is morphed),
+//                  LEVEL (the lane's level in the mix), PARAMETER (one of four of the lane's own). Held, back to STACK.
+//   A key          tapped: the fader's next macro; in PARAMETER, the encoder's next parameter.
+//                  Held: in STACK, its live effect (riser, impact, tape stop, stutter) for as long as it is held; in LEVEL
+//                  and PARAMETER, the lane drops out for as long as it is held.
+//   Two keys       the outer two together: run or stop. The inner two together: the next module.
+//
+// Nothing here is saved: a mode is where the hand is, not part of the music. Called from one thread (the message thread).
+#include "Session.h"
+#include <array>
+#include <functional>
+
+namespace sf0
+{
+int miniCheck();        // the checks of all this (MiniCheck.cpp): --mini --minicheck
+class MiniPanel
+{
+public:
+    static constexpr int kCols = mini::kLanesUp, kRing = 12, kParams = 4;
+    static constexpr juce::uint32 kKeyHoldMs = 200, kPressHoldMs = 450;        // (the key's: Grid::kFxHoldMs, as on a PBF4)
+    enum Mode { stack = 0, level, parameter, kModes };
+
+    explicit MiniPanel (Session& s) : ses (s), eng (s.engine) {}
+    ~MiniPanel() { letGo(); }
+
+    std::function<void()> onRun, onNextModule, onChange;      // (the program's own ways of doing these)
+    std::function<void (const juce::String&)> onSay;
+
+    // ---- what the hand does (now: milliseconds)
+    void turn (int c, float by)                                // by: how much of the whole travel
+    {
+        if (! col (c)) return;
+        cols[(size_t) c].turned = true;                        // (turned while it was down: letting go is not a press)
+        const int l = mini::laneAt (c);
+        switch (cols[(size_t) c].mode)
+        {
+            case stack:
+                if (! ses.knobLive (stackOf (c))) { say ("NOTHING ON STACK " + juce::String (c + 1)); return; }
+                put (cx::kSnap + stackOf (c), by);
+                break;
+            case level:
+                ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::mixId (l), juce::jlimit (0.0f, 1.0f, eng.mixFader (l) + by));
+                break;
+            default: if (const int ctl = control (c); ctl >= 0) put (ctl, by); break;
+        }
+        changed();
+    }
+    void knob (int c, bool down, juce::uint32 now)
+    {
+        if (! col (c)) return;
+        auto& k = cols[(size_t) c];
+        if (down) { k.down = true; k.turned = false; k.homed = false; k.downAt = now; return; }
+        if (k.down && ! k.turned && ! k.homed) { k.mode = (Mode) (((int) k.mode + 1) % (int) kModes); changed(); }
+        k.down = false;
+    }
+    void fader (int c, float v)
+    {
+        if (! col (c)) return;
+        if (ses.knobLive (c)) ses.userSet (cx::kSnap + c, juce::jlimit (0.0f, 1.0f, v));
+        changed();
+    }
+    void key (int c, bool down, juce::uint32 now)
+    {
+        if (! col (c)) return;
+        auto& k = keys[(size_t) c];
+        if (down)
+        {
+            if (k.down) return;
+            k = Key(); k.down = true; k.at = now;
+            // two together, the first of them not yet at its effect: the pair's, and neither key's own
+            const int other = kCols - 1 - c;
+            if (auto& o = keys[(size_t) other]; o.down && ! o.fired && ! o.spent)
+            {
+                k.spent = o.spent = true;
+                if (c == 0 || other == 0) { if (onRun) onRun(); }
+                else if (onNextModule) onNextModule();
+            }
+            changed();
+            return;
+        }
+        if (! k.down) return;
+        const bool tapped = ! k.fired && ! k.spent;
+        if (k.fired) endHold (c);
+        k = Key();
+        if (tapped)
+        {
+            auto& cl = cols[(size_t) c];
+            if (cl.mode == parameter) cl.param = (cl.param + 1) % kParams;
+            else if (ses.macroNext (c) < 0) say ("NO OTHER MACRO ON FADER " + juce::String (c + 1));
+        }
+        changed();
+    }
+    void tick (juce::uint32 now)
+    {
+        for (int c = 0; c < kCols; ++c)
+        {
+            auto& cl = cols[(size_t) c];
+            if (cl.down && ! cl.turned && ! cl.homed && now - cl.downAt >= kPressHoldMs) { cl.homed = true; cl.mode = stack; changed(); }
+            auto& k = keys[(size_t) c];
+            if (k.down && ! k.fired && ! k.spent && now - k.at >= kKeyHoldMs) { k.fired = true; beginHold (c); changed(); }
+        }
+    }
+    void letGo()                                               // every key and encoder up (the window lost, the link broken)
+    {
+        for (int c = 0; c < kCols; ++c)
+        {
+            if (keys[(size_t) c].fired) endHold (c);
+            keys[(size_t) c] = Key();
+            cols[(size_t) c].down = false;
+        }
+    }
+
+    // ---- what it shows
+    Mode mode (int c) const          { return cols[(size_t) c].mode; }
+    int  param (int c) const         { return cols[(size_t) c].param; }
+    bool keyDown (int c) const       { return keys[(size_t) c].down; }
+    bool holding (int c) const       { return keys[(size_t) c].fired; }
+    static int stackOf (int c)       { return Session::kMacroKnobs + c; }
+    // The engine's control its encoder has in PARAMETER: GATE (DECAY on a drum), DENSITY, FILTER, and the one that says
+    // most about the lane's own engine: CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION (where it starts) on SAMPLE.
+    int control (int c) const
+    {
+        const int l = mini::laneAt (c), p = cols[(size_t) c].param;
+        if (l < 0) return -1;
+        if (p < 3) return cx::lane (l, kSoundKnobs + p);
+        for (int k = 0; k < kSoundKnobs; ++k)
+        {
+            const auto* id = eng.laneKnob (l, k).param;
+            if (id != nullptr && (std::strcmp (id, "fg_char") == 0 || std::strcmp (id, "sy_cutoff") == 0 || std::strcmp (id, "sp_pos") == 0)) return cx::lane (l, k);
+        }
+        return -1;
+    }
+    bool live (int c) const          { return cols[(size_t) c].mode != stack || ses.knobLive (stackOf (c)); }
+    float value (int c) const
+    {
+        switch (cols[(size_t) c].mode)
+        {
+            case stack:  return ses.knobLive (stackOf (c)) ? eng.shown (cx::kSnap + stackOf (c)) : 0.0f;
+            case level:  return eng.mixFader (mini::laneAt (c));
+            default:     { const int ctl = control (c); return ctl >= 0 ? eng.shown (ctl) : 0.0f; }
+        }
+    }
+    bool bipolar (int c) const       { const int ctl = cols[(size_t) c].mode == parameter ? control (c) : -1; return ctl >= 0 && eng.control (ctl).kind == Kind::Bipolar; }
+    // How bright each of its ring's twelve is, 0 to 1, from the lower left round to the lower right.
+    float ringAt (int c, int i) const
+    {
+        if (! live (c)) return 0.0f;
+        const float v = juce::jlimit (0.0f, 1.0f, value (c)) * (float) (kRing - 1), at = (float) i;
+        if (bipolar (c))
+        {
+            const float mid = (float) (kRing - 1) * 0.5f, lo = std::min (v, mid), hi = std::max (v, mid);
+            return juce::jlimit (0.0f, 1.0f, 1.0f - std::max (lo - at, at - hi));
+        }
+        return i == 0 ? 1.0f : juce::jlimit (0.0f, 1.0f, v - at + 1.0f);
+    }
+    int slot (int c) const           { return ses.bankUp[(size_t) c]; }            // which of its four macros the fader has
+    juce::String says (int c) const                                                // what its encoder is on
+    {
+        switch (cols[(size_t) c].mode)
+        {
+            case stack:  return ses.knobLive (stackOf (c)) ? ses.knobs[(size_t) stackOf (c)].name : juce::String();
+            case level:  return "LEVEL";
+            default:     { const int ctl = control (c); return ctl >= 0 ? juce::String (eng.control (ctl).label) : juce::String(); }
+        }
+    }
+
+private:
+    struct Col { Mode mode = stack; int param = 0; bool down = false, turned = false, homed = false; juce::uint32 downAt = 0; };
+    struct Key { bool down = false, fired = false, spent = false, effect = false, muted = false; juce::uint32 at = 0; };
+    Session& ses;
+    Engine& eng;
+    std::array<Col, kCols> cols {};
+    std::array<Key, kCols> keys {};
+
+    static bool col (int c)                    { return c >= 0 && c < kCols; }
+    void changed()                             { if (onChange) onChange(); }
+    void say (const juce::String& s)           { if (onSay) onSay (s); }
+    void put (int ctl, float by)               { ses.userSet (ctl, juce::jlimit (0.0f, 1.0f, ses.value (ctl) + by)); }
+    void beginHold (int c)
+    {
+        auto& k = keys[(size_t) c];
+        if (cols[(size_t) c].mode == stack) { k.effect = true; eng.punchHold (c, true, ses.transBars); return; }
+        // (a lane that was muted already stays as it was found)
+        const int ctl = cx::lane (mini::laneAt (c), cx::kMute);
+        if (eng.target (ctl) < 0.5f) { k.muted = true; ses.userSet (ctl, 1.0f); }
+    }
+    void endHold (int c)
+    {
+        auto& k = keys[(size_t) c];
+        if (k.effect) eng.punchHold (c, false);
+        if (k.muted) ses.userSet (cx::lane (mini::laneAt (c), cx::kMute), 0.0f);
+    }
+};
+}

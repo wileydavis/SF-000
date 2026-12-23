@@ -41,11 +41,11 @@ struct Parts
     // ctl: the engine's control it shows (its lights then follow the engine by themselves), or -1
     // and a, b, mark say what is lit (turns from six o'clock; mark: where it is going, or below 0).
     // Negative kinds are continuous pointer caps. Other kinds use the legacy ring.
-    static constexpr int kPointer = -1, kSmallPointer = -2;
+    static constexpr int kPointer = -1, kSmallPointer = -2, kPlain = -3;      // (kPlain, Mini-J: an encoder's cap, in its own colour (light), with no line on it: it is nowhere in particular)
     static constexpr float kPointerRadius = 18.f, kPointerHeight = 13.f;
     struct Knob   { float cx = 0, cy = 0; bool big = true; int ctl = -1, kind = 0, steps = 0; juce::uint32 light = 0; float a = 0, b = 0, mark = -1.0f; Clip clip; float base = 0.0f;
-        bool pointer() const { return kind==kPointer || kind==kSmallPointer; }
-        float scale() const { return kind==kSmallPointer ? .68f : 1.f; }
+        bool pointer() const { return kind==kPointer || kind==kSmallPointer || kind==kPlain; }
+        float scale() const { return kind==kSmallPointer ? .68f : kind==kPlain ? (big?1.22f:.9f) : 1.f; }
         float radius() const { return pointer()?kPointerRadius*scale():(big?kCapRBig:kCapRSmall); }
         float height() const { return pointer()?kPointerHeight*scale():(big?kCapBig:kCapSmall); }
     };

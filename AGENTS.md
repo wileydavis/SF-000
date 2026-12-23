@@ -12,6 +12,8 @@ Set by Wiley on Dec 22, 2026. There are two active branches, one per agent.
 
 **`codex/rabbit-hole`: ChatGPT/Codex.** Rabbit Hole as a native Jumbo-J lane engine. It began from Grid R9.1 (435e68d); its first milestone is 0d4e22d (several input lanes at once, each with its own audio, rhythm, pitch and envelope amounts, pre/post-insert routing, snapshot persistence, Motion destinations).
 
+**`mini-j`: Claude.** Mini-J, the four-lane instrument, as a second app of the same source (docs/MINI-J.md). It began from `main` at 91a2b60 (R9.2). It goes into `main` only when Wiley says so. It changes nothing of Rabbit Hole's; with `mini::on` false, which is every Jumbo-J build, the screen, the engine and the library are as they were.
+
 How the two meet:
 
 - Codex merges `main` into `codex/rabbit-hole` from time to time. `main` is never rebased or force-pushed, so that merge stays a plain one.

@@ -4631,7 +4631,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     for (int rt = 0; rt < 2; ++rt) { returnGate (rt, retGateNow[rt], retFrozenNow[rt]); heldBuf[rt].clear (0, n); }
     // who is heard: a soloed lane silences the other lanes; a soloed return silences every lane's dry signal
     bool anySolo = false;
-    for (int l = 0; l < kLanes; ++l) anySolo = anySolo || snd[(size_t) cx::lane (l, cx::kSolo)] > 0.5f;
+    for (int l = 0; l < kLanes; ++l) anySolo = anySolo || (! mini::hides (l) && snd[(size_t) cx::lane (l, cx::kSolo)] > 0.5f);
     const bool retSolo[2] = { snd[(size_t) cx::kRetMS + 1] > 0.5f, snd[(size_t) cx::kRetMS + 3] > 0.5f };
     const bool anyRetSolo = retSolo[0] || retSolo[1];
     const float dryNow = anyRetSolo ? 0.0f : 1.0f;
@@ -4815,7 +4815,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
         }
         // LANE OUT: its steps as they now play (not notes from outside, which are the sender's own), to gear outside
         {
-            const bool heardOut = snd[(size_t) cx::lane (l, cx::kMute)] < 0.5f && (! anySolo || snd[(size_t) cx::lane (l, cx::kSolo)] > 0.5f) && (soloNow < 0 || soloNow == l);
+            const bool heardOut = ! mini::hides (l) && snd[(size_t) cx::lane (l, cx::kMute)] < 0.5f && (! anySolo || snd[(size_t) cx::lane (l, cx::kSolo)] > 0.5f) && (soloNow < 0 || soloNow == l);
             auto* vp = voice != nullptr ? voice->proc.get() : nullptr;
             laneOut (l, ln.midi, heardOut, vp != nullptr ? vp->motionUnit (0) : 0.0f, vp != nullptr ? vp->motionUnit (1) : 0.0f, outBase);
         }
@@ -4881,6 +4881,15 @@ void Engine::render (juce::AudioBuffer<float>& out)
             }
         }
         b2.clear();
+        if (mini::hides (l))
+        {
+            // (Mini-J) a lane it does not have: silence, and nothing worked out for it. What is on its way in or out of it (a
+            // recall changes its model and its effects as it does every lane's) still gets there, so nothing waits on it.
+            float g0, g1;
+            for (int st = 0; st <= kSlots; ++st) fadeStep (ln, st, beats, g0, g1);
+            ln.gainWas = 0.0f;
+            continue;
+        }
         auto tp = clock();
         {
             // The instrument. While one is leaving, both are played the same notes and the lane

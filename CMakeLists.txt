@@ -23,11 +23,20 @@ add_subdirectory(JUCE)
 # engine, sequencer, snapshots and screens (./Source). The offline checks live in the app itself:
 #   SF-000 --test            run the audio and timing checks, print a report
 #   SF-000 --shot out.png    draw the main screen to a PNG
+# SF000_MINI: Mini-J, the four-lane instrument, as an app of its own (its name, its bundle, its library). The same source.
+option(SF000_MINI "Build Mini-J" OFF)
+if(SF000_MINI)
+    set(SF000_PRODUCT "Mini-J")
+    set(SF000_BUNDLE "fm.strangefrequencies.minij")
+else()
+    set(SF000_PRODUCT "SF-000 Grid")
+    set(SF000_BUNDLE "fm.strangefrequencies.sf000.gridstudio")
+endif()
 juce_add_gui_app(SF000
-    PRODUCT_NAME                "SF-000 Grid"
+    PRODUCT_NAME                "${SF000_PRODUCT}"
     COMPANY_NAME                "Strange Frequencies"
     COMPANY_WEBSITE             "https://strangefrequencies.fm"
-    BUNDLE_ID                   "fm.strangefrequencies.sf000.gridstudio"
+    BUNDLE_ID                   "${SF000_BUNDLE}"
     ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT  "SF-000 records what comes into your audio interface into a lane's sampler (CONFIG, RECORD).")
@@ -83,6 +92,7 @@ target_compile_definitions(SF000 PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:SF000,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:SF000,JUCE_VERSION>"
     SF_MODULE_ID="SF000"
+    SF000_MINI=$<BOOL:${SF000_MINI}>
     SF000_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     SF_POCKET_LATENCY=${SF000_POCKET_LATENCY})
 target_link_libraries(SF000

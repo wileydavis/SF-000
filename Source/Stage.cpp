@@ -1568,6 +1568,7 @@ struct Stage::Impl : public juce::OpenGLRenderer, private juce::AsyncUpdater
             if (k.pointer())
             {
                 const float v=k.ctl>=0 && k.ctl<cx::kCount ? liveWas[i].v : k.b;
+                if(k.kind==Parts::kPlain){turnedAt(pointerCaps,k.cx,k.cy,k.base,k.scale(),lin(juce::Colour(k.light)),.5f,0.f,k.clip);continue;}
                 turnedAt(pointerCaps,k.cx,k.cy,k.base,k.scale(),lin(juce::Colour(0xff202022)),
                          .54f,-1.f,k.clip,juce::jlimit(0.f,1.f,v));
                 // (R8) The underglow: a soft light on the plate from under the knob, as far round as the knob is turned, in the

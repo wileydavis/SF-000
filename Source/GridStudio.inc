@@ -8,7 +8,7 @@ namespace gs
     const Colour slots[4] = {red,fire,yellow,green};
     static Colour hue(int b) { return b == 0 ? fire : ice; }
     static String two(int n) { return String(n).paddedLeft('0',2); }
-    static String title(int l) { return l>=0 && l<kLanes ? two(laneNumber(l)) + "   " + lanes()[(size_t)l].name : String("12   MSTR"); }
+    static String title(int l) { return l>=0 && l<kLanes ? two(laneNumber(l)) + "   " + lanes()[(size_t)l].name : mini::on?String("MSTR"):String("12   MSTR"); }
     static juce::uint32 now() { return juce::Time::getMillisecondCounter(); }
     static String db(float v) { return v < -80.0f ? String("-") : String(v,1); }
 }
@@ -172,7 +172,7 @@ void Screen::gridMaster(bool open)
         if(right.target!=kLanes){formerRight=right.target;prevFocus=eqSide;ses.selectTarget(1,kLanes);}
         eqSide=1; ses.eqBank=eqBankSeen=1;wideSide=-1;
     }else if(right.target==kLanes){
-        ses.selectTarget(1, formerRight>=0 && formerRight<kLanes?formerRight:laneAtNumber(7));
+        ses.selectTarget(1, formerRight>=0 && formerRight<kLanes?formerRight:mini::on?mini::laneAt(2):laneAtNumber(7));
         eqSide=prevFocus;ses.eqBank=eqBankSeen=eqSide;
     }
 }
@@ -283,6 +283,15 @@ void Screen::gridMix(G& g,R r)
         R p(r.getX()+j*(w+12),r.getY(),w,r.getHeight());
         if(off(g,p))continue;
         gridPlate(g,p,gs::mid);
+        if(mini::on){
+            // (Mini-J: its faders are on the box below. The mixers' places are covers, held by a screw at each corner.)
+            if(!recording&&vis(g,p))for(int k=0;k<4;k++){
+                const float x=k%2?p.getRight()-24:p.getX()+24,y=k/2?p.getBottom()-24:p.getY()+24;
+                g.setColour(line);g.fillEllipse(x-8,y-8,16,16);
+                g.setColour(black);g.drawLine(x-4,y+4,x+4,y-4,2.5f);
+            }
+            continue;
+        }
         auto h=p.reduced(11,5).withHeight(23);
         gridText(g,h,"EF44    /    MIX   "+two(j+1),16,dim,-1);
         gridText(g,h,"DUB",16,j==0?fire:j==2?ice:paper,1);
@@ -495,7 +504,7 @@ void Screen::gridOutput(G& g,R r)
     gridPad(g,r,gs::base);r.reduce(12,12);
     auto h=r.removeFromTop(40);
     gridKey(g,h.removeFromRight(79),"CLOSE",sOutput,0,false,ice);
-    gridText(g,h,"12    /    OUT",18,ice,-1);
+    gridText(g,h,mini::on?"MIX    /    OUT":"12    /    OUT",18,ice,-1);
     gridText(g,r.removeFromTop(72),"MSTR",42,paper,-1);
     auto dbs=r.removeFromTop(116);
     gridPad(g,dbs,black);dbs.reduce(12,8);
@@ -553,6 +562,7 @@ void Screen::gridDesign(G& g,R r,int sd)
             if(wide)for(int j=3;j>=0;--j)gridKey(g,h.removeFromRight(84).reduced(2,0),"PIN "+String(j+1),sPinPick,bk.target*4+j,false,hue(sd));
             gridKey(g,h.removeFromRight(70).reduced(4,0),"GROOVE",sGr,sd,lowView&&eqSide==sd,hue(sd));
             gridKey(g,h.removeFromRight(72).reduced(4,0),"EQ",sEq,sd,!dualMeter&&!lowView&&eqSide==sd,hue(sd));
+            if(!mini::on)
             gridKey(g,(split?outer:h).removeFromRight(86).reduced(3,0),rhOpen[l]?"CONFIG":"RH",sRhEdit,l,
                     rhOpen[l]||eng.rh[l].source.load()>=0,ice);
         }
@@ -681,9 +691,12 @@ void Screen::gridDesign(G& g,R r,int sd)
 void Screen::gridScope(G& g,R r,juce::uint32 mask,int kind,int index)
 {
     using namespace gs;
+    int at=0;       // (Mini-J: its four lanes and the four that are not lanes, side by side)
     for(int i=0;i<(kind==sStackKey?16:15);i++){
         const int bit=scopePartAt(i);
-        R cell(r.getX()+r.getWidth()/8*(i%8),r.getY()+r.getHeight()/2*(i/8),r.getWidth()/8,r.getHeight()/2);
+        if(mini::hides(bit))continue;
+        const int k=at++;
+        R cell(r.getX()+r.getWidth()/8*(k%8),r.getY()+r.getHeight()/2*(k/8),r.getWidth()/8,r.getHeight()/2);
         auto c=i<6?fire:i<11?ice:i==14?green:yellow;
         if(kind==hArrKey)gridKey(g,cell.reduced(2),scopePartName(bit),index,bit,(mask>>bit)&1,c,hArrKey);
         else gridKey(g,cell.reduced(2),scopePartName(bit),kind,index*16+bit,(mask>>bit)&1,c);
@@ -767,7 +780,7 @@ void Screen::gridDraw(G& g)
         else gridPerform(g,sr,sd);
     }
     gridMix(g,mix);
-    gridCenter(g,center);
+    if(mini::on)gridMini(g,center);else gridCenter(g,center);
     for(int sd=0;sd<2;sd++){sideTo(sd);gridBank(g,colRect[(size_t)sd],sd);}
     if(design && studioEq.getHeight()>90){
         sideTo(juce::jlimit(0,1,eqSide));
@@ -948,6 +961,7 @@ void Screen::gridAction(int a,int b)
 }
 
 #include "GridEditors.inc"
+#include "MiniFront.inc"
 #include "GridPages.inc"
 #include "GridConfig.inc"
 

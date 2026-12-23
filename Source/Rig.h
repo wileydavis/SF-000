@@ -6,6 +6,7 @@
 #include <vector>
 #include <array>
 #include <cstring>
+#include "Mini.h"
 
 namespace sf0
 {
@@ -56,7 +57,7 @@ struct FxDef
     KnobDef cells[kCells];  // label nullptr = an empty place
 };
 
-inline const std::vector<LaneDef>& lanes()
+inline const std::vector<LaneDef>& jumboLanes()
 {
     // (SF-000, the hundred and third build) Every lane plays one instrument (suite/modules/Lane.cpp) whose MODEL and LAYER
     // MODEL are each SAMPLE, SYNTH or KICK FORGE, and nothing else (Wiley, Nov 21: "every lane gets the three models and
@@ -234,6 +235,21 @@ inline const std::vector<LaneDef>& lanes()
     return L;
 }
 
+// (Mini-J) The same eleven, two of them called by what they are there: a lane keeps its slug, so what is saved is the same.
+inline const std::vector<LaneDef>& lanes()
+{
+    if (! mini::on) return jumboLanes();
+    static const std::vector<LaneDef> M = []
+    {
+        auto v = jumboLanes();
+        for (auto& d : v)
+            for (int c = 0; c < mini::kLanesUp; ++c)
+                if (std::strcmp (d.slug, mini::kSlug[c]) == 0) d.name = mini::kName[c];
+        return v;
+    }();
+    return M;
+}
+
 // (the hundred and forty-second build) A LANE'S NUMBER is where it stands on the mixer, left to right, not its place in
 // the list above. Wiley, Dec 8: "It might also be helpful to put rumble on lane 2 next to kick, as I often fade them out
 // together." Then: "the lane numbers should match the order, as those will be numbered 1-12 left to right on the hardwre
@@ -256,14 +272,52 @@ inline const std::array<int, kLanes>& laneOrder()          // number - 1 -> the 
     }();
     return order;
 }
+namespace mini
+{
+    inline int laneAt (int column)                         // the lane in that column of Mini-J (-1: none)
+    {
+        static const std::array<int, kLanesUp> at = []
+        {
+            std::array<int, kLanesUp> a {};
+            for (int c = 0; c < kLanesUp; ++c)
+            {
+                a[(size_t) c] = -1;
+                for (int l = 0; l < kLanes; ++l) if (std::strcmp (jumboLanes()[(size_t) l].slug, kSlug[c]) == 0) a[(size_t) c] = l;
+            }
+            return a;
+        }();
+        return column >= 0 && column < kLanesUp ? at[(size_t) column] : -1;
+    }
+    inline int columnOf (int lane)                         // its column (-1: Mini-J does not have it)
+    {
+        for (int c = 0; c < kLanesUp; ++c) if (laneAt (c) == lane) return c;
+        return -1;
+    }
+    // a lane this instrument does not have: it is not shown, not played and costs nothing
+    inline bool hides (int lane) { return on && lane >= 0 && lane < kLanes && columnOf (lane) < 0; }
+}
+// (Mini-J: its four lanes are 1 to 4, and the rest, which nothing shows, come after them; every lane still has one number)
+inline const std::array<int, kLanes>& laneNumbers()
+{
+    if (! mini::on) return laneOrder();
+    static const std::array<int, kLanes> order = []
+    {
+        std::array<int, kLanes> o {};
+        int n = 0;
+        for (int c = 0; c < mini::kLanesUp; ++c) o[(size_t) n++] = mini::laneAt (c);
+        for (int l : laneOrder()) if (mini::columnOf (l) < 0) o[(size_t) n++] = l;
+        return o;
+    }();
+    return order;
+}
 inline int laneNumber (int lane)                           // 1 to kLanes (0: not a lane)
 {
-    for (int k = 0; k < kLanes; ++k) if (laneOrder()[(size_t) k] == lane) return k + 1;
+    for (int k = 0; k < kLanes; ++k) if (laneNumbers()[(size_t) k] == lane) return k + 1;
     return 0;
 }
 inline int laneAtNumber (int number)                       // the lane with that number (-1: none)
 {
-    return number >= 1 && number <= kLanes ? laneOrder()[(size_t) (number - 1)] : -1;
+    return number >= 1 && number <= kLanes ? laneNumbers()[(size_t) (number - 1)] : -1;
 }
 
 // The insert effects, in the order a slot steps through them. (The hundred and sixth build: FILTER and WEAVE went, as every

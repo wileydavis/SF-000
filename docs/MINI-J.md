@@ -1,0 +1,42 @@
+# Mini-J
+
+The four-lane instrument, on the branch `mini-j`. It is the same program as Jumbo-J with seven of its lanes put away: the same engine, snapshots, stacks, macros and modules, so a module made in one is a module in the other. `sf0::mini::on` (Source/Mini.h) says which instrument the program is, settled once in `initialise`, before anything is made.
+
+- **Build it:** double-click `Build Mini-J.command` (or `SF000_MINI=1 ./build.sh`). It goes into `build-mini/` as `Mini-J.app`, beside Jumbo-J and never instead of it.
+- **Or, from a Jumbo-J build:** `--mini` on the command line.
+- **Its library is its own:** `~/Library/Application Support/Mini-J`, recordings in `Music/Mini-J`. It never looks for, opens or copies the SF-000 library, and both may be open at once.
+- **Its checks:** `Mini-J --minicheck`.
+
+## The lanes
+
+KICK (`kick`), HAT (`closed_hat`), LANE 3 (`bass`), LANE 4 (`lead`). A lane keeps the slug it has in Jumbo-J, so snapshots are the same file. The other seven are not shown, not played and not worked out.
+
+## The front panel (Source/MiniPanel.h)
+
+All of its behaviour is one class with no screen and no wire in it. The box in the deck, drawn in 3D where Jumbo-J has its PBF4, drives it with the mouse; the board in the real box is to drive it over its serial link, so the two cannot come to differ.
+
+| | |
+|---|---|
+| Fader | its macro, always |
+| Encoder, turned | STACK (white ring), LEVEL (blue), or one of four parameters (red, orange, yellow, green) |
+| Encoder, pressed | the next of those three; held, back to STACK |
+| Key, tapped | the fader's next macro; in PARAMETER, the next parameter |
+| Key, held | in STACK its live effect (riser, impact, tape stop, stutter); in LEVEL and PARAMETER the lane drops out |
+| Two outer keys | run or stop |
+| Two inner keys | the next module |
+
+The four parameters: GATE (DECAY on a drum), DENSITY, FILTER, and CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION on SAMPLE.
+
+With a mouse, SHIFT and a click hold a key down, and the next key clicked is pressed with it.
+
+## The screen
+
+Jumbo-J's deck with the box in the PBF4's place, between the two EN16s and their panels (Source/MiniFront.inc). The three mixers' places above are covers. Taking hold of an encoder brings its lane to its side: the kick and the hat on the left, lanes 3 and 4 on the right. What those places had and a module still needs is elsewhere: NOTES is in the top bar, and SEND A is the first of the four knobs at the foot of each panel.
+
+## Not in it
+
+Rabbit Hole (its source is untouched; only the way into it is left out) and arrangements.
+
+## Still to do
+
+Sending a module to the box (USB-C, with a stick as the other way); the engine with no screen on the Raspberry Pi; the board's firmware.

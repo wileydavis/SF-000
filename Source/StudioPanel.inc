@@ -6,6 +6,10 @@ public:
     bool glideShown[2]{};
     bool studioEnabled() const { return studio; }
     void setStudio (bool, juce::String workspace = {});
+    MiniPanel* testMini() { return miniPanel.get(); }
+    void testMiniPose();
+    int miniScreenCheck();
+    juce::Rectangle<float> testMiniHit (int what, int c) const { for (auto& h : hits) if (h.kind == hStudio && h.a == (what == 0 ? sMiniKnob : what == 1 ? sMiniFader : sMiniKey) && h.b == c) return toCase (h.r); return {}; }
 private:
     enum StudioOp { sPerform=101,sDesign,sModules,sArrange,sLibrary,sOutput,sOriginal,sWide,sStage,sEq,sGr,
         sGo,sReturn,sControl,sKnob,sSlot,sScroll,sSelectChip,sChipKey,sAdd,sRecall,sInsert,
@@ -14,7 +18,24 @@ private:
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
         sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini,
         sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell,
+        sMiniKnob,sMiniFader,sMiniKey,
         sInsPage };                                         // (R9: an insert's own page put up in the lane's page's place, or put away)      // (R8: the organizer and the LIBRARY page)
+    // (Mini-J) the box beside the deck (MiniFront.inc) and what the mouse has hold of on it
+    std::unique_ptr<MiniPanel> miniPanel;
+    int miniHand=0,miniCol=0,miniLatch=-1;
+    bool miniMoved=false;
+    float miniStart=0;
+    juce::Point<float> miniAt;
+    std::array<R,4> miniTracks{};
+    std::array<juce::int64,4> miniWas{};
+    void miniMake();
+    void gridMini(G&,R);
+    R miniBox;
+    juce::int64 miniSays(int) const;
+    void miniTick();
+    bool miniDown(const Hit&,juce::Point<float>);
+    bool miniDrag(juce::Point<float>,bool);
+    bool miniUp();
     bool killPressed=false;
     int pinDrag=-1,pinLane=-1;
     float pinY=0,pinStart=0;

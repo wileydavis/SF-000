@@ -20894,6 +20894,7 @@ static int shot (const juce::StringArray& args)
         }
         if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
         if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());      // (R7: Grid's deck on the stage, for a picture of it)
+        if (args.contains ("--minipose")) sc.testMiniPose();
         sc.setThree (true);
         for (int i = 0; i < 400 && sc.isThree() && ! sc.threeShowing(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
         if (! sc.threeShowing()) { std::printf ("the 3D stage did not start: %s\n", sc.threeNote().toRawUTF8()); return 1; }
@@ -24609,7 +24610,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R9.2  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow (sf0::mini::on ? juce::String ("Mini-J") : "Jumbo-J  /  SHARED LIBRARY   /   R9.2  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -26148,7 +26149,14 @@ static void nameTheWindowManagersProperties()
 class SF000App : public juce::JUCEApplication, private juce::ChangeListener
 {
 public:
-    const juce::String getApplicationName() override    { return "SF-000 Grid"; }
+    const juce::String getApplicationName() override
+    {
+       #if SF000_MINI
+        return "Mini-J";
+       #else
+        return "SF-000 Grid";
+       #endif
+    }
     const juce::String getApplicationVersion() override { return "0.1.0"; }
     // (one instrument at a time. The cue's rig is this program started again by the instrument itself: that one may be.
     // So may a render for SF-000 Analysis (--render): it has no screen and no sound device, and if it counted as the
@@ -26166,6 +26174,16 @@ public:
         // A trial rig never joins the production audio analysis bus.
         sf::Bus::processLocal = true;
         const auto args = juce::StringArray::fromTokens (cmd, true);
+        // (Mini-J) which instrument this is, before anything of it is made: built as Mini-J, or asked to be (--mini). Said to the
+        // cue's rig, which is this program started again with a line of its own, by the environment it inherits.
+       #if SF000_MINI
+        sf0::mini::on = true;
+       #else
+        sf0::mini::on = args.contains ("--mini") || juce::SystemStats::getEnvironmentVariable ("SF000_MINI_RIG", {}).isNotEmpty();
+       #endif
+       #if ! JUCE_WINDOWS
+        if (sf0::mini::on) ::setenv ("SF000_MINI_RIG", "1", 1);
+       #endif
         // (the hundred and second build: SYNTH's frames of a recording are made on a thread of their own while the instrument
         // plays; the cue's rig, the checks and every tool on the command line make them at once, so what they render is whole)
         if (sf0::CueWorker::wanted (cmd) || cmd.contains ("--")) sf::tables::asyncScans = false;
@@ -26868,6 +26886,18 @@ public:
         if (args.contains ("--synthprobe")) { synthProbe(); quit(); return; }
         if (args.contains ("--bridgetest")) { setApplicationReturnValue (bridgeTest()); quit(); return; }
         if (args.contains ("--bridgeserve")) { setApplicationReturnValue (bridgeServe (args)); quit(); return; }
+        if (args.contains ("--minicheck")) 
+        {
+            int bad = sf0::miniCheck();
+            if (sf0::mini::on)
+            {
+                sf0::Engine e; e.prepare (48000.0, 512);
+                sf0::Session ses (e, false);
+                sf0::Screen sc (ses); sc.setSize ((int) sf0::Screen::kW, (int) sf0::Screen::kH);
+                bad += sc.miniScreenCheck();
+            }
+            setApplicationReturnValue (bad); quit(); return;
+        }
         if (args.contains ("--gridcheck"))
         {
             sf0::Engine e; e.prepare (48000.0,512);
@@ -26996,9 +27026,18 @@ public:
         // Only a normal interactive launch shares main's session. Tests, renders
         // and offline tools above keep their original isolated directories.
         auto refuse=[](const juce::String& why){
-            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"SF-000 Grid",why,
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,sf0::mini::on?"Mini-J":"SF-000 Grid",why,
                 "Close",nullptr,juce::ModalCallbackFunction::create([](int){juce::JUCEApplication::getInstance()->quit();}));
         };
+        if(sf0::mini::on){
+            // (Mini-J) A library of its own in a folder of its own, made the first time. SF-000's is not looked for, opened or
+            // copied, and either may be open while the other is.
+            const auto home=sf0::Session::homeDir();
+            if(!home.createDirectory()||!home.hasWriteAccess()){refuse("Mini-J cannot write in "+home.getFullPathName());return;}
+            libraryLock=std::make_unique<juce::InterProcessLock>(sf0::Session::libraryLockName(home));
+            if(!libraryLock->enter(0)){refuse("Mini-J is already open.");return;}
+            sf0::Session::placeForRig(home);
+        }else{
         productionLock=std::make_unique<juce::InterProcessLock>("juceAppLock_SF-000");
         if(!productionLock->enter(0)){refuse("Quit SF-000 before opening Grid.");return;}
         auto mainHome=sf0::Session::homeDir().getSiblingFile("SF-000");
@@ -27042,6 +27081,7 @@ public:
             refuse("Check session-before-grid-r4.json before launching Grid.");return;
         }
         sf0::Session::placeForRig(shared);
+        }
         const double startedAt = juce::Time::getMillisecondCounterHiRes();
         const sf0::watch::Doing opening ("the instrument opening (its session, the window, the stage started)");
         engine = std::make_unique<sf0::Engine>();

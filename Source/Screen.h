@@ -6,6 +6,7 @@
 #include "Session.h"
 #include "Skin.h"
 #include "Stage.h"
+#include "MiniPanel.h"
 #include <unordered_map>
 
 namespace sf0

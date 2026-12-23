@@ -609,5 +609,5 @@ void Screen::gridBrowser(G& g,R r)
     pair=keys.removeFromTop(60);
     const bool stack=Session::isStack(selKnob);
     gridKey(g,pair.removeFromLeft(pair.getWidth()*.5f).reduced(3,4),stack?"+     STACK "+String(selKnob-Session::kMacroKnobs+1):String("+     STACK"),sStackAppend,1,false,stack?yellow:dim);
-    gridKey(g,pair.reduced(3,4),selPart<0?String("+     ARRANGEMENT"):"+     AFTER PART "+two(selPart+1),sAdd,0,false,yellow);
+    if(!mini::on)gridKey(g,pair.reduced(3,4),selPart<0?String("+     ARRANGEMENT"):"+     AFTER PART "+two(selPart+1),sAdd,0,false,yellow);
 }

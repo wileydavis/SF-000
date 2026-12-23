@@ -112,7 +112,9 @@ void Screen::gridKeysLine(G& g,R r,juce::uint32 mask,int kind,int index)
     int n=kind==sStackKey?16:15;
     float w=r.getWidth()/n;
     for(int i=0;i<n;i++){
-        int bit=scopePartAt(i);auto cell=r.removeFromLeft(w).reduced(2,1);
+        int bit=scopePartAt(i);
+        if(mini::hides(bit))continue;
+        auto cell=r.removeFromLeft(w).reduced(2,1);
         auto c=i<6?fire:i<11?ice:i==14?green:yellow;
         if(kind==hArrKey)gridKey(g,cell,scopePartName(bit),index,bit,(mask>>bit)&1,c,hArrKey);
         else gridKey(g,cell,scopePartName(bit),kind,index*16+bit,(mask>>bit)&1,c);
@@ -123,9 +125,10 @@ void Screen::gridPattern(G& g,R r,const Snapshot& sn,juce::uint32 mask,bool labe
     using namespace gs;
     if(!vis(g,r)||recording)return;
     gridPad(g,r,black);r.reduce(9,9);
-    const auto row=r.getHeight()/kLanes;
+    const auto row=r.getHeight()/(mini::on?mini::kLanesUp:kLanes);
     for(int i=0;i<kLanes;i++){
         const int lane=Session::surfaceOrder()[(size_t)i];
+        if(mini::hides(lane))continue;
         const auto& pat=sn.patterns[(size_t)lane];
         R q=r.removeFromTop(row);
         auto c=(mask&(1u<<lane))?hue(i<6?0:1):gs::line;
@@ -167,8 +170,9 @@ void Screen::gridPockets(G& g,R r)
         const auto whereHz=scale.getX()+3.f+(i*3+.5f)*(mw-6)/Pockets::kBands;
         gridText(g,R(whereHz-27,scale.getY(),54,36),hz[i],17,dim);
     }
-    auto h=r.getHeight()/Pockets::kParts;
+    auto h=r.getHeight()/(Pockets::kParts-(mini::on?kLanes-mini::kLanesUp:0));
     for(int i=0;i<Pockets::kParts;i++){
+        if(i<kLanes&&mini::hides(Session::surfaceOrder()[(size_t)i]))continue;
         auto q=r.removeFromTop(h).reduced(0,2);if(off(g,q))continue;
         int lane=i<kLanes?Session::surfaceOrder()[(size_t)i]:i;
         auto c=i<6?fire:i<kLanes?ice:yellow;

@@ -151,8 +151,9 @@ void Screen::gridBar(G& g){
     if(ses.learning<0&&ses.arrEdit<0&&desk==dClosed)gridKey(g,{465,17,112,52},"NEW",aNewTrack,0,false,paper,hAct);
     else gridKey(g,{465,17,112,52},"GRID",sHome);
     gridKey(g,{600,17,140,52},"MODULES",sModules,0,studioMode==sModules);
-    gridKey(g,{764,17,140,52},"ARRANGE",sArrange,0,studioMode==sArrange);
-    gridKey(g,{928,17,140,52},"LIBRARY",sLibrary,0,studioMode==sLibrary);
+    if(!mini::on)gridKey(g,{764,17,140,52},"ARRANGE",sArrange,0,studioMode==sArrange);
+    gridKey(g,{mini::on?764.f:928.f,17,140,52},"LIBRARY",sLibrary,0,studioMode==sLibrary);
+    if(mini::on)gridKey(g,{928,17,140,52},"NOTES",aNotes,0,ses.recallNotes,yellow,hAct);        // (the PBF4's own key, whose place the box has)
     gridKey(g,{1156,17,121,52},eng.isRunning()?"STOP":"PLAY",aRun,0,eng.isRunning(),green,hAct);
     bool rec=recorder&&recorder->recording();
     gridKey(g,{1300,17,122,52},rec?"HOLD":"REC",aRec,0,rec,red,hAct);
@@ -271,6 +272,11 @@ void Screen::jumboPins(G& g,R row,int l){
     for(int i=0;i<4;i++){
         R rect=row.withWidth(w).translated(i*w,0);
         String name=gs::pinParam(ses.jumboPins,id,i);
+        if(mini::on&&i==0){        // (SEND A is on the mixers, which Mini-J has not: here it is the first of these)
+            const int ctl=cx::lane(l,cx::kSendA);
+            gridDial(g,rect,ctl,eng.control(ctl).label,gs::hue(Session::bankOf(l)),52);
+            continue;
+        }
         auto colour=gs::hue(Session::bankOf(l));
         if(name.startsWithChar('#')){
             int ctl=cx::lane(l,juce::jlimit(0,kLaneKnobs-1,name.substring(1).getIntValue()));

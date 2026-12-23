@@ -2636,7 +2636,7 @@ juce::String Session::sampleFrom (int lane, juce::AudioBuffer<float>& audio, dou
 {
     // (a file holds no more than full scale: what ran over it is written that much quieter)
     if (const float peak = audio.getMagnitude (0, audio.getNumSamples()); peak > 0.98f) audio.applyGain (0.98f / peak);
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SF-000 Grid resample");
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String (mini::folder()) + " resample");
     dir.createDirectory();
     const auto file = dir.getChildFile (name + " " + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + ".wav");
     file.deleteFile();
@@ -3585,7 +3585,7 @@ juce::File Session::homeDir()
    #if JUCE_MAC
     dir = dir.getChildFile ("Application Support");
    #endif
-    return dir.getChildFile ("SF-000 Grid");
+    return dir.getChildFile (mini::folder());
 }
 
 static void readPlaces()
@@ -3699,7 +3699,7 @@ juce::File Session::libraryDir()
     return gLibraryDir;
 }
 
-juce::File Session::usualRecordingsDir()    { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("SF-000 Grid"); }
+juce::File Session::usualRecordingsDir()    { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (mini::folder()); }
 juce::File Session::recordingsDir()
 {
     const auto& p = places();
@@ -7466,11 +7466,35 @@ void Session::makeFactory()
         knobs[(size_t) k].name = names[k];
         const auto* to = findSnap (1001 + k);
         for (int i = 0; clean != nullptr && to != nullptr && i < kMorphEnd; ++i)
-            if (engine.control (i).morph && clean->values[(size_t) i] >= 0.0f && to->values[(size_t) i] >= 0.0f)
+            if (engine.control (i).morph && ! (i < cx::kRet && mini::hides (i / cx::kPerLane)) && clean->values[(size_t) i] >= 0.0f && to->values[(size_t) i] >= 0.0f)
                 if (const float d = to->values[(size_t) i] - clean->values[(size_t) i]; std::abs (d) >= 0.004f) knobs[(size_t) k].links.push_back ({ i, d });
     }
     knobs[(size_t) kMacroKnobs].name = "TOUR";
     for (int k = 0; k < 5; ++k) knobs[(size_t) kMacroKnobs].add (1001 + k);
+    if (mini::on)
+    {
+        // (Mini-J) A module to start from: a stack a lane, each its lane alone, so the four encoders are four parts; and a
+        // second macro on every fader, so a tap of its key has somewhere to go.
+        static const juce::int64 stops[mini::kLanesUp][3] = { { 1000, 1005, 1004 }, { 1000, 1001, 1005 }, { 1000, 1003, 1004 }, { 1000, 1005, 1003 } };
+        for (int c = 0; c < mini::kLanesUp; ++c)
+        {
+            auto& kn = knobs[(size_t) (kMacroKnobs + c)];
+            kn.clearSnaps();
+            kn.name = mini::kName[c];
+            for (auto id : stops[c]) kn.add (id, 1u << mini::laneAt (c));
+        }
+        struct Tie { const char* id; float by; };
+        auto second = [&] (int f, const char* name, std::initializer_list<Tie> ties)
+        {
+            auto& kn = bank[(size_t) f][1].knob;
+            kn.name = name;
+            for (auto& t : ties) { const int i = engine.find (t.id); jassert (i >= 0); if (i >= 0) kn.links.push_back ({ i, t.by }); }
+        };
+        second (0, "DENSE", { { "closed_hat.density", .55f }, { "bass.density", .35f }, { "lead.density", .45f } });
+        second (1, "DUB",   { { "closed_hat.send_a", .4f }, { "bass.send_a", .25f }, { "lead.send_a", .6f }, { "ret.dub_feedback", .2f } });
+        second (2, "DARK",  { { "closed_hat.filter", -.3f }, { "bass.filter", -.28f }, { "lead.filter", -.34f } });
+        second (3, "SPACE", { { "kick.send_b", .2f }, { "closed_hat.send_b", .5f }, { "bass.send_b", .2f }, { "lead.send_b", .6f }, { "ret.space_decay", .2f } });
+    }
     baseId = 1000;
 }
 // ---- LANE OUT (the hundred and twenty-seventh build)

@@ -1,0 +1,277 @@
+// Mini-J on the stage: the box itself, slotted into the deck where the PBF4 stands, between the two EN16s. It is played with
+// the same hands the board has (MiniPanel.h); this file only draws it and says what the mouse did. Wiley, Dec 23: "in the place
+// of the PBF4, you could have what looks like the mini-j slotted into that space... That way the mini-j would operate just
+// like the real thing while composing snapshots."
+namespace gs
+{
+    // PARAMETER's four and a fader's four macros: red, orange, yellow, green, the order colour counts in here. STACK is plain
+    // white, the way the instrument is played, and LEVEL is blue.
+    static Colour ringColour(const MiniPanel& m,int c){return m.mode(c)==MiniPanel::parameter?slots[m.param(c)]:m.mode(c)==MiniPanel::level?ice:paper;}
+    const Colour olive(0xff6a7046), tan(0xffb39c72), rust(0xffd9632a), bone(0xffe6dec8), slot(0xff12281c), etch(0xff1b1e10);
+}
+void Screen::gridMini(G& g,R r)
+{
+    using namespace gs;
+    if(collect)miniBox=r;
+    if(off(g,r))return;
+    auto& m=*miniPanel;
+    // a tan tub in the deck's opening, and the olive lid standing on it
+    const auto lid=r.reduced(5);
+    if(recording){
+        for(int k=0;k<2;k++){
+            const auto q=k?lid:r;
+            recorded.plates.push_back({q,(k?olive:tan).getARGB(),skin.clipNow(),0.f,Parts::seedOf(q)});
+        }
+    }else{
+        if(vis(g,r)){g.setColour(tan.darker(.35f));g.fillRoundedRectangle(r,7);}
+        if(vis(g,lid)){
+            g.setGradientFill(juce::ColourGradient(olive.brighter(.06f),lid.getX(),lid.getY(),olive.darker(.14f),lid.getX(),lid.getBottom(),false));
+            g.fillRoundedRectangle(lid,6);
+        }
+    }
+    r=lid.reduced(9,10);
+    const float cw=r.getWidth()/4,tall=juce::jlimit(.7f,1.f,r.getHeight()/603.f),ring=std::min(44.f,cw*.405f);
+    // the vents over the Pi
+    auto vents=r.removeFromTop(92*tall);
+    if(!recording&&vis(g,vents))for(int i=0;i<4;i++){
+        const R v(vents.getX()+18,vents.getY()+8+i*20*tall,vents.getWidth()-36,8);
+        g.setColour(etch);g.fillRoundedRectangle(v,4);
+        g.setColour(olive.brighter(.2f));g.drawLine(v.getX()+4,v.getBottom()+.6f,v.getRight()-4,v.getBottom()+.6f,1.f);
+    }
+    for(int c=0;c<4;c++){
+        R col=r.withWidth(cw).translated(cw*c,0);
+        // the encoder: its cap, and the twelve lights round it, which are all the box itself has to say
+        auto dial=col.removeFromTop(ring*2+16);
+        const float x=dial.getCentreX(),y=dial.getCentreY();
+        const auto light=ringColour(m,c);
+        const auto mode=m.mode(c);
+        if(recording)skin.recordKnob(x,y,ring>40?40:28,-1,Parts::kPlain,0,rust,0,0,-1);
+        else if(!printing&&!three&&vis(g,dial)){
+            g.setColour(black.withAlpha(.4f));g.fillEllipse(x-25,y-20,50,52);
+            juce::Path flutes;
+            for(int i=0;i<48;i++){
+                const float t=i*juce::MathConstants<float>::twoPi/48,q=i%4<2?25.f:22.5f;
+                const juce::Point<float> p(x+std::sin(t)*q,y-std::cos(t)*q);
+                if(i)flutes.lineTo(p);else flutes.startNewSubPath(p);
+            }
+            flutes.closeSubPath();
+            g.setColour(rust.darker(.25f));g.fillPath(flutes);
+            g.setGradientFill(juce::ColourGradient(rust.brighter(.15f),x-10,y-16,rust.darker(.1f),x+10,y+16,false));g.fillEllipse(x-18,y-18,36,36);
+            g.setColour(rust.darker(.3f));g.drawEllipse(x-12,y-12,24,24,1.2f);
+        }
+        if(!recording&&vis(g,dial.expanded(4)))for(int i=0;i<MiniPanel::kRing;i++){
+            const float t=(-135.f+270.f*i/(MiniPanel::kRing-1))*juce::MathConstants<float>::pi/180.f,v=m.ringAt(c,i);
+            const float px=x+std::sin(t)*ring,py=y-std::cos(t)*ring;
+            g.setColour(etch);g.fillEllipse(px-5.5f,py-5.5f,11,11);
+            if(v>.03f){
+                g.setColour(light.withAlpha(.30f*v));g.fillEllipse(px-11,py-11,22,22);
+                g.setColour(Colour(0xff7f8776).interpolatedWith(light,.3f+.7f*v));g.fillEllipse(px-4.5f,py-4.5f,9,9);
+                g.setColour(juce::Colours::white.withAlpha(.7f*v));g.fillEllipse(px-2,py-2,4,4);
+            }else{g.setColour(Colour(0xff7f8776));g.fillEllipse(px-4,py-4,8,8);}
+        }
+        hit(dial.withSizeKeepingCentre(ring*2,ring*2),hStudio,sMiniKnob,c);
+        // what the box does not say, the app does: what the encoder is on, and the fader's macro
+        auto label=col.removeFromTop(23);
+        const auto says=m.says(c);
+        if(!recording)gridText(g,label,says.isEmpty()?String("STACK ")+String(c+1):gridName(says,label.getWidth(),18,true),18,says.isEmpty()?etch:mode==MiniPanel::stack?bone:light.brighter(.1f));
+        // the key, at the foot
+        const float side=std::min(cw-18.f,88.f*tall);
+        auto foot=col.removeFromBottom(side+10).withSizeKeepingCentre(side,side);
+        const auto lit=mode==MiniPanel::parameter?slots[m.param(c)]:slots[m.slot(c)];
+        const int press=m.keyDown(c)||miniLatch==c?Parts::kHeld:Parts::kUp;
+        const auto cap=m.holding(c)?lit:bone;
+        if(!recording&&vis(g,foot.expanded(4))){g.setColour(etch);g.fillRoundedRectangle(foot.expanded(4),4);}
+        if(recording)skin.key(g,foot,cap,press);
+        else if(vis(g,foot)){
+            g.setColour(cap);g.fillRoundedRectangle(foot,4);
+            const auto top=foot.reduced(side*.17f);
+            g.setColour(cap.darker(.22f));
+            for(int k=0;k<4;k++)g.drawLine(k%2?foot.getRight()-2:foot.getX()+2,k/2?foot.getBottom()-2:foot.getY()+2,k%2?top.getRight():top.getX(),k/2?top.getBottom():top.getY(),1.2f);
+            g.drawRect(top,1.2f);
+            static const char* const does[]={"RISER","IMPACT","TAPE","STUTTER"};
+            gridText(g,top.reduced(1,0),mode==MiniPanel::stack?String(does[c]):String("DROP"),14,etch.withAlpha(.75f));
+        }
+        hit(foot,hStudio,sMiniKey,c);
+        // the light that says which of its four macros the fader has; its name; and the fader
+        auto lampR=col.removeFromBottom(24);
+        if(!recording&&vis(g,lampR)){
+            const float px=lampR.getCentreX(),py=lampR.getCentreY();
+            g.setColour(etch);g.fillEllipse(px-6,py-6,12,12);
+            g.setColour(lit.withAlpha(.3f));g.fillEllipse(px-11,py-11,22,22);
+            g.setColour(lit);g.fillEllipse(px-5,py-5,10,10);
+        }
+        const bool live=ses.knobLive(c);
+        auto name=col.removeFromTop(23);
+        if(!recording)gridText(g,name,live?gridName(ses.knobs[(size_t)c].name,name.getWidth(),18,true):String("M ")+String(c+1),18,live?bone:etch);
+        col.reduce(6,3);
+        if(collect)miniTracks[(size_t)c]=col;
+        const float half=std::min(29.f,col.getHeight()*.2f),v=gridMacroValue(c),cy=col.getBottom()-half-(col.getHeight()-2*half)*v;
+        if(!recording&&vis(g,col)){g.setColour(slot);g.fillRoundedRectangle(R(col.getCentreX()-6,col.getY(),12,col.getHeight()),6);}
+        const R grip(col.getCentreX()-22,cy-half,44,half*2);
+        if(recording)skin.key(g,grip,bone,Parts::kUp);
+        else if(vis(g,grip.expanded(3))){
+            if(!printing&&!three){g.setColour(black.withAlpha(.4f));g.fillRoundedRectangle(grip.translated(0,4),4);}
+            g.setColour(bone);g.fillRoundedRectangle(grip,4);
+            for(float o:{-.72f,-.5f,.5f,.72f}){g.setColour(bone.darker(.3f));g.fillRect(R(grip.getX()+1,cy+half*o-1,42,2));}
+            g.setColour(etch);g.fillRect(R(grip.getX(),cy-1.2f,44,2.4f));
+        }
+        hit(col,hStudio,sMiniFader,c);
+    }
+    if(collect)for(int c=0;c<4;c++)miniWas[(size_t)c]=miniSays(c);
+}
+// Everything about a column that its drawing shows, as one number: another, and it is drawn again.
+juce::int64 Screen::miniSays(int c) const
+{
+    const auto& m=*miniPanel;
+    juce::int64 h=m.mode(c)*4+m.param(c);
+    h=h*8+m.slot(c)*2+(m.live(c)?1:0);
+    h=h*4+(m.keyDown(c)||miniLatch==c?2:0)+(m.holding(c)?1:0);
+    h=h*1024+juce::roundToInt(m.value(c)*1000);
+    return h*1024+juce::roundToInt(gridMacroValue(c)*1000);
+}
+void Screen::miniTick()
+{
+    if(!mini::on||miniPanel==nullptr)return;
+    miniPanel->tick(gs::now());
+    if(!studioOn()||desk!=dClosed)return;
+    bool any=false;
+    for(int c=0;c<4;c++)if(miniSays(c)!=miniWas[(size_t)c]){miniWas[(size_t)c]=miniSays(c);any=true;}
+    // (the caps and keys are the stage's own shapes: what stands up is written down again with what is printed on it)
+    if(any){dirty(miniBox.expanded(4));if(three)triggerAsyncUpdate();}
+}
+bool Screen::miniDown(const Hit& h,juce::Point<float> p)
+{
+    if(!mini::on||h.kind!=hStudio||(h.a!=sMiniKnob&&h.a!=sMiniFader&&h.a!=sMiniKey))return false;
+    const auto now=gs::now();
+    miniHand=h.a;miniCol=h.b;miniAt=p;miniMoved=false;
+    if(h.a==sMiniKnob){
+        // (and its lane is the one its side's EN16 and panel have: the column in the hand is the lane being worked on)
+        miniPanel->knob(h.b,true,now);
+        const int l=mini::laneAt(h.b);
+        ses.selectTarget(Session::bankOf(l),l);
+    }
+    else if(h.a==sMiniFader)miniStart=gridMacroValue(h.b);
+    else if(downShift){
+        // SHIFT holds a key down for the mouse, which has one finger: the next key is then pressed with it
+        miniHand=0;miniLatch=miniLatch==h.b?-1:h.b;
+    }else{
+        if(miniLatch>=0&&miniLatch!=h.b){miniPanel->key(miniLatch,true,now);miniPanel->key(h.b,true,now);miniPanel->key(miniLatch,false,now);miniLatch=-1;}
+        else{miniLatch=-1;miniPanel->key(h.b,true,now);}
+    }
+    miniTick();
+    return true;
+}
+bool Screen::miniDrag(juce::Point<float> p,bool fine)
+{
+    if(miniHand==0)return false;
+    if(miniHand==sMiniKnob){
+        const float dy=miniAt.y-p.y;
+        if(!miniMoved&&std::abs(dy)<4)return true;
+        if(!miniMoved){miniMoved=true;miniAt=p;return true;}
+        const float whole=miniPanel->mode(miniCol)==MiniPanel::stack?900.f:300.f;      // (a stack is turned finely, as the deck's are)
+        miniPanel->turn(miniCol,dy/(whole*(fine?5.f:1.f)));miniAt=p;
+    }else if(miniHand==sMiniFader){
+        const float track=std::max(1.f,miniTracks[(size_t)miniCol].getHeight()*.75f);
+        miniPanel->fader(miniCol,miniStart+(miniAt.y-p.y)/(track*(fine?5.f:1.f)));
+    }
+    miniTick();
+    return true;
+}
+bool Screen::miniUp()
+{
+    if(miniHand==0)return false;
+    const auto now=gs::now();
+    if(miniHand==sMiniKnob)miniPanel->knob(miniCol,false,now);
+    else if(miniHand==sMiniKey)miniPanel->key(miniCol,false,now);
+    miniHand=0;
+    miniTick();
+    return true;
+}
+void Screen::miniMake()
+{
+    if(!mini::on)return;
+    miniPanel=std::make_unique<MiniPanel>(ses);
+    miniPanel->onRun=[this]{act(aRun);};
+    miniPanel->onSay=[this](const String& s){gridNotice(s);};
+    miniPanel->onNextModule=[this]{
+        const int n=(int)ses.modules.size(),at=ses.moduleIndex();
+        for(int i=1;i<n;i++)if(ses.moduleLoad((at+i)%n)){gridNotice(ses.moduleName());repaint();return;}
+        gridNotice("ONLY ONE MODULE");
+    };
+}
+
+// (--minipose, for a picture: every mode at once, faders up, a key held)
+void Screen::testMiniPose()
+{
+    if(miniPanel==nullptr)return;
+    auto& m=*miniPanel;
+    auto press=[&](int c){m.knob(c,true,1);m.knob(c,false,2);};
+    m.turn(0,.55f);
+    press(1);m.turn(1,-.1f);
+    press(2);press(2);m.key(2,true,1);m.key(2,false,2);m.key(2,true,3);m.key(2,false,4);m.turn(2,.3f);
+    press(3);press(3);
+    m.fader(0,.7f);m.fader(1,.35f);m.key(1,true,5);m.key(1,false,6);m.key(1,true,7);m.key(1,false,8);m.fader(3,.5f);
+}
+// The box played with a mouse, through the same places and events as on the stage (--minicheck, after MiniCheck.cpp's own).
+int Screen::miniScreenCheck()
+{
+    using namespace gs;
+    int bad=0;
+    auto check=[&](bool ok,const char* what){std::printf("  %s  %s\n",ok?"ok  ":"FAIL",what);if(!ok)++bad;};
+    auto draw=[&]{createComponentSnapshot(getLocalBounds(),false,.25f);};
+    auto find=[&](int kind,int a,int b){for(const auto& h:hits)if(h.kind==kind&&h.a==a&&h.b==b)return toCase(h.r);return R();};
+    auto ev=[&](juce::Point<float> at,juce::Point<float> from,bool moved,bool shift){
+        const auto t=juce::Time::getCurrentTime();
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),at,shift?juce::ModifierKeys(juce::ModifierKeys::shiftModifier):juce::ModifierKeys(),0.f,0.f,0.f,0.f,0.f,this,this,t,from,t,1,moved);
+    };
+    auto press=[&](int a,int c,float dy=0,bool shift=false){
+        const auto r=find(hStudio,a,c);
+        if(r.isEmpty()){check(false,"a place to press is missing");return;}
+        const auto p=r.getCentre(),q=p.translated(0,-dy);
+        mouseDown(ev(p,p,false,shift));
+        if(dy!=0){mouseDrag(ev(p.translated(0,-dy*.1f),p,true,shift));mouseDrag(ev(q,p,true,shift));}
+        mouseUp(ev(q,p,dy!=0,shift));draw();
+    };
+    setStudio(true,"perform");ses.userSet(cx::kGlide,0);draw();
+    check(miniBox.getX()>colRect[0].getRight()&&miniBox.getRight()<colRect[1].getX()&&miniBox.getY()==colRect[0].getY()&&miniBox.getHeight()==colRect[0].getHeight(),"The box stands between the two EN16s, in the PBF4's place");
+    bool apart=true;int there=0;
+    for(const auto& h:hits)if(h.kind==hStudio&&(h.a==sMiniKnob||h.a==sMiniFader||h.a==sMiniKey)){++there;for(const auto& o:hits)if(&o!=&h)apart=apart&&!o.r.intersects(h.r);}
+    check(there==12&&apart,"Four encoders, four faders and four keys, none under another thing's place");
+    bool only=true;int mixers=0;
+    for(const auto& h:hits)mixers+=h.kind==hMixSel||h.kind==hMixFader?1:0;
+    check(mixers==0,"The mixers' three places are covers, with nothing to press");
+    check(!find(hKnob,cx::lane(ses.banks[0].target,cx::kSendA),0).isEmpty()&&!find(hKnob,cx::lane(ses.banks[1].target,cx::kSendA),0).isEmpty()&&!find(hAct,aNotes,0).isEmpty(),"SEND A and NOTES, which those places had, are elsewhere");
+    for(int sd=0;sd<2;sd++)for(int i=0;i<8;i++){stepBank(sd,1);only=only&&!mini::hides(ses.banks[(size_t)sd].target);}
+    draw();
+    check(only,"Stepping a bank's lane never lands on one it does not have");
+    check(find(hStudio,sArrange,0).isEmpty()&&find(hStudio,sRhEdit,ses.banks[0].target).isEmpty(),"No arrangement and no Rabbit Hole");
+    const float f0=eng.target(cx::kSnap+1);
+    press(sMiniFader,1,40);
+    check(eng.target(cx::kSnap+1)>f0+.1f,"A fader dragged up turns its macro up");
+    const float s0=eng.target(cx::kSnap+MiniPanel::stackOf(0));
+    press(sMiniKnob,0,60);
+    check(eng.target(cx::kSnap+MiniPanel::stackOf(0))>s0+.02f&&miniPanel->mode(0)==MiniPanel::stack,"An encoder dragged turns its stack, and is not pressed");
+    press(sMiniKnob,1);
+    check(ses.banks[0].target==mini::laneAt(1)&&miniPanel->mode(1)==MiniPanel::level,"The encoder in the hand brings its lane to its side");
+    press(sMiniKnob,0);
+    check(miniPanel->mode(0)==MiniPanel::level,"An encoder clicked is pressed");
+    const float l0=eng.mixFader(mini::laneAt(0));
+    press(sMiniKnob,0,-40);
+    check(eng.mixFader(mini::laneAt(0))<l0-.02f,"And then moves the lane's level");
+    press(sMiniKey,3);
+    check(miniPanel->slot(3)==1,"A key clicked brings up the next macro");
+    const bool ran=eng.isRunning();
+    press(sMiniKey,0,0,true);press(sMiniKey,3);
+    check(eng.isRunning()!=ran&&miniPanel->slot(3)==1,"SHIFT holds one outer key for the other: it runs or stops");
+    // with a lane's panel open the deck is narrower, and the box with it
+    gridAction(sExpand,0);draw();
+    int still=0;bool in=true;
+    for(const auto& h:hits)if(h.kind==hStudio&&(h.a==sMiniKnob||h.a==sMiniFader||h.a==sMiniKey)){++still;in=in&&miniBox.contains(h.r)&&h.r.getWidth()>40&&h.r.getHeight()>40;}
+    check(still==12&&in,"With a lane's panel open it is all still there, and still big enough for a hand");
+    gridAction(sHome,0);draw();
+    // the pages a module is made on
+    for(int page:{(int)sModules,(int)sLibrary}){press(page,0);only=only&&desk!=dClosed;for(const auto& h:hits)only=only&&!(h.kind==hStudio&&h.a==sChipKey&&mini::hides(h.b));press(page,0);}
+    check(only&&desk==dClosed,"MODULES and LIBRARY open and shut, with keys for the four lanes only");
+    std::printf(bad==0?"MINI-J ON THE SCREEN: ALL CHECKS PASSED\n":"MINI-J ON THE SCREEN: %d CHECK(S) FAILED\n",bad);
+    return bad;
+}

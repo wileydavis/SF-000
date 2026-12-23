@@ -190,7 +190,7 @@ public:
     static constexpr int kBanks = 2, kMasterTarget = kLanes, kLeftLanes = 6;
     // the lanes in the surface's order (slot 0 is fader 1), and where a lane stands in it
     static const std::array<int, kLanes>& surfaceOrder()  { return laneOrder(); }     // (the lanes' numbers: Rig.h)
-    static int surfaceSlot (int lane)   { return laneNumber (lane) - 1; }
+    static int surfaceSlot (int lane)   { for (int k = 0; k < kLanes; ++k) if (surfaceOrder()[(size_t) k] == lane) return k; return -1; }
     // (the hundred and forty-third build) inspect: what the bank's CONFIG panel is open on, its lane's instrument or one of
     // its inserts (MASTER: the mix, the returns, the drum bus or the master's compressor). Its own, beside the lane: an
     // insert looked at does not change what the bank's EN16 plays on PERFORM.
