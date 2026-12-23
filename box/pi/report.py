@@ -18,6 +18,7 @@ if not rows:
     sys.exit("Nothing in " + files[-1])
 
 mins = (rows[-1]["t"] - rows[0]["t"]) / 60
+playing = sum(1 for r in rows if r["run"]) / 60
 steady = [r for r in rows if r["t"] > 15] or rows   # (the start, with the interface being opened, aside)
 hot = max(r["temp"] for r in rows)
 late = sum(r["late"] for r in steady)
@@ -29,7 +30,7 @@ silent = sum(1 for r in steady if r["run"] and (r["peak"] < -60 or not r["sound"
 gone = sum(1 for r in steady if not r["board"])
 b0, b1 = steady[0]["bad"], steady[-1]["bad"]
 checks = [
-    (mins >= want, f"ran {mins:.0f} minutes (wanted {want:.0f})"),
+    (playing >= want, f"played for {playing:.0f} of the {mins:.0f} minutes it was on (wanted {want:.0f})"),
     (0 < hot < 80, f"hottest {hot:.1f} C (the Pi slows itself from 80)"),
     (late == 0, f"{late} buffers late (each is a click in the sound)"),
     (known and not power & 0x70007, "supply and speed: " + ("not known" if not known else "nothing wrong" if not power & 0x70007 else

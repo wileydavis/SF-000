@@ -51,7 +51,7 @@ private:
     void openPorts (juce::uint32 now);
     void send (juce::uint8 type, const juce::uint8* p, int n);
     void hands (const mjl::State&, juce::uint32 now);
-    void fader (int c, int raw);
+    void fader (int c, int raw, bool take = false);
     void lights();
     void updateTick (juce::uint32 now);
     void updateAck (juce::uint32 next, int how, juce::uint32 now);

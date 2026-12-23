@@ -149,6 +149,9 @@ int boxCheck()
     ses.userSet (cx::kGlide, 0.0f);
     PretendCard card (e);
     PretendBoard hw;
+    ses.userSet (cx::kSnap + 0, 0.9f); ses.userSet (cx::kSnap + 1, 0.0f);            // (as a last session left them)
+    hw.slide (0, 0.25f); hw.slide (1, 0.7f);
+    juce::Thread::sleep (50);
     // a firmware newer than the board's, big enough to be cut in pieces
     juce::MemoryBlock fw (41003, true);
     { juce::Random r (11); auto* d = (uint8_t*) fw.getData(); for (size_t i = 0; i < fw.getSize(); ++i) d[i] = (uint8_t) r.nextInt (256); mjb::Tag t = mjb::kTag; t.version = 7; memcpy (d + 20000, &t, sizeof (t)); }
@@ -161,6 +164,9 @@ int boxCheck()
     check (hw.written.size() == fw.getSize() && memcmp (hw.written.data(), fw.getData(), fw.getSize()) == 0, "And what it was given is the file, byte for byte");
     hw.noise = 0.0f; wait (300);
     check (box->linked(), "The link is up");
+    check (! e.isRunning(), "It comes up stopped");
+    check (std::abs (e.target (cx::kSnap + 0) - 0.25f) < 0.01f && std::abs (e.target (cx::kSnap + 1) - 0.7f) < 0.01f && e.target (cx::kSnap + 2) == 0.0f && box->picked (0) && box->picked (1),
+           "Its macros start where its faders stand, whatever the last session left");
 
     auto& p = box->panel;
     auto tap = [&] (int k) { hw.press (k, true); wait (40); hw.press (k, false); wait (40); };
@@ -253,9 +259,10 @@ int boxCheck()
     // ---- the board starting again by itself, in the middle
     {
         const float a = e.target (st);
+        ses.userSet (cx::kSnap + 2, 0.4f); wait (60);
         { const juce::ScopedLock g (hw.lock); hw.make(); }
         wait (400);
-        check (e.target (st) == a && e.isRunning(), "The board starting again changes nothing in the music");
+        check (e.target (st) == a && std::abs (e.target (cx::kSnap + 2) - 0.4f) < 0.001f && e.isRunning(), "The board starting again changes nothing in the music, nor a macro its fader is away from");
         hw.click (0, 1); wait (60);
         check (std::abs (e.target (st) - a - Box::kStackClick) < 0.001f, "And its next click is one click");
     }

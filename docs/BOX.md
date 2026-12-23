@@ -27,7 +27,7 @@ CHAIN IN's two middle wires go nowhere: insulate them. Never have a computer on 
 2. **Card.** Raspberry Pi Imager: Raspberry Pi OS Lite (64-bit), with a user, Wi-Fi and SSH set. Start the Pi with it.
 3. **Program.** From the Mac, in the Pi folder: `./put-on-pi.sh you@minij.local`, then restart the Pi once.
 4. **Wires.** Everything unplugged. Solder the four, then check with a meter: no short between 5 V and ground, and 5 V on the right one.
-5. **Close it and turn it on.** The knobs light and it plays.
+5. **Close it and turn it on.** The knobs light and it waits, stopped, with its macros where the faders stand. The two outer keys together start it, and stop it.
 
 After that the board never needs its USB-C again: when the Pi has another version of the firmware, it writes it over the wire as it starts (about ten seconds). **Do not cut the power during that.** If it happens in the last two seconds of it, the board has to be loaded over USB-C again.
 
@@ -37,14 +37,14 @@ After that the board never needs its USB-C again: when the Pi has another versio
 |---|---|
 | Ring | the encoder's value; white a stack, blue a level, red, orange, yellow or green a parameter |
 | Foot of the ring | the beat; faint and steady when stopped |
-| Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there |
+| Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is after changing macro or module; as it starts, the macros go to the faders |
 | All rings alike, for a second | the module's number |
 | Amber going round | the board has not heard from the Pi |
 | Red going round | it had, and has lost it |
 
 ## The closed-box test
 
-Leave it playing for an hour with the lid on, then on the Pi: `/opt/mini-j/report.py`. It passes on an hour run, under 80 C, no late buffer, nothing wrong with the supply, no silence, and nothing lost on the wire. A line a second is kept in `~/.config/Mini-J/box/`, for the last 30 starts.
+Start it with the two outer keys and leave it playing for an hour with the lid on, then on the Pi: `/opt/mini-j/report.py`. It passes on an hour run, under 80 C, no late buffer, nothing wrong with the supply, no silence, and nothing lost on the wire. A line a second is kept in `~/.config/Mini-J/box/`, for the last 30 starts.
 
 ## Never tried on the real thing
 

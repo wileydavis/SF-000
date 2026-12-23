@@ -27258,7 +27258,8 @@ public:
                                                     p.note.upToFirstOccurrenceOf ("\n", false, false), p.note.fromFirstOccurrenceOf ("\n\n", false, false));
     }
 
-    // (Mini-J, --box) The instrument in its box (Box.h): no window, no second rig, nothing online. It comes up playing.
+    // (Mini-J, --box) The instrument in its box (Box.h): no window, no second rig, nothing online. It comes up stopped:
+    // the two outer keys start it.
     //   MINIJ_PORT       the wire (/dev/ttyAMA0)            MINIJ_BUFFER   samples a buffer (128)
     //   MINIJ_FIRMWARE   the board's firmware file, given to a board that has another version
     void startBox()
@@ -27280,7 +27281,6 @@ public:
         box = std::make_unique<sf0::Box> (*engine, *session, su);
         sf0::Box::endWhenTold();
         if (session->notSavingWhy.isNotEmpty()) box->say ("NOTHING IS SAVED: " + session->notSavingWhy);
-        engine->setRunning (true);
     }
 
     void shutdown() override

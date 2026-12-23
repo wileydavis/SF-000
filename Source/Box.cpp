@@ -275,9 +275,10 @@ void Box::hands (const State& s, juce::uint32 now)
     if (onState) onState (s);
     if (! known || s.boot != was.boot)          // a board that has just started: where its knobs and faders are, and nothing done
     {
+        const bool first = ! known;
         if (known) panel.letGo();
         known = true; was = s; clicks.fill (0);
-        for (int c = 0; c < 4; ++c) { faders[(size_t) c] = Fader(); fader (c, s.fader[c]); }
+        for (int c = 0; c < 4; ++c) { faders[(size_t) c] = Fader(); fader (c, s.fader[c], first); }        // (as the box comes up, its macros are where its faders stand)
         return;
     }
     // Downs, then turns, then ups. A switch that changed more than once since the last word is played through, so that a
@@ -306,9 +307,10 @@ void Box::hands (const State& s, juce::uint32 now)
     for (int c = 0; c < 4; ++c) if (s.fader[c] != was.fader[c]) { fader (c, s.fader[c]); ++handled[(size_t) (4 + c)]; }
     was = s;
 }
-// A fader stands where the hand left it, whatever its macro has come to since (another macro, another module, the start). It
+// As the box comes up its faders are the truth: each one's macro goes to where the fader stands (take). After that a fader
+// stands where the hand left it, whatever its macro has come to since (another macro, another module). It
 // takes hold when it comes to where the macro is, and until then its light blinks: nothing ever jumps.
-void Box::fader (int c, int raw)
+void Box::fader (int c, int raw, bool take)
 {
     auto& f = faders[(size_t) c];
     const float to = (float) juce::jlimit (0, kFaderMax, raw) / (float) kFaderMax, from = f.at;
@@ -317,6 +319,7 @@ void Box::fader (int c, int raw)
     const float is = ses.value (cx::kSnap + c);
     if (f.picked && std::abs (is - f.sent) > 0.004f) f.picked = false;
     if (! f.picked) f.picked = std::abs (to - is) < 0.02f || (from >= 0.0f && (from - is) * (to - is) <= 0.0f);
+    f.picked = f.picked || take;
     if (f.picked) { panel.fader (c, to); f.sent = ses.value (cx::kSnap + c); }
 }
 
