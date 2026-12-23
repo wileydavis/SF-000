@@ -17,7 +17,9 @@ juce::String Session::madeBy() { return juce::String (JUCE_APPLICATION_VERSION_S
 juce::String Session::hashOf (const juce::String& text) { return juce::SHA256 (text.toRawUTF8(), text.getNumBytesAsUTF8()).toHexString(); }
 juce::String Session::hashOf (const void* data, size_t bytes) { return juce::SHA256 (data, bytes).toHexString(); }
 
-Session::Session (Engine& e, bool disk) : engine (e), useDisk (disk)
+Session::Session (Engine& e, bool disk) : Session (e, disk, nullptr) {}
+
+Session::Session (Engine& e, bool disk, const var* checkedSession) : engine (e), useDisk (disk)
 {
     genType.fill (-1);
     engine.handSet = [this] (int ctl, float v) { userSet (ctl, v); };       // (a display's drag on a panel knob's control: as the knob turned by hand)
@@ -30,7 +32,16 @@ Session::Session (Engine& e, bool disk) : engine (e), useDisk (disk)
     busInit = engine.getSetup ({ 3, 0, 0 });
     masterCompInit = engine.getSetup ({ 4, 0, 0 });
     if (useDisk) engine.keepFile = [this] (const juce::String& path) { return keepSample (path); };       // every audio file the rig is given: the library's own copy of it
-    if (! (useDisk && load())) { makeFactory(); dirty = true; }
+    const bool loaded = useDisk && load (checkedSession);
+    if (checkedSession != nullptr && (!loaded || library.size() != (size_t) checkedSession->getProperty ("library", var()).size()))
+    {
+        // The interactive instrument may never replace a failed open with a factory set.
+        useDisk = false;
+        engine.keepFile = nullptr;
+        notSavingWhy = "Could not open every snapshot in " + stateFile().getFullPathName() + ". No session was saved.";
+        return;
+    }
+    if (!loaded) { makeFactory(); dirty = true; }
     ensureCleanSlate();
     modulesReady();
     arrsReady();
@@ -6969,12 +6980,14 @@ void Session::backUp()
     for (int i = 0; i < old.size() - 20; ++i) old[i].deleteFile();
 }
 
-bool Session::load()
+bool Session::load (const var* checkedSession)
 {
     const auto f = stateFile();
     if (! f.existsAsFile()) return false;
+    if (checkedSession && (!checkedSession->getProperty ("library", var()).isArray()
+        || int (checkedSession->getProperty ("sf000", 0)) != kFormat)) return false;
     backUp();
-    const var root = juce::JSON::parse (f);
+    const var root = checkedSession ? *checkedSession : juce::JSON::parse (f);
     const int format = root.isObject() ? (int) root.getProperty ("sf000", 0) : 0;
     if (format > kFormat)
     {

@@ -164,6 +164,7 @@ class Session : private juce::Timer
 {
 public:
     explicit Session (Engine&, bool useDisk = true);
+    Session (Engine&, bool useDisk, const juce::var* checkedSession);
     ~Session() override;
 
     Engine& engine;
@@ -1183,7 +1184,7 @@ public:
     // (the hundred and fifty-second build) the same, on a thread of its own (the screen's waits a few milliseconds, not the
     // library's whole text): what the timer uses. One at a time; save waits for one under way.
     void saveSoon();
-    bool load();
+    bool load (const juce::var* checkedSession = nullptr);
     juce::var stateVar (bool withChips = true);     // all the file holds, as it stands (without its chips and the definitions: what ONLINE sends of the session itself)
     void takeState (const juce::var&);  // made what that says
     bool printRig = false;              // this is a print's own rig: its parts bring their notes, and the print says when it ends

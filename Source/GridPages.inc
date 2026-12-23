@@ -88,7 +88,7 @@ void Screen::gridOrganizer(G& g,R r,int mode)
     const auto list=orgList(mode);
     const int n=(int)list.size();
     auto head=r.removeFromTop(44);
-    gridRead(g,head.removeFromRight(140),String(n),24,1);
+    gridRead(g,head.removeFromRight(190),String(n)+" / "+String((int)ses.library.size()),22,1);
     gridText(g,head,"SNAPSHOTS",26,paper,-1);
     r.removeFromTop(10);
     const float lab=92;
@@ -529,7 +529,9 @@ void Screen::gridBrowser(G& g,R r)
     gridOrganizer(g,r,2);
     if(!off(g,show)){
         gridPad(g,show,gs::base);show.reduce(18,16);
-        gridText(g,show.removeFromTop(44),"SHOW",26,paper,-1);
+        auto title=show.removeFromTop(44);
+        gridKey(g,title.removeFromRight(106).reduced(2),"FILE",sLibFile,0,false,ice);
+        gridText(g,title,"SHOW",26,paper,-1);
         show.removeFromTop(14);
         gridText(g,show.removeFromTop(30),"TAKEN",18,dim,-1);
         auto row=show.removeFromTop(50);

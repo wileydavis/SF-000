@@ -1444,6 +1444,10 @@ int Screen::gridCheck()
         check(mask,"Left scope uses hardware order");keypress(sScopeSet,0);
         // (R8) the page's own tools: which snapshots are shown, and in what order
         const int shownAll=(int)orgList(2).size();
+        query="NO SUCH CHIP";libTaken=1;libUsed=2;libCell=4;draw();
+        keypress(sFilter,3);
+        check(query.isEmpty()&&!libTaken&&!libUsed&&libCell==-1&&browserFilter==3&&
+              (int)orgList(2).size()==shownAll,"ALL removes stacked library filters and search");
         keypress(sLibUsed,3);const int unused=(int)orgList(2).size();keypress(sLibUsed,0);
         keypress(sLibTaken,1);const int today=(int)orgList(2).size();keypress(sLibTaken,0);
         check(shownAll>0 && unused<shownAll && today==shownAll,"LIBRARY shows by use and by when a snapshot was taken");

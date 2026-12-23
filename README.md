@@ -2863,7 +2863,8 @@ build/.../SF-000 --shot setup.png --setup follow  # draw the SETUP panel: --setu
 build/.../SF-000 --e16 controllers/e16/SF-000.oxie16   # write the E16's two scenes: that one (snapshot knob names from your session) and SF-000-FX.oxie16 beside it
 python3 tests/e16_scene_test.py                   # the scene's shape and addresses, and its script on a mock E16 (pip install lupa)
 build/.../SF-000 --shot main.png --scale 2        # draw a screen: --cfgview 1 to 4 (CONFIG's view), --page library|macros|pockets (pockets: --amount 0 to 100), --lane N, --cfg lane|insert|return|space|master|bands (bands: a convolution with BANDS lit), --space conv, --seqmute, --rec, --dark (the dark instrument), --flat (the flat drawing), --info [--point x,y] (INFO, and the mouse resting there), --phones
-python3 tools/icon.py assets/icon.png             # the app's icon again: the SF-000 tag (add "one" for the tag on a single line)
+python3 tools/jumbo-icon.py assets/icon.png       # the app's icon again: Jumbo-J's sixteen knobs with a J lit (pip install cairocffi pillow)
+python3 tools/icon.py old-icon.png                # the icon before R9.2: the SF-000 tag (add "one" for the tag on a single line)
 python3 tools/wear.py photo.png assets/wear.png   # the dark instrument's scratches again, from a photograph of scratched black metal (pip install numpy scipy pillow)
 build/.../SF-000 --shot x.png --page macros --motion  # the macro designer with two MOTIONs at work
 build/.../SF-000 --shot x.png --page macros --knob 7 --libtab 1 --open 1   # the designer with that knob chosen and its rack on that shelf with that pocket open (as the library's --libtab and --open)

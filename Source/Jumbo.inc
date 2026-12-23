@@ -89,8 +89,10 @@ void Screen::jumboDial(G& g,R r,float v,String name,Colour c,bool led){
         const float from=-2.475f,to=4.95f*(juce::jlimit(0.f,1.f,v)-.5f);
         const float beat=gliding?.55f+.45f*std::sin(float(gs::now()%2000u)*.0031416f):1.f;
         if(to>from+.02f){
-            juce::Path arc;arc.addCentredArc(x,y,31,31,0,from,to,true);
-            const float wide[]={15,10,6},faint[]={.045f,.07f,.11f};
+            // (R9.2) Wiley, Dec 22: "a little more subtle and a thinner line that doesn't extand as far outside the knob":
+            // it stood 10 units past the cap's edge at its widest (31 out, 15 wide); now 6 (30 out, 8 wide), and fainter.
+            juce::Path arc;arc.addCentredArc(x,y,30,30,0,from,to,true);
+            const float wide[]={8,5,3},faint[]={.04f,.06f,.09f};
             for(int i=0;i<3;i++){
                 g.setColour(c.withAlpha(faint[i]*beat));
                 g.strokePath(arc,juce::PathStrokeType(wide[i],juce::PathStrokeType::curved,juce::PathStrokeType::rounded));

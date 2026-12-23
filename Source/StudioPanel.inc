@@ -14,7 +14,7 @@ private:
         sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
         sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhBoost,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini,
         sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell,
-        sInsPage,sRhInputs,sRhCell };                                         // (R9: an insert's own page put up in the lane's page's place, or put away)      // (R8: the organizer and the LIBRARY page)
+        sInsPage,sRhInputs,sRhCell,sLibFile };                                         // (R9: an insert's own page put up in the lane's page's place, or put away)      // (R8: the organizer and the LIBRARY page)
     bool killPressed=false;
     int pinDrag=-1,pinLane=-1;
     float pinY=0,pinStart=0;
@@ -62,7 +62,7 @@ private:
     enum Desk { dClosed, dBrowser, dRack, dSong, dSpace, dTools };
     Desk desk=dClosed, afterAdd=dClosed, afterEdit=dClosed;
     bool gridVisited=false, searchFocus=false, followPart=false;
-    int deskPage=0, savedPage=0, browserFilter=0, rackTab=0, savedPick=-1, rackOffset=0;
+    int deskPage=0, savedPage=0, browserFilter=3, rackTab=0, savedPick=-1, rackOffset=0;
     juce::String query;
     void gridOpen(Desk);
     // (R8) the pages (GridPages.inc): the organizer they share, and what it and they keep between paints

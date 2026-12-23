@@ -281,7 +281,14 @@ void Screen::gridEditAction(int a,int b)
         }
         case sSearch:searchFocus=true;break;
         case sClearQuery:query.clear();orgPage=0;break;
-        case sFilter:browserFilter=b;orgPage=0;break;
+        case sLibFile:Session::stateFile().revealToUser();break;
+        case sFilter:
+            browserFilter=b;orgPage=0;
+            if(b==3){
+                query.clear();searchFocus=false;
+                libTaken=libUsed=0;libCell=-1;
+            }
+            break;
         case sOrgSort:orgSort=b;orgPage=0;if(b==3)orgLike=grChip;break;
         case sLibTaken:libTaken=b;orgPage=0;break;
         case sLibUsed:libUsed=b;orgPage=0;break;

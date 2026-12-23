@@ -17782,7 +17782,9 @@ static int uiTest()
                 seedMoved = seedMoved && std::abs (e2.target (cx::gen (1, 3)) - seedWas) > 0.5f / 127.0f;
                 seen.insert (says (s2.pattern (1)));
             }
-            check (fresh && armed && seedMoved && seen.size() >= 10, ("RANDOM writes a new pattern at every press: twelve presses, each a rhythm that was not the one before ("
+            // (R9.2: SEED is drawn by chance, so how many of the twelve differ from all the others is chance too: 12, 12, 12, 9, 11
+            // on five runs of one build. That each differs from the one before is the rule and is not chance; of the count, 7 is asked.)
+            check (fresh && armed && seedMoved && seen.size() >= 7, ("RANDOM writes a new pattern at every press: twelve presses, each a rhythm that was not the one before ("
                                                                          + juce::String ((int) seen.size()) + " different), SEED at a new place each time, and the key still lit").toRawUTF8());
             // the knobs say what plays: the same four knobs write the same pattern again
             const Pattern made = s2.pattern (1);
@@ -24607,7 +24609,7 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     explicit MainWindow (juce::Component* content)
-        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R9  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
+        : DocumentWindow ("Jumbo-J  /  SHARED LIBRARY   /   R9.2  (ON BUILD " + juce::String (sf0::kBuildNumber) + ")", juce::Colour (0xff2B2B28), DocumentWindow::allButtons)      // (which build is running: the title says)
     {
         setUsingNativeTitleBar (true);
         setContentOwned (content, false);
@@ -26993,7 +26995,11 @@ public:
 
         // Only a normal interactive launch shares main's session. Tests, renders
         // and offline tools above keep their original isolated directories.
-        auto refuse=[](const juce::String& why){
+        const bool libraryCheck=args.contains("--library-check");
+        auto refuse=[this,libraryCheck](const juce::String& why){
+            if(libraryCheck){
+                std::fprintf(stderr,"%s\n",why.toRawUTF8());setApplicationReturnValue(1);quit();return;
+            }
             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"SF-000 Grid",why,
                 "Close",nullptr,juce::ModalCallbackFunction::create([](int){juce::JUCEApplication::getInstance()->quit();}));
         };
@@ -27013,6 +27019,7 @@ public:
         if(path=="(home)")path.clear();
         if(path.isNotEmpty() && !juce::File::isAbsolutePath(path)){refuse("Invalid SF-000 library path.");return;}
         auto shared=path.isEmpty()?mainHome:juce::File(path);
+        if(libraryCheck)std::printf("Main session: %s\n",shared.getChildFile("session.json").getFullPathName().toRawUTF8());
         if(!shared.isDirectory() || !shared.hasWriteAccess()){
             refuse("Reconnect the writable SF-000 library or run SF-000 once first. Grid will not create a replacement.");return;
         }
@@ -27023,10 +27030,25 @@ public:
         if(!original.existsAsFile() || original.isSymbolicLink()){
             refuse("No regular session.json in the SF-000 library. Check its location in SF-000 first.");return;
         }
+        // Use the exact document we checked under the main library lock.
+        // A second disk read can fail even after a successful check.
+        auto state=juce::JSON::parse(original);
+        if(!state.isObject() || int(state.getProperty("sf000",0))!=sf0::Session::kExchangeFormat()){
+            refuse("Cannot read this session version. The shared file has not been changed.");return;
+        }
         {
-            auto state=juce::JSON::parse(original);
-            if(!state.isObject() || int(state.getProperty("sf000",0))!=sf0::Session::kExchangeFormat()){
-                refuse("Cannot read this session version. The shared file has not been changed.");return;
+            const auto chips=state.getProperty("library",juce::var());
+            if(!chips.isArray()){
+                refuse("Missing or unreadable snapshot list in "+original.getFullPathName()+". Nothing was saved.");return;
+            }
+            for(const auto& chip:*chips.getArray())if(!chip.isObject()){
+                refuse("Invalid snapshot entry in "+original.getFullPathName()+". Nothing was saved.");return;
+            }
+            if(libraryCheck){
+                auto bench=state.getProperty("workbench",juce::var());
+                std::printf("Snapshot entries: %d   Archive entries: %d\n",chips.size(),
+                    bench.getProperty("archivedChips",juce::var()).size());
+                setApplicationReturnValue(0);quit();return;
             }
         }
         if(!backup.exists()){
@@ -27043,7 +27065,9 @@ public:
         const double startedAt = juce::Time::getMillisecondCounterHiRes();
         const sf0::watch::Doing opening ("the instrument opening (its session, the window, the stage started)");
         engine = std::make_unique<sf0::Engine>();
-        session = std::make_unique<sf0::Session> (*engine);
+        session = std::make_unique<sf0::Session> (*engine,true,&state);
+        state=juce::var();
+        if(session->notSavingWhy.isNotEmpty()){refuse(session->notSavingWhy);return;}
         const double sessionAt = juce::Time::getMillisecondCounterHiRes();
         std::unique_ptr<juce::XmlElement> saved (juce::XmlDocument::parse (audioFile()));
         const auto err = devices.initialise (2, 4, saved.get(), true);       // the set on 1 + 2, the headphones' cue on 3 + 4; in on 1 + 2 (RECORD, the hundred and thirty-second build)
