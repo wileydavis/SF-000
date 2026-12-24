@@ -26887,6 +26887,12 @@ public:
         if (args.contains ("--synthprobe")) { synthProbe(); quit(); return; }
         if (args.contains ("--bridgetest")) { setApplicationReturnValue (bridgeTest()); quit(); return; }
         if (args.contains ("--bridgeserve")) { setApplicationReturnValue (bridgeServe (args)); quit(); return; }
+        if (const int w = args.indexOf ("--boxtake"); w >= 0 && w + 1 < args.size())
+        {
+            sf0::mini::on = true;
+            const int n = w + 2 < args.size() ? args[w + 2].getIntValue() : 128; const double s = w + 3 < args.size() ? args[w + 3].getDoubleValue() : 20.0;
+            setApplicationReturnValue (sf0::boxTake (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()), juce::jlimit (32, 2048, n), s)); quit(); return;
+        }
         if (args.contains ("--boxcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::boxCheck()); quit(); return; }
         if (args.contains ("--minicheck")) 
         {

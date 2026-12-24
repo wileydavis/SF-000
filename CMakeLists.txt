@@ -28,16 +28,18 @@ option(SF000_MINI "Build Mini-J" OFF)
 if(SF000_MINI)
     set(SF000_PRODUCT "Mini-J")
     set(SF000_BUNDLE "fm.strangefrequencies.minij")
+    set(SF000_ICON "assets/icon-mini.png")
 else()
     set(SF000_PRODUCT "SF-000 Grid")
     set(SF000_BUNDLE "fm.strangefrequencies.sf000.gridstudio")
+    set(SF000_ICON "assets/icon.png")
 endif()
 juce_add_gui_app(SF000
     PRODUCT_NAME                "${SF000_PRODUCT}"
     COMPANY_NAME                "Strange Frequencies"
     COMPANY_WEBSITE             "https://strangefrequencies.fm"
     BUNDLE_ID                   "${SF000_BUNDLE}"
-    ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png"
+    ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/${SF000_ICON}"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT  "SF-000 records what comes into your audio interface into a lane's sampler (CONFIG, RECORD).")
 

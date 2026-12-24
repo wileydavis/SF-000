@@ -8,6 +8,7 @@
 
 namespace sf0
 {
+int boxTake (const juce::File&, int buffer, double seconds);     // (BoxCheck.cpp)
 int boxCheck();         // the board's own code against all of this, over a pretended wire (BoxCheck.cpp): --boxcheck
 
 class Box : private juce::Timer, private juce::AsyncUpdater, private juce::Thread

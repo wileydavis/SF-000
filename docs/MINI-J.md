@@ -27,7 +27,7 @@ All of its behaviour is one class with no screen and no wire in it. The box in t
 
 The four parameters: GATE (DECAY on a drum), DENSITY, FILTER, and CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION on SAMPLE.
 
-With a mouse, SHIFT and a click hold a key down, and the next key clicked is pressed with it.
+With a mouse, a click only takes hold of an encoder: drag it to turn it, or use the wheel over it (SHIFT: finely). **Double-click it** to press it, for the next mode. SHIFT and a click hold a key down, and the next key clicked is pressed with it.
 
 ## The screen
 

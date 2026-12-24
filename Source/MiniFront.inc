@@ -139,14 +139,17 @@ void Screen::miniTick()
     // (the caps and keys are the stage's own shapes: what stands up is written down again with what is printed on it)
     if(any){dirty(miniBox.expanded(4));if(three)triggerAsyncUpdate();}
 }
-bool Screen::miniDown(const Hit& h,juce::Point<float> p)
+// An encoder and a mouse: a finger can press a knob without turning it, and turn it without pressing. A mouse has to click to
+// take hold of it at all, so a click is only that: it never changes the mode, however short, still or long it is. Two clicks,
+// both of them still, are the press.
+bool Screen::miniDown(const Hit& h,juce::Point<float> p,int clicks)
 {
     if(!mini::on||h.kind!=hStudio||(h.a!=sMiniKnob&&h.a!=sMiniFader&&h.a!=sMiniKey))return false;
     const auto now=gs::now();
-    miniHand=h.a;miniCol=h.b;miniAt=p;miniMoved=false;
+    miniTwice=h.a==sMiniKnob&&clicks>1&&clicks%2==0&&miniStill&&miniCol==h.b;
+    miniHand=h.a;miniCol=h.b;miniAt=p;miniMoved=miniStill=false;
     if(h.a==sMiniKnob){
         // (and its lane is the one its side's EN16 and panel have: the column in the hand is the lane being worked on)
-        miniPanel->knob(h.b,true,now);
         const int l=mini::laneAt(h.b);
         ses.selectTarget(Session::bankOf(l),l);
     }
@@ -166,7 +169,7 @@ bool Screen::miniDrag(juce::Point<float> p,bool fine)
     if(miniHand==0)return false;
     if(miniHand==sMiniKnob){
         const float dy=miniAt.y-p.y;
-        if(!miniMoved&&std::abs(dy)<4)return true;
+        if(!miniMoved&&std::abs(dy)<3)return true;
         if(!miniMoved){miniMoved=true;miniAt=p;return true;}
         const float whole=miniPanel->mode(miniCol)==MiniPanel::stack?900.f:300.f;      // (a stack is turned finely, as the deck's are)
         miniPanel->turn(miniCol,dy/(whole*(fine?5.f:1.f)));miniAt=p;
@@ -181,10 +184,23 @@ bool Screen::miniUp()
 {
     if(miniHand==0)return false;
     const auto now=gs::now();
-    if(miniHand==sMiniKnob)miniPanel->knob(miniCol,false,now);
+    if(miniHand==sMiniKnob){
+        miniStill=!miniMoved;
+        if(miniTwice&&miniStill){miniPanel->knob(miniCol,true,now);miniPanel->knob(miniCol,false,now);}
+    }
     else if(miniHand==sMiniKey)miniPanel->key(miniCol,false,now);
     miniHand=0;
     miniTick();
+    return true;
+}
+// The wheel over an encoder turns it, nothing taken hold of.
+bool Screen::miniWheel(juce::Point<float> p,const juce::MouseWheelDetails& w,bool fine)
+{
+    if(!mini::on||miniPanel==nullptr||mouseIsDown||ses.printing())return false;
+    const auto* h=hitAt(p);
+    if(h==nullptr||h->kind!=hStudio||h->a!=sMiniKnob)return false;
+    const float d=(w.deltaY!=0?w.deltaY:w.deltaX)*(w.isReversed?-1.f:1.f);      // (fingers up is up, whichever way the Mac scrolls)
+    if(d!=0){miniPanel->turn(h->b,d*(miniPanel->mode(h->b)==MiniPanel::stack?.15f:.3f)/(fine?5.f:1.f));miniTick();}
     return true;
 }
 void Screen::miniMake()
@@ -220,18 +236,19 @@ int Screen::miniScreenCheck()
     auto check=[&](bool ok,const char* what){std::printf("  %s  %s\n",ok?"ok  ":"FAIL",what);if(!ok)++bad;};
     auto draw=[&]{createComponentSnapshot(getLocalBounds(),false,.25f);};
     auto find=[&](int kind,int a,int b){for(const auto& h:hits)if(h.kind==kind&&h.a==a&&h.b==b)return toCase(h.r);return R();};
-    auto ev=[&](juce::Point<float> at,juce::Point<float> from,bool moved,bool shift){
+    auto ev=[&](juce::Point<float> at,juce::Point<float> from,bool moved,bool shift,int clicks=1){
         const auto t=juce::Time::getCurrentTime();
-        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),at,shift?juce::ModifierKeys(juce::ModifierKeys::shiftModifier):juce::ModifierKeys(),0.f,0.f,0.f,0.f,0.f,this,this,t,from,t,1,moved);
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),at,shift?juce::ModifierKeys(juce::ModifierKeys::shiftModifier):juce::ModifierKeys(),0.f,0.f,0.f,0.f,0.f,this,this,t,from,t,clicks,moved);
     };
-    auto press=[&](int a,int c,float dy=0,bool shift=false){
+    auto press=[&](int a,int c,float dy=0,bool shift=false,int clicks=1){
         const auto r=find(hStudio,a,c);
         if(r.isEmpty()){check(false,"a place to press is missing");return;}
         const auto p=r.getCentre(),q=p.translated(0,-dy);
-        mouseDown(ev(p,p,false,shift));
+        mouseDown(ev(p,p,false,shift,clicks));
         if(dy!=0){mouseDrag(ev(p.translated(0,-dy*.1f),p,true,shift));mouseDrag(ev(q,p,true,shift));}
-        mouseUp(ev(q,p,dy!=0,shift));draw();
+        mouseUp(ev(q,p,dy!=0,shift,clicks));draw();
     };
+    auto twice=[&](int c){press(sMiniKnob,c);press(sMiniKnob,c,0,false,2);};
     setStudio(true,"perform");ses.userSet(cx::kGlide,0);draw();
     check(miniBox.getX()>colRect[0].getRight()&&miniBox.getRight()<colRect[1].getX()&&miniBox.getY()==colRect[0].getY()&&miniBox.getHeight()==colRect[0].getHeight(),"The box stands between the two EN16s, in the PBF4's place");
     bool apart=true;int there=0;
@@ -252,9 +269,24 @@ int Screen::miniScreenCheck()
     press(sMiniKnob,0,60);
     check(eng.target(cx::kSnap+MiniPanel::stackOf(0))>s0+.02f&&miniPanel->mode(0)==MiniPanel::stack,"An encoder dragged turns its stack, and is not pressed");
     press(sMiniKnob,1);
-    check(ses.banks[0].target==mini::laneAt(1)&&miniPanel->mode(1)==MiniPanel::level,"The encoder in the hand brings its lane to its side");
+    check(ses.banks[0].target==mini::laneAt(1)&&miniPanel->mode(1)==MiniPanel::stack,"The encoder in the hand brings its lane to its side, and a click alone is not a press");
+    twice(0);
+    check(miniPanel->mode(0)==MiniPanel::level,"Two clicks press it");
     press(sMiniKnob,0);
-    check(miniPanel->mode(0)==MiniPanel::level,"An encoder clicked is pressed");
+    {
+        // taken hold of, held a good while, and then turned; and let go again without a turn
+        const auto p=find(hStudio,sMiniKnob,0).getCentre();
+        mouseDown(ev(p,p,false,false));miniPanel->tick(gs::now()+5000);mouseUp(ev(p,p,false,false));draw();
+        check(miniPanel->mode(0)==MiniPanel::level,"Taken hold of again, for however long, it stays in its mode");
+        press(sMiniKnob,0,5);press(sMiniKnob,0,0,false,2);
+        check(miniPanel->mode(0)==MiniPanel::level,"A small turn and a quick second click are not two clicks");
+        press(sMiniKnob,0);press(sMiniKnob,0,30,false,2);
+        check(miniPanel->mode(0)==MiniPanel::level,"Nor is a second click that turns it");
+        const float w0=eng.mixFader(mini::laneAt(0));
+        juce::MouseWheelDetails w;w.deltaX=0;w.deltaY=-.2f;w.isReversed=false;w.isSmooth=true;w.isInertial=false;
+        mouseWheelMove(ev(p,p,false,false),w);draw();
+        check(eng.mixFader(mini::laneAt(0))<w0-.02f&&miniPanel->mode(0)==MiniPanel::level,"The wheel turns the encoder it is over");
+    }
     const float l0=eng.mixFader(mini::laneAt(0));
     press(sMiniKnob,0,-40);
     check(eng.mixFader(mini::laneAt(0))<l0-.02f,"And then moves the lane's level");

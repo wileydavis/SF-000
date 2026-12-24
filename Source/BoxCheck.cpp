@@ -10,6 +10,24 @@
 
 namespace sf0
 {
+// --boxtake FILE [samples a buffer] [seconds]: the module Mini-J comes with, two of its faders brought up on the way, as raw
+// stereo floats at 48000: for laying one machine's sound beside another's.
+int boxTake (const juce::File& to, int buffer, double seconds)
+{
+    Engine e; e.prepare (48000.0, buffer);
+    Session ses (e, false);
+    e.setRunning (true);
+    juce::AudioBuffer<float> b (2, buffer);
+    juce::MemoryBlock out;
+    const int total = (int) (seconds * 48000.0);
+    for (int at = 0; at < total; at += buffer)
+    {
+        if (at % 48000 < buffer) { const float v = juce::jlimit (0.0f, 1.0f, (float) (at / 48000) / 10.0f); ses.userSet (cx::kSnap + 0, v); ses.userSet (cx::kSnap + 2, v); }
+        b.clear(); e.render (b);
+        for (int i = 0; i < buffer; ++i) { const float v[2] = { b.getSample (0, i), b.getSample (1, i) }; out.append (v, sizeof (v)); }
+    }
+    return to.replaceWithData (out.getData(), out.getSize()) ? 0 : 1;
+}
 #if JUCE_LINUX || JUCE_MAC
 namespace
 {

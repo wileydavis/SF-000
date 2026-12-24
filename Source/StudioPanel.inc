@@ -23,7 +23,7 @@ private:
     // (Mini-J) the box beside the deck (MiniFront.inc) and what the mouse has hold of on it
     std::unique_ptr<MiniPanel> miniPanel;
     int miniHand=0,miniCol=0,miniLatch=-1;
-    bool miniMoved=false;
+    bool miniMoved=false,miniStill=false,miniTwice=false;
     float miniStart=0;
     juce::Point<float> miniAt;
     std::array<R,4> miniTracks{};
@@ -33,7 +33,8 @@ private:
     R miniBox;
     juce::int64 miniSays(int) const;
     void miniTick();
-    bool miniDown(const Hit&,juce::Point<float>);
+    bool miniDown(const Hit&,juce::Point<float>,int clicks);
+    bool miniWheel(juce::Point<float>,const juce::MouseWheelDetails&,bool fine);
     bool miniDrag(juce::Point<float>,bool);
     bool miniUp();
     bool killPressed=false;

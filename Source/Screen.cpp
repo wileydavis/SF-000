@@ -8116,7 +8116,7 @@ void Screen::mouseDown (const juce::MouseEvent& e)
         if (h != nullptr && h->kind == hAct && h->a == aArrPrint) { ses.printCancel(); repaint(); }
         return;
     }
-    if (h && studioOn() && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown() && miniDown (*h, p)) return;
+    if (h && studioOn() && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown() && miniDown (*h, p, e.getNumberOfClicks())) return;
     if (h && h->kind == hStudio && (studioOn() || h->a==sBackGrid) && ! e.mods.isRightButtonDown() && ! e.mods.isAltDown())
     {
         const auto cmd = *h;
@@ -9090,6 +9090,7 @@ bool Screen::recallHit (const Hit& h)
 
 void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
+    if(miniWheel(where(e),w,e.mods.isShiftDown()))return;
     if(studioOn() && !mouseIsDown && !ses.printing() && w.deltaY!=0){
         auto at=where(e);
         if(desk==dClosed&&studioMode==sPerform){
