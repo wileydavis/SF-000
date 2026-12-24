@@ -31,12 +31,31 @@ void Screen::gridMini(G& g,R r)
     }
     r=lid.reduced(9,10);
     const float cw=r.getWidth()/4,tall=juce::jlimit(.7f,1.f,r.getHeight()/603.f),ring=std::min(44.f,cw*.405f);
-    // the vents over the Pi
-    auto vents=r.removeFromTop(92*tall);
-    if(!recording&&vis(g,vents))for(int i=0;i<4;i++){
-        const R v(vents.getX()+18,vents.getY()+8+i*20*tall,vents.getWidth()-36,8);
-        g.setColour(etch);g.fillRoundedRectangle(v,4);
-        g.setColour(olive.brighter(.2f));g.drawLine(v.getX()+4,v.getBottom()+.6f,v.getRight()-4,v.getBottom()+.6f,1.f);
+    // the printed decal's upper part (the unit's own: docs/BOX.md): the name, a bar's steps for four lanes, what the lights mean
+    auto head=r.removeFromTop(92*tall);
+    const auto print=[&](R q,const String& t,float ht,Colour c,int pos){
+        if(recording||!vis(g,q))return;
+        auto f=face(BinaryData::BarlowCondensedSemiBold_ttf,BinaryData::BarlowCondensedSemiBold_ttfSize,ht,.05f);
+        textRaw(g,t,q,f,c,pos<0?juce::Justification::centredLeft:pos>0?juce::Justification::centredRight:juce::Justification::centred);
+    };
+    const Colour shade(0xff454a2c);
+    if(!recording&&vis(g,head)){
+        const float x=head.getX()+6,y=head.getY()+2,w=head.getWidth()-12,k=head.getHeight()/92.f;
+        print(R(x,y-2*k,w*.4f,54*k),"MINI-J",62*k,bone,-1);
+        g.setColour(rust);g.fillRect(R(x,y+54*k,w*.37f,5*k));
+        print(R(x,y+62*k,w*.42f,18*k),"STRANGE FREQUENCIES",16*k,bone,-1);
+        static const int on[4]={0x1111,0x4444,0x2449,0x0810};
+        const float sx=x+w*.45f,step=w*.55f/16;
+        for(int row=0;row<4;row++)for(int i=0;i<16;i++){
+            g.setColour(on[row]>>i&1?(row?bone:rust):shade);
+            g.fillRect(R(sx+step*i,y+(5+13*row)*k,step*.66f,7.5f*k));
+        }
+        const float ly=y+71*k,q=9*k;
+        const auto sw=[&](float px,Colour c){g.setColour(c);g.fillRect(R(px,ly-q*.5f,q,q));};
+        sw(sx,bone);print(R(sx+14*k,ly-9*k,70,18*k),"STACK",16*k,bone,-1);
+        sw(sx+62*k,ice);print(R(sx+76*k,ly-9*k,70,18*k),"LEVEL",16*k,bone,-1);
+        for(int i=0;i<4;i++)sw(sx+(122+12*i)*k,slots[i]);
+        print(R(sx+172*k,ly-9*k,90,18*k),"PARAMETER",16*k,bone,-1);
     }
     for(int c=0;c<4;c++){
         R col=r.withWidth(cw).translated(cw*c,0);
@@ -90,8 +109,6 @@ void Screen::gridMini(G& g,R r)
             g.setColour(cap.darker(.22f));
             for(int k=0;k<4;k++)g.drawLine(k%2?foot.getRight()-2:foot.getX()+2,k/2?foot.getBottom()-2:foot.getY()+2,k%2?top.getRight():top.getX(),k/2?top.getBottom():top.getY(),1.2f);
             g.drawRect(top,1.2f);
-            static const char* const does[]={"RISER","IMPACT","TAPE","STUTTER"};
-            gridText(g,top.reduced(1,0),mode==MiniPanel::stack?String(does[c]):String("DROP"),14,etch.withAlpha(.75f));
         }
         hit(foot,hStudio,sMiniKey,c);
         // the light that says which of its four macros the fader has; its name; and the fader
@@ -101,6 +118,11 @@ void Screen::gridMini(G& g,R r)
             g.setColour(etch);g.fillEllipse(px-6,py-6,12,12);
             g.setColour(lit.withAlpha(.3f));g.fillEllipse(px-11,py-11,22,22);
             g.setColour(lit);g.fillEllipse(px-5,py-5,10,10);
+            // what a tap of the key does, and what holding it does
+            static const char* const holds[]={"RISER","IMPACT","TAPE","STUTTER"};
+            const bool par=mode==MiniPanel::parameter;
+            print(lampR.withRight(px-11),par?"PARAM":"MACRO",13.5f,bone,1);
+            print(lampR.withLeft(px+11).withWidth(60),mode==MiniPanel::stack?String(holds[c]):String("DROP"),13.5f,rust.brighter(.12f),-1);
         }
         const bool live=ses.knobLive(c);
         auto name=col.removeFromTop(23);
@@ -109,6 +131,10 @@ void Screen::gridMini(G& g,R r)
         if(collect)miniTracks[(size_t)c]=col;
         const float half=std::min(29.f,col.getHeight()*.2f),v=gridMacroValue(c),cy=col.getBottom()-half-(col.getHeight()-2*half)*v;
         if(!recording&&vis(g,col)){g.setColour(slot);g.fillRoundedRectangle(R(col.getCentreX()-6,col.getY(),12,col.getHeight()),6);}
+        if(!recording&&vis(g,col))for(int i=0;i<=10;i++)for(int e=-1;e<=1;e+=2){       // the fader's marks
+            const float my=col.getBottom()-half-(col.getHeight()-2*half)*i*.1f,in=27,out=i%5?33.f:38.f,mx=col.getCentreX();
+            g.setColour(i%5?shade:bone);g.fillRect(R(e<0?mx-out:mx+in,my-1.2f,out-in,2.4f));
+        }
         const R grip(col.getCentreX()-22,cy-half,44,half*2);
         if(recording)skin.key(g,grip,bone,Parts::kUp);
         else if(vis(g,grip.expanded(3))){

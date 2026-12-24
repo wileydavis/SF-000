@@ -134,13 +134,17 @@ void Screen::gridBar(G& g){
                 first=false;
             }
         };
+        if(mini::on){stroke(0,{6,0,4,2,8});stroke(1,{1,7});stroke(2,{6,0,8,2});stroke(3,{1,7});stroke(4,{3,5});stroke(5,{2,8,6,3});}
+        else{
         stroke(0,{2,8,6,3});stroke(1,{0,6,8,2});stroke(2,{6,0,4,2,8});
         stroke(3,{6,0,1});stroke(3,{3,4});stroke(3,{6,7});
         for(float y:{33.f,43.f}){mark.startNewSubPath(153,y);mark.cubicTo(162,y,162,y+10,153,y+10);}
         stroke(4,{0,2,8,6,0});stroke(5,{3,5});stroke(6,{2,8,6,3});
+        }
         juce::PathStrokeType bit(2.7f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded);
-        g.setColour(black);g.strokePath(mark,bit,juce::AffineTransform::translation(0,-2));
-        g.setColour(paper);g.strokePath(mark,bit);
+        const float in=mini::on?13.f:0.f;       // (one letter fewer)
+        g.setColour(black);g.strokePath(mark,bit,juce::AffineTransform::translation(in,-2));
+        g.setColour(paper);g.strokePath(mark,bit,juce::AffineTransform::translation(in,0));
     }
     if(!recording)for(float x:{43.f,266.f}){
         g.setColour(line);g.fillEllipse(x-9,34,18,18);
