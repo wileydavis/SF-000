@@ -181,6 +181,7 @@ void Screen::gridSaved(G& g,R area,bool song)
     auto head=area.removeFromTop(46);
     gridKey(g,head.removeFromRight(104).reduced(3,3),"COPY",sCopySaved,0,false,paper);
     gridKey(g,head.removeFromRight(104).reduced(3,3),"NEW",sNewSaved,0,false,paper);
+    if(mini::on&&!song)gridKey(g,head.removeFromRight(130).reduced(3,3),"EXPORT",sExportSaved,0,false,yellow);
     gridText(g,head,"SAVED",18,dim,-1);
     area.removeFromTop(6);
     auto foot=area.removeFromBottom(46);area.removeFromBottom(6);

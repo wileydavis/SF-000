@@ -1,6 +1,7 @@
 // The box put through its paces with no box: the board's own firmware code (box/board/core.h, the same lines the RP2350B runs)
 // with pretended pins, on a pretended wire (a pty), against the real engine, panel and Box. --boxcheck [seconds of soak]
 #include "Box.h"
+#include "Midi.h"
 #if JUCE_LINUX || JUCE_MAC
  #include <fcntl.h>
  #include <stdlib.h>
@@ -300,6 +301,68 @@ int boxCheck()
         check (e.target (st) == a && std::abs (e.target (cx::kSnap + 2) - 0.4f) < 0.001f && e.isRunning(), "The board starting again changes nothing in the music, nor a macro its fader is away from");
         hw.click (0, 1); wait (60);
         check (std::abs (e.target (st) - a - Box::kStackClick) < 0.001f, "And its next click is one click");
+    }
+    // ---- modules, from another Mini-J's app to this one on a stick
+    {
+        const auto maker = home.getChildFile ("maker"), sticks = home.getChildFile ("sticks"), stick = sticks.getChildFile ("sda1"), two = sticks.getChildFile ("sdb1");
+        maker.createDirectory(); stick.createDirectory();
+        juce::String why; bool made = true;
+        Engine e2; e2.prepare (48000.0, 128);
+        Session s2 (e2, false);
+        s2.moduleNew ("NIGHT"); s2.userSet (cx::kTempo, 0.3f); { const auto id = s2.take(); s2.knobs[(size_t) Session::kMacroKnobs].add (id); s2.knobs[(size_t) Session::kMacroKnobs].name = "RISE"; }
+        made = made && s2.moduleExport (maker.getChildFile ("NIGHT.sf000"), why);
+        s2.moduleNew ("DAWN"); s2.knobs[(size_t) Session::kMacroKnobs].add (s2.library.back().id);
+        made = made && s2.moduleExport (maker.getChildFile ("DAWN.sf000"), why);
+        check (made, "A module is exported as a file, with what it needs" + (why.isNotEmpty() ? " (" + why + ")" : juce::String()));
+        Box::Setup sb = su; sb.sticks = sticks; sb.logs = juce::File(); sb.firmware = juce::File();
+        box = nullptr; e.setRunning (true);
+        const int n0 = (int) ses.modules.size();
+        box = std::make_unique<Box> (e, ses, sb);
+        maker.getChildFile ("NIGHT.sf000").copyFileTo (stick.getChildFile ("NIGHT.sf000")); maker.getChildFile ("DAWN.sf000").copyFileTo (stick.getChildFile ("DAWN.sf000"));
+        stick.getChildFile ("._NIGHT.sf000").replaceWithText ("a Mac's"); stick.getChildFile ("notes.txt").replaceWithText ("x");
+        wait (2300);
+        const bool held = (int) ses.modules.size() == n0;
+        e.setRunning (false);
+        check (held && until ([&] { return box->stickGood() == 2; }, 8000) && box->stickBad() == 0 && (int) ses.modules.size() == n0 + 2 && ses.moduleName() == "DAWN", "A stick with two modules is read once the music is stopped, both are added, and the first is loaded");
+        wait (100);
+        check (hw.light (mjl::ringLight (2, 3))[1] > 90 && hw.light (mjl::ringLight (2, 3))[0] < 20, "Every ring says so in green");
+        const auto was = ses.moduleName(); hw.press (5, true); wait (30); hw.press (6, true); wait (60); hw.press (5, false); hw.press (6, false); wait (80);
+        check (ses.moduleName() != was, "The two inner keys go to the next of them");
+        // the same module again, changed
+        stick.deleteRecursively(); wait (1300);
+        s2.moduleLoad ([&] { for (size_t i = 0; i < s2.modules.size(); ++i) if (s2.modules[i].name == "NIGHT") return (int) i; return 0; }());
+        s2.knobs[(size_t) Session::kMacroKnobs].name = "FALL"; s2.touch();
+        made = s2.moduleExport (maker.getChildFile ("NIGHT.sf000"), why);
+        stick.createDirectory(); maker.getChildFile ("NIGHT.sf000").copyFileTo (stick.getChildFile ("NIGHT.sf000"));
+        const bool took = until ([&] { return box->stickGood() == 1; }, 8000); int nights = 0; for (auto& m : ses.modules) nights += m.name.startsWith ("NIGHT");
+        check (made && took && nights == 1 && ses.moduleName() == "NIGHT" && ses.knobs[(size_t) Session::kMacroKnobs].name == "FALL", "A newer version of a module takes the place of the older");
+        // a whole set in place of what is there; and a file that is not one
+        two.getChildFile ("REPLACE").createDirectory(); maker.getChildFile ("DAWN.sf000").copyFileTo (two.getChildFile ("REPLACE/DAWN.sf000"));
+        check (until ([&] { return ses.modules.size() == 1; }, 8000) && ses.moduleName() == "DAWN", "A folder called REPLACE takes the place of every module there was");
+        two.deleteRecursively(); wait (1300); two.createDirectory(); two.getChildFile ("BAD.sf000").replaceWithText ("nothing");
+        const bool bad = until ([&] { return box->stickBad() == 1; }, 8000); wait (60);
+        check (bad && ses.modules.size() == 1 && hw.light (mjl::ringLight (0, 3))[0] > 90 && hw.light (mjl::ringLight (0, 3))[1] < 20, "A file that cannot be read says so in red, and changes nothing");
+        box = nullptr;
+        // ---- someone else's clock
+        Midi midi (e, ses);
+        sb.midi = &midi; sb.sticks = juce::File();
+        box = std::make_unique<Box> (e, ses, sb);
+        wait (1300);
+        std::atomic<bool> ticking { true };
+        struct Clock : juce::Thread { Clock (Midi& mm, std::atomic<bool>& t) : juce::Thread ("clock"), m (mm), on (t) { startThread (Priority::highest); } ~Clock() override { stopThread (1000); }
+            void run() override { double next = juce::Time::getMillisecondCounterHiRes(); while (! threadShouldExit()) { if (start.exchange (false)) say (0xFA); if (stop.exchange (false)) say (0xFC); if (on) say (0xF8); next += 60000.0 / (24.0 * 140.0); const double w = next - juce::Time::getMillisecondCounterHiRes(); if (w > 0) wait ((int) std::ceil (w)); } }
+            void say (juce::uint8 b) { m.clockFrom (this, "other", b, juce::Time::getMillisecondCounterHiRes()); }
+            Midi& m; std::atomic<bool>& on; std::atomic<bool> start { false }, stop { false }; } other (midi, ticking);
+        const bool follows = until ([&] { return midi.followsClock(); }, 4000);
+        other.start = true; const bool ran = until ([&] { return e.isRunning(); }, 2000); wait (2500);
+        const double p0 = e.songPos(); const double t0 = juce::Time::getMillisecondCounterHiRes(); wait (3000);
+        const double bpm = (e.songPos() - p0) / ((juce::Time::getMillisecondCounterHiRes() - t0) / 60000.0);
+        check (follows && ran && std::abs (bpm - 140.0) < 4.0, "Stopped, with another's clock coming in, it follows: its start, and its tempo (" + juce::String (bpm, 1) + " of 140)");
+        other.stop = true; check (until ([&] { return ! e.isRunning(); }, 2000), "And its stop");
+        ticking = false; check (until ([&] { return ! midi.followsClock(); }, 5000), "When that clock has gone, it has its own again");
+        e.setRunning (true); wait (300); ticking = true; wait (1500);
+        check (! midi.followsClock(), "While it plays by its own clock, another's does not take it over");
+        ticking = false; wait (100);
     }
     // ---- played hard for a while
     const int soak = juce::jmax (0, juce::SystemStats::getEnvironmentVariable ("MINIJ_SOAK", "10").getIntValue());

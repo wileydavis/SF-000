@@ -1027,6 +1027,7 @@ public:
     std::vector<Module> modules;
     juce::String moduleAt;                                  // the id of the module in the chassis
     void modulesReady();                                    // there is at least one, and the one in the chassis is among them (a session from before modules: its knobs are MODULE 1)
+    bool moduleExport (const juce::File& to, juce::String& why) const;      // the module in the chassis, with everything it needs, as a .sf000
     int moduleIndex() const;                                // the place among `modules` of the one in the chassis
     juce::String moduleName() const;
     int moduleNew (const juce::String& name = {});          // an empty module, kept, and put in the chassis. Its place

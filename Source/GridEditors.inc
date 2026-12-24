@@ -311,6 +311,16 @@ void Screen::gridEditAction(int a,int b)
             if(ses.cueing()==grChip && grChip){
                 auto sc=Session::scopeOf(grKeys&Session::kAllLanes);sc.notes=(grKeys&Session::kNotesKey)!=0;ses.cueWith(grChip,sc,sc.notes?1:0);
             }break;
+        case sExportSaved:{
+            // (Mini-J) the module that is loaded, as a file: for a USB stick, for the unit, for someone else
+            exportPicker=std::make_unique<juce::FileChooser>("Export module",juce::File::getSpecialLocation(juce::File::userDesktopDirectory).getChildFile(juce::File::createLegalFileName(ses.moduleName().isEmpty()?String("MODULE"):ses.moduleName())+".sf000"),"*.sf000");
+            juce::Component::SafePointer<Screen> safe(this);
+            exportPicker->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[safe](const juce::FileChooser& c){
+                if(safe==nullptr||c.getResult()==juce::File())return;
+                String why;safe->gridNotice(safe->ses.moduleExport(c.getResult().withFileExtension("sf000"),why)?"EXPORTED "+c.getResult().getFileNameWithoutExtension().toUpperCase():"NOT EXPORTED: "+why);
+            });
+            break;
+        }
         case sSelectSaved:case sNewSaved:case sCopySaved:{
             if(a==sSelectSaved&&b>=0){savedPick=b;break;}
             if(ses.arrEdit>=0||ses.learning>=0){gridNotice("FINISH EDIT OR LEARN FIRST");break;}

@@ -343,6 +343,14 @@ String Session::exchangeDoneSays (const var& result)
     return s;
 }
 
+bool Session::moduleExport (const juce::File& to, juce::String& why) const
+{
+    auto* o = new juce::DynamicObject(); o->setProperty ("kind", "module"); o->setProperty ("id", "@chassis");
+    juce::Array<var> roots; roots.add (var (o));
+    const var bundle = const_cast<Session*> (this)->exchangeExport (var (roots), why);
+    return why.isEmpty() && exchangeWriteZip (bundle, to, why);
+}
+
 juce::StringArray Session::exchangeCapabilities()
 {
     juce::StringArray out;

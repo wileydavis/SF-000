@@ -9,6 +9,7 @@ SupplementaryGroups=audio dialout video
 Environment=HOME=@HOME@
 Environment=MINIJ_PORT=/dev/ttyAMA0
 Environment=MINIJ_BUFFER=128
+Environment=MINIJ_STICKS=/media/minij
 Environment=MINIJ_FIRMWARE=/opt/mini-j/minij_board.bin
 UnsetEnvironment=DISPLAY
 ExecStart=/opt/mini-j/Mini-J --box

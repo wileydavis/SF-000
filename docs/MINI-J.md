@@ -44,4 +44,4 @@ The engine with no screen, the board's firmware and how they are put together: d
 
 ## Still to do
 
-Sending a module to the box (USB-C, with a stick as the other way).
+Sending a module to the box over USB-C (a USB stick does it now: EXPORT on MODULES; docs/BOX.md).

@@ -27283,6 +27283,8 @@ public:
         if (const auto f = env ("MINIJ_FIRMWARE", ""); juce::File::isAbsolutePath (f)) su.firmware = juce::File (f);
         su.logs = sf0::Session::homeDir().getChildFile ("box");
         su.devices = &devices;
+        su.midi = midi.get();
+        if (const auto f = env ("MINIJ_STICKS", ""); juce::File::isAbsolutePath (f)) su.sticks = juce::File (f);
         su.buffer = juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue());
         box = std::make_unique<sf0::Box> (*engine, *session, su);
         sf0::Box::endWhenTold();

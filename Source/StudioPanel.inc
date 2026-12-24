@@ -15,7 +15,7 @@ private:
         sGo,sReturn,sControl,sKnob,sSlot,sScroll,sSelectChip,sChipKey,sAdd,sRecall,sInsert,
         sStackKey,sStopPick,sStackMove,sStackDelete,sTarget,sCue,sStackAppend,sDrill,sLock,sStep,sEdit,sExit,
         sVisible,sBoth,sTools,sBackGrid,sDone,sTab,sDrawerPage,sSearch,sClearQuery,sFilter,sFav,
-        sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sGoPart,sMacroOp,sRigOption,
+        sArchive,sRename,sSelectSaved,sNewSaved,sCopySaved,sExportSaved,sGoPart,sMacroOp,sRigOption,
         sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini,
         sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell,
         sMiniKnob,sMiniFader,sMiniKey,
@@ -79,6 +79,7 @@ private:
     enum Desk { dClosed, dBrowser, dRack, dSong, dSpace, dTools };
     Desk desk=dClosed, afterAdd=dClosed, afterEdit=dClosed;
     bool gridVisited=false, searchFocus=false, followPart=false;
+    std::unique_ptr<juce::FileChooser> exportPicker;
     int deskPage=0, savedPage=0, browserFilter=0, rackTab=0, savedPick=-1, rackOffset=0;
     juce::String query;
     void gridOpen(Desk);

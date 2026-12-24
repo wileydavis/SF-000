@@ -39,8 +39,18 @@ After that the board never needs its USB-C again: when the Pi has another versio
 | Foot of the ring | the beat; faint and steady when stopped. **Red, the ring faint:** its lane is muted. **Blinking red:** it goes out, or comes back, on the next beat |
 | Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is only after changing module. A tap to another macro brings it in at the fader and puts the one before it to nought, as on Jumbo-J; and as the box starts, the macros go to the faders |
 | All rings alike, for a second | the module's number |
+| Every light green | a USB stick was read and its modules are in. Red: at least one of its files could not be |
+| Foot of the ring, brighter, stopped | it is following another's clock |
 | Amber going round | the board has not heard from the Pi |
 | Red going round | it had, and has lost it |
+
+## Modules on a stick
+
+In the app: MODULES, EXPORT. Copy the `.sf000` files to the top of a USB stick (FAT32 or exFAT). With the music stopped, put it in a USB port. The files are added to what is there, the first is loaded, and the two inner keys step through all of them. The same module exported again takes the place of the older one. If the stick has a folder called `REPLACE`, the files in it take the place of every module on the unit. It is mounted to be read only: pull it out when the lights have said so.
+
+## Clock
+
+While it plays, it sends start, stop and clock to every MIDI port. If clock from another device arrives while it is stopped, it follows that instead: start, stop and tempo; and goes back to its own two seconds after the other's has gone. Notes on channels 1 to 4 play lanes 1 to 4. Its USB ports are hosts: two Mini-Js are joined with a USB MIDI interface on each and a MIDI cable.
 
 ## The closed-box test
 

@@ -1,0 +1,37 @@
+# Builds Mini-J for the Mac, checks it, and keeps it as a zip with the run. (No Apple certificate: signed for itself only.)
+name: Mini-J for Mac
+on:
+  push:
+    branches: [mini-j]
+    paths: ["Source/**", "assets/**", "CMakeLists.txt", ".github/workflows/mini-j-mac.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: mini-j-mac, cancel-in-progress: true }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: JUCE
+        run: |
+          [ -d JUCE/modules ] || { grep -oE "git clone[^&|;]*JUCE[^&|;]*" build.sh | head -1; eval "$(grep -oE 'git clone[^&|;]*JUCE[^&|;]*' build.sh | head -1)"; }
+          ls JUCE/modules | head -3
+      - name: Build
+        run: |
+          cmake -B build-mini -DCMAKE_BUILD_TYPE=Release -DSF000_MINI=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build-mini --config Release -j 3
+      - name: Check
+        run: |
+          APP="build-mini/SF000_artefacts/Release/Mini-J.app"
+          lipo -archs "$APP/Contents/MacOS/Mini-J"
+          "$APP/Contents/MacOS/Mini-J" --minicheck | tail -80
+      - name: Zip
+        run: |
+          APP="build-mini/SF000_artefacts/Release/Mini-J.app"
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" Mini-J-mac.zip
+          ls -l Mini-J-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: Mini-J-mac, path: Mini-J-mac.zip }

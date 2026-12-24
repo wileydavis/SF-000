@@ -1,4 +1,5 @@
 #include "Box.h"
+#include "Midi.h"
 #if JUCE_LINUX || JUCE_MAC
  #include <fcntl.h>
  #include <poll.h>
@@ -338,6 +339,8 @@ void Box::timerCallback()
         else if (const float is = ses.value (cx::kSnap + c); std::abs (is - f.sent) > 0.004f) { f.picked = f.at >= 0.0f && std::abs (f.at - is) < 0.02f; if (f.picked) f.sent = is; }
     }
     if (upState == upNone) lights();
+    clockTick (now);
+    if (now - stickAt >= 1000) { stickAt = now; stickTick(); }
     if (now - audioAt >= 500) { audioAt = now; audioTick(); }
 }
 void Box::lights()
@@ -349,19 +352,104 @@ void Box::lights()
     uint8_t w[kLights * 3] {};
     auto put = [&] (int light, const uint8_t* rgb, float v) { v = juce::jlimit (0.0f, 1.0f, v); for (int k = 0; k < 3; ++k) w[light * 3 + k] = (uint8_t) ((float) rgb[k] * v + 0.5f); };
     if (moduleShown && now - moduleShownAt > 1000) moduleShown = false;
+    if (shownAt != 0 && now - shownAt > 2000) shownAt = 0;
     const float beat = panel.beat();
+    const bool led = set.midi != nullptr && set.midi->followsClock();
     for (int c = 0; c < 4; ++c)
     {
+        if (shownAt != 0)       // a stick has been read: every light green, or red if any of its files could not be
+        {
+            for (int i = 0; i < 12; ++i) put (ringLight (c, i), slot[shownBad > 0 ? 0 : 3], 0.5f);
+            continue;
+        }
         const auto mode = panel.mode (c);
         const auto* ink = mode == MiniPanel::parameter ? slot[panel.param (c)] : mode == MiniPanel::level ? blue : warm;
         for (int i = 0; i < kArc; ++i) put (ringLight (c, i), ink, moduleShown ? (i <= moduleShownN % kArc ? 0.8f : 0.0f) : panel.ringAt (c, i) * 0.7f * panel.ringLevel (c));
         if (panel.redFoot (c)) put (ringLight (c, kArc), slot[0], panel.footAt (c, now));
-        else put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : 0.12f);
+        else put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : led ? 0.6f : 0.12f);
         const auto* mine = mode == MiniPanel::parameter ? slot[panel.param (c)] : slot[panel.slot (c)];
         const bool waits = mode != MiniPanel::parameter && ! faders[(size_t) c].picked && ses.knobLive (c);
         put (keyLight (c), mine, panel.holding (c) ? 1.0f : waits ? (now / 160 % 2 ? 0.7f : 0.08f) : ses.knobLive (c) || mode == MiniPanel::parameter ? 0.7f : 0.0f);
     }
     send (tLights, w, sizeof (w));
+}
+
+// Whose clock. Its own, sent to every MIDI port while it runs; until another's arrives while it stands still: then it follows
+// that one (its start, its stop, its tempo), and goes back to its own two seconds after the other's has gone. Only while it
+// stands still, because one that follows Mini-J may send Mini-J's own clock back to it.
+void Box::clockTick (juce::uint32 now)
+{
+    if (set.midi == nullptr) return;
+    if (eng.isRunning()) ranAt = now;
+    if (now - clockAt < 100) return;
+    clockAt = now;
+    const double age = set.midi->clockAgeMs();
+    if (! set.midi->followsClock()) { if (! eng.isRunning() && now - ranAt > 1000 && age < 200.0) { set.midi->setOnBeat (true); set.midi->setFollowsClock (true); say ("following the clock from outside"); } }
+    else if (age > 2000.0) { set.midi->setFollowsClock (false); say ("its own clock again"); }
+}
+
+// Modules from a USB stick. The system mounts it to be read only (box/pi/install.sh), so it can be pulled out at any time.
+// Every module file at its top is added to what is here; or, if it has a folder called REPLACE, that folder's take the place
+// of everything here. Then the first of them is loaded. Only while the music is stopped: a stick put in before is taken then.
+void Box::stickTick()
+{
+    if (set.sticks == juce::File()) return;
+    std::set<juce::String> there;
+    for (auto& d : set.sticks.findChildFiles (juce::File::findDirectories, false)) if (d.getNumberOfChildFiles (juce::File::findFilesAndDirectories) > 0) there.insert (d.getFullPathName());
+    for (auto it = sticksSeen.begin(); it != sticksSeen.end();) it = there.count (*it) ? std::next (it) : sticksSeen.erase (it);
+    if (eng.isRunning()) return;
+    for (auto& d : there) if (sticksSeen.insert (d).second) { takeStick (juce::File (d)); return; }
+}
+void Box::takeStick (const juce::File& dir)
+{
+    const auto instead = dir.getChildFile ("REPLACE");
+    const bool replace = instead.isDirectory();
+    juce::Array<juce::File> files;
+    for (auto& f : (replace ? instead : dir).findChildFiles (juce::File::findFiles, false)) if (Session::exchangeNamed (f) && ! f.getFileName().startsWithChar ('.')) files.add (f);      // (not a Mac's ._ files)
+    files.sort();
+    if (files.isEmpty()) { say ("a USB stick with no modules on it"); return; }
+    shownGood = shownBad = 0;
+    juce::StringArray ids;
+    auto place = [&] (const juce::String& id) { for (size_t i = 0; i < ses.modules.size(); ++i) if (id.isNotEmpty() && ses.modules[i].id == id) return (int) i; return -1; };
+    for (auto& f : files)
+    {
+        juce::File assets; juce::String why; juce::var got;
+        const auto bundle = Session::exchangeReadFile (f, assets, why);
+        if (bundle.isObject())
+            for (const char* how : { "fail", "copy" })
+            {
+                auto* o = new juce::DynamicObject(); const juce::var options (o);
+                o->setProperty ("onConflict", how);
+                got = ses.exchangeImport (bundle, assets, options);
+                if ((bool) got.getProperty ("applied", false)) break;
+            }
+        if (assets.getFileName().startsWith ("sf000-exchange-")) assets.deleteRecursively();
+        const bool ok = (bool) got.getProperty ("applied", false);
+        ++(ok ? shownGood : shownBad);
+        say (juce::String (ok ? "took in " : "could not take in ") + f.getFileName() + (why.isNotEmpty() ? ": " + why : juce::String()));
+        if (auto* a = got.getProperty ("objects", juce::var()).getArray(); ok && a != nullptr)
+            for (auto& x : *a)
+                if (x.getProperty ("kind", juce::var()).toString() == "module")
+                {
+                    const auto id = x.getProperty ("id", juce::var()).toString(), made = x.getProperty ("newId", juce::var()).toString();
+                    ids.addIfNotAlreadyThere (made.isNotEmpty() ? made : id);
+                    // (the same module, changed since: the stick's takes the place and the name of the one here)
+                    if (const int was = place (id), now = place (made); made.isNotEmpty() && was >= 0 && now >= 0)
+                    {
+                        const auto name = ses.modules[(size_t) was].name;
+                        if (ses.moduleIndex() == was) ses.moduleLoad (now);
+                        ses.moduleRemove (was); ses.moduleRename (place (made), name);
+                    }
+                }
+    }
+    if (! ids.isEmpty() && place (ids[0]) >= 0)
+    {
+        ses.moduleLoad (place (ids[0]));
+        // (only when every one of them came in: a stick half read never empties the box)
+        if (replace && shownBad == 0) for (int i = (int) ses.modules.size(); --i >= 0;) if (! ids.contains (ses.modules[(size_t) i].id)) ses.moduleRemove (i);
+    }
+    ses.save();
+    shownAt = juce::Time::getMillisecondCounter();
 }
 
 // The sound: a USB interface if there is one, before the Pi's own HDMI. If the interface goes (its lead pulled), the engine

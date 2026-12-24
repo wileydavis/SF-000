@@ -153,6 +153,7 @@ public:
     void setLead (float ms);                    // how long a follower takes to answer the clock
     // Following an outside clock takes the place of sending one.
     bool followsClock() const                   { return followWanted; }
+    double clockAgeMs() const                   { const juce::SpinLock::ScopedLockType g (clockSrcLock); return clockSrc == nullptr ? 1.0e9 : juce::Time::getMillisecondCounterHiRes() - clockSrcAt; }      // since the last word of an outside clock
     void setFollowsClock (bool);
     bool onBeat() const                         { return beatWanted; }      // own steps played ahead, to be heard on the sender's beat (off: with the notes it plays in)
     void setOnBeat (bool);

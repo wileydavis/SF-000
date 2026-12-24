@@ -5,9 +5,11 @@
 #include "MiniPanel.h"
 #include "../box/board/core.h"
 #include <deque>
+#include <set>
 
 namespace sf0
 {
+class Midi;
 int boxTake (const juce::File&, int buffer, double seconds);     // (BoxCheck.cpp)
 int boxCheck();         // the board's own code against all of this, over a pretended wire (BoxCheck.cpp): --boxcheck
 
@@ -22,6 +24,8 @@ public:
         juce::File logs;                                // a folder (none: nothing is written)
         juce::AudioDeviceManager* devices = nullptr;    // looked after: opened again when an interface comes back
         int buffer = 128;
+        Midi* midi = nullptr;                           // whose clock is followed when there is one
+        juce::File sticks;                              // where USB sticks are mounted, each in a folder of its own (none: not looked for)
     };
     Box (Engine&, Session&, Setup);
     ~Box() override;
@@ -36,6 +40,7 @@ public:
     bool updating() const               { return upState.load() != upNone; }
     bool picked (int c) const           { return faders[(size_t) c].picked; }      // (message thread)
     void say (const juce::String&);                                                // a line in the log
+    int stickGood() const { return shownGood; } int stickBad() const { return shownBad; }      // of the last stick: files taken in, files that could not be
     std::function<void (const mjl::State&)> onState;                               // (checks)
 
     // ---- how far a click goes: the ring's whole travel in 48 clicks (two turns) on a stack, 32 on the rest
@@ -57,6 +62,9 @@ private:
     void updateTick (juce::uint32 now);
     void updateAck (juce::uint32 next, int how, juce::uint32 now);
     void audioTick();
+    void clockTick (juce::uint32 now);
+    void stickTick();
+    void takeStick (const juce::File&);
     void logTick();
 
     Engine& eng; Session& ses; const Setup set;
@@ -75,6 +83,8 @@ private:
     struct Fader { float at = -1.0f, sent = -1.0f; bool picked = false; };
     std::array<Fader, 4> faders;
     bool wasLinked = false;
+    std::set<juce::String> sticksSeen; juce::uint32 stickAt = 0, shownAt = 0; int shownGood = 0, shownBad = 0;
+    juce::uint32 ranAt = 0, clockAt = 0;
     juce::uint32 moduleShownAt = 0; bool moduleShown = false; int moduleShownN = 0;
 
     // a new firmware

@@ -23,6 +23,11 @@ sed "s|@USER@|$WHO|; s|@HOME@|$HOME|" minij.service | sudo tee /etc/systemd/syst
 # the processor at its full speed always: a set is not the time to be waiting for it
 printf '[Unit]\nDescription=Processor at full speed\n[Service]\nType=oneshot\nExecStart=/bin/sh -c "echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"\n[Install]\nWantedBy=multi-user.target\n' | sudo tee /etc/systemd/system/minij-speed.service >/dev/null
 
+# USB sticks: mounted by themselves, to be read only, so one can be pulled out at any time
+echo 'ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", RUN+="/usr/bin/systemd-mount --no-block --collect -o ro /dev/%k /media/minij/%k"' | sudo tee /etc/udev/rules.d/90-minij-stick.rules >/dev/null
+sudo install -d /media/minij
+sudo udevadm control --reload
+
 echo "3/4  The wire to the control board (header pins 8 and 10)"
 CFG=/boot/firmware/config.txt; CMD=/boot/firmware/cmdline.txt
 AGAIN=0
