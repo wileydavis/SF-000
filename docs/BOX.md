@@ -37,7 +37,7 @@ After that the board never needs its USB-C again: when the Pi has another versio
 |---|---|
 | Ring | the encoder's value; white a stack, blue a level, red, orange, yellow or green a parameter |
 | Foot of the ring | the beat; faint and steady when stopped |
-| Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is after changing macro or module; as it starts, the macros go to the faders |
+| Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is only after changing module. A tap to another macro brings it in at the fader and puts the one before it to nought, as on Jumbo-J; and as the box starts, the macros go to the faders |
 | All rings alike, for a second | the module's number |
 | Amber going round | the board has not heard from the Pi |
 | Red going round | it had, and has lost it |

@@ -203,6 +203,17 @@ int boxCheck()
     tap (7);
     check (p.slot (3) != slot3, "A tap of a key brings up the fader's next macro");
     tap (7);
+    // (as on Jumbo-J: the macro coming up is at the fader, the one it was goes to nought)
+    for (float v = 0.0f; v < 0.66f; v += 0.05f) { hw.slide (3, v); wait (6); }
+    wait (40);
+    {
+        const int was = p.slot (3); const float at = e.target (cx::kSnap + 3);
+        tap (7);
+        check (at > 0.6f && p.slot (3) != was && std::abs (e.target (cx::kSnap + 3) - at) < 0.001f && ses.slotAt (3, was) == 0.0f && box->picked (3), "With the fader up, the next macro is there at once at the fader's place, and the one before it is at nought");
+        hw.slide (3, 0.3f); wait (60);
+        check (std::abs (e.target (cx::kSnap + 3) - 0.3f) < 0.01f, "And the fader leads it from there");
+        tap (7); hw.slide (3, 0.0f); wait (60);
+    }
     hw.press (5, true); wait (320); const bool fx = e.punch.want[Punch::kImpact].load(); hw.press (5, false); wait (60);
     check (fx && ! e.punch.want[Punch::kImpact].load(), "Held, it is its live effect, until it is let go");
     hw.press (4, true); wait (30); hw.press (7, true); wait (60); hw.press (4, false); hw.press (7, false); wait (60);

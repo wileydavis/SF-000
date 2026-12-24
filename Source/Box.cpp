@@ -308,7 +308,7 @@ void Box::hands (const State& s, juce::uint32 now)
     was = s;
 }
 // As the box comes up its faders are the truth: each one's macro goes to where the fader stands (take). After that a fader
-// stands where the hand left it, whatever its macro has come to since (another macro, another module). It
+// stands where the hand left it, whatever its macro has come to since (another module). It
 // takes hold when it comes to where the macro is, and until then its light blinks: nothing ever jumps.
 void Box::fader (int c, int raw, bool take)
 {
