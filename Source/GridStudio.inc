@@ -1445,6 +1445,15 @@ int Screen::gridCheck()
         bool mask=true;for(int i=0;i<kLanes;++i)mask&=(((grKeys>>Session::surfaceOrder()[(size_t)i])&1u)!=0)==(i<6);
         check(mask,"Left scope uses hardware order");keypress(sScopeSet,0);
         // (R8) the page's own tools: which snapshots are shown, and in what order
+        {
+            // (however many there are, the page opens on all of them, the newest first)
+            const auto was=ses.library;
+            for(int i=0;i<60;i++){auto more=was.back();more.id=900000000+i;ses.library.push_back(more);}
+            int kept=0;for(const auto& s:ses.library)kept+=ses.isArchived(s.id)?0:1;
+            const auto all=orgList(2);
+            check(browserFilter==0&&(int)all.size()==kept&&kept>60&&all.front()==(int)ses.library.size()-1,"The library opens on every snapshot, the newest first");
+            ses.library=was;
+        }
         const int shownAll=(int)orgList(2).size();
         keypress(sLibUsed,3);const int unused=(int)orgList(2).size();keypress(sLibUsed,0);
         keypress(sLibTaken,1);const int today=(int)orgList(2).size();keypress(sLibTaken,0);

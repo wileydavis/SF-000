@@ -83,7 +83,7 @@ private:
     juce::String query;
     void gridOpen(Desk);
     // (R8) the pages (GridPages.inc): the organizer they share, and what it and they keep between paints
-    static constexpr int kOrgW=716,kOrgRecent=24,kStopRows=5,kArrRowBars=64,kArrRows=3;
+    static constexpr int kOrgW=716,kStopRows=5,kArrRowBars=64,kArrRows=3;
     int orgSort=0,orgPage=0,orgPer=12,libTaken=0,libUsed=0,libCell=-1,savedRows=4;
     juce::int64 orgLike=0;
     R travelRect;float travelWas=-1;

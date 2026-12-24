@@ -56,7 +56,6 @@ std::vector<int> Screen::orgList(int mode)
         }
         v.push_back(i);
     }
-    if(browserFilter==0&&(int)v.size()>kOrgRecent)v.resize((size_t)kOrgRecent);      // (RECENT: the newest of them)
     auto prof=[&](int i)->const Profile&{return ses.library[(size_t)i].profile;};
     if(orgSort==1||orgSort==2)
         std::stable_sort(v.begin(),v.end(),[&](int a,int b){
@@ -103,10 +102,9 @@ void Screen::gridOrganizer(G& g,R r,int mode)
     row=r.removeFromTop(48);
     gridText(g,row.removeFromLeft(lab),"SHOW",18,dim,-1);
     {
-        static const char* const names[]={"RECENT","FAVORITES","ALL","ARCHIVE"};
-        static const int shows[]={0,1,3,2};
-        const float w=row.getWidth()/4;
-        for(int i=0;i<4;i++)gridKey(g,row.removeFromLeft(w).reduced(3,2),names[i],sFilter,shows[i],browserFilter==shows[i],yellow);
+        static const char* const names[]={"ALL","FAVORITES","ARCHIVE"};      // (SORT's NEWEST is what puts the recent ones first)
+        const float w=row.getWidth()/3;
+        for(int i=0;i<3;i++)gridKey(g,row.removeFromLeft(w).reduced(3,2),names[i],sFilter,i,browserFilter==i,yellow);
     }
     r.removeFromTop(8);
     row=r.removeFromTop(48);
