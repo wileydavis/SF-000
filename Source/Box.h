@@ -10,6 +10,7 @@
 namespace sf0
 {
 class Midi;
+class LinkSync;
 int boxTake (const juce::File&, int buffer, double seconds);     // (BoxCheck.cpp)
 int boxCheck();         // the board's own code against all of this, over a pretended wire (BoxCheck.cpp): --boxcheck
 
@@ -25,6 +26,7 @@ public:
         juce::AudioDeviceManager* devices = nullptr;    // looked after: opened again when an interface comes back
         int buffer = 128;
         Midi* midi = nullptr;                           // whose clock is followed when there is one
+        LinkSync* link = nullptr;                       // others on the network, played with when there are any
         juce::File sticks;                              // where USB sticks are mounted, each in a folder of its own (none: not looked for)
     };
     Box (Engine&, Session&, Setup);
@@ -84,7 +86,7 @@ private:
     std::array<Fader, 4> faders;
     bool wasLinked = false;
     std::set<juce::String> sticksSeen; juce::uint32 stickAt = 0, shownAt = 0; int shownGood = 0, shownBad = 0;
-    juce::uint32 ranAt = 0, clockAt = 0;
+    juce::uint32 ranAt = 0, clockAt = 0; int withN = 0;
     juce::uint32 moduleShownAt = 0; bool moduleShown = false; int moduleShownN = 0;
 
     // a new firmware

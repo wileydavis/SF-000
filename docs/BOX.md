@@ -40,7 +40,7 @@ After that the board never needs its USB-C again: when the Pi has another versio
 | Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is only after changing module. A tap to another macro brings it in at the fader and puts the one before it to nought, as on Jumbo-J; and as the box starts, the macros go to the faders |
 | All rings alike, for a second | the module's number |
 | Every light green | a USB stick was read and its modules are in. Red: at least one of its files could not be |
-| Foot of the ring, brighter, stopped | it is following another's clock |
+| Foot of the ring, brighter, stopped | it is joined to others on the network, or following a MIDI clock |
 | Amber going round | the board has not heard from the Pi |
 | Red going round | it had, and has lost it |
 
@@ -50,7 +50,9 @@ In the app: MODULES, EXPORT. Copy the `.sf000` files to the top of a USB stick (
 
 ## Clock
 
-While it plays, it sends start, stop and clock to every MIDI port. If clock from another device arrives while it is stopped, it follows that instead: start, stop and tempo; and goes back to its own two seconds after the other's has gone. Notes on channels 1 to 4 play lanes 1 to 4. Its USB ports are hosts: two Mini-Js are joined with a USB MIDI interface on each and a MIDI cable.
+**Others on the network (Ableton Link).** A network cable from one Mini-J's LAN port to another's, or any number of them on a switch: they share the tempo, the bars, run and stop. A unit that comes changes nothing for one that plays; run pressed on it, it waits for the next bar everyone shares. While the music runs, a module's own tempo is left aside. Each unit's mix is also a Link Audio channel, which Live 12.4 and later has as an input. Joined like this, a MIDI clock is ignored. `MINIJ_LINK=0` in the service turns it off. The installer sets the LAN port up so that a cable with no router works too. Checks: `Mini-J --linkcheck` (two whole instruments, listened to).
+
+**MIDI clock.** While it plays, it sends start, stop and clock to every MIDI port. If clock from another device arrives while it is stopped, it follows that instead: start, stop and tempo; and goes back to its own two seconds after the other's has gone. Notes on channels 1 to 4 play lanes 1 to 4. Its USB ports are hosts: two Mini-Js are joined with a USB MIDI interface on each and a MIDI cable.
 
 ## The closed-box test
 

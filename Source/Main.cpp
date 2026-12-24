@@ -17,6 +17,7 @@
 #include "Screen.h"
 #include "Watch.h"
 #include "Box.h"
+#include "LinkSync.h"
 #include "Midi.h"
 #include "Recorder.h"
 #include "Online.h"
@@ -24873,6 +24874,15 @@ public:
         radio (send, "SEND", 1,     [this] { midi.setFollowsClock (false); midi.setSendsClock (true); show(); });
         radio (follow, "FOLLOW", 1, [this] { midi.setFollowsClock (true); show(); });
         (midi.followsClock() ? follow : midi.sendsClock() ? send : off).setToggleState (true, juce::dontSendNotification);
+        // (Mini-J) LINK: with others on the network, whatever the MIDI clock does
+        addChildComponent (linkKey);
+        linkKey.setButtonText ("LINK"); linkKey.setClickingTogglesState (true);
+        linkKey.setTooltip ("Ableton Link: play in time with a Mini-J, Live, and anything else with Link on this network.");
+        linkKey.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff4D514E));
+        linkKey.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff428F47));
+        linkKey.setColour (juce::TextButton::textColourOffId, juce::Colour (0xffE8E5E1));
+        linkKey.setColour (juce::TextButton::textColourOnId, juce::Colour (0xffE8E5E1));
+        linkKey.onClick = [this] { if (link != nullptr) link->setOn (linkKey.getToggleState()); if (onLink) onLink (linkKey.getToggleState()); timerCallback(); };
         // following: where the rig's own steps are heard
         radio (withNotes, "WITH NOTES IN", 2, [this] { midi.setOnBeat (false); });
         radio (onBeat, "ON THE BEAT", 2,     [this] { midi.setOnBeat (true); });
@@ -25020,7 +25030,8 @@ public:
         r.removeFromTop (4);
         auto row = r.removeFromTop (26);
         clockLabel.setBounds (row.removeFromLeft (110));
-        for (auto* b : { &off, &send, &follow }) { b->setBounds (row.removeFromLeft (96)); row.removeFromLeft (6); }
+        for (auto* b : { &off, &send, &follow }) { b->setBounds (row.removeFromLeft (link != nullptr ? 88 : 96)); row.removeFromLeft (6); }
+        linkKey.setBounds (row.removeFromLeft (88));
         r.removeFromTop (4);
         status.setBounds (r.removeFromTop (24));
         row = r.removeFromTop (26);
@@ -25088,6 +25099,7 @@ public:
     std::function<void (float hue, float bright, float pulse)> onGlow;
     std::function<void()> onFull;
     std::function<void (int which)> onInk;          // (Stage::inkNone and the rest)
+    void setLink (sf0::LinkSync* l, std::function<void (bool)> kept) { link = l; onLink = std::move (kept); linkKey.setVisible (l != nullptr); if (l != nullptr) linkKey.setToggleState (l->isOn(), juce::dontSendNotification); resized(); timerCallback(); }
     void setInk (int which) { inkBox.setSelectedId (juce::jlimit (0, 3, which) + 1, juce::dontSendNotification); }
     void setGlow (float hue, float bright, float pulse)
     {
@@ -25162,6 +25174,9 @@ private:
             status.setText ("NO CLOCK IS SENT OR FOLLOWED.", juce::dontSendNotification);
             late.setText ({}, juce::dontSendNotification);
         }
+        if (link != nullptr && link->isOn())
+            status.setText (fol ? juce::String ("LINK WAITS WHILE A MIDI CLOCK IS FOLLOWED.") : link->withOthers() ? "LINK: WITH " + juce::String (link->others()) + (link->others() == 1 ? " OTHER, " : " OTHERS, ") + juce::String (link->tempo(), 1) + " BPM."
+                                                                                             : juce::String ("LINK: NO ONE ELSE ON THIS NETWORK YET."), juce::dontSendNotification);
     }
     juce::AudioDeviceSelectorComponent audio;
     juce::AudioDeviceManager& devices;
@@ -25176,6 +25191,7 @@ private:
     juce::Label notesInLabel;
     juce::TextButton notesFixed, notesFollow;
     juce::ComboBox notesCh;
+    juce::TextButton linkKey; sf0::LinkSync* link = nullptr; std::function<void (bool)> onLink;
     juce::Slider lead, trim;
     juce::Label lookLabel, glowLabel, hueLabel, brightLabel, pulseLabel;
     juce::Slider glowHue, glowBright, glowPulse;
@@ -25315,6 +25331,7 @@ static int shotSetup (const juce::StringArray& args)
         return 0;
     }
     SetupPanel panel (dm, e, m);
+    std::unique_ptr<LinkSync> lk; if (args.contains ("--link")) { lk = std::make_unique<LinkSync> (e, false, "shot"); lk->setOn (true); panel.setLink (lk.get(), {}); }      // (Mini-J's LINK)
     panel.laneOutSays = [] { return juce::String ("KICK > OXI ONE 1 ONLY, PERC > OXI ONE 2 ONLY, BASS > MOOG GRANDMOTHER 6 (NOT HERE)"); };
     // (the cue's row, as it reads with a second rig up; --cueclips: with THE CLIPS chosen)
     panel.cueSays = [] { return juce::String ("A SECOND RIG IS UP: A CUE IS THE RIG AS ITS RECALL WOULD LEAVE IT. THE LAST ONE WAS READY IN 140 MS, AND TAKES 21 % OF A CORE OF ITS OWN"); };
@@ -26893,6 +26910,7 @@ public:
             const int n = w + 2 < args.size() ? args[w + 2].getIntValue() : 128; const double s = w + 3 < args.size() ? args[w + 3].getDoubleValue() : 20.0;
             setApplicationReturnValue (sf0::boxTake (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()), juce::jlimit (32, 2048, n), s)); quit(); return;
         }
+        if (args.contains ("--linkcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::linkCheck()); quit(); return; }
         if (args.contains ("--boxcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::boxCheck()); quit(); return; }
         if (args.contains ("--minicheck")) 
         {
@@ -27130,6 +27148,7 @@ public:
         midi = std::make_unique<sf0::Midi> (*engine, *session);
         session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
         session->applyLaneOuts();          // (LANE OUT: the devices the session names, now there is someone to send to them)
+        if (sf0::mini::on) { link = std::make_unique<sf0::LinkSync> (*engine, false, "Mini-J app (" + juce::SystemStats::getComputerName() + ")"); link->setOn (linkFile().existsAsFile()); }
         recorder = std::make_unique<sf0::Recorder> (*engine);
         recorder->root = sf0::Session::recordingsDir();
         recorder->stateAtStart = [this] { session->save(); return sf0::Session::stateFile(); };
@@ -27286,6 +27305,7 @@ public:
         su.midi = midi.get();
         if (const auto f = env ("MINIJ_STICKS", ""); juce::File::isAbsolutePath (f)) su.sticks = juce::File (f);
         su.buffer = juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue());
+        if (env ("MINIJ_LINK", "1") != "0") { link = std::make_unique<sf0::LinkSync> (*engine, true, "Mini-J (" + juce::SystemStats::getComputerName() + ")"); link->setOn (true); su.link = link.get(); }
         box = std::make_unique<sf0::Box> (*engine, *session, su);
         sf0::Box::endWhenTold();
         if (session->notSavingWhy.isNotEmpty()) box->say ("NOTHING IS SAVED: " + session->notSavingWhy);
@@ -27297,6 +27317,7 @@ public:
         {
             box = nullptr;
             devices.removeAudioCallback (engine.get()); devices.closeAudioDevice();
+            link = nullptr;
             session->save();
             midi = nullptr; session = nullptr; engine = nullptr;
             return;
@@ -27321,6 +27342,7 @@ public:
         setup.deleteAndZero();              // the setup dialog, if it is still up: it reads the MIDI object
         onlineDialog.deleteAndZero();
         window = nullptr;
+        link = nullptr;
         midi = nullptr;
         online = nullptr;                   // before the session it reads: a send under way finishes or times out
         session = nullptr;
@@ -27372,6 +27394,7 @@ private:
         if (setup != nullptr) { setup->toFront (true); return; }
         // Set once, before the set: which interface, which outputs, the buffer size.
         auto* sel = new SetupPanel (devices, *engine, *midi);
+        sel->setLink (link.get(), [] (bool on) { if (on) linkFile().create(); else linkFile().deleteFile(); });
         sel->cueSays = [this] { return cueRig != nullptr ? cueRig->says() : juce::String(); };
         sel->onTools = [this] { if (bridge != nullptr) bridge->openInBrowser(); };
         sel->toolsSays = [this] { return bridge != nullptr ? bridge->says() : juce::String ("GRID BRIDGE OFF   /   LAUNCH WITH SF000_GRID_BRIDGE=1 TO ENABLE"); };
@@ -27440,6 +27463,8 @@ private:
     std::unique_ptr<sf0::Online> online;
     juce::Component::SafePointer<juce::DialogWindow> onlineDialog, laneOutDialog;
     std::unique_ptr<sf0::Midi> midi;
+    std::unique_ptr<sf0::LinkSync> link;      // (Mini-J: others on the network)
+    static juce::File linkFile()              { return sf0::Session::homeDir().getChildFile ("link-on"); }      // (there: LINK was left on)
     std::unique_ptr<sf0::Box> box;            // (Mini-J in its box: --box)
     std::unique_ptr<sf0::Recorder> recorder;
     std::unique_ptr<sf0::CueRig> cueRig;

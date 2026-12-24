@@ -4486,6 +4486,22 @@ void Engine::render (juce::AudioBuffer<float>& out)
     // How long a note from outside takes to be heard: a block's wait, the interface, the look-ahead inside.
     const double waitNow = devBufMs > 0.0 ? devBufMs : durMs, insideNow = (double) (maxLat.load() + masterLat.load()) * 1000.0 / sr;
     waitMs = (float) waitNow; insideMs = (float) insideNow;
+    // Playing with others (LinkSync): the stretch of the shared song that is heard when this buffer is.
+    const juce::SpinLock::ScopedTryLockType leadHold (leadLock);
+    Lead* const with = leadHold.isLocked() && ! offline ? lead : nullptr;
+    if (leadLed) { ledOn = false; leadLed = false; }
+    if (with != nullptr && ! ledOn && ! followOn.load())
+    {
+        Lead::Now w;
+        const double heard = waitNow + (double) outMs.load() + insideNow;
+        w.nowMs = juce::Time::getMillisecondCounterHiRes();
+        w.fromMs = prevBlockMs + heard; w.toMs = blockMs + heard; w.soundMs = w.fromMs - insideNow;
+        w.ppq = ppq; w.bpm = tempoFor (targetV[(size_t) cx::kTempo].load()); w.running = running.load(); w.starting = w.running && ! wasRunning;
+        const auto t = with->block (w);
+        if (t.setsTempo) set (cx::kTempo, tempoToValue (t.tempo));
+        if (t.run != w.running) running = t.run;
+        if (t.on) { ledBy (t.from, t.end, t.bpm); leadLed = true; }
+    }
     // An outside clock, if one is followed: its START and STOP are the transport's, its tempo the
     // rig's. The rig's own steps are played ahead of it by that time (or not), and by TRIM.
     const double ahead = (followBeat.load() ? waitNow + (double) outMs.load() + insideNow : 0.0) + (double) followTrim.load();
@@ -5462,6 +5478,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     }
     if (liveOut)        // (the device's: what it plays is the mix after MASTER)
         for (int ch = 0; ch < 2; ++ch) juce::FloatVectorOperations::copy (out.getWritePointer (ch), postBuf.getReadPointer (ch), n);
+    if (with != nullptr) with->sound (out.getReadPointer (0), out.getReadPointer (1), n, sr);
     if (run) ppq += beats;
     profAll += since (tAll);
     ppqShown = ppq;

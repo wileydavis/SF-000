@@ -40,6 +40,7 @@ juce_add_gui_app(SF000
     COMPANY_WEBSITE             "https://strangefrequencies.fm"
     BUNDLE_ID                   "${SF000_BUNDLE}"
     ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/${SF000_ICON}"
+    PLIST_TO_MERGE              "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>To play in time with other instruments on this network (LINK).</string></dict></plist>"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT  "SF-000 records what comes into your audio interface into a lane's sampler (CONFIG, RECORD).")
 
@@ -108,3 +109,14 @@ target_link_libraries(SF000
         juce::juce_cryptography
     PUBLIC
         juce::juce_recommended_config_flags)
+
+# Ableton Link, and the Asio it is made with (third_party/README.md): seen by the two files that use them.
+if(APPLE)
+    set(SF_LINK_PLATFORM LINK_PLATFORM_UNIX=1 LINK_PLATFORM_MACOSX=1)
+elseif(UNIX)
+    set(SF_LINK_PLATFORM LINK_PLATFORM_UNIX=1 LINK_PLATFORM_LINUX=1)
+    target_link_libraries(SF000 PRIVATE atomic pthread)
+endif()
+set_source_files_properties(${CMAKE_SOURCE_DIR}/Source/LinkSync.cpp ${CMAKE_SOURCE_DIR}/Source/LinkCheck.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/third_party/link/include;${CMAKE_SOURCE_DIR}/third_party/asio/include"
+    COMPILE_DEFINITIONS "${SF_LINK_PLATFORM};ASIO_STANDALONE=1;ASIO_NO_TYPEID=1;ASIO_VERSION_NAMESPACE=sf_link_asio")

@@ -28,6 +28,12 @@ echo 'ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="
 sudo install -d /media/minij
 sudo udevadm control --reload
 
+# the LAN port: with a router it is an ordinary one; with a cable straight to another Mini-J the two give themselves addresses
+if command -v nmcli >/dev/null && ! nmcli -t -f NAME connection show | grep -qx minij-lan; then
+  sudo nmcli connection add type ethernet con-name minij-lan ifname eth0 connection.autoconnect-priority 100 connection.autoconnect-retries 0 \
+    ipv4.method auto ipv4.link-local enabled ipv4.may-fail yes ipv4.dhcp-timeout infinity ipv6.method auto ipv6.may-fail yes >/dev/null || echo "     (the LAN port could not be set up for playing together)"
+fi
+
 echo "3/4  The wire to the control board (header pins 8 and 10)"
 CFG=/boot/firmware/config.txt; CMD=/boot/firmware/cmdline.txt
 AGAIN=0

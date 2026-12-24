@@ -525,6 +525,18 @@ public:
     // ends at, and the tempo. Called by whoever renders it, before each render, on that thread. Off: its own clock.
     void ledBy (double from, double end, double bpm) { ledFrom = from; ledEnd = end; ledBpm = bpm; ledOn = true; }
     void ledOff()                               { ledOn = false; }
+    // ---- a rig that plays with others (LinkSync.h): asked at the top of each buffer, on the audio thread, what to render.
+    // fromMs to toMs: when this buffer's stretch of the song is heard, on the clock of Time::getMillisecondCounterHiRes;
+    // soundMs: when the first sample handed over is. ppq: where the song is now. on: it is led, from and to those places.
+    struct Lead
+    {
+        struct Now { double nowMs = 0.0, fromMs = 0.0, toMs = 0.0, soundMs = 0.0, ppq = 0.0, bpm = 0.0; bool running = false, starting = false; };
+        struct Told { bool on = false, run = false, setsTempo = false; double from = 0.0, end = 0.0, bpm = 0.0, tempo = 0.0; };
+        virtual ~Lead() = default;
+        virtual Told block (const Now&) noexcept = 0;
+        virtual void sound (const float* left, const float* right, int n, double rate) noexcept = 0;      // what the buffer came to
+    };
+    void setLead (Lead* l)                      { const juce::SpinLock::ScopedLockType g (leadLock); lead = l; }      // (the buffer under way is finished with the old one first)
 
     // ---- recording: what the audio thread hands on, a buffer at a time. Track 0 is the set (the
     // output), 1 to 11 the lanes, each as it leaves its strip, then the two returns as they go into
@@ -1397,6 +1409,7 @@ private:
     int devBlock = 0;                           // the device's buffer in samples (0: none, a test: the block rendered)
     void renderCueRig (CueShared&, int n);
     bool ledOn = false;                         // (the rendering thread's own)
+    Lead* lead = nullptr; juce::SpinLock leadLock; bool leadLed = false;
     double ledFrom = 0.0, ledEnd = 0.0, ledBpm = 132.0;
     mutable juce::SpinLock recLock;
     RecSink* recSink = nullptr;

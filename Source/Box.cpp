@@ -1,5 +1,6 @@
 #include "Box.h"
 #include "Midi.h"
+#include "LinkSync.h"
 #if JUCE_LINUX || JUCE_MAC
  #include <fcntl.h>
  #include <poll.h>
@@ -354,7 +355,7 @@ void Box::lights()
     if (moduleShown && now - moduleShownAt > 1000) moduleShown = false;
     if (shownAt != 0 && now - shownAt > 2000) shownAt = 0;
     const float beat = panel.beat();
-    const bool led = set.midi != nullptr && set.midi->followsClock();
+    const bool led = (set.midi != nullptr && set.midi->followsClock()) || (set.link != nullptr && set.link->withOthers());
     for (int c = 0; c < 4; ++c)
     {
         if (shownAt != 0)       // a stick has been read: every light green, or red if any of its files could not be
@@ -379,10 +380,14 @@ void Box::lights()
 // stands still, because one that follows Mini-J may send Mini-J's own clock back to it.
 void Box::clockTick (juce::uint32 now)
 {
-    if (set.midi == nullptr) return;
     if (eng.isRunning()) ranAt = now;
     if (now - clockAt < 100) return;
     clockAt = now;
+    // others on the network come before a MIDI clock
+    const int n = set.link != nullptr ? set.link->others() : 0;
+    if (n != withN) { withN = n; say (n > 0 ? "playing with " + juce::String (n) + " on the network, at " + juce::String (set.link->tempo(), 1) : juce::String ("no one else on the network")); }
+    if (set.midi == nullptr) return;
+    if (n > 0) { if (set.midi->followsClock()) set.midi->setFollowsClock (false); return; }
     const double age = set.midi->clockAgeMs();
     if (! set.midi->followsClock()) { if (! eng.isRunning() && now - ranAt > 1000 && age < 200.0) { set.midi->setOnBeat (true); set.midi->setFollowsClock (true); say ("following the clock from outside"); } }
     else if (age > 2000.0) { set.midi->setFollowsClock (false); say ("its own clock again"); }
