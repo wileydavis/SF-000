@@ -354,8 +354,9 @@ void Box::lights()
     {
         const auto mode = panel.mode (c);
         const auto* ink = mode == MiniPanel::parameter ? slot[panel.param (c)] : mode == MiniPanel::level ? blue : warm;
-        for (int i = 0; i < kArc; ++i) put (ringLight (c, i), ink, moduleShown ? (i <= moduleShownN % kArc ? 0.8f : 0.0f) : panel.ringAt (c, i) * 0.7f);
-        put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : 0.12f);
+        for (int i = 0; i < kArc; ++i) put (ringLight (c, i), ink, moduleShown ? (i <= moduleShownN % kArc ? 0.8f : 0.0f) : panel.ringAt (c, i) * 0.7f * panel.ringLevel (c));
+        if (panel.redFoot (c)) put (ringLight (c, kArc), slot[0], panel.footAt (c, now));
+        else put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : 0.12f);
         const auto* mine = mode == MiniPanel::parameter ? slot[panel.param (c)] : slot[panel.slot (c)];
         const bool waits = mode != MiniPanel::parameter && ! faders[(size_t) c].picked && ses.knobLive (c);
         put (keyLight (c), mine, panel.holding (c) ? 1.0f : waits ? (now / 160 % 2 ? 0.7f : 0.08f) : ses.knobLive (c) || mode == MiniPanel::parameter ? 0.7f : 0.0f);

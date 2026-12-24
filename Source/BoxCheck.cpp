@@ -196,8 +196,14 @@ int boxCheck()
     check (std::abs (e.target (st) - s0) < 0.001f, "And twelve back bring it home");
     tap (1);
     check (p.mode (1) == MiniPanel::level, "An encoder pressed, bounce and all, goes one mode on and not two");
-    hw.press (1, true); wait (600); hw.press (1, false); wait (40);
-    check (p.mode (1) == MiniPanel::stack, "Held, it is back at the stack");
+    hw.press (1, true); wait (600); hw.press (1, false); wait (60);
+    {
+        const auto foot = hw.light (mjl::ringLight (1, 11));
+        check (p.muted (1) && p.mode (1) == MiniPanel::level && foot[0] > 200 && foot[1] == 0 && hw.light (mjl::ringLight (1, 0))[2] < 60, "Held, its lane is muted: its ring faint, its foot red");
+    }
+    tap (1);
+    check (! p.muted (1) && p.mode (1) == MiniPanel::level, "And a press brings it back, in the mode it was in");
+    tap (1); tap (1);
     hw.press (2, true); { const juce::ScopedLock g (hw.lock); hw.turn[2] += 1; } wait (30); { const juce::ScopedLock g (hw.lock); hw.turn[2] -= 1; } hw.press (2, false); wait (40);
     check (p.mode (2) == MiniPanel::level, "A press that rocks the encoder a quarter of a click is still a press");
     tap (2); tap (2);

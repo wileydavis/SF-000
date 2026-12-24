@@ -805,6 +805,7 @@ public:
     // mutes and solos: on time whatever the screen's thread is doing). A few at a time: false, there was no room. With the
     // clock stopped they are let go (the session then makes them itself).
     bool setAt (int ctl, float v, double atPpq);
+    void unsetAt (int ctl);                     // what is waiting for that control is not made after all
     void clearSetsAt();     // a sample's own controls (GAIN, NORMALISE, PLAY, ENVELOPE) as they open: the same, for a snapshot from before them
     SFProcessor* processorFor (Target) const;
     std::array<int, kLanes> motSel {};

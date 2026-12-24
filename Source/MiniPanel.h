@@ -5,7 +5,10 @@
 //
 //   A fader        its macro, always.
 //   An encoder     what its column's mode says. Pressed, the next mode: STACK (the column's snapshot stack is morphed),
-//                  LEVEL (the lane's level in the mix), PARAMETER (one of four of the lane's own). Held, back to STACK.
+//                  LEVEL (the lane's level in the mix), PARAMETER (one of four of the lane's own).
+//                  Held, its lane is muted on the next beat, and stays so with the hand gone. Then a press, in any mode, is
+//                  what brings it back, on the next beat: as many as are pressed inside one beat come back together.
+//                  Turned while it is muted, it is turned as ever. (Stopped, both are at once.)
 //   A key          tapped: the fader's next macro; in PARAMETER, the encoder's next parameter.
 //                  Held: in STACK, its live effect (riser, impact, tape stop, stutter) for as long as it is held; in LEVEL
 //                  and PARAMETER, the lane drops out for as long as it is held.
@@ -55,9 +58,19 @@ public:
     {
         if (! col (c)) return;
         auto& k = cols[(size_t) c];
-        if (down) { k.down = true; k.turned = false; k.homed = false; k.downAt = now; return; }
-        if (k.down && ! k.turned && ! k.homed) { k.mode = (Mode) (((int) k.mode + 1) % (int) kModes); changed(); }
+        if (down)
+        {
+            k.down = true; k.turned = false; k.spent = false; k.downAt = now;
+            // (at the press, not at the letting go: a hand that is on time is on time)
+            if (muted (c) || k.wants >= 0) { k.spent = true; mute (c, false); }
+            return;
+        }
+        if (k.down && ! k.turned && ! k.spent) { k.mode = (Mode) (((int) k.mode + 1) % (int) kModes); changed(); }
         k.down = false;
+    }
+    void leave (int c)                                          // up again, and it was not a press (a mouse that moved)
+    {
+        if (col (c)) cols[(size_t) c].down = false;
     }
     void fader (int c, float v)
     {
@@ -101,7 +114,13 @@ public:
         for (int c = 0; c < kCols; ++c)
         {
             auto& cl = cols[(size_t) c];
-            if (cl.down && ! cl.turned && ! cl.homed && now - cl.downAt >= kPressHoldMs) { cl.homed = true; cl.mode = stack; changed(); }
+            if (cl.down && ! cl.turned && ! cl.spent && now - cl.downAt >= kPressHoldMs) { cl.spent = true; mute (c, true); }
+            if (cl.wants >= 0)
+            {
+                // (made: it is what was wanted. Stopped before its beat came: made now)
+                if ((eng.target (muteOf (c)) > 0.5f) == (cl.wants == 1)) { cl.wants = -1; changed(); }
+                else if (! eng.isRunning()) { eng.unsetAt (muteOf (c)); ses.userSet (muteOf (c), (float) cl.wants); cl.wants = -1; changed(); }
+            }
             auto& k = keys[(size_t) c];
             if (k.down && ! k.fired && ! k.spent && now - k.at >= kKeyHoldMs) { k.fired = true; beginHold (c); changed(); }
         }
@@ -121,6 +140,9 @@ public:
     int  param (int c) const         { return cols[(size_t) c].param; }
     bool keyDown (int c) const       { return keys[(size_t) c].down; }
     bool holding (int c) const       { return keys[(size_t) c].fired; }
+    bool muted (int c) const         { return ! keys[(size_t) c].muted && eng.target (muteOf (c)) > 0.5f; }      // (not a key's drop-out, which is only while it is held)
+    bool waits (int c) const         { return cols[(size_t) c].wants >= 0; }       // for its beat, to go or to come back
+    static int muteOf (int c)        { return cx::lane (mini::laneAt (c), cx::kMute); }
     static int stackOf (int c)       { return Session::kMacroKnobs + c; }
     // The engine's control its encoder has in PARAMETER: GATE (DECAY on a drum), DENSITY, FILTER, and the one that says
     // most about the lane's own engine: CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION (where it starts) on SAMPLE.
@@ -167,6 +189,10 @@ public:
         const double p = eng.songPos(), in = p - std::floor (p);
         return (float) std::exp (-in * 5.0) * (((int) std::floor (p) & 3) == 0 ? 1.0f : 0.45f);
     }
+    // Muted, a ring is faint and its foot is red and steady; waiting for its beat, the foot blinks red.
+    float ringLevel (int c) const                    { return muted (c) ? 0.22f : 1.0f; }
+    bool redFoot (int c) const                       { return muted (c) || waits (c); }
+    float footAt (int c, juce::uint32 now) const     { return waits (c) ? (now / 90 % 2 ? 1.0f : 0.05f) : 1.0f; }
     int slot (int c) const           { return ses.bankUp[(size_t) c]; }            // which of its four macros the fader has
     juce::String says (int c) const                                                // what its encoder is on
     {
@@ -179,7 +205,7 @@ public:
     }
 
 private:
-    struct Col { Mode mode = stack; int param = 0; bool down = false, turned = false, homed = false; juce::uint32 downAt = 0; };
+    struct Col { Mode mode = stack; int param = 0; bool down = false, turned = false, spent = false; juce::uint32 downAt = 0; int wants = -1; };      // (wants: 1 muted, 0 back, on the beat to come; -1 nothing)
     struct Key { bool down = false, fired = false, spent = false, effect = false, muted = false; juce::uint32 at = 0; };
     Session& ses;
     Engine& eng;
@@ -190,6 +216,22 @@ private:
     void changed()                             { if (onChange) onChange(); }
     void say (const juce::String& s)           { if (onSay) onSay (s); }
     void put (int ctl, float by)               { ses.userSet (ctl, juce::jlimit (0.0f, 1.0f, ses.value (ctl) + by)); }
+    void mute (int c, bool on)
+    {
+        auto& k = cols[(size_t) c];
+        const int ctl = muteOf (c);
+        if (on) keys[(size_t) c].muted = false;                 // (a key that was dropping it out: it is this one's now)
+        if (k.wants >= 0) eng.unsetAt (ctl);
+        k.wants = -1;
+        if ((eng.target (ctl) > 0.5f) != on)
+        {
+            const double p = eng.songPos(), next = std::floor (p) + 1.0;
+            // (a beat all but here is still taken: the engine makes it in the buffer it is in)
+            if (eng.isRunning() && eng.setAt (ctl, on ? 1.0f : 0.0f, next)) k.wants = on ? 1 : 0;
+            else ses.userSet (ctl, on ? 1.0f : 0.0f);
+        }
+        changed();
+    }
     void beginHold (int c)
     {
         auto& k = keys[(size_t) c];

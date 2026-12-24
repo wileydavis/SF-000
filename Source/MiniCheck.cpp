@@ -83,8 +83,38 @@ int miniCheck()
         check (p.says (0) == "CHARACTER", "On KICK FORGE the last is CHARACTER");
         press (2, 80);
         check (p.mode (2) == MiniPanel::stack, "A third press is the stack again");
-        press (2, 80); press (2, 600);
-        check (p.mode (2) == MiniPanel::stack, "Held, it goes back to the stack from anywhere");
+        // ---- held: its lane out on the beat, and a press brings it back on one
+        {
+            const int m0 = MiniPanel::muteOf (0), m3 = MiniPanel::muteOf (3);
+            auto to = [&] (double in) { int k = 0; do { run (1); p.tick (now); } while (++k < 5000 && std::abs (e.songPos() - std::floor (e.songPos()) - in) > 0.02); };      // (to that much of a beat past one)
+            auto when = [&] (int ctl, bool on) { for (int k = 0; k < 5000; ++k) { if ((e.target (ctl) > 0.5f) == on) { p.tick (now); return e.songPos(); } run (1); } return -1.0; };
+            const double aBlock = 256.0 / 48000.0 * 3.0;       // (a buffer in beats, at 180 at the most)
+            const auto mode = p.mode (0);
+            to (0.3); const double beat = std::floor (e.songPos()) + 1.0;
+            press (0, 600);
+            const bool waits = p.waits (0) && ! p.muted (0) && e.target (m0) < 0.5f;
+            const double at = when (m0, true);
+            check (waits && std::abs (at - beat) <= 3.0 * aBlock && p.muted (0) && ! p.waits (0) && p.mode (0) == mode, "Held, an encoder mutes its lane on the next beat, and its mode stays as it was");
+            run (600);
+            check (e.mixDb[(size_t) mini::laneAt (0)].load() < -60.0f && e.mixDb[(size_t) mini::laneAt (3)].load() > -60.0f, "It is out, and the others play on");
+            press (3, 600); (void) when (m3, true);
+            const float s3 = e.target (cx::kSnap + MiniPanel::stackOf (3)); p.turn (3, s3 > 0.5f ? -0.2f : 0.2f);
+            check (std::abs (std::abs (e.target (cx::kSnap + MiniPanel::stackOf (3)) - s3) - 0.2f) < 1.0e-4f && p.muted (3), "A muted lane's encoder still turns, and it stays out");
+            to (0.2); const double back = std::floor (e.songPos()) + 1.0;
+            p.knob (0, true, now); now += 60; run (12); p.knob (3, true, now); p.knob (0, false, now); p.knob (3, false, now);
+            const bool still = p.muted (0) && p.muted (3);
+            const double b0 = when (m0, false), b3 = when (m3, false);
+            check (still && b0 == b3 && std::abs (b0 - back) <= 3.0 * aBlock && p.mode (0) == mode, "Two of them pressed inside a beat come back together on the next, with no change of mode");
+            run (600);
+            check (e.mixDb[(size_t) mini::laneAt (0)].load() > -60.0f, "And it is heard again");
+            to (0.2); press (0, 600); press (0, 60); run (600);
+            check (e.target (m0) < 0.5f && ! p.waits (0), "Pressed again before its beat comes, it is not muted after all");
+            to (0.2); press (0, 600); e.setRunning (false); run (4); p.tick (now);
+            check (p.muted (0) && ! p.waits (0), "Stopped before the beat came, it is muted all the same");
+            press (0, 60);
+            check (! p.muted (0), "And stopped, a press brings it back at once");
+            e.setRunning (true); run (20);
+        }
         p.knob (1, true, now); p.turn (1, 0.01f); now += 700; p.tick (now); p.knob (1, false, now);
         check (p.mode (1) == MiniPanel::stack, "Turned while it is down, it is a turn and not a press");
 

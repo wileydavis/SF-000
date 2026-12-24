@@ -3568,6 +3568,11 @@ bool Engine::setAt (int ctl, float v, double atPpq)
     return false;
 }
 
+void Engine::unsetAt (int ctl)
+{
+    for (auto& q : setsAt) if (q.ctl == ctl) { int waiting = 2; q.state.compare_exchange_strong (waiting, 0); }
+}
+
 void Engine::clearSetsAt()
 {
     for (auto& q : setsAt) { int waiting = 2; q.state.compare_exchange_strong (waiting, 0); }

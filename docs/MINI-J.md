@@ -19,7 +19,8 @@ All of its behaviour is one class with no screen and no wire in it. The box in t
 |---|---|
 | Fader | its macro, always |
 | Encoder, turned | STACK (white ring), LEVEL (blue), or one of four parameters (red, orange, yellow, green) |
-| Encoder, pressed | the next of those three; held, back to STACK |
+| Encoder, pressed | the next of those three |
+| Encoder, held | its lane is muted on the next beat, and stays muted. A press then brings it back on the next beat (several pressed inside one beat come back together); it turns as ever meanwhile |
 | Key, tapped | the fader's next macro; in PARAMETER, the next parameter |
 | Key, held | in STACK its live effect (riser, impact, tape stop, stutter); in LEVEL and PARAMETER the lane drops out |
 | Two outer keys | run or stop |
@@ -27,7 +28,7 @@ All of its behaviour is one class with no screen and no wire in it. The box in t
 
 The four parameters: GATE (DECAY on a drum), DENSITY, FILTER, and CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION on SAMPLE.
 
-With a mouse, a click only takes hold of an encoder: drag it to turn it, or use the wheel over it (SHIFT: finely). **Double-click it** to press it, for the next mode. SHIFT and a click hold a key down, and the next key clicked is pressed with it.
+With a mouse, a click only takes hold of an encoder: drag it to turn it, or use the wheel over it (SHIFT: finely). **Double-click it** to press it, for the next mode; double-click and hold to mute its lane, and double-click to bring it back. SHIFT and a click hold a key down, and the next key clicked is pressed with it.
 
 ## The screen
 

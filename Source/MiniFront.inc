@@ -60,7 +60,8 @@ void Screen::gridMini(G& g,R r)
             g.setColour(rust.darker(.3f));g.drawEllipse(x-12,y-12,24,24,1.2f);
         }
         if(!recording&&vis(g,dial.expanded(4)))for(int i=0;i<=MiniPanel::kRing;i++){       // (the last is the foot's: on the box it beats, here it is lit while it plays)
-            const float t=(-150.f+30.f*i)*juce::MathConstants<float>::pi/180.f,v=i<MiniPanel::kRing?m.ringAt(c,i):eng.isRunning()?.6f:0.f;
+            const float t=(-150.f+30.f*i)*juce::MathConstants<float>::pi/180.f,v=i<MiniPanel::kRing?m.ringAt(c,i)*m.ringLevel(c):m.redFoot(c)?m.footAt(c,gs::now()):eng.isRunning()?.6f:0.f;
+            const auto light=i==MiniPanel::kRing&&m.redFoot(c)?slots[0]:ringColour(m,c);
             const float px=x+std::sin(t)*ring,py=y-std::cos(t)*ring;
             g.setColour(etch);g.fillEllipse(px-5.5f,py-5.5f,11,11);
             if(v>.03f){
@@ -72,8 +73,9 @@ void Screen::gridMini(G& g,R r)
         hit(dial.withSizeKeepingCentre(ring*2,ring*2),hStudio,sMiniKnob,c);
         // what the box does not say, the app does: what the encoder is on, and the fader's macro
         auto label=col.removeFromTop(23);
-        const auto says=m.says(c);
-        if(!recording)gridText(g,label,says.isEmpty()?String("STACK ")+String(c+1):gridName(says,label.getWidth(),18,true),18,says.isEmpty()?etch:mode==MiniPanel::stack?bone:light.brighter(.1f));
+        const bool out=m.muted(c);
+        const auto says=out?String("MUTE"):m.says(c);
+        if(!recording)gridText(g,label,says.isEmpty()?String("STACK ")+String(c+1):gridName(says,label.getWidth(),18,true),18,says.isEmpty()?etch:out?slots[0].brighter(.25f):mode==MiniPanel::stack?bone:light.brighter(.1f));
         // the key, at the foot
         const float side=std::min(cw-18.f,88.f*tall);
         auto foot=col.removeFromBottom(side+10).withSizeKeepingCentre(side,side);
@@ -125,6 +127,7 @@ juce::int64 Screen::miniSays(int c) const
     const auto& m=*miniPanel;
     juce::int64 h=m.mode(c)*4+m.param(c);
     h=h*8+m.slot(c)*2+(m.live(c)?1:0);
+    h=h*8+(m.muted(c)?1:0)+(m.waits(c)?(gs::now()/90%2?2:4):0);
     h=h*4+(m.keyDown(c)||miniLatch==c?2:0)+(m.holding(c)?1:0);
     h=h*1024+juce::roundToInt(m.value(c)*1000);
     return h*1024+juce::roundToInt(gridMacroValue(c)*1000);
@@ -141,7 +144,7 @@ void Screen::miniTick()
 }
 // An encoder and a mouse: a finger can press a knob without turning it, and turn it without pressing. A mouse has to click to
 // take hold of it at all, so a click is only that: it never changes the mode, however short, still or long it is. Two clicks,
-// both of them still, are the press.
+// both of them still, are the press; and the second held down is the hold.
 bool Screen::miniDown(const Hit& h,juce::Point<float> p,int clicks)
 {
     if(!mini::on||h.kind!=hStudio||(h.a!=sMiniKnob&&h.a!=sMiniFader&&h.a!=sMiniKey))return false;
@@ -152,6 +155,7 @@ bool Screen::miniDown(const Hit& h,juce::Point<float> p,int clicks)
         // (and its lane is the one its side's EN16 and panel have: the column in the hand is the lane being worked on)
         const int l=mini::laneAt(h.b);
         ses.selectTarget(Session::bankOf(l),l);
+        if(miniTwice)miniPanel->knob(h.b,true,now);
     }
     else if(h.a==sMiniFader)miniStart=gridMacroValue(h.b);
     else if(downShift){
@@ -170,7 +174,11 @@ bool Screen::miniDrag(juce::Point<float> p,bool fine)
     if(miniHand==sMiniKnob){
         const float dy=miniAt.y-p.y;
         if(!miniMoved&&std::abs(dy)<3)return true;
-        if(!miniMoved){miniMoved=true;miniAt=p;return true;}
+        if(!miniMoved){
+            miniMoved=true;miniAt=p;
+            if(miniTwice)miniPanel->leave(miniCol);
+            return true;
+        }
         const float whole=miniPanel->mode(miniCol)==MiniPanel::stack?900.f:300.f;      // (a stack is turned finely, as the deck's are)
         miniPanel->turn(miniCol,dy/(whole*(fine?5.f:1.f)));miniAt=p;
     }else if(miniHand==sMiniFader){
@@ -186,7 +194,7 @@ bool Screen::miniUp()
     const auto now=gs::now();
     if(miniHand==sMiniKnob){
         miniStill=!miniMoved;
-        if(miniTwice&&miniStill){miniPanel->knob(miniCol,true,now);miniPanel->knob(miniCol,false,now);}
+        if(miniTwice&&miniStill)miniPanel->knob(miniCol,false,now);
     }
     else if(miniHand==sMiniKey)miniPanel->key(miniCol,false,now);
     miniHand=0;
@@ -272,6 +280,16 @@ int Screen::miniScreenCheck()
     check(ses.banks[0].target==mini::laneAt(1)&&miniPanel->mode(1)==MiniPanel::stack,"The encoder in the hand brings its lane to its side, and a click alone is not a press");
     twice(0);
     check(miniPanel->mode(0)==MiniPanel::level,"Two clicks press it");
+    {
+        const auto p=find(hStudio,sMiniKnob,0).getCentre();const int gone=MiniPanel::muteOf(0);
+        press(sMiniKnob,0);
+        mouseDown(ev(p,p,false,false,2));miniPanel->tick(gs::now()+5000);mouseUp(ev(p,p,false,false,2));draw();
+        check(miniPanel->mode(0)==MiniPanel::level&&miniPanel->muted(0),"The second of two clicks held mutes the lane, and its mode stays");
+        press(sMiniKnob,0);press(sMiniKnob,0,10);
+        check(eng.target(gone)>.5f,"Taken hold of and turned, a muted lane stays muted");
+        twice(0);
+        check(eng.target(gone)<.5f&&miniPanel->mode(0)==MiniPanel::level,"Two clicks bring it back, in the mode it was in");
+    }
     press(sMiniKnob,0);
     {
         // taken hold of, held a good while, and then turned; and let go again without a turn
