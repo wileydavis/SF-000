@@ -8551,6 +8551,10 @@ R9.2 (Dec 22, on `main`): the underglow fainter and thinner; the app's icon.
      (9 of its twelve patterns unlike all the others, where it asked 10) and passed when run again (11). SEED is drawn
      by chance, so that count is chance; it asks 7 now. That each press differs from the one before, which is the
      rule, is still asked of every press.
+953. Wiley, Dec 24: "for some reason Jumbo-J R9 isn't showing all the snapshots in the library", and, told that SHOW's
+     RECENT held only the newest 24: "I assumed recent would still show all but just order them." **RECENT is gone from
+     the organizer (MODULES, ARRANGE and LIBRARY). SHOW is ALL, FAVORITES and ARCHIVE, and opens on ALL**; the newest
+     are first because SORT opens on NEWEST. Nothing in the library is changed by it.
 
 ## Not verified
 
