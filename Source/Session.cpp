@@ -746,6 +746,11 @@ void Session::userSet (int i, float v, bool sounding)
             if (i == cx::lane (l, cx::kMute) || i == cx::lane (l, cx::kSolo))
             { TransPend p; p.kind = 1; p.ctl = i; p.v = v; p.sounding = sounding; if (transDefer (p)) return; break; }      // (ARM: a mute or a solo waits for the line)
     if (i >= cx::kSnap) { turnSnapKnob (i - cx::kSnap, v); return; }
+    if (i == cx::kTempo)
+    {
+        engine.tempoHand.fetch_add (1);
+        if (mini::on && tempoIsModules) moduleTempo (tempoFor (v));
+    }
     const auto& c = engine.control (i);
     base[(size_t) i] = c.morph && i < kMorphEnd ? v - offset[(size_t) i] : v;
     // a sound knob under the hand travels over the GLIDE time, as a recalled one does (OFF: at once)
@@ -5007,6 +5012,29 @@ int Session::moduleIndex() const
     return -1;
 }
 
+// (Mini-J) A module's own tempo: set in the app, where it is made, and taken when it is loaded with the music stopped. Under
+// playing music the tempo is the player's, whatever is loaded. No snapshot has one.
+void Session::moduleTempo (double bpm)
+{
+    modulesReady();
+    auto& m = modules[(size_t) moduleIndex()];
+    juce::DynamicObject::Ptr o = new juce::DynamicObject();
+    if (auto* was = m.more.getDynamicObject()) for (auto& p : was->getProperties()) o->setProperty (p.name, p.value);
+    o->setProperty ("bpm", std::round (bpm * 10.0) / 10.0);
+    m.more = juce::var (o.get());
+}
+double Session::moduleTempo() const
+{
+    const int i = moduleIndex(); if (i < 0) return 0.0;
+    const double bpm = (double) modules[(size_t) i].more.getProperty ("bpm", 0.0);
+    return bpm >= 60.0 && bpm <= 200.0 ? bpm : 0.0;
+}
+void Session::takeModuleTempo()
+{
+    if (const double bpm = moduleTempo(); mini::on && bpm > 0.0 && ! engine.isRunning() && ! (othersPlay && othersPlay()))
+    { engine.set (cx::kTempo, tempoToValue (bpm)); base[(size_t) cx::kTempo] = engine.target (cx::kTempo); }
+}
+
 juce::String Session::moduleName() const { const int i = moduleIndex(); return i >= 0 ? modules[(size_t) i].name : juce::String(); }
 
 void Session::modulesReady()
@@ -5030,6 +5058,7 @@ int Session::moduleCopy (const juce::String& name)
     m.name = moduleNamed (name.isNotEmpty() ? name : modules[(size_t) was].name, modules);
     modules.push_back (m);
     moduleAt = m.id;
+    modules.back().more = modules[(size_t) was].more.clone();
     // (the copy is its own: a knob of it is not the web library's module that the first one's knob is)
     for (auto& k : knobs) { k.more.remove ("lib"); k.more.remove ("libmark"); k.more.remove ("reseat"); }
     modules.back().knobs = moduleKnobsNow(); modules.back().motion = moduleMotionNow();
@@ -5080,6 +5109,7 @@ bool Session::moduleLoad (int index)
         engine.set (i, v); base[(size_t) i] = engine.target (i);
     }
     moduleAt = m.id;
+    takeModuleTempo();
     baseId = 0;
     cueStack.clear(); cueCursor = -1; cueStackKnob = -1; cueStackName.clear();
     prepareCueStackNext (false);
@@ -5411,6 +5441,7 @@ int Session::moduleSaveCopy (int index)
     m.name = moduleNamed (modules[(size_t) index].name, modules);
     m.knobs = here ? moduleKnobsNow() : deepCopy (modules[(size_t) index].knobs);
     m.motion = here ? moduleMotionNow() : deepCopy (modules[(size_t) index].motion);
+    m.more = modules[(size_t) index].more.clone();
     // (the copy is its own: not the web library's module that the first one's knobs are)
     if (auto* arr = m.knobs.getArray())
         for (auto& k : *arr) if (auto* o = k.getDynamicObject()) { o->removeProperty ("lib"); o->removeProperty ("libmark"); o->removeProperty ("reseat"); }

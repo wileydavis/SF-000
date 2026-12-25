@@ -38,6 +38,7 @@ public:
 
     // ---- the song everyone shares
     void run (bool);                        // everyone starts, on the next bar; everyone stops
+    void setTempo (double bpm);             // everyone's
     bool running() const                    { return playing.load(); }
     double beat() const                     { return beatNow.load(); }
     double tempo() const                    { return bpmNow.load(); }

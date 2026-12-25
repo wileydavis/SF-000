@@ -146,6 +146,62 @@ int miniCheck()
         p.key (2, true, now); now += 60; p.key (1, true, now); p.key (2, false, now); p.key (1, false, now);
         check (runs == 1 && nexts == 1, "The two inner keys together bring the next module");
 
+        // ---- the tempo
+        {
+            const int c4 = p.slot (3); const auto m1 = p.mode (1); const float f2 = e.target (cx::kSnap + MiniPanel::stackOf (1)); const auto hand = e.tempoHand.load();
+            ses.userSet (cx::kTempo, tempoToValue (132.0));
+            p.key (0, true, now); now += 60; p.key (1, true, now); now += 400; p.tick (now);
+            auto shown = [&] { juce::String s; for (int c = 0; c < 4; ++c) { int n = 0; for (int i = 0; i < MiniPanel::kRing; ++i) n += p.ringAt (c, i) > 0.5f; s << n; } return s; };
+            const bool figures = p.tempoUp() && shown() == "1320" && ! e.punch.want[Punch::kRiser].load() && ! e.punch.want[Punch::kImpact].load();
+            p.turn (2, 3 * MiniPanel::kClick); const auto a = shown(); p.turn (1, -MiniPanel::kClick); const auto b2 = shown(); p.turn (3, 4 * MiniPanel::kClick); const auto c2 = shown();
+            for (int k = 0; k < 12; ++k) p.turn (2, 0.25f * MiniPanel::kClick); const auto d2 = shown();
+            for (int k = 0; k < 40; ++k) p.turn (1, MiniPanel::kClick); const bool most = std::abs (e.tempo() - 200.0) < 0.05;
+            press (2, 80); p.turn (0, 0.5f);
+            check (figures && a == "1350" && b2 == "1250" && c2 == "1254" && d2 == "1284" && most, "The left two keys together: the rings are the tempo's figures, and the encoders turn it by tens, ones and tenths");
+            for (int k = 0; k < 6; ++k) { p.key (3, true, now); p.key (3, false, now + 40); now += 480 + (k % 2 ? 6 : -6); }
+            check (std::abs (e.tempo() - 125.0) < 1.6, "Key 4 tapped along sets it");
+            p.key (0, false, now); p.key (1, false, now); now += 50;
+            check (! p.tempoUp() && p.slot (3) == c4 && p.slot (0) == 0 && p.slot (1) == 0 && p.mode (1) == m1 && e.target (cx::kSnap + MiniPanel::stackOf (1)) == f2 && e.tempoHand.load() != hand, "Let go, everything is as it was, and nothing else has moved");
+        }
+        // ---- whose tempo it is
+        {
+            e.setRunning (false); run (4);
+            const int first = ses.moduleIndex(); ses.userSet (cx::kTempo, tempoToValue (128.0));
+            ses.moduleNew ("SLOW"); ses.userSet (cx::kTempo, tempoToValue (96.0)); const int slow = ses.moduleIndex();
+            ses.moduleLoad (first); const bool back = std::abs (e.tempo() - 128.0) < 0.05; ses.moduleLoad (slow); const bool there = std::abs (e.tempo() - 96.0) < 0.05;
+            e.setRunning (true); run (4); ses.moduleLoad (first); const bool kept = std::abs (e.tempo() - 96.0) < 0.05;
+            ses.tempoIsModules = false; ses.userSet (cx::kTempo, tempoToValue (150.0)); const bool own = std::abs (ses.moduleTempo() - 128.0) < 0.05; ses.tempoIsModules = true;
+            const float s1 = e.target (cx::kSnap + MiniPanel::stackOf (0));
+            for (int k = 0; k <= 10; ++k) { ses.userSet (cx::kSnap + MiniPanel::stackOf (0), 0.1f * (float) k); run (6); }
+            for (auto& s : ses.library) { ses.recall (s.id); run (6); }
+            check (back && there && kept, "A module brings its tempo with the music stopped, and leaves it alone while it plays");
+            check (std::abs (e.tempo() - 150.0) < 0.05 && own, "No stack and no snapshot moves it; set on the box, it is no module's");
+            ses.userSet (cx::kSnap + MiniPanel::stackOf (0), s1); ses.moduleRemove (slow);
+        }
+        // ---- the four tracks are alike
+        {
+            auto model = [&] (int c, int m) { e.setSetup ({ 0, mini::laneAt (c), 0 }, "model", (float) m * 0.5f); run (60); };
+            auto db = [&] (int c, float depth) { e.setSetup ({ 0, mini::laneAt (c), 0 }, "pocket_depth", depth); e.setSetup ({ 0, mini::laneAt (c), 0 }, "pocket_shape", 1.0f); };
+            const bool opens = e.keyLane.load() == mini::laneAt (0);
+            model (3, 2); model (0, 1); const bool moved = e.keyLane.load() == mini::laneAt (3) && ! e.lanePlaysNotes (mini::laneAt (3));
+            e.synthPatchForTests (mini::laneAt (0), "ACID 303"); run (60); const bool notes = e.lanePlaysNotes (mini::laneAt (0)) && juce::String (e.control (cx::lane (mini::laneAt (0), kSoundKnobs)).label) == "GATE";
+            // track 1 plays held notes, track 4 is the kick: how much its level moves with the kick, ducking and not
+            for (int c = 1; c < 3; ++c) ses.userSet (cx::lane (mini::laneAt (c), cx::kMute), 1.0f);
+            Pattern q = e.pattern (mini::laneAt (0)); q.length = 16; for (int i = 0; i < kMaxSteps; ++i) { auto& s = q.steps[(size_t) i]; s = Step(); s.on = i < 16; s.note = i % 12; s.octave = 3; s.vel = 0.9f; } e.setPattern (mini::laneAt (0), q);
+            Pattern k = e.pattern (mini::laneAt (3)); k.length = 16; for (int i = 0; i < kMaxSteps; ++i) { auto& s = k.steps[(size_t) i]; s = Step(); s.on = i < 16 && i % 4 == 0; s.octave = 3; } e.setPattern (mini::laneAt (3), k);
+            // (its own sound alone, by SOLO: the energy of it, the same steps on track 3 beside it)
+            auto level = [&] (int c, float depth) { db (c, depth); ses.userSet (cx::lane (mini::laneAt (c), cx::kSolo), 1.0f); run (600); double sum = 0.0; for (int i = 0; i < 1500; ++i) { b.clear(); e.render (b); for (int k = 0; k < 256; ++k) sum += (double) b.getSample (0, k) * b.getSample (0, k); } ses.userSet (cx::lane (mini::laneAt (c), cx::kSolo), 0.0f); return std::sqrt (sum / 1500.0 / 256.0); };
+            e.synthPatchForTests (mini::laneAt (2), "ACID 303"); e.setPattern (mini::laneAt (2), q); ses.userSet (cx::lane (mini::laneAt (2), cx::kMute), 0.0f); run (60);
+            const double usual = level (2, 1.0f) / level (2, 0.0f);
+            const double open = level (0, 0.0f), ducked = level (0, 1.0f);
+            check (opens && moved, "The kick the others duck under is the track that has KICK FORGE, whichever it is");
+            check (notes, "A track given a synth that plays notes holds them for GATE, as any other does");
+            check (open > 1.0e-3 && ducked < 0.9 * open && std::abs (ducked / open - usual) < 0.05, juce::String ("And track 1 ducks under it as track 3 does (" + juce::String (ducked / open, 2) + " and " + juce::String (usual, 2) + " of their levels)").toRawUTF8());
+            model (3, 1); e.synthPatchForTests (mini::laneAt (3), "ACID 303"); run (60);
+            check (e.keyLane.load() == -1, "With four tracks of notes there is no kick, and nothing ducks");
+            for (int c = 1; c < 3; ++c) ses.userSet (cx::lane (mini::laneAt (c), cx::kMute), 0.0f);
+        }
+
         bool ring = true;
         while (p.mode (0) != MiniPanel::level) press (0, 80);
         e.setMixFader (mini::laneAt (0), 1.0f);

@@ -84,6 +84,13 @@ void LinkMix::listen (int s)
     });
 }
 
+void LinkMix::setTempo (double bpm)
+{
+    auto st = im->link.captureAppSessionState();
+    st.setTempo (juce::jlimit (60.0, 200.0, bpm), im->link.clock().micros());
+    im->link.commitAppSessionState (st);
+}
+
 // Who has come and who has gone. One that comes again (the same name) is given the place it had.
 void LinkMix::timerCallback()
 {

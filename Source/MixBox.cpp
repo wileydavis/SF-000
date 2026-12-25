@@ -14,17 +14,29 @@ MixBox::MixBox (LinkMix& m, Setup s) : Unit (std::move (s)), mix (m)
 void MixBox::knob (int c, bool d, juce::uint32 now)
 {
     auto& k = cols[(size_t) c]; k.kDown = d;
-    if (d) { k.kAt = now; k.kSpent = false; }
+    if (d) { k.kAt = now; k.kSpent = tempoIn; }
     else if (! k.kSpent) { k.mode = (Mode) ((k.mode + 1) % kModes); k.shownAt = now; }
 }
 void MixBox::key (int c, bool d, juce::uint32 now)
 {
     auto& k = cols[(size_t) c]; k.down = d;
+    if (d && tempoIn)
+    {
+        k.spent = true;
+        if (c != 3) return;
+        const double gap = (double) (now - tapLast);
+        if (taps > 0 && (gap > 1500.0 || (taps > 2 && std::abs (gap - (double) (tapLast - tapFirst) / (taps - 1)) > 0.3 * gap))) taps = 0;
+        if (taps == 0) tapFirst = now;
+        ++taps; tapLast = now;
+        if (taps > 1) if (const double b = 60000.0 * (taps - 1) / (double) (tapLast - tapFirst); b >= 55.0 && b <= 205.0) tempoTo (b);
+        return;
+    }
     if (d)
     {
         k.downAt = now; k.spent = false;
         auto pair = [&] (int a, int b) { auto& x = cols[(size_t) a]; auto& y = cols[(size_t) b]; if (! x.down || ! y.down || x.spent || y.spent) return false; for (int q : { a, b }) { cols[(size_t) q].spent = true; mix.solo (at (q), false); } return true; };
         if (pair (0, 3)) { const bool on = ! mix.running(); mix.run (on); say (on ? "everyone: RUN" : "everyone: STOP"); }
+        else if (pair (0, 1)) { tempoIn = true; taps = 0; bpm = mix.tempo(); }
         else if (pair (1, 2))
         {
             page_ = (page_ + 1) % (mix.most() > 4 ? 2 : 1); pageAt = now;
@@ -32,11 +44,14 @@ void MixBox::key (int c, bool d, juce::uint32 now)
         }
         return;
     }
+    if (c < 2) tempoIn = false;
     if (mix.soloed (at (c))) mix.solo (at (c), false);
     else if (! k.spent && mix.there (at (c))) mix.mute (at (c), ! mix.muted (at (c)));
 }
 void MixBox::turned (int c, int by)
 {
+    static constexpr double step[4] = { 0.0, 10.0, 1.0, 0.1 };
+    if (tempoIn) { if (step[c] > 0.0) tempoTo (bpm + by * step[c]); return; }
     auto& k = cols[(size_t) c]; k.shownAt = juce::Time::getMillisecondCounter();
     mix.set (at (c), ctl (c), std::round ((mix.get (at (c), ctl (c)) + (float) by * kClick) * 1024.0f) / 1024.0f);
 }
@@ -53,7 +68,7 @@ void MixBox::faderAtStart (int c, float to, bool first)
     if (k.holds) mix.set (at (c), LinkMix::level, to);
     if (first) mix.set (4 + c, LinkMix::level, LinkMix::neutral (LinkMix::level));
 }
-void MixBox::boardGone() { for (int c = 0; c < 4; ++c) { cols[(size_t) c].down = cols[(size_t) c].kDown = false; mix.solo (at (c), false); } }
+void MixBox::boardGone() { tempoIn = false; for (int c = 0; c < 4; ++c) { cols[(size_t) c].down = cols[(size_t) c].kDown = false; mix.solo (at (c), false); } }
 void MixBox::tick (juce::uint32 now)
 {
     for (int c = 0; c < 4; ++c)
@@ -76,6 +91,13 @@ void MixBox::lights (juce::uint8* w, juce::uint32 now)
         if (now - pageAt < 1000)            // (just started, or the page changed: which four these are, in blue)
         {
             for (int i = 0; i < kArc; ++i) put (ringLight (c, i), blue, i <= s ? 0.6f : 0.0f);
+            continue;
+        }
+        if (tempoIn)
+        {
+            static constexpr int by10[4] = { 1000, 100, 10, 1 }; const int n = juce::roundToInt (bpm * 10.0) / by10[c] % 10;
+            for (int i = 0; i < kArc; ++i) put (ringLight (c, i), white, i < n ? 0.7f : 0.0f);
+            put (ringLight (c, kArc), white, 0.12f + 0.88f * pulse);
             continue;
         }
         const float m = mix.meter (s); k.level = juce::jmax (m, k.level * 0.93f);

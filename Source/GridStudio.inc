@@ -8,7 +8,7 @@ namespace gs
     const Colour slots[4] = {red,fire,yellow,green};
     static Colour hue(int b) { return b == 0 ? fire : ice; }
     static String two(int n) { return String(n).paddedLeft('0',2); }
-    static String title(int l) { return l>=0 && l<kLanes ? two(laneNumber(l)) + "   " + lanes()[(size_t)l].name : mini::on?String("MSTR"):String("12   MSTR"); }
+    static String title(int l) { return mini::on && l>=0 && l<kLanes ? String(lanes()[(size_t)l].name) : l>=0 && l<kLanes ? two(laneNumber(l)) + "   " + lanes()[(size_t)l].name : mini::on?String("MSTR"):String("12   MSTR"); }
     static juce::uint32 now() { return juce::Time::getMillisecondCounter(); }
     static String db(float v) { return v < -80.0f ? String("-") : String(v,1); }
 }
@@ -638,7 +638,7 @@ void Screen::gridDesign(G& g,R r,int sd)
         gridPad(g,quick,gs::base);
         quick.reduce(14,12);
         auto top=quick.removeFromTop(44);
-        gridText(g,top,"LANE    /    "+gs::title(bk.target),21,hue(sd),-1);
+        gridText(g,top,(mini::on?String():String("LANE    /    "))+gs::title(bk.target),21,hue(sd),-1);
         for(int i=1;i>=0;--i){
             int id=cx::lane(bk.target,i?cx::kSolo:cx::kMute);
             if(seen(g,top))lastShown[(size_t)id]=shownOf(id);

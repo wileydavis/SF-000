@@ -185,7 +185,7 @@ void Engine::bindVoice (int l, Voice& v)
     v.map.store (mapOf (l, *v.proc));
     // its pocket, if it has one: the switch that leaves it to be made after the lane's effects, its depth, its shape
     auto raw = [&v] (const char* id) -> std::atomic<float>* { return id != nullptr && v.proc->paramIndex (id) >= 0 ? v.proc->apvts.getRawParameterValue (id) : nullptr; };
-    v.plays = raw ("plays");
+    v.plays = raw ("plays"); v.model = raw ("model");
     // (SF-000, the hundred and thirteenth build) Wiley, Nov 23: "I set the fileter envelop using the graphical curve in the
     // display, and maybe because that has a cutof knob that doesn't move as you move the curve, it didn't get saved with
     // the snapshot?" and "the knobs and the graphicl curves don't move with eachother but they probably should." A display
@@ -226,6 +226,7 @@ void Engine::bindVoice (int l, Voice& v)
 const char* Engine::pocketDepthId (int l)
 {
     const juce::String m (lanes()[(size_t) l].module);
+    if (mini::on) return "pocket_depth";
     return m == "RUMBLE" || m == "BASS" || m == "LEAD" || m == "PAD" || m == "VOICE" ? "pocket_depth" : nullptr;      // (the lanes with a pocket: Lane.cpp's)
 }
 
@@ -324,6 +325,9 @@ void Engine::synthPatch (int l, SFProcessor& p, int patch)
     for (auto& [pid, v] : all[(size_t) patch].values)
         if (const int i = p.paramIndex (pid); i >= 0 && i < p.numModuleParams()) place (i, juce::jlimit (0.0f, 1.0f, p.param (i)->convertTo0to1 (v)));
     if (const int i = p.paramIndex ("sy_patch"); i >= 0) place (i, p.param (i)->convertTo0to1 ((float) patch));
+    // (Mini-J, whose tracks are all alike) a drum is struck and anything else plays its notes: PLAYS goes with the patch
+    static const int drums = sf::syn::patchIndex ("HAT 909");
+    if (mini::on) if (const int i = p.paramIndex ("plays"); i >= 0) place (i, patch >= drums ? 0.0f : 1.0f);
     auto* vc = lane[(size_t) l].voice.load();
     const int now = vc != nullptr ? vc->map.load() : 0;
     for (auto& [i, v] : put)
@@ -335,7 +339,10 @@ void Engine::synthPatch (int l, SFProcessor& p, int patch)
                 if (const auto& b = vc->maps[(size_t) now][(size_t) k]; b.pi == i && b.n == 0)
                     set (cx::lane (l, k), juce::jlimit (0.0f, 1.0f, (v - b.lo) / std::max (1e-6f, b.hi - b.lo)));
     }
+    if (mini::on) playsMoved (l);
 }
+
+void Engine::synthPatchForTests (int l, const char* patch) { if (auto* p = processorFor ({ 0, l, 0 })) synthPatch (l, *p, sf::syn::patchIndex (patch)); }
 
 bool Engine::remapLane (int l, bool fresh)
 {
@@ -372,6 +379,7 @@ void Engine::applyBind (const Bind& b, float v)
 Engine::Engine()
 {
     for(int i=0;i<4;i++)rhProfile[i].preset(i);
+    sf::lanesAlike = mini::on;              // (before any lane is made)
     SFProcessor::keyFromHost = true;        // KEY is this rig's own: the modules follow it with no SF CONTROL running
     for (auto& a : liveCloseAtA) a.store (-1.0);
     liveWasOpen.fill (true);
@@ -766,12 +774,12 @@ Pattern Engine::defaultPattern (int l)
         { { 9, .8f, 4 } },
     };
     Pattern p;
-    const int oct = lanes()[(size_t) l].octave;
+    const int oct = lanes()[(size_t) l].octave, own = jumboLanes()[(size_t) l].octave;      // (Mini-J's empty steps are all at C3; the line it comes with is where it always was)
     for (auto& s : p.steps) s.octave = oct;
     for (auto& s : P[l])
     {
         auto& st = p.steps[(size_t) (s.step - 1)];
-        st.on = true; st.vel = s.v; st.gate = s.g; st.ratchet = s.r; st.note = s.n; st.octave = s.o < 0 ? oct : s.o;
+        st.on = true; st.vel = s.v; st.gate = s.g; st.ratchet = s.r; st.note = s.n; st.octave = s.o < 0 ? own : s.o;
     }
     return p;
 }
@@ -3770,6 +3778,7 @@ void Engine::setSetup (Target t, const juce::String& id, float v)
                                 if (const auto& b = vc->maps[(size_t) now][(size_t) k]; b.pi == wi && b.n == 0)
                                     set (cx::lane (t.lane, k), juce::jlimit (0.0f, 1.0f, (w.place - b.lo) / std::max (1e-6f, b.hi - b.lo)));
                     }
+        if (mini::on && t.kind == 0 && id == "model") playsMoved (t.lane);
         // (SF-000, the hundred and second build) SYNTH chosen by hand, as the model or the layer, opens on the lane's own
         // patch (BASS LADDER on BASS, HAT 909 on CLOSED HAT: SynthEngine's lanePatch), unless the other already plays it;
         // and PATCH chosen by hand puts every control where that patch has it.
@@ -4726,6 +4735,16 @@ void Engine::render (juce::AudioBuffer<float>& out)
         else if(src<kLanes && routes[src]<0)tapped[src]=true;
     }
     for(int i=0;i<kLanes;i++)if(routes[i]>=0)order[count++]=i;
+    // (Mini-J) The one the others duck under: the first track with KICK FORGE; with none, the first track while it is struck
+    // (HITS: a drum on another engine). It is played first, so its hits are known to the others in the buffer they are in.
+    if(mini::on){
+        int key=-1;
+        for(int c=0;c<mini::kLanesUp&&key<0;c++)if(auto* v=lane[(size_t)mini::laneAt(c)].voice.load();v&&v->model&&v->model->load()>1.5f)key=mini::laneAt(c);
+        if(key<0)if(auto* v=lane[(size_t)mini::laneAt(0)].voice.load();v&&v->plays&&v->plays->load()<.5f)key=mini::laneAt(0);
+        for(int c=0;c<mini::kLanesUp;c++)if(auto* v=lane[(size_t)mini::laneAt(c)].voice.load();v&&v->proc)v->proc->mod().setKey(mini::laneAt(c)==key);
+        if(key>=0&&routes[key]<0)for(int i=0;i<count;i++)if(order[i]==key){for(;i>0;i--)order[i]=order[i-1];order[0]=key;break;}
+        keyLane=key;
+    }
     for(int li=0;li<count;li++)
     {
         const int l=order[li];

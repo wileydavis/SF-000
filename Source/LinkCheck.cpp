@@ -36,8 +36,10 @@ int linkCheck()
     double t = nowMs(); wait (15000); off = apart (t, 14000.0, n);
     check (n >= 20 && std::abs (off) < 1.0, "And stay so, their crystals 100 parts in a million apart: " + juce::String (off, 2) + " ms at most over " + juce::String (n));
 
-    b.ses->userSet (cx::kTempo, tempoToValue (150.0)); wait (600);
+    b.e->set (cx::kTempo, tempoToValue (150.0)); wait (600);
     check (std::abs (a.e->tempo() - bpmA) < 0.05 && std::abs (b.e->tempo() - bpmA) < 0.05, "A module of another tempo does not change it for everyone");
+    b.ses->userSet (cx::kTempo, tempoToValue (138.0)); wait (600);
+    check (std::abs (a.e->tempo() - 138.0) < 0.05 && std::abs (b.e->tempo() - 138.0) < 0.05 && a.e->isRunning(), "A hand on it changes it for everyone, playing");
     b.e->setRunning (false);
     check (until ([&] { return ! a.e->isRunning(); }, 1000), "STOP on either stops both");
     wait (300); b.ses->userSet (cx::kTempo, tempoToValue (125.0));

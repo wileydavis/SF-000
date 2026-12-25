@@ -35,15 +35,19 @@ void Screen::gridMini(G& g,R r)
     auto head=r.removeFromTop(92*tall);
     const auto print=[&](R q,const String& t,float ht,Colour c,int pos){
         if(recording||!vis(g,q))return;
-        auto f=face(BinaryData::BarlowCondensedSemiBold_ttf,BinaryData::BarlowCondensedSemiBold_ttfSize,ht,.05f);
+        auto f=face(BinaryData::B612Regular_ttf,BinaryData::B612Regular_ttfSize,ht*.80f,.02f).boldened();
         textRaw(g,t,q,f,c,pos<0?juce::Justification::centredLeft:pos>0?juce::Justification::centredRight:juce::Justification::centred);
     };
     const Colour shade(0xff454a2c);
     if(!recording&&vis(g,head)){
         const float x=head.getX()+6,y=head.getY()+2,w=head.getWidth()-12,k=head.getHeight()/92.f;
-        print(R(x,y-2*k,w*.4f,54*k),"MINI-J",62*k,bone,-1);
-        g.setColour(rust);g.fillRect(R(x,y+54*k,w*.37f,5*k));
-        print(R(x,y+62*k,w*.42f,18*k),"STRANGE FREQUENCIES",16*k,bone,-1);
+        // (the name is engraved as the top bar's nameplate is, one stroke wide)
+        juce::Path mark;
+        const auto stroke=[&](int i,std::initializer_list<int> pts){bool first=true;for(int q:pts){const float px=x+8*k+(26*i+8.5f*(q%3))*k,py=y+9*k+17*k*(q/3);if(first)mark.startNewSubPath(px,py);else mark.lineTo(px,py);first=false;}};
+        stroke(0,{6,0,4,2,8});stroke(1,{1,7});stroke(2,{6,0,8,2});stroke(3,{1,7});stroke(4,{3,5});stroke(5,{2,8,6,3});
+        g.setColour(bone);g.strokePath(mark,juce::PathStrokeType(5*k,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        g.setColour(rust);g.fillRect(R(x+5*k,y+54*k,w*.36f,4*k));
+        print(R(x+5*k,y+61*k,w*.42f,18*k),"STRANGE FREQUENCIES",13.5f*k,bone,-1);
         static const int on[4]={0x1111,0x4444,0x2449,0x0810};
         const float sx=x+w*.45f,step=w*.55f/16;
         for(int row=0;row<4;row++)for(int i=0;i<16;i++){
@@ -52,10 +56,10 @@ void Screen::gridMini(G& g,R r)
         }
         const float ly=y+71*k,q=9*k;
         const auto sw=[&](float px,Colour c){g.setColour(c);g.fillRect(R(px,ly-q*.5f,q,q));};
-        sw(sx,bone);print(R(sx+14*k,ly-9*k,70,18*k),"STACK",16*k,bone,-1);
-        sw(sx+62*k,ice);print(R(sx+76*k,ly-9*k,70,18*k),"LEVEL",16*k,bone,-1);
+        sw(sx,bone);print(R(sx+14*k,ly-9*k,70,18*k),"STACK",13.5f*k,bone,-1);
+        sw(sx+62*k,ice);print(R(sx+76*k,ly-9*k,70,18*k),"LEVEL",13.5f*k,bone,-1);
         for(int i=0;i<4;i++)sw(sx+(122+12*i)*k,slots[i]);
-        print(R(sx+172*k,ly-9*k,90,18*k),"PARAMETER",16*k,bone,-1);
+        print(R(sx+172*k,ly-9*k,90,18*k),"PARAMETER",13.5f*k,bone,-1);
     }
     for(int c=0;c<4;c++){
         R col=r.withWidth(cw).translated(cw*c,0);
@@ -151,7 +155,7 @@ void Screen::gridMini(G& g,R r)
 juce::int64 Screen::miniSays(int c) const
 {
     const auto& m=*miniPanel;
-    juce::int64 h=m.mode(c)*4+m.param(c);
+    juce::int64 h=(m.mode(c)*4+m.param(c))*2+(m.tempoUp()?1:0);
     h=h*8+m.slot(c)*2+(m.live(c)?1:0);
     h=h*8+(m.muted(c)?1:0)+(m.waits(c)?(gs::now()/90%2?2:4):0);
     h=h*4+(m.keyDown(c)||miniLatch==c?2:0)+(m.holding(c)?1:0);
@@ -188,7 +192,12 @@ bool Screen::miniDown(const Hit& h,juce::Point<float> p,int clicks)
         // SHIFT holds a key down for the mouse, which has one finger: the next key is then pressed with it
         miniHand=0;miniLatch=miniLatch==h.b?-1:h.b;
     }else{
-        if(miniLatch>=0&&miniLatch!=h.b){miniPanel->key(miniLatch,true,now);miniPanel->key(h.b,true,now);miniPanel->key(miniLatch,false,now);miniLatch=-1;}
+        if(miniPanel->tempoUp()&&h.b<2){miniHand=0;miniPanel->key(0,false,now);miniPanel->key(1,false,now);}
+        else if(miniLatch>=0&&miniLatch!=h.b&&miniLatch<2&&h.b<2){
+            // (the left two: the tempo is up until either of them is clicked again)
+            miniPanel->key(miniLatch,true,now);miniPanel->key(h.b,true,now);miniLatch=-1;miniHand=0;
+        }
+        else if(miniLatch>=0&&miniLatch!=h.b){miniPanel->key(miniLatch,true,now);miniPanel->key(h.b,true,now);miniPanel->key(miniLatch,false,now);miniLatch=-1;}
         else{miniLatch=-1;miniPanel->key(h.b,true,now);}
     }
     miniTick();
@@ -205,7 +214,7 @@ bool Screen::miniDrag(juce::Point<float> p,bool fine)
             if(miniTwice)miniPanel->leave(miniCol);
             return true;
         }
-        const float whole=miniPanel->mode(miniCol)==MiniPanel::stack?900.f:300.f;      // (a stack is turned finely, as the deck's are)
+        const float whole=miniPanel->tempoUp()?320.f:miniPanel->mode(miniCol)==MiniPanel::stack?900.f:300.f;      // (a stack is turned finely, as the deck's are)
         miniPanel->turn(miniCol,dy/(whole*(fine?5.f:1.f)));miniAt=p;
     }else if(miniHand==sMiniFader){
         const float track=std::max(1.f,miniTracks[(size_t)miniCol].getHeight()*.75f);

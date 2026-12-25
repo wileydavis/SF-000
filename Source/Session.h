@@ -1033,6 +1033,9 @@ public:
     int moduleNew (const juce::String& name = {});          // an empty module, kept, and put in the chassis. Its place
     int moduleCopy (const juce::String& name = {});         // the one in the chassis kept again under another name: the chassis holds the copy from then on. Its place
     bool moduleLoad (int index);                            // that module into the chassis, whole. False: no such one, or it is the one there
+    void moduleTempo (double bpm); double moduleTempo() const; void takeModuleTempo();       // (Mini-J) its own (0: none)
+    bool tempoIsModules = true;                                                                // (the box: a tempo set there is the player's, and changes no module)
+    std::function<bool()> othersPlay;                                                          // whether anyone else on the network is playing
     void moduleRename (int index, const juce::String&);
     bool moduleRemove (int index);                          // out of the kept ones. Never the one in the chassis
     juce::String moduleSays (int index) const;              // what it holds, in a line

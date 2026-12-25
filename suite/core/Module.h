@@ -160,6 +160,9 @@ struct Ctx
 
 struct SampleData;      // (Sample.h)
 
+// (Mini-J) Every lane is made alike: each can be the kick the others duck under, and each can duck. Set before any is made.
+inline bool lanesAlike = false;
+
 class Module
 {
 public:
@@ -206,6 +209,8 @@ public:
     // (SF-000, the ninety-fourth build) Does a note held for good go on sounding? Not a sample that plays once and is over:
     // a sequence's only step, longer than the sequence, is then struck every time round and not tied to itself (LanePlayer).
     virtual bool holdsNotes() const                 { return true; }
+    // (Mini-J) whether this lane is the one the others duck under now
+    virtual void setKey (bool)                      {}
     // (SF-000, the hundred and twenty-first build) the guard is about to reset it (audio thread: keep what was sounding, no
     // allocation); what it kept, said for SF-000's log (message thread)
     virtual void faultCapture() {}

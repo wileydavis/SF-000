@@ -13,6 +13,8 @@
 //                  Held: in STACK, its live effect (riser, impact, tape stop, stutter) for as long as it is held; in LEVEL
 //                  and PARAMETER, the lane drops out for as long as it is held.
 //   Two keys       the outer two together: run or stop. The inner two together: the next module.
+//   The left two   held together: the TEMPO. The four rings are its figures (hundreds, tens, ones, tenths: as many lights as
+//                  the figure), encoder 2 turns it by tens, 3 by ones, 4 by tenths, and key 4 is tapped along to the music.
 //
 // Nothing here is saved: a mode is where the hand is, not part of the music. Called from one thread (the message thread).
 #include "Session.h"
@@ -34,12 +36,22 @@ public:
 
     std::function<void()> onRun, onNextModule, onChange;      // (the program's own ways of doing these)
     std::function<void (const juce::String&)> onSay;
+    static constexpr double kSlow = 60.0, kFast = 200.0;
 
     // ---- what the hand does (now: milliseconds)
     void turn (int c, float by)                                // by: how much of the whole travel
     {
         if (! col (c)) return;
         cols[(size_t) c].turned = true;                        // (turned while it was down: letting go is not a press)
+        if (tempoUp())
+        {
+            // (the board gives whole clicks of kClick; a mouse gives parts of them, kept until they are one)
+            auto& p = part[(size_t) c]; p += by / kClick;
+            const int n = (int) (p + (p < 0.0f ? -0.01f : 0.01f)); p -= (float) n;
+            static constexpr double step[kCols] = { 0.0, 10.0, 1.0, 0.1 };
+            if (n != 0 && step[c] > 0.0) setTempo (eng.tempo() + n * step[c]);
+            return;
+        }
         const int l = mini::laneAt (c);
         switch (cols[(size_t) c].mode)
         {
@@ -60,7 +72,8 @@ public:
         auto& k = cols[(size_t) c];
         if (down)
         {
-            k.down = true; k.turned = false; k.spent = false; k.downAt = now;
+            k.down = true; k.turned = false; k.spent = tempoUp(); k.downAt = now;
+            if (k.spent) return;
             // (at the press, not at the letting go: a hand that is on time is on time)
             if (muted (c) || k.wants >= 0) { k.spent = true; mute (c, false); }
             return;
@@ -86,6 +99,13 @@ public:
         {
             if (k.down) return;
             k = Key(); k.down = true; k.at = now;
+            if (tempoUp()) { k.spent = true; if (c == kCols - 1) tapTempo (now); changed(); return; }
+            if (c < 2 && keys[(size_t) (1 - c)].down && ! keys[(size_t) (1 - c)].fired && ! keys[(size_t) (1 - c)].spent)
+            {
+                k.spent = keys[(size_t) (1 - c)].spent = true; tempoIn = true; taps = 0; part.fill (0.0f);
+                say ("TEMPO " + juce::String (eng.tempo(), 1)); changed();
+                return;
+            }
             // two together, the first of them not yet at its effect: the pair's, and neither key's own
             const int other = kCols - 1 - c;
             if (auto& o = keys[(size_t) other]; o.down && ! o.fired && ! o.spent)
@@ -101,6 +121,7 @@ public:
         const bool tapped = ! k.fired && ! k.spent;
         if (k.fired) endHold (c);
         k = Key();
+        if (c < 2) tempoIn = false;
         if (tapped)
         {
             auto& cl = cols[(size_t) c];
@@ -133,10 +154,25 @@ public:
             keys[(size_t) c] = Key();
             cols[(size_t) c].down = false;
         }
+        tempoIn = false;
     }
 
-    // ---- what it shows
-    Mode mode (int c) const          { return cols[(size_t) c].mode; }
+    // ---- the tempo
+    static constexpr float kClick = 1.0f / 32.0f;
+    bool tempoUp() const             { return tempoIn; }
+    void setTempo (double bpm)
+    {
+        bpm = std::round (juce::jlimit (kSlow, kFast, bpm) * 10.0) / 10.0;
+        ses.userSet (cx::kTempo, tempoToValue (bpm)); changed();
+    }
+    int figure (int c) const         // that ring's figure of it
+    {
+        const int t = juce::roundToInt (eng.tempo() * 10.0); static constexpr int by[kCols] = { 1000, 100, 10, 1 };
+        return t / by[c] % 10;
+    }
+
+    // ---- what it shows (while the tempo is up, every ring is as in STACK, plain white)
+    Mode mode (int c) const          { return tempoIn ? stack : cols[(size_t) c].mode; }
     int  param (int c) const         { return cols[(size_t) c].param; }
     bool keyDown (int c) const       { return keys[(size_t) c].down; }
     bool holding (int c) const       { return keys[(size_t) c].fired; }
@@ -158,9 +194,10 @@ public:
         }
         return -1;
     }
-    bool live (int c) const          { return cols[(size_t) c].mode != stack || ses.knobLive (stackOf (c)); }
+    bool live (int c) const          { return tempoIn || cols[(size_t) c].mode != stack || ses.knobLive (stackOf (c)); }
     float value (int c) const
     {
+        if (tempoIn) return (float) figure (c) * 0.1f;
         switch (cols[(size_t) c].mode)
         {
             case stack:  return ses.knobLive (stackOf (c)) ? eng.shown (cx::kSnap + stackOf (c)) : 0.0f;
@@ -174,6 +211,7 @@ public:
     float ringAt (int c, int i) const
     {
         if (! live (c)) return 0.0f;
+        if (tempoIn) return i < figure (c) ? 1.0f : 0.0f;
         const float v = juce::jlimit (0.0f, 1.0f, value (c)) * (float) (kRing - 1), at = (float) i;
         if (bipolar (c))
         {
@@ -190,12 +228,14 @@ public:
         return (float) std::exp (-in * 5.0) * (((int) std::floor (p) & 3) == 0 ? 1.0f : 0.45f);
     }
     // Muted, a ring is faint and its foot is red and steady; waiting for its beat, the foot blinks red.
-    float ringLevel (int c) const                    { return muted (c) ? 0.22f : 1.0f; }
-    bool redFoot (int c) const                       { return muted (c) || waits (c); }
+    float ringLevel (int c) const                    { return muted (c) && ! tempoIn ? 0.22f : 1.0f; }
+    bool redFoot (int c) const                       { return ! tempoIn && (muted (c) || waits (c)); }
     float footAt (int c, juce::uint32 now) const     { return waits (c) ? (now / 90 % 2 ? 1.0f : 0.05f) : 1.0f; }
     int slot (int c) const           { return ses.bankUp[(size_t) c]; }            // which of its four macros the fader has
     juce::String says (int c) const                                                // what its encoder is on
     {
+        static const char* const by[kCols] = { "TEMPO", "TENS", "ONES", "TENTHS" };
+        if (tempoIn) return by[c];
         switch (cols[(size_t) c].mode)
         {
             case stack:  return ses.knobLive (stackOf (c)) ? ses.knobs[(size_t) stackOf (c)].name : juce::String();
@@ -211,6 +251,18 @@ private:
     Engine& eng;
     std::array<Col, kCols> cols {};
     std::array<Key, kCols> keys {};
+    bool tempoIn = false; std::array<float, kCols> part {}; int taps = 0; juce::uint32 tapFirst = 0, tapLast = 0;
+
+    // Tapped along to: the length of all the taps so far over how many there are. A wait of more than a second and a half is
+    // a new start, and so is a tap that is not where the others say one is.
+    void tapTempo (juce::uint32 now)
+    {
+        const double gap = (double) (now - tapLast);
+        if (taps > 0 && (gap > 1500.0 || (taps > 2 && std::abs (gap - (double) (tapLast - tapFirst) / (taps - 1)) > 0.3 * gap))) taps = 0;
+        if (taps == 0) tapFirst = now;
+        ++taps; tapLast = now;
+        if (taps > 1) if (const double bpm = 60000.0 * (taps - 1) / (double) (tapLast - tapFirst); bpm >= kSlow - 5.0 && bpm <= kFast + 5.0) setTempo (bpm);
+    }
 
     static bool col (int c)                    { return c >= 0 && c < kCols; }
     void changed()                             { if (onChange) onChange(); }

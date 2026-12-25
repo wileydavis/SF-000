@@ -4,6 +4,8 @@
 //   key, tap   mute, on the beat                              the three; held: back to where it does nothing
 //   key, held  only this one, for as long as it is held
 //   1 and 4    everyone starts, or stops            2 and 3   the next four players
+//   1 and 2    held together: everyone's TEMPO, as on a Mini-J (the rings its figures; encoder 2 tens, 3 ones, 4 tenths;
+//              key 4 tapped along)
 //   ring       how loud it is; what the encoder is set to while it is turned
 #include "Unit.h"
 #include "LinkMix.h"
@@ -37,5 +39,7 @@ private:
     LinkMix& mix; int page_ = 0;
     struct Col { Mode mode = filter; bool kDown = false, kSpent = false, down = false, spent = false; juce::uint32 kAt = 0, downAt = 0, shownAt = 0; float fader = 0.0f, level = 0.0f; bool holds = true; };
     std::array<Col, 4> cols; juce::uint32 pageAt = 0; int missedSaid = 0;
+    bool tempoIn = false; double bpm = 120.0; int taps = 0; juce::uint32 tapFirst = 0, tapLast = 0;
+    void tempoTo (double v) { bpm = std::round (juce::jlimit (60.0, 200.0, v) * 10.0) / 10.0; mix.setTempo (bpm); }
 };
 }

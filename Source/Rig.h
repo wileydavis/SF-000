@@ -244,7 +244,12 @@ inline const std::vector<LaneDef>& lanes()
         auto v = jumboLanes();
         for (auto& d : v)
             for (int c = 0; c < mini::kLanesUp; ++c)
-                if (std::strcmp (d.slug, mini::kSlug[c]) == 0) d.name = mini::kName[c];
+                if (std::strcmp (d.slug, mini::kSlug[c]) == 0)
+                {
+                    // (tracks, all alike: any engine, a new step at C3, where HITS strikes; KICK FORGE chosen by hand is struck)
+                    d.name = mini::kName[c]; d.octave = 3;
+                    for (auto& m : d.own) if (std::strcmp (m.model, "KICK FORGE") == 0) m.with.push_back ({ "plays", 0.0f });
+                }
         return v;
     }();
     return M;

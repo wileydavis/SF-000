@@ -150,6 +150,9 @@ public:
     bool isRunning() const                      { return running.load(); }
     double songPos() const                      { return ppqShown.load(); }
     double tempo() const                        { return tempoFor (target (cx::kTempo)); }
+    void synthPatchForTests (int l, const char* patch);
+    std::atomic<int> keyLane { 0 };                  // (Mini-J) the lane the others duck under (-1: none)
+    std::atomic<juce::uint32> tempoHand { 0 };       // counts each time a hand sets it (not a module, nor the others on the network)
     void panic();
     std::atomic<bool> clearTails{false}, holdTails{false};
     std::atomic<juce::uint32> rhMissing{0};     // (R7) lanes whose Rabbit Hole bank a recall could not find (a bit a lane): told on the screen, then cleared
@@ -981,6 +984,7 @@ private:
         const Bind& bind (int k) const          { return maps[(size_t) map.load (std::memory_order_relaxed)][(size_t) k]; }
         // its pocket's switch (made after the lane's effects), depth and shape, where the instrument has a pocket
         std::atomic<float>* pkPost = nullptr; std::atomic<float>* pkDepth = nullptr; std::atomic<float>* pkShape = nullptr;
+        std::atomic<float>* model = nullptr;
         std::atomic<float>* plays = nullptr;       // (the hundred and twelfth build: PLAYS, 0 HITS, 1 NOTES)
         Voice();
         ~Voice();

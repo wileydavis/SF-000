@@ -317,7 +317,7 @@ void Screen::gridEditAction(int a,int b)
             juce::Component::SafePointer<Screen> safe(this);
             exportPicker->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[safe](const juce::FileChooser& c){
                 if(safe==nullptr||c.getResult()==juce::File())return;
-                String why;safe->gridNotice(safe->ses.moduleExport(c.getResult().withFileExtension("sf000"),why)?"EXPORTED "+c.getResult().getFileNameWithoutExtension().toUpperCase():"NOT EXPORTED: "+why);
+                String why;if(mini::on&&safe->ses.moduleTempo()<=0)safe->ses.moduleTempo(safe->eng.tempo());safe->gridNotice(safe->ses.moduleExport(c.getResult().withFileExtension("sf000"),why)?"EXPORTED "+c.getResult().getFileNameWithoutExtension().toUpperCase():"NOT EXPORTED: "+why);
             });
             break;
         }

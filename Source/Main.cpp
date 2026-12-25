@@ -27150,7 +27150,7 @@ public:
         midi = std::make_unique<sf0::Midi> (*engine, *session);
         session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
         session->applyLaneOuts();          // (LANE OUT: the devices the session names, now there is someone to send to them)
-        if (sf0::mini::on) { link = std::make_unique<sf0::LinkSync> (*engine, false, "Mini-J app (" + juce::SystemStats::getComputerName() + ")"); link->setOn (linkFile().existsAsFile()); }
+        if (sf0::mini::on) { link = std::make_unique<sf0::LinkSync> (*engine, true, "Mini-J app (" + juce::SystemStats::getComputerName() + ")"); link->setOn (linkFile().existsAsFile()); session->othersPlay = [this] { return link != nullptr && link->othersPlay(); }; }
         recorder = std::make_unique<sf0::Recorder> (*engine);
         recorder->root = sf0::Session::recordingsDir();
         recorder->stateAtStart = [this] { session->save(); return sf0::Session::stateFile(); };
@@ -27371,6 +27371,7 @@ public:
         setup.deleteAndZero();              // the setup dialog, if it is still up: it reads the MIDI object
         onlineDialog.deleteAndZero();
         window = nullptr;
+        if (session != nullptr) session->othersPlay = nullptr;
         link = nullptr;
         midi = nullptr;
         online = nullptr;                   // before the session it reads: a send under way finishes or times out

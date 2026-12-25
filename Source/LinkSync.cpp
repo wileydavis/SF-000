@@ -26,9 +26,21 @@ LinkSync::LinkSync (Engine& e, bool keepsTempo, const juce::String& name) : im (
     startTimer (500);
 }
 LinkSync::~LinkSync()                   { stopTimer(); eng.setLead (nullptr); im->link.enable (false); }
-void LinkSync::setOn (bool on)          { im->link.enable (on); freshAt = juce::Time::getMillisecondCounter(); }
+void LinkSync::setOn (bool on)
+{
+    // It goes on the network with its tempo already said. Said from the audio thread a moment later, Link may take it in only
+    // after it has joined the others, and then it is their tempo that is changed.
+    if (on && ! im->link.isEnabled())
+    {
+        auto st = im->link.captureAppSessionState();
+        st.setTempo (eng.tempo(), im->link.clock().micros()); st.setIsPlaying (false, im->link.clock().micros());
+        im->link.commitAppSessionState (st);
+    }
+    im->link.enable (on); freshAt = juce::Time::getMillisecondCounter();
+}
 bool LinkSync::isOn() const             { return im->link.isEnabled(); }
 int LinkSync::others() const            { return im->link.isEnabled() ? (int) im->link.numPeers() : 0; }
+bool LinkSync::othersPlay() const       { return withOthers() && im->link.captureAppSessionState().isPlaying(); }
 double LinkSync::tempo() const          { return im->link.captureAppSessionState().tempo(); }
 
 // Of two that meet, the one that has been on Link the longer keeps its place in the bar, and the other moves to it. One that
@@ -84,12 +96,13 @@ Engine::Lead::Told LinkSync::block (const Now& w) noexcept
     }
 
     left = false;
-    if (! were) { were = true; settleUntil = w.nowMs + 1000.0; metUs = (double) at (w.nowMs).count(); toldBpm = -1.0; aligned = false; mine = w.running; }
+    if (! were) { were = true; settleUntil = w.nowMs + 1000.0; metUs = (double) at (w.nowMs).count(); toldBpm = -1.0; aligned = false; mine = w.running; handSeen = eng.tempoHand.load(); }
     const bool theirs = st.isPlaying();
     // the tempo: the session's, unless it was changed here
     double bpm = st.tempo();
     const bool here = toldBpm > 0.0 && std::abs (w.bpm - toldBpm) > 0.02, nobodys = std::abs (bpm - nobodysTempo()) < 0.0002;
-    if (nobodys || (here && (! keeps || ! theirs))) { bpm = w.bpm; st.setTempo (bpm, at (w.fromMs)); changed = true; }
+    const auto hand = eng.tempoHand.load(); const bool byHand = here && hand != handSeen; if (here) handSeen = hand;
+    if (nobodys || byHand || (here && (! keeps || ! theirs))) { bpm = w.bpm; st.setTempo (bpm, at (w.fromMs)); changed = true; }
     toldBpm = tempoFor (tempoToValue (bpm));
     if (std::abs (toldBpm - w.bpm) > 0.005) { told.setsTempo = true; told.tempo = bpm; }
 

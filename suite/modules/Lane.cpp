@@ -37,10 +37,11 @@ struct LaneRole
 class LaneModule : public Module
 {
 public:
-    explicit LaneModule (const LaneRole& r) : role (r) {}
+    explicit LaneModule (const LaneRole& r) : role (r), ducks (r.pocket || lanesAlike), alike (lanesAlike) {}
+    void setKey (bool on) override { isKey.store (on, std::memory_order_relaxed); }
     std::string id() const override { return role.id; }
     bool instrument() const override { return true; }
-    int latency() const override { return role.pocket || role.follows ? Pocket::kLatency : 0; }
+    int latency() const override { return ducks || role.follows ? Pocket::kLatency : 0; }
     double tailSeconds() const override { return 6.0; }
 
     std::vector<ParamSpec> params() const override
@@ -95,6 +96,13 @@ public:
 
             all.push_back(pct(ids[rhIndex++],(std::string("RH ")+name).c_str(),.5f).next().noPreset());
         }
+        // (Mini-J) and on a drum lane its pocket, last, so that nothing before it moves; not ducking until it is asked to
+        if (ducks && ! role.pocket)
+        {
+            all.push_back (pct ("pocket_depth", "POCKET DEPTH", 0.0f).slow());
+            all.push_back (pct ("pocket_shape", "POCKET SHAPE", 0.25f));
+            all.push_back (toggle ("pocket_post", "AFTER FX", false).noPreset());
+        }
         return all;
     }
 
@@ -127,7 +135,7 @@ public:
         sy.fileChanged (sample.get());
         fg.bind (specs, engPitched);
         fg.prepare (rate, mb);
-        out.prepare (rate, mb, role.role, role.id, role.pocket || role.follows);
+        out.prepare (rate, mb, role.role, role.id, ducks || role.follows);
         split.prepare (rate);
         events.reserve (2048);
         delayed.reserve (256);
@@ -247,7 +255,7 @@ public:
                     strike (mA, ev.offset, 0, ev.note, vel, ev.gain, ev.gen, autoOff, keyOn, c);
                     if (layerOn) strike (mB, ev.offset, 1, ev.note, vel, ev.gain, ev.gen, autoOff, keyOn, c);
                 }
-                if (role.publishes) publish (c, mA, ev.offset, ev.note, vel * ev.gain, ev.gen, keyOn, smp);
+                if (alike ? isKey.load (std::memory_order_relaxed) : role.publishes) publish (c, mA, ev.offset, ev.note, vel * ev.gain, ev.gen, keyOn, smp);
             }
             else
             {
@@ -291,9 +299,9 @@ public:
             L[i] = l; R[i] = r;
             hist.push (std::fabs (0.5f * (l + r)));
         }
-        const float pocket = role.pocket && ! c.b (PPOST) ? c.v (PDEPTH) : 0.0f;
+        const float pocket = ducks && ! c.b (PPOST) && ! (alike && isKey.load (std::memory_order_relaxed)) ? c.v (PDEPTH) : 0.0f;
         lastPk[4] = peakOf (L, R);
-        out.process (c, io, FILT, RES, pocket, role.pocket ? c.v (PSHAPE) : 0.0f, false, LEVEL, ! role.follows);
+        out.process (c, io, FILT, RES, pocket, ducks ? c.v (PSHAPE) : 0.0f, false, LEVEL, ! role.follows);
         lastPk[5] = peakOf (io.getReadPointer (0), io.getReadPointer (1));
         // (the blocks before it, for the fault watch: was something sounding just before, or did it come from nothing?)
         ring[ringAt] = { lastPk[1], lastPk[4], lastPk[5], lastVoices[1], lastVoices[0], lastEvents };
@@ -492,6 +500,7 @@ private:
     double lastTrigPpq = -1.0e9;
     static constexpr int kOwn = 70;
     struct DecimHist { std::atomic<float> v[512] {}; int w = 0, k = 0; float acc = 0; void push (float x) { acc = std::max (acc, x); if (++k >= 512) { v[w].store (std::min (1.0f, acc)); w = (w + 1) % 512; k = 0; acc = 0; } } };
+    const bool ducks, alike; std::atomic<bool> isKey { false };      // (Mini-J: every lane can duck, and one of them is what they duck under)
     DecimHist hist;
     float lastPk[6] {}; int lastVoices[3] {}, lastKeys = 0, lastEvents = 0, lastModel = 0;        // (the fault watch: this block's)
     std::atomic<float> capPk[6] {}; std::atomic<int> capVoices[3] {}, capKeys { 0 }, capEvents { 0 }, capModel { 0 };

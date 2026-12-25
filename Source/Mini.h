@@ -9,7 +9,7 @@ namespace mini
     constexpr int kLanesUp = 4;
     // the lanes it has, left to right (by slug, as snapshots keep them), and what each is called on it
     constexpr const char* kSlug[kLanesUp] = { "kick", "closed_hat", "bass", "lead" };
-    constexpr const char* kName[kLanesUp] = { "KICK", "HAT", "LANE 3", "LANE 4" };
+    constexpr const char* kName[kLanesUp] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4" };
     // where it keeps its library and its recordings: folders of its own, never Jumbo-J's
     inline const char* folder()   { return on ? "Mini-J" : "SF-000 Grid"; }
 }

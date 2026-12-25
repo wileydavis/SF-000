@@ -17,11 +17,14 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
             if (ses.moduleLoad ((at + i) % n)) { say ("MODULE " + ses.moduleName()); break; }
         moduleShown = true; moduleShownAt = juce::Time::getMillisecondCounter(); moduleShownN = juce::jmax (0, ses.moduleIndex());       // (one module only: its own number again)
     };
+    ses.tempoIsModules = false;
+    if (set.link != nullptr) ses.othersPlay = [k = set.link] { return k->othersPlay(); };
+    ses.takeModuleTempo();
     begin();
 }
-Box::~Box() { panel.letGo(); stop(); }
+Box::~Box() { panel.letGo(); stop(); ses.othersPlay = nullptr; }
 
-void Box::turned (int c, int by) { panel.turn (c, (float) by * (panel.mode (c) == MiniPanel::stack ? kStackClick : kClick)); }
+void Box::turned (int c, int by) { panel.turn (c, (float) by * (panel.tempoUp() ? MiniPanel::kClick : panel.mode (c) == MiniPanel::stack ? kStackClick : kClick)); }
 // As the box comes up its faders are the truth: each one's macro goes to where the fader stands (take). After that a fader
 // stands where the hand left it, whatever its macro has come to since (another module). It
 // takes hold when it comes to where the macro is, and until then its light blinks: nothing ever jumps.

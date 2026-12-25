@@ -174,6 +174,10 @@ int mixCheck()
         wait (1700); int green = 0; for (int i = 0; i < 60; ++i) { green = std::max (green, hw.light (mjl::ringLight (at, 2))[1]); wait (10); }
         if (green <= 80) std::printf ("    (green %d, level %.2f, muted %d, there %d, loud %.3f, meter %.3f, page %d)\n", green, mix->get (at, LinkMix::level), (int) mix->muted (at), (int) mix->there (at), desk->loud (500.0), mix->meter (at), box->page());
         check (green > 80 && hw.light (mjl::ringLight (3, 2))[1] == 0, "Its ring is how loud it is; where no one is, it is dark");
+        hw.press (4, true); wait (30); hw.press (5, true); wait (60); hw.click (2, 1); wait (400);
+        { const double t0 = mix->tempo(); juce::String shown; for (int c0 = 0; c0 < 4; ++c0) { int n = 0; for (int i = 0; i < 11; ++i) n += hw.light (mjl::ringLight (c0, i))[0] > 60; shown << n; }
+          hw.click (1, 1); wait (300); check (std::abs (c.tempo() - t0 - 10.0) < 0.05 && shown == juce::String (juce::roundToInt (t0 * 10.0)), "The left two keys: everyone's tempo, on the rings (" + shown + ") and by the encoders (" + juce::String (c.tempo(), 1) + ")"); }
+        hw.press (4, false); hw.press (5, false); wait (80);
         hw.press (4, true); wait (30); hw.press (7, true); wait (80); hw.press (4, false); hw.press (7, false);
         check (until ([&] { return ! c.runs(); }, 1500) && ! mix->muted (0), "The two outer keys stop everyone");
         for (int k = 4; k < 8; ++k) hw.press (k, true); wait (2400); for (int k = 4; k < 8; ++k) hw.press (k, false);
