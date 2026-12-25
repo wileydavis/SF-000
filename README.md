@@ -3098,3 +3098,15 @@ devices run as one (silence, with a Bluetooth headset); a headset's own micropho
 is the one picked in SETUP, for the output it was picked with, while that device is there; otherwise none, and
 `audio.log` says when one was put back. (`audio.xml` keeps the pick as `sf000Input` and `sf000InputFor`. A file from
 before this build: its input, if it is the output's own device, as an interface's is; else none.)
+
+## License
+
+Copyright (C) 2026 Wiley Davis.
+
+This program is free software under the [GNU Affero General Public License, version 3](LICENSE).
+You may use, change and share it. If you share a version of it, or let others use one over a network,
+you must give them its source under the same license. It comes with no warranty.
+
+Work by others that is in here or built in keeps its own license: JUCE (AGPL version 3),
+Airwindows (MIT, `suite/airwindows`), Signalsmith Linear and Stretch (`suite/third_party`), and the
+fonts (SIL Open Font License, `assets/fonts`).
