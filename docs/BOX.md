@@ -1,6 +1,6 @@
 # Mini-J in its box
 
-The four-lane instrument with no screen: a Raspberry Pi 5 plays it, and the control board (Mini J fader module, rev A) is its panel. All of it is on the branch `mini-j`.
+The four-track instrument with no screen: a Raspberry Pi 5 plays it, and the control board (Mini J fader module, rev A) is its panel. All of it is on the branch `mini-j`.
 
 | Part | Where | What it is |
 |---|---|---|
@@ -36,7 +36,7 @@ After that the board never needs its USB-C again: when the Pi has another versio
 | | |
 |---|---|
 | Ring | the encoder's value; white a stack, blue a level, red, orange, yellow or green a parameter |
-| Foot of the ring | the beat; faint and steady when stopped. **Red, the ring faint:** its lane is muted. **Blinking red:** it goes out, or comes back, on the next beat |
+| Foot of the ring | the beat; faint and steady when stopped. **Red, the ring faint:** its track is muted. **Blinking red:** it goes out, or comes back, on the next beat |
 | Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is only after changing module. A tap to another macro brings it in at the fader and puts the one before it to nought, as on Jumbo-J; and as the box starts, the macros go to the faders |
 | All rings alike, for a second | the module's number |
 | Every light green | a USB stick was read and its modules are in. Red: at least one of its files could not be |
@@ -48,9 +48,19 @@ After that the board never needs its USB-C again: when the Pi has another versio
 
 In the app: MODULES, EXPORT. Copy the `.sf000` files to the top of a USB stick (FAT32 or exFAT). With the music stopped, put it in a USB port. The files are added to what is there, the first is loaded, and the two inner keys step through all of them. The same module exported again takes the place of the older one. If the stick has a folder called `REPLACE`, the files in it take the place of every module on the unit. It is mounted to be read only: pull it out when the lights have said so.
 
+## Tempo
+
+Hold the two left keys (1 and 2): the rings show the tempo, a digit on each (hundreds, tens, ones, tenths). Still holding: knob 2 changes the tens, knob 3 the ones, knob 4 the tenths, and key 4 is tap tempo. The mixer has the same. The range is 60 to 200.
+
+A snapshot has no tempo, so a stack never changes it. A module can have one: it is set in the app, at the top of the main page, and goes into the file at EXPORT. The unit takes it only when the module is loaded with the music stopped and nobody else on the network playing. A module without one leaves the tempo as it is.
+
+## Tracks
+
+All four are the same: any engine on any of them, playing hits (one pitch, a decay) or notes (a pitch each step, a gate). The setting is PLAYS. The others duck under the first track that has KICK FORGE; with none, under track 1 if it plays hits; else under nothing. POCKET DEPTH at 0 leaves a track out of it.
+
 ## Clock
 
-**Others on the network (Ableton Link).** A network cable from one Mini-J's LAN port to another's, or any number of them on a switch: they share the tempo, the bars, run and stop. A unit that comes changes nothing for one that plays; run pressed on it, it waits for the next bar everyone shares. While the music runs, a module's own tempo is left aside. Each unit's mix is also a Link Audio channel, which Live 12.4 and later has as an input. Joined like this, a MIDI clock is ignored. `MINIJ_LINK=0` in the service turns it off. The installer sets the LAN port up so that a cable with no router works too. Checks: `Mini-J --linkcheck` (two whole instruments, listened to).
+**Others on the network (Ableton Link).** A network cable from one Mini-J's LAN port to another's, or any number of them on a switch: they share the tempo, the bars, run and stop. A unit that comes changes nothing for one that plays; run pressed on it, it waits for the next bar everyone shares. The tempo set by hand on any one of them is everyone's. Each unit's mix is also a Link Audio channel, which Live 12.4 and later has as an input. Joined like this, a MIDI clock is ignored. `MINIJ_LINK=0` in the service turns it off. The installer sets the LAN port up so that a cable with no router works too. Checks: `Mini-J --linkcheck` (two whole instruments, listened to).
 
 **No interface.** With no USB audio interface plugged in, the unit plays all the same and sends its mix to the network, for the mixer or Live. Plug one in and it takes it up; pull it out and it goes on without.
 
@@ -78,7 +88,7 @@ Everyone is held back by the same time, so they stay together. It starts at 20 m
 
 ## MIDI clock
 
-While it plays, it sends start, stop and clock to every MIDI port. If clock from another device arrives while it is stopped, it follows that instead: start, stop and tempo; and goes back to its own two seconds after the other's has gone. Notes on channels 1 to 4 play lanes 1 to 4. Its USB ports are hosts: two Mini-Js are joined with a USB MIDI interface on each and a MIDI cable.
+While it plays, it sends start, stop and clock to every MIDI port. If clock from another device arrives while it is stopped, it follows that instead: start, stop and tempo; and goes back to its own two seconds after the other's has gone. Notes on channels 1 to 4 play tracks 1 to 4. Its USB ports are hosts: two Mini-Js are joined with a USB MIDI interface on each and a MIDI cable.
 
 ## The closed-box test
 
