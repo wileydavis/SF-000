@@ -117,6 +117,6 @@ elseif(UNIX)
     set(SF_LINK_PLATFORM LINK_PLATFORM_UNIX=1 LINK_PLATFORM_LINUX=1)
     target_link_libraries(SF000 PRIVATE atomic pthread)
 endif()
-set_source_files_properties(${CMAKE_SOURCE_DIR}/Source/LinkSync.cpp ${CMAKE_SOURCE_DIR}/Source/LinkCheck.cpp PROPERTIES
+set_source_files_properties(${CMAKE_SOURCE_DIR}/Source/LinkSync.cpp ${CMAKE_SOURCE_DIR}/Source/LinkCheck.cpp ${CMAKE_SOURCE_DIR}/Source/LinkMix.cpp ${CMAKE_SOURCE_DIR}/Source/MixCheck.cpp PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/third_party/link/include;${CMAKE_SOURCE_DIR}/third_party/asio/include"
     COMPILE_DEFINITIONS "${SF_LINK_PLATFORM};ASIO_STANDALONE=1;ASIO_NO_TYPEID=1;ASIO_VERSION_NAMESPACE=sf_link_asio")

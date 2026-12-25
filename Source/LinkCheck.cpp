@@ -1,62 +1,10 @@
 // Two whole instruments in one program, each on a pretended interface of its own (another delay out, another crystal), joined
 // by Link as they would be over a cable: --linkcheck. What is measured is when each is heard.
-#include "LinkSync.h"
-#include "Session.h"
+#include "PretendRig.h"
 #include <ableton/LinkAudio.hpp>
 
 namespace sf0
 {
-namespace
-{
-struct Rig : juce::Thread
-{
-    Rig (const char* name, bool keeps, float outMs, double skew) : juce::Thread (name), crystal (skew), delay (outMs)
-    {
-        e = std::make_unique<Engine>(); e->prepare (48000.0, kN); ses = std::make_unique<Session> (*e, false);
-        e->setOutputDelayForTests (outMs);
-        link = std::make_unique<LinkSync> (*e, keeps, name);
-        tape.reserve (48000 * 200); pos.reserve (400 * 200);
-        startThread (Priority::highest);
-    }
-    ~Rig() override { stopThread (2000); link = nullptr; }
-    void run() override
-    {
-        juce::AudioBuffer<float> b (2, kN);
-        t0 = juce::Time::getMillisecondCounterHiRes(); const double dur = kN / 48.0 * crystal;
-        for (juce::int64 k = 0; ! threadShouldExit(); ++k)
-        {
-            const double due = t0 + (double) k * dur, left = due - juce::Time::getMillisecondCounterHiRes();
-            if (left > 0.0) juce::Thread::sleep (juce::jmax (1, (int) left)); else late = std::max (late, -left);
-            b.clear(); e->wallForTests (due); e->render (b);
-            const juce::ScopedLock g (lock);
-            for (int i = 0; i < kN; ++i) tape.push_back (b.getSample (0, i));
-            pos.push_back (e->songPos());
-        }
-    }
-    // when sample i of the tape is heard (the interface: one buffer, and its delay)
-    double heard (double i) const { return t0 + i / 48.0 * crystal + kN / 48.0 + delay; }
-    // the kicks heard from then on, for that long: where the sound first passes a tenth, after a quiet
-    std::vector<double> kicks (double from, double forMs)
-    {
-        std::vector<double> out; const juce::ScopedLock g (lock); double quiet = 1.0e9; int still = 0;
-        for (size_t i = 0; i < tape.size(); ++i)
-        {
-            const double t = heard ((double) i); const float a = std::abs (tape[i]);
-            if (a > 0.05f) { if (still > 4000 && t >= from && t < from + forMs) out.push_back (t); still = 0; } else ++still;
-        }
-        juce::ignoreUnused (quiet); return out;
-    }
-    double songAt()     { const juce::ScopedLock g (lock); return pos.empty() ? 0.0 : pos.back(); }
-    double biggestStep (size_t from)       // between two buffers, in beats
-    { const juce::ScopedLock g (lock); double m = 0.0; for (size_t i = std::max ((size_t) 1, from); i < pos.size(); ++i) m = std::max (m, std::abs (pos[i] - pos[i - 1])); return m; }
-    size_t count()      { const juce::ScopedLock g (lock); return pos.size(); }
-    static constexpr int kN = 128;
-    std::unique_ptr<Engine> e; std::unique_ptr<Session> ses; std::unique_ptr<LinkSync> link;
-    const double crystal, delay; double t0 = 0.0, late = 0.0;
-    juce::CriticalSection lock; std::vector<float> tape; std::vector<double> pos;
-};
-}
-
 int linkCheck()
 {
     int bad = 0;
@@ -112,7 +60,8 @@ int linkCheck()
                 frames += (int) h.info.numFrames; if (last >= 0 && (juce::int64) h.info.count != last + 1) ++gaps; last = (juce::int64) h.info.count;
                 float p = peak; for (size_t i = 0; i < h.info.numFrames * h.info.numChannels; ++i) p = std::max (p, std::abs ((float) h.samples[i] / 32768.0f)); peak = p;
             });
-            until ([&] { return frames > 0; }, 4000); frames = 0; gaps = 0; const double t1 = nowMs(); wait (4000); got = frames / ((nowMs() - t1) * 48.0);
+            until ([&] { return frames > 0; }, 9000);          // (Link asks a sender again every five seconds: one asked before it knew who was asking begins at the next)
+            frames = 0; gaps = 0; const double t1 = nowMs(); wait (4000); got = frames / ((nowMs() - t1) * 48.0);
         }
         check (listed && std::abs (got - 1.0) < 0.03 && gaps == 0 && peak > 0.1f, "The mix of each is a channel others can listen to: " + juce::String (100.0 * got, 1) + "% of it arrived, " + juce::String (gaps.load()) + " gaps, peak " + juce::String (peak.load(), 2));
     }

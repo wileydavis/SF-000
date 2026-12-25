@@ -18,6 +18,7 @@
 #include "Watch.h"
 #include "Box.h"
 #include "LinkSync.h"
+#include "MixBox.h"
 #include "Midi.h"
 #include "Recorder.h"
 #include "Online.h"
@@ -26910,6 +26911,7 @@ public:
             const int n = w + 2 < args.size() ? args[w + 2].getIntValue() : 128; const double s = w + 3 < args.size() ? args[w + 3].getDoubleValue() : 20.0;
             setApplicationReturnValue (sf0::boxTake (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()), juce::jlimit (32, 2048, n), s)); quit(); return;
         }
+        if (args.contains ("--mixcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::mixCheck()); quit(); return; }
         if (args.contains ("--linkcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::linkCheck()); quit(); return; }
         if (args.contains ("--boxcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::boxCheck()); quit(); return; }
         if (args.contains ("--minicheck")) 
@@ -27290,6 +27292,28 @@ public:
     void startBox()
     {
         auto env = [] (const char* n, const char* def) { return juce::SystemStats::getEnvironmentVariable (n, def); };
+        // The same box can be the mixer (MixBox.h). The four keys held for two seconds change it from one to the other, for good:
+        // it ends, and the system starts it again as what it is now.
+        const auto mixerFile = sf0::Session::homeDir().getChildFile ("mixer");
+        const auto switchTo = [mixerFile] (bool toMixer) { if (toMixer) mixerFile.create(); else mixerFile.deleteFile(); if (auto* app = juce::JUCEApplicationBase::getInstance()) app->systemRequestedQuit(); };
+        auto common = [&] (sf0::Unit::Setup& su)
+        {
+            su.ports = juce::StringArray::fromTokens (env ("MINIJ_PORT", "/dev/ttyAMA0"), ",", "");
+            if (const auto f = env ("MINIJ_FIRMWARE", ""); juce::File::isAbsolutePath (f)) su.firmware = juce::File (f);
+            su.logs = sf0::Session::homeDir().getChildFile ("box");
+            su.devices = &devices;
+            su.buffer = juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue());
+        };
+        if (mixerFile.existsAsFile() || env ("MINIJ_MIXER", "0") == "1")
+        {
+            mix = std::make_unique<sf0::LinkMix> ("Mixer (" + juce::SystemStats::getComputerName() + ")");
+            devices.addAudioCallback (mix.get());
+            sf0::Unit::Setup su; common (su); su.sound = mix.get();
+            mixBox = std::make_unique<sf0::MixBox> (*mix, su);
+            mixBox->onSwitch = [switchTo] { switchTo (false); };
+            sf0::Unit::endWhenTold();
+            return;
+        }
         engine = std::make_unique<sf0::Engine>();
         engine->prepare (48000.0, juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue()));
         session = std::make_unique<sf0::Session> (*engine);
@@ -27298,21 +27322,26 @@ public:
         session->onLaneDevices = [this] (const std::array<juce::String, sf0::kLanes>& names) { if (midi != nullptr) midi->setLaneDevices (names); };
         session->applyLaneOuts();
         sf0::Box::Setup su;
-        su.ports = juce::StringArray::fromTokens (env ("MINIJ_PORT", "/dev/ttyAMA0"), ",", "");
-        if (const auto f = env ("MINIJ_FIRMWARE", ""); juce::File::isAbsolutePath (f)) su.firmware = juce::File (f);
-        su.logs = sf0::Session::homeDir().getChildFile ("box");
-        su.devices = &devices;
+        common (su);
+        su.sound = engine.get();
         su.midi = midi.get();
         if (const auto f = env ("MINIJ_STICKS", ""); juce::File::isAbsolutePath (f)) su.sticks = juce::File (f);
-        su.buffer = juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue());
         if (env ("MINIJ_LINK", "1") != "0") { link = std::make_unique<sf0::LinkSync> (*engine, true, "Mini-J (" + juce::SystemStats::getComputerName() + ")"); link->setOn (true); su.link = link.get(); }
         box = std::make_unique<sf0::Box> (*engine, *session, su);
+        box->onSwitch = [switchTo] { switchTo (true); };
         sf0::Box::endWhenTold();
         if (session->notSavingWhy.isNotEmpty()) box->say ("NOTHING IS SAVED: " + session->notSavingWhy);
     }
 
     void shutdown() override
     {
+        if (mixBox != nullptr)
+        {
+            mixBox = nullptr;
+            devices.removeAudioCallback (mix.get()); devices.closeAudioDevice();
+            mix = nullptr;
+            return;
+        }
         if (box != nullptr)
         {
             box = nullptr;
@@ -27466,6 +27495,7 @@ private:
     std::unique_ptr<sf0::LinkSync> link;      // (Mini-J: others on the network)
     static juce::File linkFile()              { return sf0::Session::homeDir().getChildFile ("link-on"); }      // (there: LINK was left on)
     std::unique_ptr<sf0::Box> box;            // (Mini-J in its box: --box)
+    std::unique_ptr<sf0::LinkMix> mix; std::unique_ptr<sf0::MixBox> mixBox;       // (or the mixer, in the same box)
     std::unique_ptr<sf0::Recorder> recorder;
     std::unique_ptr<sf0::CueRig> cueRig;
     std::unique_ptr<sf0::Bridge> bridge;

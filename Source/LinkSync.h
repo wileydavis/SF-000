@@ -21,6 +21,9 @@ public:
     int  others() const;                // how many there are besides this one (0 when it is off)
     bool withOthers() const             { return others() > 0; }
     double tempo() const;
+    // What one that has no tempo of its own (the mixer) comes with: a figure no one sets by hand. Meeting it, a tempo that is
+    // somebody's is kept.
+    static double nobodysTempo()        { return 60.0e6 / 500026.0; }
 
     Told block (const Now&) noexcept override;
     void sound (const float* left, const float* right, int n, double rate) noexcept override;
@@ -33,8 +36,9 @@ private:
     // the audio thread's
     bool mapped = false; double map = 0.0;              // Link's clock against ours, in microseconds
     bool were = false, mine = false, seen = false;      // others were there; the transport as it was left; as the others last had it
-    double settleUntil = 0.0, saidAt = 0.0, toldBpm = -1.0, off = 0.0, soundBeat = 0.0, soundNext = -1.0e9;
+    double settleUntil = 0.0, metUs = 0.0, saidAt = 0.0, toldBpm = -1.0, off = 0.0, soundBeat = 0.0, soundNext = -1.0e9;
     bool aligned = false, soundOk = false;
+    bool left = false, leftPlaying = false, phased = false; double leftBpm = 0.0, foreignAt = 0.0;      // alone: Link as it was last left
     std::atomic<bool> playing { false };
     juce::uint32 freshAt = 0;                           // (message thread)
 };

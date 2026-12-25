@@ -52,7 +52,33 @@ In the app: MODULES, EXPORT. Copy the `.sf000` files to the top of a USB stick (
 
 **Others on the network (Ableton Link).** A network cable from one Mini-J's LAN port to another's, or any number of them on a switch: they share the tempo, the bars, run and stop. A unit that comes changes nothing for one that plays; run pressed on it, it waits for the next bar everyone shares. While the music runs, a module's own tempo is left aside. Each unit's mix is also a Link Audio channel, which Live 12.4 and later has as an input. Joined like this, a MIDI clock is ignored. `MINIJ_LINK=0` in the service turns it off. The installer sets the LAN port up so that a cable with no router works too. Checks: `Mini-J --linkcheck` (two whole instruments, listened to).
 
-**MIDI clock.** While it plays, it sends start, stop and clock to every MIDI port. If clock from another device arrives while it is stopped, it follows that instead: start, stop and tempo; and goes back to its own two seconds after the other's has gone. Notes on channels 1 to 4 play lanes 1 to 4. Its USB ports are hosts: two Mini-Js are joined with a USB MIDI interface on each and a MIDI cable.
+**No interface.** With no USB audio interface plugged in, the unit plays all the same and sends its mix to the network, for the mixer or Live. Plug one in and it takes it up; pull it out and it goes on without.
+
+## The same box as the mixer
+
+Hold all four keys for two seconds: it restarts as the mixer, and stays the mixer until they are held again. It needs a USB audio interface or DAC; the Mini-Js that play into it need none. Everyone goes to one network switch. It finds them by itself, up to eight, and one that is unplugged and comes back gets the channel it had.
+
+| Control | Does |
+|---|---|
+| Fader | the player's level (four fifths up is as it comes; the top is 6 dB more) |
+| Encoder, turned | FILTER (white): left takes the top off, right the bottom, the middle nothing. ECHO (blue). BASS (orange): left none of it, right twice it |
+| Encoder, pressed | the next of the three |
+| Encoder, held | that one back to where it does nothing |
+| Key, tapped | mute on the next beat, and back |
+| Key, held | only this player, for as long as it is held |
+| 1 and 4 together | everyone starts on the next bar, or stops |
+| 2 and 3 together | the next four players, when there are more than four |
+| Ring | how loud the player is, 3 dB a light; what the encoder is set to while it is turned |
+| Foot of the ring | the beat; red: muted |
+| Key light | green: heard. Dim red: muted. Amber: alone. Blinking: the fader is not where the level is |
+
+Everyone is held back by the same time, so they stay together. It starts at 20 ms and grows by 4 ms whenever a sound came too late, to 120 at most; the log says so (`held_ms`). It stays there until the next start.
+
+`MINIJ_MIXER=1` in the service makes it the mixer whatever the keys say. Checks: `Mini-J --mixcheck`.
+
+## MIDI clock
+
+While it plays, it sends start, stop and clock to every MIDI port. If clock from another device arrives while it is stopped, it follows that instead: start, stop and tempo; and goes back to its own two seconds after the other's has gone. Notes on channels 1 to 4 play lanes 1 to 4. Its USB ports are hosts: two Mini-Js are joined with a USB MIDI interface on each and a MIDI cable.
 
 ## The closed-box test
 

@@ -1,5 +1,5 @@
 #include "LinkSync.h"
-#include <ableton/LinkAudio.hpp>
+#include "LinkThread.h"
 
 namespace sf0
 {
@@ -21,6 +21,7 @@ LinkSync::LinkSync (Engine& e, bool keepsTempo, const juce::String& name) : im (
 {
     im->link.enableStartStopSync (true);
     im->link.enableLinkAudio (true);
+    raiseLinkThread (im->link);
     eng.setLead (this);
     startTimer (500);
 }
@@ -46,7 +47,7 @@ Engine::Lead::Told LinkSync::block (const Now& w) noexcept
     soundOk = false;
     auto& link = im->link;
     const bool there = link.isEnabled() && link.numPeers() > 0;
-    if (! link.isEnabled()) { were = false; mine = w.running; im->now.reset(); return told; }
+    if (! link.isEnabled()) { were = false; left = false; mine = w.running; im->now.reset(); return told; }
 
     const double apart = (double) link.clock().micros().count() - w.nowMs * 1000.0;
     if (! mapped || std::abs (apart - map) > 3000.0) { map = apart; mapped = true; } else map += 0.02 * (apart - map);
@@ -60,13 +61,21 @@ Engine::Lead::Told LinkSync::block (const Now& w) noexcept
         if (w.nowMs - saidAt > 100.0 || w.nowMs < saidAt || w.running != mine)
         {
             saidAt = w.nowMs;
-            if (std::abs (st.tempo() - w.bpm) > 0.005) { st.setTempo (w.bpm, at (w.fromMs)); changed = true; }
-            if (w.running && ! w.starting)
+            double d = 0.0;
+            if (w.running && ! w.starting) { d = std::fmod (st.phaseAtTime (at (w.fromMs), kBar) - w.ppq, kBar); if (d < 0.0) d += kBar; d = std::min (d, kBar - d); }
+            if (w.running != mine) phased = false;
+            // What is not as it was left here was changed by someone else: others have come, and Link says so a moment later. It
+            // is theirs then, and is not written over; only if no one turns up after all is it put right.
+            const bool foreign = left && (std::abs (st.tempo() - leftBpm) > 0.003 || st.isPlaying() != leftPlaying || (phased && d > 0.1));
+            if (! foreign) foreignAt = 0.0; else if (foreignAt == 0.0) foreignAt = w.nowMs;
+            if (! foreign || w.nowMs - foreignAt > 1500.0)
             {
-                double d = std::fmod (st.phaseAtTime (at (w.fromMs), kBar) - w.ppq, kBar); if (d < 0.0) d += kBar;
-                if (std::min (d, kBar - d) > 0.002) { st.requestBeatAtTime (w.ppq, at (w.fromMs), kBar); changed = true; }
+                foreignAt = 0.0;
+                if (std::abs (st.tempo() - w.bpm) > 0.005) { st.setTempo (w.bpm, at (w.fromMs)); changed = true; }
+                if (d > 0.002) { st.requestBeatAtTime (w.ppq, at (w.fromMs), kBar); changed = true; }
+                if (st.isPlaying() != w.running) { st.setIsPlaying (w.running, at (w.fromMs)); changed = true; }
+                left = true; leftBpm = st.tempo(); leftPlaying = st.isPlaying(); phased = w.running && ! w.starting;
             }
-            if (st.isPlaying() != w.running) { st.setIsPlaying (w.running, at (w.fromMs)); changed = true; }
         }
         were = false; mine = w.running;
         if (changed) link.commitAudioSessionState (st);
@@ -74,19 +83,20 @@ Engine::Lead::Told LinkSync::block (const Now& w) noexcept
         return told;
     }
 
-    if (! were) { were = true; settleUntil = w.nowMs + 1000.0; toldBpm = -1.0; aligned = false; mine = w.running; }
+    left = false;
+    if (! were) { were = true; settleUntil = w.nowMs + 1000.0; metUs = (double) at (w.nowMs).count(); toldBpm = -1.0; aligned = false; mine = w.running; }
     const bool theirs = st.isPlaying();
     // the tempo: the session's, unless it was changed here
     double bpm = st.tempo();
-    const bool here = toldBpm > 0.0 && std::abs (w.bpm - toldBpm) > 0.02;
-    if (here && (! keeps || ! theirs)) { bpm = w.bpm; st.setTempo (bpm, at (w.fromMs)); changed = true; }
+    const bool here = toldBpm > 0.0 && std::abs (w.bpm - toldBpm) > 0.02, nobodys = std::abs (bpm - nobodysTempo()) < 0.0002;
+    if (nobodys || (here && (! keeps || ! theirs))) { bpm = w.bpm; st.setTempo (bpm, at (w.fromMs)); changed = true; }
     toldBpm = tempoFor (tempoToValue (bpm));
     if (std::abs (toldBpm - w.bpm) > 0.005) { told.setsTempo = true; told.tempo = bpm; }
 
     // the transport. A bar everyone shares: the first at or after the time PLAY was said for
     auto launch = [&] (std::chrono::microseconds t) { off = -std::ceil (st.beatAtTime (t, kBar) / kBar - 1.0e-6) * kBar; aligned = true; };
     bool run = w.running;
-    if (w.nowMs < settleUntil) seen = theirs;          // (just met: what the others are doing is not something they just did)
+    if (w.nowMs < settleUntil && (double) st.timeForIsPlaying().count() < metUs) seen = theirs;       // (just met: what the others were doing already is not something they just did)
     if (theirs != seen)
     {
         seen = theirs;
