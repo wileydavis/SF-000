@@ -1,0 +1,96 @@
+// Mini-J Remote's own wire code (remote/Client.cpp) against the real box program over this machine's network: --remotecheck
+#include "Box.h"
+#include <cstdio>
+#include <thread>
+#if JUCE_LINUX || JUCE_MAC
+#include "../remote/Client.cpp"
+
+namespace sf0
+{
+int remoteCheck()
+{
+    int bad = 0;
+    auto check = [&bad] (bool ok, const juce::String& what) { std::printf ("  %s  %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! ok) ++bad; };
+    auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    auto until = [&] (std::function<bool()> f, int ms) { const auto t0 = juce::Time::getMillisecondCounter(); while (! f()) { if ((int) (juce::Time::getMillisecondCounter() - t0) > ms) return false; wait (5); } return true; };
+
+    // ---- the words, there and back; and none of them longer than a frame
+    {
+        uint8_t w[mjl::kMaxPayload * 2]; rl::Col k; k.mode = 2; k.param = 3; k.knobLive = k.muted = true; k.knob = 0.25f; k.fader = 1.0f; k.knobSays = juce::String::repeatedString (juce::String::fromUTF8 ("\xc3\xa9"), 90); k.faderSays = "FALL";
+        const int n = rl::put (w, 2, k); int c = -1; rl::Col o; const bool ok = rl::get (w, n, c, o);
+        rl::Face f; f.run = true; f.tempo = 132.4f; f.module = 3; f.modules = 9; f.name = juce::String::repeatedString ("M", 300); uint8_t v[mjl::kMaxPayload * 2]; const int m = rl::put (v, f); rl::Face q; const bool ok2 = rl::get (v, m, q);
+        bool safe = true; for (int cut = 0; cut < n; ++cut) { rl::Col x; int y; safe = safe && ! rl::get (w, cut, y, x); }
+        check (ok && ok2 && c == 2 && o.mode == 2 && o.muted && ! o.travels && std::abs (o.knob - 0.25f) < 1.0e-4f && o.fader == 1.0f && o.knobSays.length() == 30 && o.faderSays == "FALL" && n <= mjl::kMaxPayload && m <= mjl::kMaxPayload && std::abs (q.tempo - 132.4f) < 0.01f && q.name.length() == 100 && safe, "What the box says comes out as it went in; cut short, it is refused");
+    }
+    Engine e; e.prepare (48000.0, 256); Session ses (e, false); ses.userSet (cx::kGlide, 0.0f);
+    std::atomic<bool> playing { true }; std::thread sound ([&] { juce::AudioBuffer<float> b (2, 256); while (playing) { b.clear(); e.render (b); juce::Thread::sleep (4); } });
+    Unit::Setup su; su.ports.clear(); su.findUsb = false; su.remote = -1;
+    auto box = std::make_unique<Box> (e, ses, su); const int port = box->remotePort();
+    const int st = cx::kSnap + MiniPanel::stackOf (0);
+    {
+        RemoteClient a ("127.0.0.1", port);
+        check (port > 0 && until ([&] { return a.state() == RemoteClient::joined && a.face().name.isNotEmpty(); }, 5000) && a.unit() == juce::SystemStats::getComputerName() && a.units().size() == 1, "It is found by asking, joined, and says its name");
+        check (a.face().name == ses.moduleName() && a.face().modules == (int) ses.modules.size() && std::abs (a.face().tempo - (float) e.tempo()) < 0.06f, "And its module and tempo");
+        wait (100); const auto lit = a.lights(); int on = 0; for (auto v : lit) on += v > 0; check (on > 20, "Its lights come");
+        a.turn (0, 0.3); check (until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.3) < 1.0e-5; }, 1000), "An encoder turned there turns the stack here");
+        for (int i = 0; i < 1500; ++i) a.turn (0, 0.0002); const bool sum = until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.6) < 1.0e-4; }, 3000); check (sum, "Fifteen hundred turns of a five-thousandth, all at once, add up (" + juce::String (ses.stackAt (MiniPanel::stackOf (0)), 6) + ")");
+        a.fader (1, 0.75f); check (until ([&] { return std::abs (e.target (cx::kSnap + 1) - 0.75f) < 0.001f && std::abs (a.col (1).fader - 0.75f) < 0.001f; }, 1000), "A fader goes where it is put, at once, and the box says so back");
+        a.knob (0, true); wait (60); a.knob (0, false); check (until ([&] { return box->panel.mode (0) == MiniPanel::level && a.col (0).mode == MiniPanel::level && a.col (0).knobSays == "LEVEL"; }, 1000) && until ([&] { const auto* q = a.lights().data() + mjl::ringLight (0, 0) * 3; return q[2] > 100 && q[0] < 20; }, 1000), "An encoder pressed changes its mode, and its ring is blue there too");
+        a.key (1, true); wait (50); a.key (1, false); check (until ([&] { return box->panel.slot (1) == 1; }, 1000), "A key tapped brings its next macro");
+        a.key (0, true); a.key (3, true); wait (40); a.key (0, false); a.key (3, false); check (until ([&] { return e.isRunning() && a.face().run; }, 1500), "The outer two keys start it");
+        a.run(); check (until ([&] { return ! e.isRunning(); }, 1000), "RUN stops it"); a.run(); until ([&] { return e.isRunning(); }, 1000);
+        a.knob (2, true); check (until ([&] { return box->panel.muted (2) || box->panel.waits (2); }, 2000) && until ([&] { return a.col (2).muted; }, 2500), "An encoder held mutes its track"); a.knob (2, false);
+        const int n = ses.moduleIndex(); if (ses.modules.size() < 2) { ses.moduleNew ("SECOND"); ses.moduleLoad (n); } a.run(); until ([&] { return ! e.isRunning(); }, 1000); a.next(); check (until ([&] { return ses.moduleIndex() != n && a.face().name == ses.moduleName(); }, 3000), "NEXT MODULE, and its name comes with it");
+        check (until ([&] { return a.modules().size() == (int) ses.modules.size() && a.modules()[n] == ses.modules[(size_t) n].name; }, 2000), "It has the names of all its modules"); a.pick (n); check (until ([&] { return ses.moduleIndex() == n; }, 1000), "One picked by name is the one it plays"); a.next(); until ([&] { return ses.moduleIndex() != n; }, 1000);
+        // ---- a module sent
+        {
+            const auto dir = juce::File::createTempFile ("sent"); dir.createDirectory(); const auto f = dir.getChildFile ("NIGHT WALK.sf000"); juce::String why;
+            { Engine e2; e2.prepare (48000.0, 256); Session s2 (e2, false); s2.moduleNew ("NIGHT WALK"); s2.moduleTempo (119.0); check (s2.moduleExport (f, why), "(a module made elsewhere)"); }
+            using S = RemoteClient::Sending; const auto had = ses.modules.size();
+            check (a.send (f) && until ([&] { return a.sending().how == S::taken; }, 8000) && ses.modules.size() == had + 1 && ses.moduleName() == "NIGHT WALK" && until ([&] { return a.face().name == "NIGHT WALK" && std::abs (a.face().tempo - 119.0f) < 0.1f; }, 1500), "A module sent from there is taken in here, and is the one it plays, at its own tempo (" + a.sending().words + ")");
+            a.run(); until ([&] { return e.isRunning(); }, 1000);
+            const bool waits = a.send (f) && until ([&] { return a.sending().how == S::waits; }, 5000); wait (400); const bool still = ses.modules.size() == had + 1 && a.sending().how == S::waits; a.run();
+            check (waits && still && until ([&] { return a.sending().how == S::taken; }, 5000), "Sent while it plays, it waits for the music to stop"); 
+            ses.moduleLoad (n); wait (50);
+            const auto big = dir.getChildFile ("BIG.sf000"); { juce::MemoryBlock b; juce::Random r (9); b.setSize (12000000); r.fillBitsRandomly (b.getData(), b.getSize()); big.replaceWithData (b.getData(), b.getSize()); }
+            const auto count = ses.modules.size(); const auto t0 = juce::Time::getMillisecondCounterHiRes(); double worst = 0; bool sentOne = a.send (big); int i = 0;
+            while (a.sending().how == S::going && juce::Time::getMillisecondCounterHiRes() - t0 < 60000.0) { const float to = i++ % 2 ? 0.2f : 0.8f; const double t1 = juce::Time::getMillisecondCounterHiRes(); a.fader (1, to); until ([&] { return std::abs (e.target (cx::kSnap + 1) - to) < 0.01f; }, 1000); worst = std::max (worst, juce::Time::getMillisecondCounterHiRes() - t1); }
+            const double took = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+            check (sentOne && until ([&] { return a.sending().how == S::refused; }, 5000) && ses.modules.size() == count && a.sending().words.isNotEmpty() && a.state() == RemoteClient::joined, "Twelve megabytes that are no module: refused, and it says why (" + a.sending().words + "), and nothing is changed");
+            check (worst < 150.0 && i > 3, "And the hands were not kept waiting by it: " + juce::String (worst, 0) + " ms at the most (" + juce::String (took, 1) + " s, " + juce::String (i) + " moves)");
+            const auto txt = dir.getChildFile ("notes.txt"); txt.replaceWithText ("hello"); check (a.send (txt) && until ([&] { return a.sending().how == S::refused; }, 3000), "A file that is not called a module is not asked for");
+            wait (100); check (juce::File::getSpecialLocation (juce::File::tempDirectory).findChildFiles (juce::File::findDirectories, false, "minij-remote*").isEmpty(), "Nothing is left lying about"); dir.deleteRecursively();
+            ses.moduleLoad (n);
+        }
+        // two at once
+        RemoteClient b ("127.0.0.1", port); check (until ([&] { return b.state() == RemoteClient::joined; }, 4000), "A second remote joins it as well");
+        a.fader (3, 0.4f); if (ses.knobLive (3)) check (until ([&] { return std::abs (b.col (3).fader - 0.4f) < 0.001f; }, 1000), "What one does the other sees");
+        // a hand that goes while it holds a key
+        b.key (2, true); check (until ([&] { return box->panel.holding (2); }, 1500), "A key held there is held here");
+    }
+    check (until ([&] { return ! box->panel.holding (2) && ! box->panel.keyDown (2); }, 3000), "The remote gone in the middle of it, the key is let go");
+    // ---- the wrong things at the door
+    {
+        juce::Random r (4); for (int k = 0; k < 20; ++k) { juce::StreamingSocket s; if (! s.connect ("127.0.0.1", port, 500)) continue; std::vector<uint8_t> j ((size_t) r.nextInt (3000) + 1); for (auto& v : j) v = (uint8_t) r.nextInt (256); s.write (j.data(), (int) j.size()); if (k % 4 == 0) s.write ("GET / HTTP/1.1\r\n\r\n", 18); }
+        {
+            // good frames of nonsense, from one that has said hello
+            juce::StreamingSocket s; s.connect ("127.0.0.1", port, 500); uint8_t w[mjl::kMaxWire], p[mjl::kMaxPayload]; mjl::Put h { p }; h.u8 (rl::kSpeaks); rl::putText (h, "X", 5); s.write (w, mjl::encode (w, rl::rHello, 0, p, h.n));
+            for (int i = 0; i < 1500; ++i) { const int n = r.nextInt (12); for (int k = 0; k < n; ++k) p[k] = (uint8_t) r.nextInt (256); int t = r.nextInt (256); if (t == rl::rRun || t == rl::rNext) t = rl::rKnob; s.write (w, mjl::encode (w, (uint8_t) t, (uint8_t) i, p, n)); }
+            wait (300);
+        }
+        wait (300); RemoteClient a ("127.0.0.1", port); check (until ([&] { return a.state() == RemoteClient::joined; }, 5000) && std::isfinite (e.target (st)), "Nonsense at the door, and nonsense from inside it, and it goes on");
+        // the box ends and starts again
+        box = nullptr; const bool lost = until ([&] { return a.state() != RemoteClient::joined; }, 6000);
+        su.remote = port; box = std::make_unique<Box> (e, ses, su); check (lost && box->remotePort() == port && until ([&] { return a.state() == RemoteClient::joined; }, 8000), "The box goes and comes back: the remote sees it gone, and joins it again by itself");
+        // how long a hand takes
+        std::vector<double> ms; for (int i = 0; i < 60; ++i) { const float to = i % 2 ? 0.2f : 0.8f; const double t0 = juce::Time::getMillisecondCounterHiRes(); a.turn (0, to - e.target (st)); while (std::abs (e.target (st) - to) > 0.01f && juce::Time::getMillisecondCounterHiRes() - t0 < 500.0) juce::MessageManager::getInstance()->runDispatchLoopUntil (1); ms.push_back (juce::Time::getMillisecondCounterHiRes() - t0); wait (7); }
+        std::sort (ms.begin(), ms.end()); check (ms[30] < 10.0, "From a hand there to the control here: " + juce::String (ms[30], 1) + " ms, one in twenty over " + juce::String (ms[56], 1) + " (this machine to itself)");
+    }
+    box = nullptr; playing = false; sound.join();
+    std::printf (bad == 0 ? "THE REMOTE: ALL CHECKS PASSED\n" : "THE REMOTE: %d FAILED\n", bad);
+    return bad == 0 ? 0 : 1;
+}
+}
+#else
+namespace sf0 { int remoteCheck() { return 0; } }
+#endif

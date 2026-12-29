@@ -21,9 +21,24 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
     ses.tempoIsModules = false;
     if (set.link != nullptr) ses.othersPlay = [k = set.link] { return k->othersPlay(); };
     ses.takeModuleTempo();
+    if (set.remote != 0)
+    {
+        remote = std::make_unique<RemoteHost> (juce::jmax (0, set.remote), set.web);
+        remote->onSay = [this] (const juce::String& w) { say (w); };
+        remote->onKnob = [this] (int c, bool d) { panel.knob (c, d, juce::Time::getMillisecondCounter()); };
+        remote->onKey = [this] (int c, bool d) { panel.key (c, d, juce::Time::getMillisecondCounter()); };
+        remote->onTurn = [this] (int c, float by) { panel.turn (c, by); };
+        remote->onFader = [this] (int c, float to) { panel.fader (c, to); };        // (a remote's fader stands where the macro is: it never has to be picked up. The board's own then has to.)
+        remote->onRun = [this] { panel.onRun(); };
+        remote->onNext = [this] { panel.onNextModule(); };
+        remote->onPick = [this] (int i, const juce::String& name) { if (i >= 0 && i < (int) ses.modules.size() && ses.modules[(size_t) i].name.startsWith (name) && i != ses.moduleIndex() && ses.moduleLoad (i)) say ("MODULE " + ses.moduleName()); };
+        remote->onFile = [this] (const juce::File& f, int who) { sent.push_back ({ f, who }); if (eng.isRunning()) remote->fileIs (who, rl::fWaits, "it is here: it is taken in when the music stops"); };
+        if (remote->port() == 0) say ("no remote: its port is taken");
+        if (const int w = remote->webPort(); w > 0) say ("played from a browser at http://" + juce::SystemStats::getComputerName() + ".local" + (w == 80 ? juce::String() : ":" + juce::String (w)));
+    }
     begin();
 }
-Box::~Box() { panel.letGo(); stop(); ses.othersPlay = nullptr; }
+Box::~Box() { remote = nullptr; for (auto& f : sent) f.first.getParentDirectory().deleteRecursively(); panel.letGo(); stop(); ses.othersPlay = nullptr; }
 
 void Box::turned (int c, int by) { panel.turnClicks (c, by, juce::Time::getMillisecondCounter()); }
 // As the box comes up its faders are the truth: each one's macro goes to where the fader stands (take). After that a fader
@@ -53,6 +68,12 @@ void Box::tick (juce::uint32 now)
     }
     if (askedRun.exchange (0) > 0) panel.onRun();
     if (askedNext.exchange (0) > 0) panel.onNextModule();
+    if (! sent.empty() && ! eng.isRunning())
+    {
+        const auto one = sent.front(); sent.erase (sent.begin());
+        takeFiles ({ one.first }, false); one.first.getParentDirectory().deleteRecursively();
+        if (remote != nullptr) remote->fileIs (one.second, tookWhy.isEmpty() ? rl::fTaken : rl::fRefused, tookWhy.isEmpty() ? ses.moduleName() : tookWhy);
+    }
     clockTick (now);
     if (now - stickAt >= 1000) { stickAt = now; stickTick(); }
 }
@@ -78,9 +99,31 @@ void Box::lights (juce::uint8* w, juce::uint32 now)
         if (panel.redFoot (c)) put (ringLight (c, kArc), slot[0], panel.footAt (c, now));
         else put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : led ? 0.6f : 0.12f);
         const auto* mine = mode == MiniPanel::parameter ? slot[panel.param (c)] : slot[panel.slot (c)];
-        const bool waits = mode != MiniPanel::parameter && ! faders[(size_t) c].picked && ses.knobLive (c);
+        const bool waits = mode != MiniPanel::parameter && ! faders[(size_t) c].picked && faders[(size_t) c].at >= 0.0f && ses.knobLive (c);
         put (keyLight (c), mine, panel.holding (c) ? 1.0f : waits ? (now / 160 % 2 ? 0.7f : 0.08f) : ses.knobLive (c) || mode == MiniPanel::parameter ? 0.7f : 0.0f);
     }
+    remoteTick (w);
+}
+
+// What a remote shows: the lights as the board has them, and the words a box has no room for.
+void Box::remoteTick (const juce::uint8* rgb)
+{
+    if (remote == nullptr || remote->players() == 0) return;
+    remote->lights (rgb);
+    const auto now = juce::Time::getMillisecondCounter();
+    for (int c = 0; c < 4; ++c)
+    {
+        rl::Col k; k.mode = panel.mode (c); k.param = panel.param (c); k.knobLive = panel.live (c); k.faderLive = ses.knobLive (c); k.muted = panel.muted (c);
+        k.travels = ses.travels (MiniPanel::stackOf (c)); k.knob = juce::roundToInt (panel.value (c) * 1000.0f) / 1000.0f; k.knobSays = panel.says (c);
+        if (k.faderLive) { k.fader = juce::roundToInt (ses.value (cx::kSnap + c) * 4095.0f) / 4095.0f; k.faderSays = ses.knobs[(size_t) c].name; }
+        remote->col (c, k);
+    }
+    if (now - facedAt >= 1000) { facedAt = now; face.load = juce::roundToInt (eng.cpu.load() * 100.0f); face.temp = juce::roundToInt (boardTemp()); }
+    face.run = eng.isRunning(); face.board = linked(); face.sound = ! withoutCard(); face.tempo = (float) juce::roundToInt (eng.tempo() * 10.0) / 10.0f;
+    face.module = ses.moduleIndex(); face.modules = (int) ses.modules.size(); face.name = ses.moduleName();
+    remote->face (face);
+    juce::StringArray names; for (auto& m : ses.modules) names.add (m.name);
+    remote->modules (names);
 }
 
 // Whose clock. Its own, sent to every MIDI port while it runs; until another's arrives while it stands still: then it follows
@@ -121,6 +164,11 @@ void Box::takeStick (const juce::File& dir)
     for (auto& f : (replace ? instead : dir).findChildFiles (juce::File::findFiles, false)) if (Session::exchangeNamed (f) && ! f.getFileName().startsWithChar ('.')) files.add (f);      // (not a Mac's ._ files)
     files.sort();
     if (files.isEmpty()) { say ("a USB stick with no modules on it"); return; }
+    takeFiles (files, replace);
+}
+// Module files, from a stick or from a remote. What came of the last of them: in tookWhy, empty if it was taken in.
+void Box::takeFiles (const juce::Array<juce::File>& files, bool replace)
+{
     shownGood = shownBad = 0;
     juce::StringArray ids;
     auto place = [&] (const juce::String& id) { for (size_t i = 0; i < ses.modules.size(); ++i) if (id.isNotEmpty() && ses.modules[i].id == id) return (int) i; return -1; };
@@ -139,6 +187,7 @@ void Box::takeStick (const juce::File& dir)
         if (assets.getFileName().startsWith ("sf000-exchange-")) assets.deleteRecursively();
         const bool ok = (bool) got.getProperty ("applied", false);
         ++(ok ? shownGood : shownBad);
+        tookWhy = ok ? juce::String() : why.isNotEmpty() ? why : juce::String ("it could not be read");
         say (juce::String (ok ? "took in " : "could not take in ") + f.getFileName() + (why.isNotEmpty() ? ": " + why : juce::String()));
         if (auto* a = got.getProperty ("objects", juce::var()).getArray(); ok && a != nullptr)
             for (auto& x : *a)

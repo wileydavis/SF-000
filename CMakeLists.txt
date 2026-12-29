@@ -52,6 +52,9 @@ juce_add_binary_data(SF000Assets SOURCES
     assets/fonts/BarlowSemiCondensed-Medium.ttf
     assets/fonts/BarlowSemiCondensed-SemiBold.ttf
     assets/wear.png
+    assets/icon-remote.png
+    remote/minij.mesh
+    remote/web/index_remote.html
     controllers/e16/rings.lua
     authoring/web/index.html
     authoring/web/app.js
@@ -120,3 +123,21 @@ endif()
 set_source_files_properties(${CMAKE_SOURCE_DIR}/Source/LinkSync.cpp ${CMAKE_SOURCE_DIR}/Source/LinkCheck.cpp ${CMAKE_SOURCE_DIR}/Source/LinkMix.cpp ${CMAKE_SOURCE_DIR}/Source/MixCheck.cpp PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/third_party/link/include;${CMAKE_SOURCE_DIR}/third_party/asio/include"
     COMPILE_DEFINITIONS "${SF_LINK_PLATFORM};ASIO_STANDALONE=1;ASIO_NO_TYPEID=1;ASIO_VERSION_NAMESPACE=sf_link_asio")
+
+# Mini-J Remote: the box on another machine's screen, playing it over the network (remote/). An app of its own with no
+# instrument in it, built beside Mini-J on a Mac or a Linux desktop.
+option(SF000_REMOTE "Build Mini-J Remote beside Mini-J" ON)
+if(SF000_MINI AND SF000_REMOTE AND NOT WIN32)
+    juce_add_gui_app(MiniJRemote
+        PRODUCT_NAME                "Mini-J Remote"
+        COMPANY_NAME                "Strange Frequencies"
+        BUNDLE_ID                   "fm.strangefrequencies.minij.remote"
+        ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon-remote.png"
+        PLIST_TO_MERGE              "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>To find and play the Mini-J on this network.</string></dict></plist>")
+    juce_add_binary_data(MiniJRemoteAssets HEADER_NAME RemoteAssets.h NAMESPACE RemoteAssets SOURCES
+        remote/minij.mesh assets/fonts/BarlowSemiCondensed-Medium.ttf assets/fonts/BarlowSemiCondensed-SemiBold.ttf)
+    target_sources(MiniJRemote PRIVATE remote/Main.cpp remote/View.cpp remote/Client.cpp)
+    target_compile_definitions(MiniJRemote PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_APPLICATION_NAME_STRING="Mini-J Remote" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
+    target_link_libraries(MiniJRemote PRIVATE MiniJRemoteAssets juce::juce_gui_extra juce::juce_opengl juce::juce_recommended_config_flags)
+endif()

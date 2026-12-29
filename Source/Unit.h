@@ -26,6 +26,8 @@ public:
         int buffer = 128;
         Midi* midi = nullptr;                           // whose clock is followed when there is one
         LinkSync* link = nullptr;                       // others on the network, played with when there are any
+        int remote = 0;                                 // where Mini-J Remote is listened for (0: it is not; -1: any port, for the checks)
+        int web = 0;                                    // and where the page of it is served (RemoteHost)
         juce::File sticks;                              // where USB sticks are mounted, each in a folder of its own (none: not looked for)
     };
     explicit Unit (Setup);
@@ -59,6 +61,7 @@ protected:
     virtual juce::int64 soundCalls() = 0;                           // how many buffers it has been asked for (any thread)
     virtual void logMore (juce::DynamicObject&) = 0;                // (the wire's thread, once a second)
     const Setup set;
+    float boardTemp() const;                                        // the Pi's processor (0: not known)
 
 private:
     struct Port { juce::String name; int fd = -1; mjl::Reader in; juce::uint32 goodAt = 0, triedAt = 0; };

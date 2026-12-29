@@ -160,6 +160,8 @@ void Unit::endWhenTold()
    #endif
 }
 
+float Unit::boardTemp() const { return pi != nullptr ? pi->tempC.load() : 0.0f; }
+
 void Unit::say (const juce::String& what)
 {
     const juce::ScopedLock g (logLock);

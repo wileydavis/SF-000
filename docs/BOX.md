@@ -78,6 +78,22 @@ It is worked out afresh from the song's position (or the samples played) a hundr
 
 **A unit under load.** `stress.sf000` has four stacks travelling at once, in ways that never line up. Load it from a stick and do the closed-box test with it. `/opt/mini-j/Mini-J --stackbench 5` renders five minutes of the same as fast as it can and says what it cost (stop the service first: `sudo systemctl stop minij`).
 
+## Played from a phone, or another computer
+
+The unit serves its own remote. On the same Wi-Fi, open **http://minij.local** on a phone, a tablet or a computer: the Mini-J itself, in 3D, with its lights as they are. Nothing is installed. (If the name is not found, as on some Android phones, use the unit's address: `hostname -I` on the Pi says it.)
+
+| | Fingers | Mouse | Keyboard |
+|---|---|---|---|
+| An encoder | slide up and down; tap it to press; hold it still to mute its track | drag, or the wheel; two clicks press; hold the second to mute | Q W E R press |
+| A fader | slide it | drag (SHIFT: finely) | |
+| A key | as on the unit, two at once and all | click | 1 2 3 4 |
+| RUN, next module | the buttons, or the two keys | the same | space, M |
+| Look round it | drag beside it, two fingers to come closer, two taps to go back | drag, wheel, two clicks | 0 |
+
+The module's name at the top opens the list of modules: pick one, or add one from a file on that device. It is taken in as one from a USB stick is, once the music is stopped. **Mini-J Remote** is the same as a Mac app, built beside Mini-J by `Build Mini-J.command`; module files can be dropped on its window.
+
+Several can play at once, with the unit's own controls too. If a phone goes away with a key held, the key is let go. Anyone on the same network can play it, as with Link: `MINIJ_WEB=0` in `minij.service` takes the page away, `MINIJ_REMOTE=0` both. Nothing that comes this way can read a file, remove a module or change the firmware. Checks: `Mini-J --remotecheck`.
+
 ## Tracks
 
 All four are the same: any engine on any of them, playing hits (one pitch, a decay) or notes (a pitch each step, a gate). The setting is PLAYS. The others duck under the first track that has KICK FORGE; with none, under track 1 if it plays hits; else under nothing. POCKET DEPTH at 0 leaves a track out of it.

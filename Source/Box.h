@@ -4,10 +4,12 @@
 // and it writes down how it is doing, so that a closed box that fails has said why.
 #include "MiniPanel.h"
 #include "Unit.h"
+#include "RemoteHost.h"
 
 namespace sf0
 {
 int boxTake (const juce::File&, int buffer, double seconds);     // (BoxCheck.cpp)
+int remoteCheck();      // Mini-J Remote against all of this (RemoteCheck.cpp): --remotecheck
 int boxCheck();         // the board's own code against all of this, over a pretended wire (BoxCheck.cpp): --boxcheck
 
 class Box : public Unit
@@ -35,8 +37,16 @@ private:
     void clockTick (juce::uint32 now);
     void stickTick();
     void takeStick (const juce::File&);
+    void takeFiles (const juce::Array<juce::File>&, bool replace); juce::String tookWhy;
+    std::vector<std::pair<juce::File, int>> sent;       // (files from a remote, waiting for the music to stop; and whose)
+
+    void remoteTick (const juce::uint8* rgb);
 
     Engine& eng; Session& ses;
+    std::unique_ptr<RemoteHost> remote; juce::uint32 facedAt = 0; rl::Face face;      // (Mini-J Remote, on another machine of this network)
+public:
+    int remotePort() const { return remote != nullptr ? remote->port() : 0; } int webPort() const { return remote != nullptr ? remote->webPort() : 0; }
+private:
     struct Fader { float at = -1.0f, sent = -1.0f; bool picked = false; };
     std::array<Fader, 4> faders;
     std::set<juce::String> sticksSeen; juce::uint32 stickAt = 0, shownAt = 0; int shownGood = 0, shownBad = 0;

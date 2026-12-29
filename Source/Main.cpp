@@ -26919,6 +26919,7 @@ public:
         if (args.contains ("--stackcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackCheck()); quit(); return; }
         if (const int w = args.indexOf ("--stackmake"); w >= 0 && w + 1 < args.size()) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackMake (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()))); quit(); return; }
         if (const int w = args.indexOf ("--stackbench"); w >= 0) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackBench (w + 1 < args.size() ? args[w + 1].getDoubleValue() : 5.0, w + 2 < args.size() ? args[w + 2] : juce::String())); quit(); return; }
+        if (args.contains ("--remotecheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::remoteCheck()); quit(); return; }
         if (args.contains ("--boxcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::boxCheck()); quit(); return; }
         if (args.contains ("--minicheck")) 
         {
@@ -27332,6 +27333,8 @@ public:
         common (su);
         su.sound = engine.get();
         su.midi = midi.get();
+        su.remote = env ("MINIJ_REMOTE", juce::String (sf0::rl::kPort).toRawUTF8()).getIntValue();      // (0: not played from the network)
+        su.web = env ("MINIJ_WEB", juce::String (sf0::rl::kWebPort).toRawUTF8()).getIntValue();           // (the page of it: 0 for none)
         if (const auto f = env ("MINIJ_STICKS", ""); juce::File::isAbsolutePath (f)) su.sticks = juce::File (f);
         if (env ("MINIJ_LINK", "1") != "0") { link = std::make_unique<sf0::LinkSync> (*engine, true, "Mini-J (" + juce::SystemStats::getComputerName() + ")"); link->setOn (true); su.link = link.get(); }
         box = std::make_unique<sf0::Box> (*engine, *session, su);
