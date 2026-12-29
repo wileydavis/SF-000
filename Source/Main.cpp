@@ -26917,6 +26917,7 @@ public:
         if (args.contains ("--mixcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::mixCheck()); quit(); return; }
         if (args.contains ("--linkcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::linkCheck()); quit(); return; }
         if (args.contains ("--stackcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackCheck()); quit(); return; }
+        if (const int w = args.indexOf ("--modulecost"); w >= 0 && w + 1 < args.size()) { sf0::mini::on = true; setApplicationReturnValue (sf0::moduleCost (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()), w + 2 < args.size() ? args[w + 2].getDoubleValue() : 0.5)); quit(); return; }
         if (const int w = args.indexOf ("--stackmake"); w >= 0 && w + 1 < args.size()) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackMake (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()))); quit(); return; }
         if (const int w = args.indexOf ("--stackbench"); w >= 0) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackBench (w + 1 < args.size() ? args[w + 1].getDoubleValue() : 5.0, w + 2 < args.size() ? args[w + 2] : juce::String())); quit(); return; }
         if (args.contains ("--remotecheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::remoteCheck()); quit(); return; }

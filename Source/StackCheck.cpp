@@ -362,8 +362,72 @@ static int hereBench (double minutes, bool two)
     for (int c = 0; c < 4; ++c) std::printf ("  track %d %.1f%%", c + 1, 100.0 * e.profLane[(size_t) mini::laneAt (c)] / secs); if (two) std::printf ("  shared %u, alone %u", (unsigned) e.second->shared.load(), (unsigned) e.second->alone.load()); std::printf ("\n");
     return 0;
 }
+// A module's file, played as a unit would (with its second core, when it has one): how much of the time there is it takes, on
+// average and in its dearest second, with every knob as it comes and then with each stack stood at each of its snapshots.
+int moduleCost (const juce::File& f, double minutes)
+{
+    Engine e; e.second = std::make_unique<SecondHand>(); e.prepare (48000.0, 128); Session s (e, false); e.profile = true;
+    juce::File assets; juce::String why; const auto bundle = Session::exchangeReadFile (f, assets, why);
+    auto* o = new juce::DynamicObject(); const juce::var options (o); o->setProperty ("onConflict", "copy");
+    const auto got = bundle.isObject() ? s.exchangeImport (bundle, assets, options) : juce::var();
+    if (assets.getFileName().startsWith ("sf000-exchange-")) assets.deleteRecursively();
+    if (! (bool) got.getProperty ("applied", false)) { std::printf ("It cannot be read: %s\n", why.toRawUTF8()); return 2; }
+    s.moduleLoad ((int) s.modules.size() - 1); juce::AudioBuffer<float> b (2, 128); const double room = 128.0 / 48.0; double owed = 0.0, dearest = 0.0; juce::String where;
+    auto play = [&] (double secs, const juce::String& what)
+    {
+        // (the first second is let go by: what was there before is still ringing)
+        const int per = 375, n = juce::jmax (1, juce::roundToInt (secs)); double all = 0.0, most = 0.0; int late = 0; std::array<double, 4> was {}; 
+        for (int q = -1; q < n; ++q)
+        {
+            if (q == 0) for (int c = 0; c < 4; ++c) was[(size_t) c] = e.profLane[(size_t) mini::laneAt (c)] + e.profIns[(size_t) mini::laneAt (c)];
+            double sec = 0.0;
+            for (int i = 0; i < per; ++i) { b.clear(); double t = threadMs(); e.render (b); t = threadMs() - t; sec += t; if (q >= 0) late += t > room; owed += 0.128 / 48.0; if (owed >= 0.01) { owed -= 0.01; s.travelTick(); } }
+            if (q >= 0) { all += sec; most = std::max (most, sec); }
+        }
+        const double avg = all / (n * 10.0), top = most / 10.0; if (top > dearest) { dearest = top; where = what; }
+        std::printf ("  %5.1f %% average  %5.1f %% dearest second ", avg, top);
+        for (int c = 0; c < 4; ++c) { const auto l = (size_t) mini::laneAt (c); std::printf (" T%d %4.1f", c + 1, 100.0 * (e.profLane[l] + e.profIns[l] - was[(size_t) c]) / n); }
+        std::printf ("  late %d   %s\n", late, what.toRawUTF8()); std::fflush (stdout);
+    };
+    std::printf ("%s\n", s.moduleName().toRawUTF8()); e.setRunning (true); play (minutes * 60.0, "as it comes");
+    for (int k = Session::kMacroKnobs; k < Session::kMacroKnobs + 4; ++k)
+    {
+        const auto name = s.knobs[(size_t) k].name; const int n = (int) s.knobs[(size_t) k].snaps.size(); if (n == 0) continue;
+        s.travelStop (k); const double at = s.stackAt (k);
+        for (int i = 0; i < n; i += juce::jmax (1, n / 6)) { s.turnSnapKnob (k, (float) (i + 1) / (float) n); play (4.0, name + " at " + juce::String (i + 1) + " of " + juce::String (n)); }
+        s.turnSnapKnob (k, (float) at);
+    }
+    std::printf ("DEAREST: %.1f %% (%s)\n", dearest, where.toRawUTF8());
+    return 0;
+}
+static int survey()
+{
+    using St = Engine::SetupState; const int l = mini::laneAt (3);
+    auto run = [&] (const char* name, const St& st, int every = 2, float shapeGate = 0.5f)
+    {
+        Engine e; e.second = std::make_unique<SecondHand>(); e.prepare (48000.0, 128); Session s (e, false); e.profile = true; juce::AudioBuffer<float> b (2, 128);
+        St base { { "sy_circuit", 0.0f }, { "sy_voices", 7.0f / 15.0f }, { "sy_release", 0.6f }, { "sy_sustain", 0.5f }, { "sy_mix", 0.3f } }; for (auto& x : st) { bool had = false; for (auto& y : base) if (y.first == x.first) { y.second = x.second; had = true; } if (! had) base.push_back (x); }
+        e.applySetup ({ 0, l, 0 }, base); Pattern p; p.length = 16; for (int i = 0; i < 16; i += every) { auto& t = p.steps[(size_t) i]; t.on = true; t.vel = 0.7f; t.gate = 0.5f; t.note = (i * 5) % 12; } s.setPattern (l, p); s.userSet (cx::lane (l, 9), 0.0f);
+        e.setRunning (true); for (int i = 0; i < 375 * 6; ++i) { b.clear(); e.render (b); } const double a = e.profLane[(size_t) l]; for (int i = 0; i < 375 * 12; ++i) { b.clear(); e.render (b); }
+        std::printf ("  %5.1f  %s\n", 100.0 * (e.profLane[(size_t) l] - a) / 12.0, name); std::fflush (stdout);
+    };
+    for (int again = 0; again < 2; ++again)
+    {
+        run ("base: CLEAN LP, 8 voices, release .6, B mixed, eighths", {}); run ("table B out", { { "sy_mix", 0.0f } });
+        run ("fm", { { "sy_fm", 0.1f } }); run ("timbre", { { "sy_timbre", 0.3f } }); run ("sync", { { "sy_sync", 1.0f } }); run ("warp", { { "sy_warp", 0.3f } });
+        run ("ladder", { { "sy_circuit", 0.6f } }); run ("diode", { { "sy_circuit", 0.8f } }); run ("ms20", { { "sy_circuit", 1.0f } }); run ("bp", { { "sy_circuit", 0.2f } });
+        run ("unison 2", { { "sy_unison", 1.0f / 6.0f } }); run ("unison 4", { { "sy_unison", 0.5f } }); run ("unison 7", { { "sy_unison", 1.0f } }); run ("unison 4 + fm", { { "sy_unison", 0.5f }, { "sy_fm", 0.1f } });
+        run ("body tube", { { "sy_body", 4.0f / 6.0f } }); run ("body gong long", { { "sy_body", 1.0f }, { "sy_body_decay", 0.9f } }); run ("noise white", { { "sy_noise", 0.4f } }); run ("noise metal", { { "sy_noise", 0.4f }, { "sy_color", 1.0f } });
+        run ("release .3 (43 ms)", { { "sy_release", 0.3f } }); run ("release .75 (2.3 s)", { { "sy_release", 0.75f } }); run ("release .9 (5 s)", { { "sy_release", 0.9f } });
+        run ("voices 1", { { "sy_voices", 0.0f } }); run ("voices 4", { { "sy_voices", 0.2f } }); run ("voices 16", { { "sy_voices", 1.0f } }); run ("chord min7", { { "sy_chord", 3.0f / 8.0f }, { "sy_voices", 1.0f } });
+        run ("sixteenths", {}, 1); run ("quarters", {}, 4); run ("lpg", { { "sy_lpg", 0.6f } }); run ("space", { { "sy_space", 0.5f } });
+        run ("worst: fm unison 4 release .75 chord", { { "sy_fm", 0.1f }, { "sy_unison", 0.5f }, { "sy_release", 0.75f }, { "sy_chord", 3.0f / 8.0f }, { "sy_voices", 1.0f } });
+    }
+    return 0;
+}
 int stackBench (double minutes, const juce::String& how)
 {
+    if (how == "survey") return survey();
     if (how == "here" || how == "here2") return hereBench (minutes, how == "here2");       // (2: with the second hand, as in the box)
     // (how: "still" has the four stand half way instead, and "module" the one it comes with travel; to set beside the rest)
     Rig r; if (how != "module") setOff (r); else { const int l[4] = { 7, 11, 5, 13 }; for (int c = 0; c < 4; ++c) r.s->travelSet (kFirst + c, way (Travel::pendulum, 1.0, l[c], true, 0.0)); }

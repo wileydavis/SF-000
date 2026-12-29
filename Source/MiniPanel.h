@@ -28,7 +28,7 @@ namespace sf0
 {
 int miniCheck();        // the checks of all this (MiniCheck.cpp): --mini --minicheck
 int stackCheck();       // the stacks' fine travel and their travels by themselves (StackCheck.cpp): --stackcheck
-int stackBench (double minutes, const juce::String& how); int stackMake (const juce::File&);
+int stackBench (double minutes, const juce::String& how); int stackMake (const juce::File&); int moduleCost (const juce::File&, double minutes);
 class MiniPanel
 {
 public:
