@@ -180,7 +180,7 @@ void Bluetooth::run()
         }
         else { triedAt = 0; joined = false; { const juce::ScopedLock g (lock); joinedTo.clear(); } pump = nullptr; }
         juce::String next; { const juce::ScopedLock g (lock); next = wanted; if (next != who) triedAt = 0; }
-        if (next == who && ! wantsLook) wait (who.isNotEmpty() ? 1000 : 4000);
+        if (next == who && ! (has && wantsLook)) wait (who.isNotEmpty() ? 1000 : 4000);
     }
 }
 

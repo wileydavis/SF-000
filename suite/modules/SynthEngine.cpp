@@ -315,6 +315,8 @@ inline float warped (const Wavetable& w, float place, int oct, double ph, int as
         default: return w.at (place, oct, ph * (double) k < 1.0 ? ph * (double) k : 0.0);
     }
 }
+// (FOLD, once the cycle has been read)
+inline float foldedOver (float y, float k, float foldIn) { const float z = y * k * 0.25f + 0.25f; const float folded = 1.0f - 4.0f * std::abs (z - std::floor (z) - 0.5f); return y + foldIn * (folded - y); }
 inline float warpK (int as, float warp) { return as == 0 ? 1.0f + 8.0f * warp : as == 1 ? 1.0f + 7.0f * warp : as == 2 ? 1.0f + 5.0f * warp : 1.0f / (1.0f - 0.9f * warp); }
 } // namespace
 } // namespace syn
@@ -394,6 +396,7 @@ void SynthEngine::prepare (double rate, int maxBlock)
     l4.assign ((size_t) mb * 4, 0.0f); r4.assign ((size_t) mb * 4, 0.0f);
     l2.assign ((size_t) mb * 2, 0.0f); r2.assign ((size_t) mb * 2, 0.0f);
     outL.assign ((size_t) mb, 0.0f); outR.assign ((size_t) mb, 0.0f);
+    if (hand != nullptr) { apartRoom = (size_t) mb * 4; apart.assign (apartRoom * 2 * (size_t) kSlots, 0.0f); }
     for (auto& d : dec4) d.set (HalfbandDesign::forStage (rate, 1));
     dec.prepare (rate);
     ens.size = (int) (rate * 0.05); ens.buf.assign ((size_t) ens.size, 0.0f); ens.w = 0;
@@ -773,6 +776,12 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
     const int octB0 = tb->octaveFor (std::max (20.0f, v.freq) * ratioB * (warpOn ? wk : 1.0f) * 1.06f);
     const int octAW = std::min (Mipmap::kOct - 1, octA0 + (int) std::ceil (std::log2 (b.warpAs == 2 ? wk * 2.0f : wk)));
     float bodyPeak = 0.0f;
+    // (what a sample does not change is worked out once: the sums are the same)
+    const float modK = v.accent ? std::sqrt (decK) * decK : decK;
+    float bendAt = v.pitchEnvSt + driftSt, bendBy = semis (bendAt);
+    // A note whose envelope has run out, and whose BODY rings on: nothing goes into the body any more, so what would have gone
+    // is not made. Its oscillators go on turning, for the next note that takes its place.
+    const bool mayRing = ! lpgOn && b.noise <= 0.001f && ! v.sync && b.circuit != kDiode && b.voices > 1 && ! monoNow;
     for (int i = 0; i < n; ++i)
     {
         // envelopes
@@ -785,7 +794,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             default: break;
         }
         if (v.modStage == 0) { v.mod += v.soft ? std::min (mattK, softK) : mattK; if (v.mod >= 1.0f) { v.mod = 1.0f; v.modStage = 1; } }
-        else v.mod *= v.accent ? std::sqrt (decK) * decK : decK;
+        else v.mod *= modK;
         v.meg *= megK;
         if (v.ampStage == 4 && (v.nModes == 0 || v.bodyEnergy < 1.0e-6f) && (! lpgOn || v.vac < 1.0e-5f)) { v.on = false; return; }     // (the gate's fall rings out too)
         ++v.lived;
@@ -793,6 +802,24 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
         float g = v.amp;
         if (v.choked) { v.chokeGain -= 1.0f / (0.003f * (float) vr); if (v.chokeGain <= 0.0f) { v.on = false; return; } g *= v.chokeGain; }
         if (v.bursts > 1 && v.t < (double) burstEnd) { const float ph = std::fmod ((float) v.t, burstGap); g *= std::exp (-ph / (burstGap * 0.3f)) * 0.85f + 0.15f; }
+        float y = 0.0f, side = 0.0f, outM = 0.0f, outS = 0.0f;
+        const bool rings = mayRing && v.ampStage == 4;
+        if (rings)
+        {
+            v.freq += (v.target - v.freq) * v.slideK;
+            v.pitchEnvSt *= pitchK;
+            if (const float x = v.pitchEnvSt + driftSt; x != bendAt) { bendAt = x; bendBy = semis (x); }
+            const double inc = (double) (v.freq * bendBy * invVr);
+            for (int u = 0; u < U; ++u)
+            {
+                const double ia = inc * uniR[u];
+                if (useB) { v.pb[u] += ia * ratioB; wrap (v.pb[u]); }
+                v.pa[u] += ia; if (v.pa[u] >= 1.0) v.pa[u] -= 1.0;
+            }
+            if (b.sub > 0.001f) { v.psub += inc * 0.5; wrap (v.psub); }
+        }
+        else
+        {
         // where along the tables (SHAPE, and how far SCAN has taken it: it stays at an end)
         if (scanStep != 0.0f) { v.scanPos += scanStep; if (b.scanEnd == 0) v.scanPos = juce::jlimit (-1.0f, 1.0f, v.scanPos); else if (v.scanPos > 2.0f || v.scanPos < -2.0f) v.scanPos -= 2.0f * std::floor (v.scanPos * 0.5f); }
         // the wave envelope: from where SHAPE was at the note, to each stage's place in its time
@@ -826,7 +853,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             {
                 p = base + wOff + placeVK + v.scanPos;
                 if (b.scanEnd == 1) p -= std::floor (p);                                            // LOOP
-                else if (b.scanEnd == 2) { p = std::fmod (std::abs (p), 2.0f); if (p > 1.0f) p = 2.0f - p; }     // BOUNCE
+                else if (b.scanEnd == 2) { p = std::abs (p); if (p >= 2.0f) p = std::fmod (p, 2.0f); if (p > 1.0f) p = 2.0f - p; }     // BOUNCE
             }
             else
             {
@@ -835,7 +862,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
                 const float len = std::max (1.0e-4f, span), lo = std::min (clamp01 (base), 1.0f - len);
                 float x = clamp01 (base) - lo + wOff + placeVK + v.scanPos + syncOff;
                 if (b.scanEnd == 1) x -= len * std::floor (x / len);
-                else if (b.scanEnd == 2) { x = std::fmod (std::abs (x), 2.0f * len); if (x > len) x = 2.0f * len - x; }
+                else if (b.scanEnd == 2) { x = std::abs (x); if (x >= 2.0f * len) x = std::fmod (x, 2.0f * len); if (x > len) x = 2.0f * len - x; }
                 else x = juce::jlimit (0.0f, len, x);
                 p = lo + x;
             }
@@ -849,22 +876,37 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
         // pitch: the slide or glide to its note, the PITCH ENV falling away, DRIFT
         v.freq += (v.target - v.freq) * v.slideK;
         v.pitchEnvSt *= pitchK;
-        const float hz = v.freq * semis (v.pitchEnvSt + driftSt);
+        if (const float x = v.pitchEnvSt + driftSt; x != bendAt) { bendAt = x; bendBy = semis (x); }
+        const float hz = v.freq * bendBy;
         const double inc = (double) (hz * invVr);
         // the oscillators
         float l = 0.0f, r = 0.0f;
+        // (the copies' cycles, read two at a time: B's first, which FM moves A by)
+        float readA[kUnison], readB[kUnison]; double turnA[kUnison];
+        if (useB)
+        {
+            int u = 0; for (; u + 1 < U; u += 2) tb->at2 (pB, octB0, v.pb[u], v.pb[u + 1], readB[u], readB[u + 1]);
+            if (u < U) readB[u] = tb->at (pB, octB0, v.pb[u]);
+        }
+        const bool plainA = ! warpOn || b.warpAs == 2; const int octA = ! warpOn || octA0 >= Mipmap::kOct ? octA0 : octAW;
+        if (plainA && ! v.sync)
+        {
+            for (int u = 0; u < U; ++u) { turnA[u] = b.fm > 0.001f ? v.pa[u] + (double) (b.fm * 1.2f * (useB ? readB[u] * gB : 0.0f)) : v.pa[u]; wrap (turnA[u]); }
+            int u = 0; for (; u + 1 < U; u += 2) ta->at2 (pA, octA, turnA[u], turnA[u + 1], readA[u], readA[u + 1]);
+            if (u < U) readA[u] = ta->at (pA, octA, turnA[u]);
+        }
         for (int u = 0; u < U; ++u)
         {
             const double ia = inc * uniR[u];
             float bv = 0.0f;
             if (useB)
             {
-                bv = tb->at (pB, octB0, v.pb[u]) * gB;
+                bv = readB[u] * gB;
                 v.pb[u] += ia * ratioB; wrap (v.pb[u]);
             }
             const double pa = b.fm > 0.001f ? v.pa[u] + (double) (b.fm * 1.2f * bv) : v.pa[u];
             double pr = pa; wrap (pr);
-            float av = (warpOn ? warped (*ta, pA, octA0 >= Mipmap::kOct ? octA0 : octAW, pr, b.warpAs, wk, foldIn)
+            float av = (plainA && ! v.sync ? (warpOn ? foldedOver (readA[u], wk, foldIn) : readA[u]) : warpOn ? warped (*ta, pA, octA0 >= Mipmap::kOct ? octA0 : octAW, pr, b.warpAs, wk, foldIn)
                                : ta->at (pA, octA0, pr)) * gA;
             // AM: A's level moved by B (at full, B times A: ring modulation)
             if (b.am > 0.001f) av *= 1.0f - b.am + b.am * bv;
@@ -911,10 +953,9 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             mono += b.noise * nz;
         }
         if (dcOn) { const float x = 0.5f * (l + r); const float y = x - v.dcX + dcR * v.dcY; v.dcX = x; v.dcY = y; const float d = x - y; l -= d; r -= d; }     // (SYMMETRY's steady part let go)
-        float mid = 0.5f * (l + r) + mono, side = 0.5f * (l - r);
+        float mid = 0.5f * (l + r) + mono; side = 0.5f * (l - r);
         // DRIVE, then the filter
         if (b.drive > 0.001f) { const float d = fastTanh (mid * driveG) * driveN; mid += driveW * (d - mid); }
-        float y;
         switch (b.circuit)
         {
             case kCleanLP: y = v.svf.tickLP (mid); break;
@@ -939,7 +980,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
         if (b.circuit == kCleanHP) side = v.svfS.tickHP (side);
         else if (b.circuit == kCleanBP) side = v.svfS.tickBP (side) * (0.6f + b.res * 2.0f);
         else side *= v.sideK;
-        float outM = y * g, outS = side * g;
+        outM = y * g; outS = side * g;
         // the LOW-PASS GATE: the envelope through a vactrol, which closes the level and the brightness together (at full, the
         // envelope's level is the vactrol's, and its brightness from 30 Hz shut to beyond hearing open)
         if (lpgOn)
@@ -954,6 +995,7 @@ void SynthEngine::renderVoice (Voice& v, float* L, float* R, int n, float partGa
             }
             const float lv = g + (v.vac - g) * b.lpg;
             outM = v.lpgM.tickLP (y) * lv; outS = v.lpgS.tickLP (side) * lv;
+        }
         }
         // BODY: rung by what the envelope lets through, and ringing on after it
         if (v.nModes > 0)
@@ -1032,6 +1074,36 @@ void SynthEngine::render (const Ctx& c, float* L, float* R, int n, float layerGa
         const int m = i1 - i0;
         chunkBeat = c.ppq + (double) i0 * c.bpm / 60.0 / sr;       // (SCAN SYNC: where in the song this piece begins)
         bool any4 = false, any2 = false;
+        int many = 0; for (auto& v : voices) many += v.on ? 1 : 0;
+        if (hand != nullptr && apartRoom >= (size_t) (4 * m) && many >= 3 && m >= 32 && ids.ok() && ! c.offline && blk.noise <= 0.001f && blk.circuit != kDiode)
+        {
+            // Shared with another thread: each takes the next note that nobody has, into a place of its own; then they are added up
+            // in the order they always were, so the sum is the same to the last bit. (NOISE is one stream for all the notes, and
+            // DIODE's accents are too: those are not shared.)
+            struct Piece { SynthEngine* s; int m; float layer; int list[kSlots], count = 0, os[kSlots]; std::atomic<int> next { 0 }; } p;
+            p.s = this; p.m = m; p.layer = layerGain;
+            for (int k = 0; k < kSlots; ++k) if (voices[(size_t) k].on) { p.os[p.count] = voices[(size_t) k].os; p.list[p.count++] = k; }
+            auto work = [] (void* what)
+            {
+                auto& q = *static_cast<Piece*> (what); auto& s = *q.s;
+                for (int i; (i = q.next.fetch_add (1, std::memory_order_relaxed)) < q.count;)
+                {
+                    auto& v = s.voices[(size_t) q.list[i]]; const int k = q.m * q.os[i];
+                    float* l = s.apart.data() + s.apartRoom * 2 * (size_t) i; float* r = l + s.apartRoom;
+                    std::fill (l, l + k, 0.0f); std::fill (r, r + k, 0.0f);
+                    s.voiceControls (v, k); s.renderVoice (v, l, r, k, v.part == 1 ? q.layer : 1.0f);
+                }
+            };
+            hand->offer (work, &p); work (&p); hand->finish();
+            for (int i = 0; i < p.count; ++i)
+            {
+                const float* l = apart.data() + apartRoom * 2 * (size_t) i; const float* r = l + apartRoom; const int k = m * p.os[i];
+                const bool four = p.os[i] == 4; auto& any = four ? any4 : any2; float* sl = four ? l4.data() : l2.data(); float* sr2 = four ? r4.data() : r2.data();
+                if (! any) { std::fill (sl, sl + k, 0.0f); std::fill (sr2, sr2 + k, 0.0f); any = true; }
+                for (int j = 0; j < k; ++j) { sl[j] += l[j]; sr2[j] += r[j]; }
+            }
+        }
+        else
         for (auto& v : voices)
         {
             if (! v.on || ! ids.ok()) continue;

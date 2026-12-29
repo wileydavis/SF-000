@@ -27323,6 +27323,7 @@ public:
         }
         sf0::SoundThread::begin();
         engine = std::make_unique<sf0::Engine>();
+        if (env ("MINIJ_HANDS", "2") != "1") engine->second = std::make_unique<sf0::SecondHand>();
         engine->prepare (48000.0, juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue()));
         session = std::make_unique<sf0::Session> (*engine);
         devices.addAudioCallback (engine.get());

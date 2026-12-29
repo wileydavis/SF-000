@@ -346,8 +346,25 @@ static double threadMs()
     return juce::Time::getMillisecondCounterHiRes();
    #endif
 }
+// what is kept on this machine (as a unit would start with it), played: what it costs, and a sum of the sound, to be set beside
+// another build's
+static int hereBench (double minutes, bool two)
+{
+    Engine e; if (two) e.second = std::make_unique<SecondHand>(); e.prepare (48000.0, 128); Session s (e, true); juce::AudioBuffer<float> b (2, 128); e.setRunning (true); e.profile = true;
+    juce::uint64 sum = 1469598103934665603ull; double owed = 0.0, tickMs = 0.0, all = 0.0, most = 0.0; int over = 0; const int end = (int) (minutes * 60.0 * 375.0);
+    for (int i = 0; i < end; ++i)
+    {
+        b.clear(); double t = threadMs(); e.render (b); t = threadMs() - t; all += t; most = std::max (most, t); over += t > 128.0 / 48.0;
+        for (int ch = 0; ch < 2; ++ch) for (int k = 0; k < 128; ++k) { juce::uint32 w; const float v = b.getSample (ch, k) + 0.0f; std::memcpy (&w, &v, 4); sum = (sum ^ w) * 1099511628211ull; }
+        owed += 128.0 / 48000.0; if (owed >= 0.01) { owed -= 0.01; const double q = threadMs(); s.travelTick(); tickMs += threadMs() - q; }
+    }
+    const double secs = end * 128.0 / 48000.0; std::printf ("%s: the sound %.1f%% of its time, the longest %.2f ms, %d of %d too long; the travels %.1f%%. Sum %016llx\n", s.moduleName().toRawUTF8(), all / secs * 0.1, most, over, end, tickMs / secs * 0.1, (unsigned long long) sum);
+    for (int c = 0; c < 4; ++c) std::printf ("  track %d %.1f%%", c + 1, 100.0 * e.profLane[(size_t) mini::laneAt (c)] / secs); if (two) std::printf ("  shared %u, alone %u", (unsigned) e.second->shared.load(), (unsigned) e.second->alone.load()); std::printf ("\n");
+    return 0;
+}
 int stackBench (double minutes, const juce::String& how)
 {
+    if (how == "here" || how == "here2") return hereBench (minutes, how == "here2");       // (2: with the second hand, as in the box)
     // (how: "still" has the four stand half way instead, and "module" the one it comes with travel; to set beside the rest)
     Rig r; if (how != "module") setOff (r); else { const int l[4] = { 7, 11, 5, 13 }; for (int c = 0; c < 4; ++c) r.s->travelSet (kFirst + c, way (Travel::pendulum, 1.0, l[c], true, 0.0)); }
     if (how == "still") for (int c = 0; c < 4; ++c) { r.s->travelSet (kFirst + c, Travel()); r.s->turnSnapKnob (kFirst + c, 0.5f); }

@@ -1180,7 +1180,13 @@ void Session::sweepInstruments (const Held& toward, juce::int64 behind, float g1
         }
         else
         {
-            if (! toward.blend || toward.s == nullptr || g1 <= 0.0f || ! instrumentDiffers (*toward.s, l)) continue;
+            if (! toward.blend || toward.s == nullptr || g1 <= 0.0f) continue;
+            // (found the same a moment ago, on a stack's own journey: a whole instrument is not gone through name by name a
+            // hundred times a second. Looked at again ten times a second, and at once when it is another snapshot or a hand)
+            auto& alike = laneAlike[(size_t) l];
+            if (byTravel && alike.first == toward.id && --alike.second > 0) continue;
+            if (! instrumentDiffers (*toward.s, l)) { alike = { toward.id, 10 }; continue; }
+            alike = {};
             LaneHold made; made.behind = behind; made.ahead = toward.id;
             const bool held = engine.holdVoice (l);
             bringInstrument (*toward.s, l, &made.was);

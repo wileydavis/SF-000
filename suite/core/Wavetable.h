@@ -8,6 +8,11 @@
 // None of this is in the suite.
 #include "BandLimited.h"
 #include <cmath>
+#if defined (__SSE__)
+ #include <xmmintrin.h>
+#elif defined (__ARM_NEON)
+ #include <arm_neon.h>
+#endif
 
 namespace sf
 {
@@ -86,8 +91,63 @@ public:
         const float pos = std::max (0.0f, std::min (1.0f, place)) * (float) (n - 1);
         const int f0 = std::min (std::max (0, n - 2), (int) pos);
         if (n < 2) return read (0, oct, p);
-        const float a = read (f0, oct, p);
-        return a + (pos - (float) f0) * (read (f0 + 1, oct, p) - a);
+        // (both at one place in the cycle: found once. The same sums as read's, to the last bit)
+        if (p >= 1.0 || p < 0.0) p -= std::floor (p);
+        const double x = p * sizeOf[oct];
+        const int i = (int) x;
+        const float f = (float) (x - i);
+        const float* t = data.data() + (size_t) f0 * stride + (size_t) offOf[oct] + 1 + i;
+        const float* w = t + stride;
+        auto cubic = [f] (const float* q)
+        {
+            const float xm1 = q[-1], x0 = q[0], x1 = q[1], x2 = q[2];
+            const float c1 = 0.5f * (x1 - xm1), c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2, c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+            return ((c3 * f + c2) * f + c1) * f + x0;
+        };
+        const float a = cubic (t);
+        return a + (pos - (float) f0) * (cubic (w) - a);
+    }
+    // Two places in the cycle at one place along the table (two copies of a voice): four curves worked out at once. The same
+    // sums as at's, in the same order.
+    void at2 (float place, int oct, double p0, double p1, float& y0, float& y1) const
+    {
+       #if defined (__SSE__) || defined (__ARM_NEON)
+        if (n >= 2)
+        {
+            const float pos = std::max (0.0f, std::min (1.0f, place)) * (float) (n - 1);
+            const int f0 = std::min (n - 2, (int) pos);
+            if (p0 >= 1.0 || p0 < 0.0) p0 -= std::floor (p0);
+            if (p1 >= 1.0 || p1 < 0.0) p1 -= std::floor (p1);
+            const double xa = p0 * sizeOf[oct], xb = p1 * sizeOf[oct];
+            const int ia = (int) xa, ib = (int) xb;
+            const float fa = (float) (xa - ia), fb = (float) (xb - ib), along = pos - (float) f0;
+            const float* t = data.data() + (size_t) f0 * stride + (size_t) offOf[oct];
+            const float* a = t + ia; const float* b = t + ib;
+           #if defined (__SSE__)
+            __m128 xm1 = _mm_loadu_ps (a), x0 = _mm_loadu_ps (b), x1 = _mm_loadu_ps (a + stride), x2 = _mm_loadu_ps (b + stride);
+            _MM_TRANSPOSE4_PS (xm1, x0, x1, x2);
+            const __m128 f = _mm_setr_ps (fa, fb, fa, fb), half = _mm_set1_ps (0.5f);
+            const __m128 c1 = _mm_mul_ps (half, _mm_sub_ps (x1, xm1));
+            const __m128 c2 = _mm_sub_ps (_mm_add_ps (_mm_sub_ps (xm1, _mm_mul_ps (_mm_set1_ps (2.5f), x0)), _mm_mul_ps (_mm_set1_ps (2.0f), x1)), _mm_mul_ps (half, x2));
+            const __m128 c3 = _mm_add_ps (_mm_mul_ps (half, _mm_sub_ps (x2, xm1)), _mm_mul_ps (_mm_set1_ps (1.5f), _mm_sub_ps (x0, x1)));
+            const __m128 y = _mm_add_ps (_mm_mul_ps (_mm_add_ps (_mm_mul_ps (_mm_add_ps (_mm_mul_ps (c3, f), c2), f), c1), f), x0);
+            float o[4]; _mm_storeu_ps (o, y);
+           #else
+            const float32x4x2_t u = vtrnq_f32 (vld1q_f32 (a), vld1q_f32 (b)), v = vtrnq_f32 (vld1q_f32 (a + stride), vld1q_f32 (b + stride));
+            const float32x4_t xm1 = vcombine_f32 (vget_low_f32 (u.val[0]), vget_low_f32 (v.val[0])), x0 = vcombine_f32 (vget_low_f32 (u.val[1]), vget_low_f32 (v.val[1]));
+            const float32x4_t x1 = vcombine_f32 (vget_high_f32 (u.val[0]), vget_high_f32 (v.val[0])), x2 = vcombine_f32 (vget_high_f32 (u.val[1]), vget_high_f32 (v.val[1]));
+            const float32x4_t f = vcombine_f32 (vset_lane_f32 (fb, vdup_n_f32 (fa), 1), vset_lane_f32 (fb, vdup_n_f32 (fa), 1));
+            const float32x4_t c1 = vmulq_n_f32 (vsubq_f32 (x1, xm1), 0.5f);
+            const float32x4_t c2 = vsubq_f32 (vaddq_f32 (vsubq_f32 (xm1, vmulq_n_f32 (x0, 2.5f)), vmulq_n_f32 (x1, 2.0f)), vmulq_n_f32 (x2, 0.5f));
+            const float32x4_t c3 = vaddq_f32 (vmulq_n_f32 (vsubq_f32 (x2, xm1), 0.5f), vmulq_n_f32 (vsubq_f32 (x0, x1), 1.5f));
+            const float32x4_t y = vaddq_f32 (vmulq_f32 (vaddq_f32 (vmulq_f32 (vaddq_f32 (vmulq_f32 (c3, f), c2), f), c1), f), x0);
+            float o[4]; vst1q_f32 (o, y);
+           #endif
+            y0 = o[0] + along * (o[2] - o[0]); y1 = o[1] + along * (o[3] - o[1]);
+            return;
+        }
+       #endif
+        y0 = at (place, oct, p0); y1 = at (place, oct, p1);
     }
     float levelAt (float place) const
     {

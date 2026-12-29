@@ -261,6 +261,7 @@ void Box::logMore (juce::DynamicObject& o)
         w << " faults " << s.faults << " aside " << s.switches; o.setProperty ("slowest", w);
     }
     o.setProperty ("rt", SoundThread::priority.load()); o.setProperty ("core", SoundThread::core.load());
+    if (eng.second != nullptr) { o.setProperty ("shared", (int) eng.second->shared.exchange (0)); o.setProperty ("alone", (int) eng.second->alone.exchange (0)); }
     o.setProperty ("run", eng.isRunning()); num ("peak", juce::jmax (eng.peakL.load(), eng.peakR.load()), 10.0);
 }
 }

@@ -103,6 +103,11 @@ public:
     bool panes = true;          // (SF-000, the hundred and thirty-ninth build) its FILTER and ENVELOPES panes: SF-000's CONFIG draws those on SHAPE, and gives the tables their room
     bool wheel (juce::Point<float> p, juce::Rectangle<float> r, float dy, Module& m);
 
+    // Another thread to share a piece's notes with, if whoever runs this has one (Mini-J's box: Source/SecondHand.h; nobody
+    // else does, and then nothing here is any different). Only ever asked by the one thread that renders.
+    struct Hand { virtual ~Hand() = default; virtual void offer (void (*work) (void*), void* what) noexcept = 0; virtual void finish() noexcept = 0; };
+    static inline Hand* hand = nullptr;
+
     syn::Seen seen;
 
     struct Ids
@@ -220,6 +225,7 @@ private:
     std::shared_ptr<ScanState> scanState = std::make_shared<ScanState>();
     // the sums, oversampled, and the way down
     std::vector<float> l4, r4, l2, r2, outL, outR;
+    std::vector<float> apart; size_t apartRoom = 0;          // a note's own two sides, for each place (notes shared with another thread)
     Halfband dec4[2]; Decimator2x dec;
     // SPACE: the ensemble
     struct Ensemble { std::vector<float> buf; int w = 0, size = 0; float ph = 0.0f; } ens;

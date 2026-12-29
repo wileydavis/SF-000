@@ -1311,6 +1311,7 @@ private:
     // one that arrived has; and the menus and switches as they stood, to be put back if the knob comes back.
     struct LaneHold { juce::int64 behind = 0, ahead = 0; std::vector<std::pair<int, float>> was; };
     std::array<LaneHold, kLanes> laneHold;
+    std::array<std::pair<juce::int64, int>, kLanes> laneAlike {};       // (sweepInstruments: which snapshot was found to have the instrument the lane has, and how many looks that is good for)
     void sweepInstruments (const Held& toward, juce::int64 behind, float g1, bool arrived);
     void settleHolds();                 // the set is going somewhere by another way: each held lane settles on the one that arrived
     void regenerate (int lane);

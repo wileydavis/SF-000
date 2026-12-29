@@ -15,6 +15,7 @@
 #include "Rig.h"
 #include "Sequencer.h"
 #include "Pockets.h"
+#include "SecondHand.h"
 #include "Transition.h"
 #include "Punch.h"
 #include "CueShared.h"
@@ -955,6 +956,8 @@ public:
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart (juce::AudioIODevice*) override;
     void audioDeviceStopped() override;
+    // (a unit's, given before any sound is asked for: SecondHand.h)
+    std::unique_ptr<SecondHand> second;
 
 private:
     juce::Optional<PositionInfo> getPosition() const override;
