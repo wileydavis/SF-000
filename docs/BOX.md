@@ -126,7 +126,7 @@ On the page, tap the module's name, then **Sound output**. (In Mini-J Remote: cl
 
 It is kept, and is the same after a restart. Changing it while it plays makes a gap.
 
-Bluetooth is heard late, often by a fifth of a second: fine to listen to, no good for playing in time by ear. The unit's own timing, Link and Link Audio are not touched by it. If it breaks up, use the LAN port or a 5 GHz network for the page: the Pi's Wi-Fi and Bluetooth share an aerial. On the Pi, `systemctl status bluealsa` and `bluetoothctl devices Paired` say how it is.
+Bluetooth is heard late, often by a fifth of a second: fine to listen to, no good for playing in time by ear. The unit's own timing, Link and Link Audio are not touched by it. If it breaks up, use the LAN port or a 5 GHz network for the page: the Pi's Wi-Fi and Bluetooth share an aerial. One ear going, then a stutter, is that link giving out. If they stop taking sound they are begun again, and joined again if need be, by themselves. Right after it has gone quiet, `/opt/mini-j/headphones` on the Pi prints what happened.
 
 **No interface.** With no USB audio interface plugged in, the unit plays all the same and sends its mix to the network, for the mixer or Live. Plug one in and it takes it up; pull it out and it goes on without.
 

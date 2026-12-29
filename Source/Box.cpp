@@ -111,8 +111,9 @@ void Box::lights (juce::uint8* w, juce::uint32 now)
 void Box::remoteTick (const juce::uint8* rgb)
 {
     if (remote == nullptr || remote->players() == 0) return;
-    remote->lights (rgb);
     const auto now = juce::Time::getMillisecondCounter();
+    // (Bluetooth has the same aerial as the Wi-Fi: while the sound goes that way, a dozen pictures of the lights a second do)
+    if (soundWish().how != SoundWish::bluetooth || now - litAt >= 80) { litAt = now; remote->lights (rgb); }
     for (int c = 0; c < 4; ++c)
     {
         rl::Col k; k.mode = panel.mode (c); k.param = panel.param (c); k.knobLive = panel.live (c); k.faderLive = ses.knobLive (c); k.muted = panel.muted (c);

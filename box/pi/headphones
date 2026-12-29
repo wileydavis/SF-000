@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# What became of the sound to Bluetooth headphones: run it right after it has gone quiet.    /opt/mini-j/headphones
+echo "== The unit"; F=$(ls -t ~/.config/Mini-J/box/box-*.jsonl | head -1); grep '"say"' "$F" | grep -i headphones | tail -15
+echo "== Its last second"; grep -v "\"say\"" "$F" | tail -1
+echo "== Now"; pgrep -a aplay || echo "aplay is not running"; M=$(pgrep -a aplay | grep -oE '([0-9A-F]{2}:){5}[0-9A-F]{2}' | head -1)
+bluetoothctl devices Connected; [ -n "$M" ] && bluetoothctl info "$M" | grep -E "Name|Connected|Icon|Battery"
+command -v bluealsa-cli >/dev/null && bluealsa-cli -v list-pcms 2>&1 | grep -vE "^ *$" | head -20
+echo "== What the system says, the last ten minutes"
+sudo journalctl -b --since "-10 min" -u bluetooth -u bluealsa -k --no-pager -o short 2>/dev/null | grep -iE "blue|a2dp|avdtp|avrcp|hci|brcm" | tail -40
+echo "== Versions"; dpkg-query -W bluez bluez-alsa-utils 2>/dev/null; vcgencmd get_throttled; iw dev wlan0 link 2>/dev/null | grep -E "freq|signal"

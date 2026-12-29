@@ -37,7 +37,7 @@ bool Bluetooth::isMac (const juce::String& s)
 #if JUCE_LINUX || JUCE_MAC
 extern "C" char** environ;
 // The program, with what it is told and what it says at the ends of two pipes (either may be left out)
-static pid_t started (const juce::StringArray& command, int* tell, int* hear)
+static pid_t started (const juce::StringArray& command, int* tell, int* hear, bool itsErrors = false)
 {
     int a[2] { -1, -1 }, b[2] { -1, -1 };
     if ((tell != nullptr && ::pipe (a) != 0) || (hear != nullptr && ::pipe (b) != 0)) { for (int f : { a[0], a[1], b[0], b[1] }) if (f >= 0) ::close (f); return -1; }
@@ -45,7 +45,8 @@ static pid_t started (const juce::StringArray& command, int* tell, int* hear)
     posix_spawn_file_actions_t f; posix_spawn_file_actions_init (&f);
     if (tell != nullptr) posix_spawn_file_actions_adddup2 (&f, a[0], 0); else posix_spawn_file_actions_addopen (&f, 0, "/dev/null", O_RDONLY, 0);
     if (hear != nullptr) posix_spawn_file_actions_adddup2 (&f, b[1], 1); else posix_spawn_file_actions_addopen (&f, 1, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen (&f, 2, "/dev/null", O_WRONLY, 0);
+    if (itsErrors && hear != nullptr) { posix_spawn_file_actions_adddup2 (&f, b[1], 2); posix_spawn_file_actions_addopen (&f, 1, "/dev/null", O_WRONLY, 0); }
+    else posix_spawn_file_actions_addopen (&f, 2, "/dev/null", O_WRONLY, 0);
     // (what this thread does not want to hear of, the program should: a pipe that has closed ends it)
     posix_spawnattr_t at; posix_spawnattr_init (&at); sigset_t none, usual; sigemptyset (&none); sigemptyset (&usual); sigaddset (&usual, SIGPIPE); sigaddset (&usual, SIGTERM); sigaddset (&usual, SIGINT);
     posix_spawnattr_setsigmask (&at, &none); posix_spawnattr_setsigdefault (&at, &usual); posix_spawnattr_setflags (&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
@@ -95,6 +96,7 @@ Bluetooth::~Bluetooth() { signalThreadShouldExit(); notify(); stopThread (6000);
 std::vector<Bluetooth::Device> Bluetooth::devices() const { const juce::ScopedLock g (lock); return list; }
 juce::String Bluetooth::word() const { const juce::ScopedLock g (lock); return words; }
 void Bluetooth::say (const juce::String& s) { const juce::ScopedLock g (lock); words = s; }
+juce::StringArray Bluetooth::happened() { const juce::ScopedLock g (lock); juce::StringArray r; r.swapWith (notes); return r; }
 void Bluetooth::look() { wantsLook = true; notify(); }
 void Bluetooth::use (const juce::String& mac) { { const juce::ScopedLock g (lock); if (wanted == mac) return; wanted = isMac (mac) ? mac : juce::String(); words.clear(); } notify(); }
 void Bluetooth::forget (const juce::String& mac) { if (! isMac (mac)) return; { const juce::ScopedLock g (lock); dropped = mac; if (wanted == mac) wanted.clear(); } notify(); }
@@ -130,7 +132,7 @@ void Bluetooth::refresh()
         made.push_back (d); if (made.size() >= 60) break;
     }
     const juce::ScopedLock g (lock); list = std::move (made);
-    bool on = false; for (auto& d : list) on = on || (d.mac == wanted && d.connected); joinedTo = on ? wanted : juce::String(); joined = on;
+    bool on = false; for (auto& d : list) on = on || (d.mac == wanted && d.connected); if (joined && ! on && wanted.isNotEmpty() && notes.size() < 50) notes.add ("headphones: they are gone"); joinedTo = on ? wanted : juce::String(); joined = on;
 }
 void Bluetooth::run()
 {
@@ -152,6 +154,11 @@ void Bluetooth::run()
         if (has && who.isNotEmpty())
         {
             if (now - seenAt > 3000 || triedAt == 0) { refresh(); seenAt = juce::Time::getMillisecondCounter(); }
+            if (rejoin.exchange (false) && joined)
+            {
+                note ("headphones: joined, and take no sound: let go of and joined again");
+                { const juce::ScopedLock g (lock); joinedTo.clear(); } joined = false; ctl ({ "disconnect", who }, 8000); wait (1000); triedAt = 0;
+            }
             if (! joined && (triedAt == 0 || now - triedAt > 6000))
             {
                 Device d; for (auto& x : devices()) if (x.mac == who) d = x;
@@ -165,7 +172,7 @@ void Bluetooth::run()
                     if (d.paired) ctl ({ "trust", who }, 4000); else why = "They did not pair. Put them in pairing mode and choose them again";
                 }
                 if (d.paired) { say ("Joining " + name); if (! ctl ({ "connect", who }, 20000).containsIgnoreCase ("successful")) why = "Waiting for " + name + ". Are they on, and not joined to a phone?"; }
-                refresh(); say (joined ? juce::String() : why.isNotEmpty() ? why : "Waiting for " + name);
+                refresh(); if (joined) note ("headphones: joined"); say (joined ? juce::String() : why.isNotEmpty() ? why : "Waiting for " + name);
                 triedAt = juce::Time::getMillisecondCounter();
                 { const juce::ScopedLock g (lock); if (! d.paired && wanted == who) { bool is = false; for (auto& x : list) is = is || (x.mac == who && x.paired); if (! is) wanted.clear(); } }     // (not asked for over and over: only headphones it knows are waited for)
             }
@@ -194,8 +201,11 @@ void Bluetooth::Pump::run()
 {
    #if JUCE_LINUX || JUCE_MAC
     sigset_t s; sigemptyset (&s); sigaddset (&s, SIGPIPE); ::pthread_sigmask (SIG_BLOCK, &s, nullptr);       // (aplay gone is something to be told of, not to end by)
-    pid_t pid = -1; int to = -1; juce::String playsTo; juce::uint32 triedAt = 0;
-    auto shut = [&] { b.sounding = false; if (to >= 0) ::close (to); to = -1; if (pid > 0) { ::kill (pid, SIGTERM); ended (pid, 800); } pid = -1; };
+    pid_t pid = -1; int to = -1, hear = -1, stalls = 0; juce::String playsTo; juce::uint32 triedAt = 0, tookAt = 0, wellFrom = 0;
+    auto shut = [&] {
+        // (what aplay had to say about it, for the log)
+        if (hear >= 0) { char w[300]; pollfd q { hear, POLLIN, 0 }; if (::poll (&q, 1, 0) > 0) if (const auto n = ::read (hear, w, sizeof (w)); n > 0) b.note ("headphones: aplay: " + juce::String::fromUTF8 (w, (int) n).trim().replaceCharacters ("\r\n", "  ")); ::close (hear); hear = -1; }
+        b.sounding = false; if (to >= 0) ::close (to); to = -1; if (pid > 0) { ::kill (pid, SIGTERM); ended (pid, 800); } pid = -1; };
     std::vector<juce::int16> part (2048);
     while (! threadShouldExit())
     {
@@ -207,8 +217,9 @@ void Bluetooth::Pump::run()
             b.out = b.in.load();
             if (who.isEmpty() || (triedAt != 0 && now - triedAt < 1500)) { wait (50); continue; }
             triedAt = now; playsTo = who;
-            pid = started ({ b.aplay, "-q", "-D", "bluealsa:DEV=" + who + ",PROFILE=a2dp", "-t", "raw", "-f", "S16_LE", "-r", "48000", "-c", "2", "--period-time=20000", "--buffer-time=80000", "-" }, &to, nullptr);
-            if (pid < 0) { to = -1; continue; }
+            pid = started ({ b.aplay, "-q", "-D", "bluealsa:DEV=" + who + ",PROFILE=a2dp", "-t", "raw", "-f", "S16_LE", "-r", "48000", "-c", "2", "--period-time=40000", "--buffer-time=160000", "-" }, &to, &hear, true);
+            if (pid < 0) { to = hear = -1; continue; }
+            tookAt = wellFrom = juce::Time::getMillisecondCounter(); b.note ("headphones: playing");
            #ifdef F_SETPIPE_SZ
             ::fcntl (to, F_SETPIPE_SZ, 8192);           // (a twentieth of a second and no more: what waits here is heard late)
            #endif
@@ -226,6 +237,13 @@ void Bluetooth::Pump::run()
             auto got = (size_t) k; const auto* p = (const char*) part.data();
             while (got % 4 != 0 && ! threadShouldExit()) { const auto m = ::write (to, p + got, 4 - got % 4); if (m > 0) got += (size_t) m; else if (errno == EAGAIN) wait (2); else break; }
             b.out.store (r + (juce::uint32) (got / 4), std::memory_order_release); b.sounding = true;
+            tookAt = now; if (now - wellFrom > 20000) stalls = 0;
+        }
+        else if (errno == EAGAIN && now - tookAt > 1500)
+        {
+            // (it is there and takes nothing any more: begun again; and if that is no help, they are joined again)
+            b.note ("headphones: nothing taken for a second and a half: begun again"); shut(); triedAt = 0;
+            if (++stalls >= 3) { stalls = 0; b.rejoin = true; b.notify(); wait (1500); }
         }
         else if (errno == EAGAIN) { b.out.store (r, std::memory_order_release); pollfd q { to, POLLOUT, 0 }; ::poll (&q, 1, 50); }
         else shut();                                    // (it has ended: they are gone, or not ready yet)

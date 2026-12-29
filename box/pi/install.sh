@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if [ "${1:-}" = "off" ]; then sudo systemctl disable --now minij; echo "Mini-J no longer starts with the Pi."; exit 0; fi
 [ "$(uname -m)" = "aarch64" ] || { echo "This needs the 64-bit Raspberry Pi OS."; exit 1; }
-for f in Mini-J minij_board.bin minij.service play diagnose; do [ -f "$f" ] || { echo "$f is missing from this folder."; exit 1; }; done
+for f in Mini-J minij_board.bin minij.service play diagnose headphones; do [ -f "$f" ] || { echo "$f is missing from this folder."; exit 1; }; done
 WHO="$(id -un)"
 [ "$WHO" != "root" ] || { echo "Run it as your own user, not as root: it asks for what it needs."; exit 1; }
 
@@ -18,14 +18,19 @@ if ldd ./Mini-J | grep -E "not found"; then echo "This Raspberry Pi OS is too ol
 if sudo apt-get install -y -qq --no-install-recommends bluez bluez-alsa-utils alsa-utils rfkill; then
   sudo usermod -aG audio "$WHO"; if getent group bluetooth >/dev/null; then sudo usermod -aG bluetooth "$WHO"; fi
   sudo systemctl disable --now bluealsa-aplay >/dev/null 2>&1 || true      # (it would play what a phone sends to the Pi)
+  # (sound out only, and less of it a second than usual: a third less to get across on an aerial the Wi-Fi uses too)
+  sudo mkdir -p /etc/systemd/system/bluealsa.service.d
+  printf '[Service]\nExecStart=\nExecStart=/usr/bin/bluealsa -S -p a2dp-source --sbc-quality=medium\n' | sudo tee /etc/systemd/system/bluealsa.service.d/minij.conf >/dev/null
+  sudo systemctl daemon-reload
   sudo systemctl enable --now bluetooth bluealsa >/dev/null 2>&1 || true
+  sudo systemctl restart bluealsa || { sudo rm -f /etc/systemd/system/bluealsa.service.d/minij.conf; sudo systemctl daemon-reload; sudo systemctl restart bluealsa || true; }
   sudo rfkill unblock bluetooth || true
 else echo "     (Bluetooth could not be put in: no headphones that way, everything else is as it should be)"; fi
 
 echo "2/4  The program"
 sudo systemctl stop minij 2>/dev/null || true
 sudo install -d /opt/mini-j
-sudo install -m 755 Mini-J report.py play diagnose /opt/mini-j/
+sudo install -m 755 Mini-J report.py play diagnose headphones /opt/mini-j/
 sudo install -m 644 minij_board.bin /opt/mini-j/
 sed "s|@USER@|$WHO|; s|@HOME@|$HOME|" minij.service | sudo tee /etc/systemd/system/minij.service >/dev/null
 # the processor at its full speed always: a set is not the time to be waiting for it

@@ -45,6 +45,7 @@ public:
     void look();                                                        // for headphones that can be paired
     void use (const juce::String& mac);                                 // paired if they are not, joined, and joined again whenever they are gone (empty: no one's)
     void forget (const juce::String& mac);
+    juce::StringArray happened();                                       // since it was last asked: for the unit's log
     void setLevel (float v)             { level = v; }
     static bool isMac (const juce::String&);
 
@@ -57,6 +58,8 @@ private:
     juce::String ctl (const juce::StringArray&, int waitMs);
     void refresh();
     void say (const juce::String&);
+    void note (const juce::String& s)   { const juce::ScopedLock g (lock); if (notes.size() < 50) notes.add (s); }
+    juce::StringArray notes; std::atomic<bool> rejoin { false };        // (rejoin: they are joined, and yet take nothing)
     juce::String btctl, aplay;
     std::atomic<bool> has { false }, scanning { false }, sounding { false }, wantsLook { false }, joined { false };
     std::atomic<float> level { 0.6f };

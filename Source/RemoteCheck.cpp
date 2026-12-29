@@ -1,4 +1,6 @@
 // Mini-J Remote's own wire code (remote/Client.cpp) against the real box program over this machine's network: --remotecheck
+#include "LinkSync.h"
+#include <ableton/LinkAudio.hpp>
 #include "Box.h"
 #include <cstdio>
 #include <thread>
@@ -120,17 +122,25 @@ case "$1" in
  pair) if [ -f $D/refuse ]; then echo "Failed to pair: org.bluez.Error.AuthenticationFailed"; exit 1; fi; touch $D/paired; echo "Pairing successful";;
  trust) echo "trust succeeded";;
  connect) if [ -f $D/away ]; then echo "Failed to connect: org.bluez.Error.Failed"; exit 1; fi; touch $D/on; echo "Connection successful";;
+ disconnect) rm -f $D/on; echo "Successful disconnected";;
  remove) rm -f $D/paired $D/on $D/found; echo "Device has been removed";;
 esac
 )");
         const auto play = script ("play", "echo \"$@\" > $D/how\nexec cat >> $D/heard\n");
         ::setenv ("MINIJ_BTCTL", ctl.toRawUTF8(), 1); ::setenv ("MINIJ_APLAY", play.toRawUTF8(), 1);
         Engine e2; e2.prepare (48000.0, 128); Session s2 (e2, false); juce::AudioDeviceManager dm; Unit::Setup u2; u2.ports.clear(); u2.findUsb = false; u2.remote = -1; u2.devices = &dm; u2.sound = &e2; u2.soundFile = dir.getChildFile ("sound.json");
+        // (and its mix, to Link: with someone listening the whole way through)
+        LinkSync link (e2, true, "Sound check"); link.setOn (true); ableton::LinkAudio ear (120.0, "Ear"); ear.enableLinkAudio (true); ear.enable (true);
+        std::atomic<int> frames { 0 }; std::unique_ptr<ableton::LinkAudioSource> src;
+        auto toLink = [&] { frames = 0; const double t = juce::Time::getMillisecondCounterHiRes(); wait (2500); return frames / ((juce::Time::getMillisecondCounterHiRes() - t) * 48.0); };
         auto unit = std::make_unique<Box> (e2, s2, u2); RemoteClient a ("127.0.0.1", unit->remotePort()); until ([&] { return a.state() == RemoteClient::joined; }, 5000);
         auto keep = juce::uint32 (0); auto ask = [&] { if (juce::Time::getMillisecondCounter() - keep > 1000) { keep = juce::Time::getMillisecondCounter(); a.soundDo (rl::dTell); } };
         auto phones = [&]() -> const rl::Out* { for (auto& o : a.sound().outs) if (o.blue) return &o; return nullptr; };
         check (until ([&] { ask(); return a.sound().bluetooth && a.sound().says.startsWith ("No USB interface"); }, 6000) && a.sound().outs.empty(), "The page is told there is no interface, and that there is Bluetooth");
         a.soundDo (rl::dHeadphones, 0, "AA:BB:CC:00:11:22; reboot"); a.soundDo (rl::dInterface, 0, "nothing"); wait (300); check (a.sound().how == SoundWish::any, "Somewhere that is not there is not gone to");
+        std::vector<ableton::LinkAudio::Channel> ch; until ([&] { ch = ear.channels(); return ! ch.empty(); }, 9000);
+        if (! ch.empty()) src = std::make_unique<ableton::LinkAudioSource> (ear, ch[0].id, [&] (ableton::LinkAudioSource::BufferHandle h) { frames += (int) h.info.numFrames; });
+        until ([&] { return frames > 0; }, 9000); const double linkBefore = toLink();
         a.soundDo (rl::dLook); check (until ([&] { return a.sound().looking; }, 1500) && until ([&] { ask(); return phones() != nullptr; }, 6000) && a.sound().outs.size() == 1 && phones()->name == "Good Phones" && ! phones()->paired, "Looked for, headphones are found, and what is not for listening to is left out");
         dir.getChildFile ("refuse").create(); a.soundDo (rl::dHeadphones, 0, "AA:BB:CC:00:11:22"); check (until ([&] { ask(); return a.sound().says.startsWith ("They did not pair"); }, 9000) && ! unit->heard(), "If they will not pair, it says so");
         dir.getChildFile ("refuse").deleteFile(); a.soundDo (rl::dHeadphones, 0, "AA:BB:CC:00:11:22"); s2.userSet (cx::kGlide, 0.0f); e2.setRunning (true);
@@ -138,6 +148,14 @@ esac
         const auto h = dir.getChildFile ("heard"); const auto n0 = h.getSize(); const double t0 = juce::Time::getMillisecondCounterHiRes(); wait (4000); const double rate = (double) (h.getSize() - n0) / 4.0 / (juce::Time::getMillisecondCounterHiRes() - t0) * 1000.0;
         juce::MemoryBlock mb; h.loadFileAsData (mb); int loud = 0; for (size_t i = 0; i + 1 < mb.getSize(); i += 2) loud = std::max (loud, std::abs ((int) *(const juce::int16*) ((const char*) mb.getData() + i)));
         check (ok && std::abs (rate - 48000.0) < 700.0 && loud > 500 && dir.getChildFile ("how").loadFileAsString().contains ("bluealsa:DEV=AA:BB:CC:00:11:22,PROFILE=a2dp"), "Paired, joined and played to: " + juce::String (rate, 0) + " frames a second reach them, and it is the music (" + juce::String (loud) + ")");
+        // aplay stopping in the middle, still there and taking nothing: begun again by itself
+        dir.getChildFile ("play").replaceWithText ("#!/bin/sh\nhead -c 300000 >> '" + at + "/heard'\necho 'a word of its own' >&2\nexec sleep 1000\n", false, false, "\n");  dir.getChildFile ("play").setExecutePermission (true);
+        dir.getChildFile ("on").deleteFile(); dir.getChildFile ("asked").deleteFile(); wait (4500); const auto z0 = h.getSize(); wait (9000); const auto z1 = h.getSize();
+        const bool rejoined = until ([&] { return dir.getChildFile ("asked").loadFileAsString().contains ("disconnect "); }, 15000);
+        dir.getChildFile ("play").replaceWithText ("#!/bin/sh\nexec cat >> '" + at + "/heard'\n", false, false, "\n"); dir.getChildFile ("play").setExecutePermission (true);
+        until ([&] { ask(); const auto z = h.getSize(); wait (1500); return h.getSize() - z > 200000; }, 20000); const auto z2 = h.getSize(); wait (2000);
+        check (z1 - z0 >= 600000 && rejoined && h.getSize() - z2 > 300000, "Headphones that stop taking sound are begun again, and joined again if that is no help (" + juce::String ((z1 - z0) / 300000) + " times in nine seconds)");
+        const double linkAfter = toLink(); check (linkBefore > 0.95 && linkAfter > 0.95, "The mix goes on to Link when the sound is sent elsewhere: " + juce::String (100.0 * linkBefore, 1) + " % before, " + juce::String (100.0 * linkAfter, 1) + " % with headphones");
         a.soundDo (rl::dLevel, 0); wait (700); const auto n1 = h.getSize(); wait (500); mb.reset(); h.loadFileAsData (mb); int quiet = 0; for (size_t i = (size_t) n1; i + 1 < mb.getSize(); i += 2) quiet = std::max (quiet, std::abs ((int) *(const juce::int16*) ((const char*) mb.getData() + i)));
         check (mb.getSize() > (size_t) n1 && quiet == 0, "Their level turned down to nothing is nothing"); a.soundDo (rl::dLevel, 55); wait (100);
         dir.getChildFile ("away").create(); dir.getChildFile ("on").deleteFile(); const bool lost = until ([&] { ask(); return ! a.sound().heard && a.sound().says.startsWith ("Waiting for Good Phones"); }, 9000) && e2.isRunning();
@@ -145,7 +163,7 @@ esac
         unit = nullptr; unit = std::make_unique<Box> (e2, s2, u2); check (unit->soundWish().how == SoundWish::bluetooth && std::abs (unit->soundWish().level - 0.55f) < 0.001f && until ([&] { return unit->heard(); }, 15000), "Turned off and on, it plays to them again");
         RemoteClient b ("127.0.0.1", unit->remotePort()); until ([&] { return b.state() == RemoteClient::joined; }, 5000); b.soundDo (rl::dForget, 0, "AA:BB:CC:00:11:22");
         check (until ([&] { return unit->soundWish().how == SoundWish::any && ! dir.getChildFile ("paired").exists() && unit->withoutCard(); }, 8000), "Forgotten, they are, and the sound goes where it did before");
-        unit = nullptr; ::unsetenv ("MINIJ_BTCTL"); ::unsetenv ("MINIJ_APLAY"); dir.deleteRecursively();
+        src = nullptr; unit = nullptr; ::unsetenv ("MINIJ_BTCTL"); ::unsetenv ("MINIJ_APLAY"); dir.deleteRecursively();
     }
    #endif
     std::printf (bad == 0 ? "THE REMOTE: ALL CHECKS PASSED\n" : "THE REMOTE: %d FAILED\n", bad);

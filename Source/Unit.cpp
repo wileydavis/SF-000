@@ -411,6 +411,7 @@ void Unit::audioTick()
     const juce::File list ("/proc/asound/cards");
     if (wish.how == SoundWish::bluetooth && set.sound != nullptr)
     {
+        if (blue != nullptr) for (auto& h : blue->happened()) say (h);
         if (noCard != nullptr && noCard->blue != nullptr) return;
         noCard = nullptr; set.devices->closeAudioDevice();
         auto* b = bluetooth(); b->setLevel (wish.level); b->use (wish.mac);

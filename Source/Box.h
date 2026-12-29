@@ -42,7 +42,7 @@ private:
 
     void remoteTick (const juce::uint8* rgb);
     std::array<float, 4> parked {};                 // where a remote left a fader that has no macro: there it stays, as a real one would
-    void soundDo (int what, int figure, const juce::String&); void soundTell(); juce::uint32 soundAskedAt = 0, soundToldAt = 0;
+    void soundDo (int what, int figure, const juce::String&); void soundTell(); juce::uint32 soundAskedAt = 0, soundToldAt = 0, litAt = 0;
 
     Engine& eng; Session& ses;
     std::unique_ptr<RemoteHost> remote; juce::uint32 facedAt = 0; rl::Face face;      // (Mini-J Remote, on another machine of this network)
