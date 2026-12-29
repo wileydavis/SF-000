@@ -38,7 +38,7 @@ printf '[Unit]\nDescription=Processor at full speed\n[Service]\nType=oneshot\nEx
 
 # USB sticks: mounted by themselves, to be read only, so one can be pulled out at any time
 echo 'ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", RUN+="/usr/bin/systemd-mount --no-block --collect -o ro /dev/%k /media/minij/%k"' | sudo tee /etc/udev/rules.d/90-minij-stick.rules >/dev/null
-sudo install -d /media/minij
+sudo install -d /media/minij; sudo rm -rf /media/minij/from-here-*      # (what an earlier "play" left behind: taken in again at every start)
 sudo udevadm control --reload
 
 # the LAN port: with a router it is an ordinary one; with a cable straight to another Mini-J the two give themselves addresses

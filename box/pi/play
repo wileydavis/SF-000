@@ -5,6 +5,7 @@ P=$(systemctl show -p MainPID --value minij); [ "${P:-0}" -gt 0 ] || { echo "Min
 if [ "${1:-}" = next ]; then kill -USR2 "$P"; sleep 1
 elif [ $# -gt 0 ]; then
   sudo rm -rf /media/minij/from-here-*; D=/media/minij/from-here-$$
-  sudo mkdir -p "$D.new" && sudo cp "$@" "$D.new/" && sudo chmod -R a+rX "$D.new" && sudo mv "$D.new" "$D"; sleep 5
+  sudo mkdir -p "$D.new" && sudo cp "$@" "$D.new/" && sudo chmod -R a+rX "$D.new" && sudo mv "$D.new" "$D"; sleep 6
+  sudo rm -rf "$D"          # (left there it would be taken in again, and played, at every start)
 else kill -USR1 "$P"; sleep 1; fi
 F=$(ls -t ~/.config/Mini-J/box/box-*.jsonl | head -1); grep '"say"' "$F" | tail -3 | sed -E 's/.*"say": ?"(.*)".*/\1/'
