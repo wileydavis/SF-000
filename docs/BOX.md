@@ -96,6 +96,7 @@ The unit serves its own remote. On the same Wi-Fi, open **http://minij.local** o
 | | Fingers | Mouse | Keyboard |
 |---|---|---|---|
 | An encoder | slide up and down; tap it to press; hold it still to mute its track | drag, or the wheel; two clicks press; hold the second to mute | Q W E R press |
+| A travelling stack | TAKE OVER and LET GO, under its knob | the same, or two clicks with the second dragged | |
 | A fader | slide it | drag (SHIFT: finely) | |
 | A key | as on the unit, two at once and all | click | 1 2 3 4 |
 | RUN, next module | the buttons, or the two keys | the same | space, M |
