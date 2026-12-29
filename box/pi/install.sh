@@ -47,6 +47,12 @@ if grep -qE 'console=(ttyAMA0|serial0)[^ ]* ' "$CMD"; then
   sudo sed -i -E 's/console=(ttyAMA0|serial0)[^ ]* //g' "$CMD"
   AGAIN=1
 fi
+# one of the four cores is kept for the sound: nothing else is put on it, nor the network's and the USB's interruptions
+if ! grep -q 'isolcpus=' "$CMD"; then
+  [ -f "$CMD.before-minij" ] || sudo cp "$CMD" "$CMD.before-minij"
+  sudo sed -i -E '1 s/[[:space:]]*$/ isolcpus=3 irqaffinity=0-2/' "$CMD"
+  AGAIN=1
+fi
 sudo systemctl mask --now serial-getty@ttyAMA0.service >/dev/null 2>&1 || true
 
 echo "4/4  Starting it with the Pi"

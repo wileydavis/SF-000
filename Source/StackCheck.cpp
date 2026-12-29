@@ -5,6 +5,7 @@
 #include "MiniPanel.h"
 #include "Engine.h"
 #include <cstdio>
+#include <ctime>
 
 namespace sf0
 {
@@ -335,6 +336,14 @@ int stackMake (const juce::File& to)
     return ok ? 0 : 1;
 }
 
+static double threadMs()
+{
+   #if JUCE_LINUX || JUCE_MAC
+    timespec t; clock_gettime (CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec * 1000.0 + t.tv_nsec * 1.0e-6;
+   #else
+    return juce::Time::getMillisecondCounterHiRes();
+   #endif
+}
 int stackBench (double minutes, const juce::String& how)
 {
     // (how: "still" has the four stand half way instead, and "module" the one it comes with travel; to set beside the rest)
@@ -342,13 +351,23 @@ int stackBench (double minutes, const juce::String& how)
     if (how == "still") for (int c = 0; c < 4; ++c) { r.s->travelSet (kFirst + c, Travel()); r.s->turnSnapKnob (kFirst + c, 0.5f); }
     r.e.setRunning (true); r.e.profile = true;
     const double room = 1000.0 * r.n / r.sr; double sum = 0.0, most = 0.0, tickMost = 0.0; int blocks = 0, over = 0; bool finite = true;
+    struct Slow { double ms, beat; int since; juce::String what; }; std::vector<Slow> worst; int lastTick = 0;
     const auto end = (int) (minutes * 60.0 * r.sr / r.n);
     for (int i = 0; i < end; ++i)
     {
-        r.b.clear(); const double t = juce::Time::getMillisecondCounterHiRes(); r.e.render (r.b); const double d = juce::Time::getMillisecondCounterHiRes() - t;
+        // (this thread's own time, not the clock's: what else the machine did meanwhile is not the engine's)
+        const auto was = std::make_tuple (r.e.profLane, r.e.profIns, r.e.profRet, r.e.profMaster, r.e.profAll);
+        r.b.clear(); const double beat = r.e.songPos(), t = threadMs(); r.e.render (r.b); const double d = threadMs() - t;
+        if (worst.size() < 12 || d > worst.back().ms)
+        {
+            Slow w { d, beat, i - lastTick, {} }; auto add = [&] (const char* n, double now, double then) { if (1000.0 * (now - then) > 0.15) w.what << "  " << n << " " << juce::String (1000.0 * (now - then), 2); };
+            for (int c = 0; c < 4; ++c) { const auto l = (size_t) mini::laneAt (c); const juce::String nm ("track " + juce::String (c + 1)); add (nm.toRawUTF8(), r.e.profLane[l], std::get<0> (was)[l]); add ((nm + " fx").toRawUTF8(), r.e.profIns[l], std::get<1> (was)[l]); }
+            add ("returns", r.e.profRet, std::get<2> (was)); add ("master", r.e.profMaster, std::get<3> (was)); add ("(all)", r.e.profAll, std::get<4> (was));
+            worst.push_back (w); std::sort (worst.begin(), worst.end(), [] (const Slow& a, const Slow& b) { return a.ms > b.ms; }); if (worst.size() > 12) worst.pop_back();
+        }
         const float pk = r.b.getMagnitude (0, r.n); finite = finite && std::isfinite (pk) && pk < 4.0f;
         sum += d; most = std::max (most, d); over += d > room; ++blocks;
-        r.owed += r.n / r.sr; if (r.owed >= 0.01) { r.owed -= 0.01; r.tick(); tickMost = std::max (tickMost, r.worstTick); }
+        r.owed += r.n / r.sr; if (r.owed >= 0.01) { r.owed -= 0.01; r.tick(); lastTick = i + 1; tickMost = std::max (tickMost, r.worstTick); }
         if (i % std::max (1, end / 10) == 0) { std::printf ("  %3d%%  %.1f bars  sound %.1f%% of its time\n", (int) std::round (100.0 * i / end), r.e.songPos() * 0.25, 100.0 * sum / (blocks * room)); std::fflush (stdout); }
     }
     std::printf ("%.0f minutes of music, four stacks travelling. The sound: %.1f%% of its time, the longest buffer %.2f of its %.2f ms, %d of %d too long.\nThe travels: %.3f ms a look, the longest %.2f ms (a hundred looks a second, not on the sound's thread). %s\n",
@@ -356,6 +375,8 @@ int stackBench (double minutes, const juce::String& how)
     const double secs = blocks * r.n / r.sr; std::printf ("Of its time:");
     for (int c = 0; c < 4; ++c) { const auto l = (size_t) mini::laneAt (c); std::printf ("  track %d %.1f%% + effects %.1f%%", c + 1, 100.0 * r.e.profLane[l] / secs, 100.0 * r.e.profIns[l] / secs); }
     std::printf ("  returns %.1f%%  master %.1f%%  pockets %.1f%%\n", 100.0 * r.e.profRet / secs, 100.0 * r.e.profMaster / secs, 100.0 * r.e.profPockets / secs);
+    std::printf ("The longest buffers (ms; the beat; buffers since a look at the travels; where):\n");
+    for (auto& w : worst) std::printf ("  %5.2f  beat %8.3f  %d %s\n", w.ms, w.beat, w.since, w.what.toRawUTF8());
     return finite ? 0 : 1;
 }
 }

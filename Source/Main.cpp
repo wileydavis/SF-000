@@ -17,6 +17,7 @@
 #include "Screen.h"
 #include "Watch.h"
 #include "Box.h"
+#include "SoundThread.h"
 #include "LinkSync.h"
 #include "MixBox.h"
 #include "Midi.h"
@@ -27319,6 +27320,7 @@ public:
             sf0::Unit::endWhenTold();
             return;
         }
+        sf0::SoundThread::begin();
         engine = std::make_unique<sf0::Engine>();
         engine->prepare (48000.0, juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue()));
         session = std::make_unique<sf0::Session> (*engine);

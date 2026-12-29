@@ -34,7 +34,7 @@ b0, b1 = steady[0]["bad"], steady[-1]["bad"]
 checks = [
     (playing >= want, f"played for {playing:.0f} of the {mins:.0f} minutes it was on (wanted {want:.0f})"),
     (0 < hot < 80, f"hottest {hot:.1f} C (the Pi slows itself from 80)"),
-    (late == 0, f"{late} buffers late (each is a click in the sound)"),
+    (late == 0, f"{late} buffers late (each can be a click)" + ("" if not late or "late_own" not in rows[0] else f": {sum(r.get('late_own', 0) for r in steady)} by the sound's own work, the rest kept waiting")),
     (known and not power & 0x70007, "supply and speed: " + ("not known" if not known else "nothing wrong" if not power & 0x70007 else
         ", ".join(n for b, n in ((0, "voltage too low"), (1, "speed capped"), (2, "slowed down")) if power & (0x10001 << b)))),
     (silent == 0, f"{silent} s silent while playing"),

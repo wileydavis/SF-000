@@ -917,6 +917,7 @@ public:
     // that a crackle heard can be told from one that is in the sound. The FAULT lamp lights for three seconds after one.
     std::atomic<double> cpuMost { 0.0 };
     std::atomic<int> overCount { 0 };
+    std::atomic<int> overOwn { 0 };                          // (in the box) those of them that took so long by the engine's own work, and not by being kept waiting
     std::atomic<juce::uint32> overAt { 0 };
     bool overLately() const                     { return overCount.load() > 0 && juce::Time::getMillisecondCounter() - overAt.load() < 3000; }
     std::array<std::atomic<float>, kLanes> laneDb;           // each lane's level as it reaches the mix (dB, falling)

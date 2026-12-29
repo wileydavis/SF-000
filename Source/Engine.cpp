@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "SoundThread.h"
 #include <complex>
 #include "core/Processor.h"
 #include "core/Registry.h"
@@ -5565,6 +5566,8 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* d)
 
 void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int numIn, float* const* outData, int numOut, int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
+    SoundThread::here();
+    const double own0 = SoundThread::box.load (std::memory_order_relaxed) ? SoundThread::own() : 0.0;
     // RECORD: the inputs (the first one alone is both sides), and how loud they are
     const float* inL = numIn > 0 ? inData[0] : nullptr;
     const float* inR = numIn > 1 && inData[1] != nullptr ? inData[1] : inL;
@@ -5611,6 +5614,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
     const double used = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0), avail = numSamples / sr;
     cpu = cpu.load() + 0.1 * (used / avail - cpu.load());
     cpuMost = std::max (used / avail, cpuMost.load() * std::exp (-avail / 4.0));
+    if (used > avail && SoundThread::box.load (std::memory_order_relaxed) && SoundThread::own() - own0 > avail) overOwn.fetch_add (1);
     if (used > avail) { overCount.fetch_add (1); overAt = juce::Time::getMillisecondCounter(); }
 }
 } // namespace sf0

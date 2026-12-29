@@ -42,6 +42,6 @@ private:
     std::set<juce::String> sticksSeen; juce::uint32 stickAt = 0, shownAt = 0; int shownGood = 0, shownBad = 0;
     juce::uint32 ranAt = 0, clockAt = 0; int withN = 0;
     juce::uint32 moduleShownAt = 0; bool moduleShown = false; int moduleShownN = 0;
-    int overs = 0;
+    int overs = 0; int oversOwn = 0;
 };
 }

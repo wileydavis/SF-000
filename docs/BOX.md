@@ -118,9 +118,13 @@ While it plays, it sends start, stop and clock to every MIDI port. If clock from
 
 Start it with the two outer keys and leave it playing for an hour with the lid on, then on the Pi: `/opt/mini-j/report.py`. It passes on an hour run, under 80 C, no late buffer, nothing wrong with the supply, no silence, and nothing lost on the wire. A line a second is kept in `~/.config/Mini-J/box/`, for the last 30 starts.
 
+## The sound's place on the Pi
+
+One of the four cores is kept for the thread that makes the sound (`isolcpus=3 irqaffinity=0-2`, put in `/boot/firmware/cmdline.txt` by the installer; the file as it was is beside it as `cmdline.txt.before-minij`), and it goes before every other thread, Link's among them. Measured on a Pi 5 with no heatsink, `--stackbench`: four stacks travelling take 54% of the time on average and 70% at the longest, none late. A line of the log says what the thread was given (`rt`, `core`) and how many late buffers were its own work (`late_own`).
+
 ## Never tried on the real thing
 
-Everything here is checked in simulation; no board or Pi has run it. To look at first, in this order:
+A Pi 5 has run it, with no board and no interface, heard in Live over Link Audio. The rest is checked in simulation. To look at first, in this order:
 
 - **The lights' data level.** The chain runs on 5 V and is fed 3.3 V. Some of this maker's lights take that and some ask for 3.5 V. If they flicker or show wrong colours, this is the likely cause.
 - **Which way an encoder counts:** `kTurnSign` in `core.h`. **Which end of a fader is up:** `kFaderFlips`.

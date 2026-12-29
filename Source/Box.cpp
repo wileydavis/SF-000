@@ -1,4 +1,5 @@
 #include "Box.h"
+#include "SoundThread.h"
 #include "Midi.h"
 #include "LinkSync.h"
 
@@ -169,6 +170,8 @@ void Box::logMore (juce::DynamicObject& o)
     auto num = [&] (const char* k, double v, double unit = 100.0) { o.setProperty (k, std::round (v * unit) / unit); };
     num ("cpu", eng.cpu.load(), 1000.0); num ("cpu_most", eng.cpuMost.load(), 1000.0);
     const int ov = eng.overCount.load(); o.setProperty ("late", ov - overs); overs = ov;
+    const int ow = eng.overOwn.load(); o.setProperty ("late_own", ow - oversOwn); oversOwn = ow;
+    o.setProperty ("rt", SoundThread::priority.load()); o.setProperty ("core", SoundThread::core.load());
     o.setProperty ("run", eng.isRunning()); num ("peak", juce::jmax (eng.peakL.load(), eng.peakR.load()), 10.0);
 }
 }
