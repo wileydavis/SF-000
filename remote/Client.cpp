@@ -104,6 +104,8 @@ struct RemoteClient::Wire : juce::Thread
         else if (in.type == mjl::tLights && in.size == mjl::kLights * 3) changed ([this] (Known& k) { memcpy (k.rgb.data(), in.payload, k.rgb.size()); });
         else if (in.type == rFace) { Face f; if (get (in.payload, in.size, f)) changed ([&f] (Known& k) { k.face = f; }); }
         else if (in.type == rModule) { const int n = r.u8(), i = r.u8(); const auto s = getText (r); if (r.ok && i < n) changed ([&] (Known& k) { while (k.modules.size() > n) k.modules.remove (k.modules.size() - 1); while (k.modules.size() < n) k.modules.add ({}); k.modules.set (i, s); }); }
+        else if (in.type == rSound) { Sound s; if (get (in.payload, in.size, s)) changed ([&] (Known& k) { auto was = std::move (k.sound.outs); was.resize (s.outs.size()); k.sound = s; k.sound.outs = std::move (was); }); }
+        else if (in.type == rOut) { int i; Out o; if (get (in.payload, in.size, i, o)) changed ([&] (Known& k) { if (i < (int) k.sound.outs.size()) k.sound.outs[(size_t) i] = o; }); }
         else if (in.type == rFileIs)
         {
             const int how = r.u8(); const auto s = getText (r); if (! r.ok) return;

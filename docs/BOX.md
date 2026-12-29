@@ -113,6 +113,20 @@ All four are the same: any engine on any of them, playing hits (one pitch, a dec
 
 **Others on the network (Ableton Link).** A network cable from one Mini-J's LAN port to another's, or any number of them on a switch: they share the tempo, the bars, run and stop. A unit that comes changes nothing for one that plays; run pressed on it, it waits for the next bar everyone shares. The tempo set by hand on any one of them is everyone's. Each unit's mix is also a Link Audio channel, which Live 12.4 and later has as an input. Joined like this, a MIDI clock is ignored. `MINIJ_LINK=0` in the service turns it off. The installer sets the LAN port up so that a cable with no router works too. Checks: `Mini-J --linkcheck` (two whole instruments, listened to).
 
+## Where its sound goes
+
+On the page, tap the module's name, then **Sound output**. (In Mini-J Remote: click the name, Sound output.)
+
+| | |
+|---|---|
+| Any that is plugged in | what it does unless told otherwise: the first USB interface it finds |
+| An interface by name | that one, and which pair of its outputs. If it is not plugged in, any other is used and the page says so |
+| Bluetooth headphones | put them in pairing mode, Look for headphones, choose them. Joined again by themselves after that; Forget lets them go. Their level is set here |
+
+It is kept, and is the same after a restart. Changing it while it plays makes a gap.
+
+Bluetooth is heard late, often by a fifth of a second: fine to listen to, no good for playing in time by ear. The unit's own timing, Link and Link Audio are not touched by it. If it breaks up, use the LAN port or a 5 GHz network for the page: the Pi's Wi-Fi and Bluetooth share an aerial. On the Pi, `systemctl status bluealsa` and `bluetoothctl devices Paired` say how it is.
+
 **No interface.** With no USB audio interface plugged in, the unit plays all the same and sends its mix to the network, for the mixer or Live. Plug one in and it takes it up; pull it out and it goes on without.
 
 ## The same box as the mixer

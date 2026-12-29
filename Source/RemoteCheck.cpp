@@ -97,6 +97,49 @@ int remoteCheck()
         std::sort (ms.begin(), ms.end()); check (ms[30] < 10.0, "From a hand there to the control here: " + juce::String (ms[30], 1) + " ms, one in twenty over " + juce::String (ms[56], 1) + " (this machine to itself)");
     }
     box = nullptr; playing = false; sound.join();
+    // ---- where the sound goes: with a pretended bluetoothctl and aplay, which do what the real ones are written to do
+    {
+        const auto dir = juce::File::createTempFile ("blue"); dir.createDirectory(); const auto at = dir.getFullPathName();
+        auto script = [&] (const char* name, const juce::String& text) { const auto f = dir.getChildFile (name); f.replaceWithText ("#!/bin/sh\nD='" + at + "'\n" + text, false, false, "\n"); f.setExecutePermission (true); return f.getFullPathName(); };
+        const auto ctl = script ("ctl", R"(echo "$@" >> $D/asked
+while [ "${1#--}" != "$1" ]; do shift 2; done
+P=AA:BB:CC:00:11:22
+case "$1" in
+ list) echo "Controller 11:22:33:44:55:66 pi [default]";;
+ power) echo "Changing power on succeeded";;
+ scan) touch $D/found; exec sleep 3;;
+ devices) if [ -f $D/found ]; then echo "Device $P Good Phones"; echo "Device AA:BB:CC:00:11:33 A Lamp"; echo "Device AA:BB:CC:00:11:44 AA-BB-CC-00-11-44"; fi;;
+ info) echo "Device $2"; [ "$2" = $P ] && echo "	Icon: audio-headphones"; [ -f $D/paired ] && echo "	Paired: yes" || echo "	Paired: no"; [ -f $D/on ] && echo "	Connected: yes" || echo "	Connected: no";;
+ pair) if [ -f $D/refuse ]; then echo "Failed to pair: org.bluez.Error.AuthenticationFailed"; exit 1; fi; touch $D/paired; echo "Pairing successful";;
+ trust) echo "trust succeeded";;
+ connect) if [ -f $D/away ]; then echo "Failed to connect: org.bluez.Error.Failed"; exit 1; fi; touch $D/on; echo "Connection successful";;
+ remove) rm -f $D/paired $D/on $D/found; echo "Device has been removed";;
+esac
+)");
+        const auto play = script ("play", "echo \"$@\" > $D/how\nexec cat >> $D/heard\n");
+        ::setenv ("MINIJ_BTCTL", ctl.toRawUTF8(), 1); ::setenv ("MINIJ_APLAY", play.toRawUTF8(), 1);
+        Engine e2; e2.prepare (48000.0, 128); Session s2 (e2, false); juce::AudioDeviceManager dm; Unit::Setup u2; u2.ports.clear(); u2.findUsb = false; u2.remote = -1; u2.devices = &dm; u2.sound = &e2; u2.soundFile = dir.getChildFile ("sound.json");
+        auto unit = std::make_unique<Box> (e2, s2, u2); RemoteClient a ("127.0.0.1", unit->remotePort()); until ([&] { return a.state() == RemoteClient::joined; }, 5000);
+        auto keep = juce::uint32 (0); auto ask = [&] { if (juce::Time::getMillisecondCounter() - keep > 1000) { keep = juce::Time::getMillisecondCounter(); a.soundDo (rl::dTell); } };
+        auto phones = [&]() -> const rl::Out* { for (auto& o : a.sound().outs) if (o.blue) return &o; return nullptr; };
+        check (until ([&] { ask(); return a.sound().bluetooth && a.sound().says.startsWith ("No USB interface"); }, 6000) && a.sound().outs.empty(), "The page is told there is no interface, and that there is Bluetooth");
+        a.soundDo (rl::dHeadphones, 0, "AA:BB:CC:00:11:22; reboot"); a.soundDo (rl::dInterface, 0, "nothing"); wait (300); check (a.sound().how == SoundWish::any, "Somewhere that is not there is not gone to");
+        a.soundDo (rl::dLook); check (until ([&] { return a.sound().looking; }, 1500) && until ([&] { ask(); return phones() != nullptr; }, 6000) && a.sound().outs.size() == 1 && phones()->name == "Good Phones" && ! phones()->paired, "Looked for, headphones are found, and what is not for listening to is left out");
+        dir.getChildFile ("refuse").create(); a.soundDo (rl::dHeadphones, 0, "AA:BB:CC:00:11:22"); check (until ([&] { ask(); return a.sound().says.startsWith ("They did not pair"); }, 9000) && ! unit->heard(), "If they will not pair, it says so");
+        dir.getChildFile ("refuse").deleteFile(); a.soundDo (rl::dHeadphones, 0, "AA:BB:CC:00:11:22"); s2.userSet (cx::kGlide, 0.0f); e2.setRunning (true);
+        const bool ok = until ([&] { ask(); return a.sound().heard && a.sound().says == "Playing to Good Phones"; }, 15000);
+        const auto h = dir.getChildFile ("heard"); const auto n0 = h.getSize(); const double t0 = juce::Time::getMillisecondCounterHiRes(); wait (4000); const double rate = (double) (h.getSize() - n0) / 4.0 / (juce::Time::getMillisecondCounterHiRes() - t0) * 1000.0;
+        juce::MemoryBlock mb; h.loadFileAsData (mb); int loud = 0; for (size_t i = 0; i + 1 < mb.getSize(); i += 2) loud = std::max (loud, std::abs ((int) *(const juce::int16*) ((const char*) mb.getData() + i)));
+        check (ok && std::abs (rate - 48000.0) < 700.0 && loud > 500 && dir.getChildFile ("how").loadFileAsString().contains ("bluealsa:DEV=AA:BB:CC:00:11:22,PROFILE=a2dp"), "Paired, joined and played to: " + juce::String (rate, 0) + " frames a second reach them, and it is the music (" + juce::String (loud) + ")");
+        a.soundDo (rl::dLevel, 0); wait (700); const auto n1 = h.getSize(); wait (500); mb.reset(); h.loadFileAsData (mb); int quiet = 0; for (size_t i = (size_t) n1; i + 1 < mb.getSize(); i += 2) quiet = std::max (quiet, std::abs ((int) *(const juce::int16*) ((const char*) mb.getData() + i)));
+        check (mb.getSize() > (size_t) n1 && quiet == 0, "Their level turned down to nothing is nothing"); a.soundDo (rl::dLevel, 55); wait (100);
+        dir.getChildFile ("away").create(); dir.getChildFile ("on").deleteFile(); const bool lost = until ([&] { ask(); return ! a.sound().heard && a.sound().says.startsWith ("Waiting for Good Phones"); }, 9000) && e2.isRunning();
+        dir.getChildFile ("away").deleteFile(); check (lost && until ([&] { ask(); return a.sound().heard; }, 15000), "They go out of reach and the music goes on without them; back, they are joined again by themselves");
+        unit = nullptr; unit = std::make_unique<Box> (e2, s2, u2); check (unit->soundWish().how == SoundWish::bluetooth && std::abs (unit->soundWish().level - 0.55f) < 0.001f && until ([&] { return unit->heard(); }, 15000), "Turned off and on, it plays to them again");
+        RemoteClient b ("127.0.0.1", unit->remotePort()); until ([&] { return b.state() == RemoteClient::joined; }, 5000); b.soundDo (rl::dForget, 0, "AA:BB:CC:00:11:22");
+        check (until ([&] { return unit->soundWish().how == SoundWish::any && ! dir.getChildFile ("paired").exists() && unit->withoutCard(); }, 8000), "Forgotten, they are, and the sound goes where it did before");
+        unit = nullptr; ::unsetenv ("MINIJ_BTCTL"); ::unsetenv ("MINIJ_APLAY"); dir.deleteRecursively();
+    }
     std::printf (bad == 0 ? "THE REMOTE: ALL CHECKS PASSED\n" : "THE REMOTE: %d FAILED\n", bad);
     return bad == 0 ? 0 : 1;
 }

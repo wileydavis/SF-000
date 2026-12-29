@@ -34,6 +34,7 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
         remote->onNext = [this] { panel.onNextModule(); };
         remote->onPick = [this] (int i, const juce::String& name) { if (i >= 0 && i < (int) ses.modules.size() && ses.modules[(size_t) i].name.startsWith (name) && i != ses.moduleIndex() && ses.moduleLoad (i)) say ("MODULE " + ses.moduleName()); };
         remote->onFile = [this] (const juce::File& f, int who) { sent.push_back ({ f, who }); if (eng.isRunning()) remote->fileIs (who, rl::fWaits, "it is here: it is taken in when the music stops"); };
+        remote->onSound = [this] (int what, int figure, const juce::String& s) { soundDo (what, figure, s); };
         if (remote->port() == 0) say ("no remote: its port is taken");
         if (const int w = remote->webPort(); w > 0) say ("played from a browser at http://" + juce::SystemStats::getComputerName() + ".local" + (w == 80 ? juce::String() : ":" + juce::String (w)));
     }
@@ -120,11 +121,40 @@ void Box::remoteTick (const juce::uint8* rgb)
         remote->col (c, k);
     }
     if (now - facedAt >= 1000) { facedAt = now; face.load = juce::roundToInt (eng.cpu.load() * 100.0f); face.temp = juce::roundToInt (boardTemp()); }
-    face.run = eng.isRunning(); face.board = linked(); face.sound = ! withoutCard(); face.tempo = (float) juce::roundToInt (eng.tempo() * 10.0) / 10.0f;
+    face.run = eng.isRunning(); face.board = linked(); face.sound = heard(); face.tempo = (float) juce::roundToInt (eng.tempo() * 10.0) / 10.0f;
     face.module = ses.moduleIndex(); face.modules = (int) ses.modules.size(); face.name = ses.moduleName();
     remote->face (face);
     juce::StringArray names; for (auto& m : ses.modules) names.add (m.name);
     remote->modules (names);
+    if (soundAskedAt != 0 && now - soundAskedAt < 8000 && now - soundToldAt >= 500) soundTell();
+}
+
+// Where the sound goes, asked for from a remote. (Anyone on the network can: it is only ever one of the places there are.)
+void Box::soundDo (int what, int figure, const juce::String& s)
+{
+    auto w = soundWish(); soundAskedAt = juce::Time::getMillisecondCounter();
+    switch (what)
+    {
+        case rl::dTell:       bluetooth(); break;
+        case rl::dAny:        w.how = SoundWish::any; w.pair = 0; soundTo (w); break;
+        case rl::dInterface:  if (interfaces (false).contains (s)) { if (w.how != SoundWish::interface_ || w.name != s) w.pair = 0; w.how = SoundWish::interface_; w.name = s; soundTo (w); } break;
+        case rl::dHeadphones: for (auto& d : bluetooth()->devices()) if (d.mac == s && d.sound) { const bool again = w.how == SoundWish::bluetooth && w.mac == s; w.how = SoundWish::bluetooth; w.mac = s; w.name = d.name; w.pair = 0; soundTo (w); if (again) bluetooth()->use (s); break; } break;
+        case rl::dLook:       bluetooth()->look(); interfaces (true); break;
+        case rl::dForget:     bluetooth()->forget (s); if (w.how == SoundWish::bluetooth && w.mac == s) { w.how = SoundWish::any; soundTo (w); } break;
+        case rl::dPair:       if (w.how != SoundWish::bluetooth && figure < pairs()) { if (w.how == SoundWish::any) { if (const auto* d = set.devices->getCurrentAudioDevice()) w.name = d->getName(); else break; } w.how = SoundWish::interface_; w.pair = figure; soundTo (w); } break;
+        case rl::dLevel:      w.level = (float) juce::jmin (100, figure) / 100.0f; soundTo (w); break;
+        default: break;
+    }
+    soundTell();
+}
+void Box::soundTell()
+{
+    if (remote == nullptr) return;
+    soundToldAt = juce::Time::getMillisecondCounter(); const auto& w = soundWish(); auto* b = bluetooth();
+    rl::Sound t; t.how = w.how; t.pair = w.pair; t.pairs = juce::jmin (32, pairs()); t.level = juce::roundToInt (w.level * 100.0f); t.bluetooth = b->there(); t.looking = b->looking(); t.heard = heard(); t.says = soundSays();
+    for (auto& n : interfaces (false)) { rl::Out o; o.id = n; o.name = n.upToFirstOccurrenceOf (",", false, false); o.chosen = w.how == SoundWish::interface_ && w.name == n; if (n.getNumBytesAsUTF8() <= 120) t.outs.push_back (o); }
+    for (auto& d : b->devices()) if (d.sound) { rl::Out o; o.blue = true; o.id = d.mac; o.name = d.name; o.paired = d.paired; o.connected = d.connected; o.chosen = w.how == SoundWish::bluetooth && w.mac == d.mac; t.outs.push_back (o); }
+    remote->sound (t);
 }
 
 // Whose clock. Its own, sent to every MIDI port while it runs; until another's arrives while it stands still: then it follows

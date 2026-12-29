@@ -32,6 +32,7 @@ public:
     // a module's file, whole: it is the owner's now, in a folder of its own, to be put away with the folder. Say what became of it with fileIs
     std::function<void (const juce::File&, int who)> onFile;
     void fileIs (int who, rl::FileIs, const juce::String& words);
+    std::function<void (int what, int figure, const juce::String&)> onSound;           // rl::SoundDo
     std::function<void (const juce::String&)> onSay;
 
     // ---- what it shows (message thread, as often as it likes: only what has changed goes out)
@@ -39,6 +40,7 @@ public:
     void face (const rl::Face&);
     void col (int c, const rl::Col&);
     void modules (const juce::StringArray&);
+    void sound (const rl::Sound&);
 
 private:
     struct Ev { uint8_t type; int c; float v; int who; juce::String text; };
@@ -70,7 +72,7 @@ private:
     std::vector<std::unique_ptr<Player>> players_;
     juce::CriticalSection showLock; std::array<uint8_t, mjl::kLights * 3> rgb {}; rl::Face faceNow; std::array<rl::Col, 4> cols; juce::StringArray names;
     struct Answer { int who; rl::FileIs how; juce::String words; }; std::vector<Answer> answers;
-    bool rgbNew = false, faceNew = false, namesNew = false; std::array<bool, 4> colNew {};
+    bool rgbNew = false, faceNew = false, namesNew = false, soundNew = false; rl::Sound soundNow; std::array<bool, 4> colNew {};
     juce::CriticalSection evLock; std::deque<Ev> evs;
     std::vector<std::array<int, 3>> held;       // (message thread) who, 0 a knob or 1 a key, which
 };

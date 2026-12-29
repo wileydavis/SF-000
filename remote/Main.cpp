@@ -169,14 +169,35 @@ public:
     void mouseExit (const juce::MouseEvent&) override { if (overName) { overName = false; repaint (top); } }
 
     // ---- its modules: every one it has, to be chosen from; and more of them, from files
-    bool canChoose() const { return client.state() == RemoteClient::joined && (client.modules().size() > 1 || client.units().size() > 1); }
+    bool canChoose() const { return client.state() == RemoteClient::joined; }
     void menu()
+    {
+        // (what it knows of its sound's ways out is asked for here: a moment, and the menu has it)
+        client.soundDo (rl::dTell); juce::Component::SafePointer<Remote> me (this); juce::Timer::callAfterDelay (150, [me] { if (me != nullptr) me->menuNow(); });
+    }
+    juce::PopupMenu soundMenu (std::vector<std::function<void()>>& does)
+    {
+        juce::PopupMenu m; const auto s = client.sound(); auto add = [&] (const juce::String& t, bool on, std::function<void()> f) { does.push_back (std::move (f)); m.addItem (2000 + (int) does.size() - 1, t, true, on); };
+        m.addSectionHeader (s.says); add ("Any USB interface", s.how == SoundHow::any, [this] { client.soundDo (rl::dAny); });
+        for (auto& o : s.outs) if (! o.blue) add (o.name, o.chosen, [this, o] { client.soundDo (rl::dInterface, 0, o.id); });
+        if (s.how != SoundHow::bluetooth && s.pairs > 1) { m.addSectionHeader ("Outputs"); for (int i = 0; i < juce::jmin (16, s.pairs); ++i) add (juce::String (i * 2 + 1) + " and " + juce::String (i * 2 + 2), s.pair == i, [this, i] { client.soundDo (rl::dPair, i); }); }
+        if (s.bluetooth)
+        {
+            m.addSectionHeader ("Bluetooth (heard late)"); for (auto& o : s.outs) if (o.blue) add (o.name + (o.paired ? "" : "  (new)"), o.chosen, [this, o] { client.soundDo (rl::dHeadphones, 0, o.id); });
+            if (s.how == SoundHow::bluetooth) for (const int v : { 100, 80, 60, 40, 20 }) add ("Level " + juce::String (v) + " %", std::abs (s.level - v) < 10, [this, v] { client.soundDo (rl::dLevel, v); });
+            add (s.looking ? "Looking..." : "Look for headphones, then open this again", false, [this] { client.soundDo (rl::dLook); });
+        }
+        return m;
+    }
+    struct SoundHow { enum { any = 0, interface_, bluetooth }; };
+    void menuNow()
     {
         juce::PopupMenu m; const auto mods = client.modules(); const auto units = client.units();
         for (int i = 0; i < mods.size(); ++i) m.addItem (i + 1, juce::String (i + 1) + "   " + mods[i], true, i == client.face().module);
         if (units.size() > 1) { m.addSectionHeader ("Mini-Js on this network"); for (int i = 0; i < units.size(); ++i) m.addItem (1000 + i, units[i], true, units[i] == client.unit()); }
+        auto does = std::make_shared<std::vector<std::function<void()>>>(); m.addSeparator(); m.addSubMenu ("Sound output", soundMenu (*does));
         juce::Component::SafePointer<Remote> me (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (nameAt)), [me, units] (int r) { if (me == nullptr || r <= 0) return; if (r >= 1000) me->client.choose (units[r - 1000]); else me->client.pick (r - 1); });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (nameAt)), [me, units, does] (int r) { if (me == nullptr || r <= 0) return; if (r >= 2000) { if (r - 2000 < (int) does->size()) (*does)[(size_t) (r - 2000)](); return; } if (r >= 1000) me->client.choose (units[r - 1000]); else me->client.pick (r - 1); });
     }
     static bool isModule (const juce::String& f) { const auto n = f.toLowerCase(); return n.endsWith (".sf000") || n.endsWith (".sf000.zip") || n.endsWith (".sf000.json"); }
     void add (const juce::StringArray& files) { for (auto& f : files) if (isModule (f)) queue.addIfNotAlreadyThere (f); sendNext(); }

@@ -41,6 +41,7 @@ private:
     std::vector<std::pair<juce::File, int>> sent;       // (files from a remote, waiting for the music to stop; and whose)
 
     void remoteTick (const juce::uint8* rgb);
+    void soundDo (int what, int figure, const juce::String&); void soundTell(); juce::uint32 soundAskedAt = 0, soundToldAt = 0;
 
     Engine& eng; Session& ses;
     std::unique_ptr<RemoteHost> remote; juce::uint32 facedAt = 0; rl::Face face;      // (Mini-J Remote, on another machine of this network)

@@ -14,6 +14,14 @@ sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends libasound2t64 libfreetype6 libfontconfig1 libgl1 python3
 if ldd ./Mini-J | grep -E "not found"; then echo "This Raspberry Pi OS is too old for this build: use the current one (Trixie, 64-bit)."; exit 1; fi
 
+# Bluetooth headphones: the system's own, and what lets a program play to them. (Without it everything else still works.)
+if sudo apt-get install -y -qq --no-install-recommends bluez bluez-alsa-utils alsa-utils rfkill; then
+  sudo usermod -aG audio "$WHO"; if getent group bluetooth >/dev/null; then sudo usermod -aG bluetooth "$WHO"; fi
+  sudo systemctl disable --now bluealsa-aplay >/dev/null 2>&1 || true      # (it would play what a phone sends to the Pi)
+  sudo systemctl enable --now bluetooth bluealsa >/dev/null 2>&1 || true
+  sudo rfkill unblock bluetooth || true
+else echo "     (Bluetooth could not be put in: no headphones that way, everything else is as it should be)"; fi
+
 echo "2/4  The program"
 sudo systemctl stop minij 2>/dev/null || true
 sudo install -d /opt/mini-j

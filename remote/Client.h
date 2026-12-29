@@ -28,6 +28,8 @@ public:
     const rl::Face& face() const        { return now.face; }
     const rl::Col& col (int c) const    { return now.cols[(size_t) c]; }
     const juce::StringArray& modules() const { return now.modules; }
+    const rl::Sound& sound() const      { return now.sound; }          // (where its sound can go: said for some seconds after soundDo (dTell))
+    void soundDo (rl::SoundDo what, int figure = 0, const juce::String& s = {}) { uint8_t w[mjl::kMaxPayload]; mjl::Put o { w }; o.u8 (what); o.u8 ((uint8_t) figure); rl::putText (o, s, 120); say (rl::rSoundDo, w, o.n); }
     // a module on its way there: how much of it has gone (0 to 1), and what became of the last one
     struct Sending { enum How { none, going, waits, taken, refused } how = none; float part = 0.0f; juce::String file, words; juce::uint32 at = 0; };
     const Sending& sending() const      { return now.sending; }
@@ -46,7 +48,7 @@ public:
     void pick (int module);
 
 private:
-    struct Known { State state = looking; juce::String name; juce::StringArray units; std::array<uint8_t, mjl::kLights * 3> rgb {}; rl::Face face; std::array<rl::Col, 4> cols; juce::StringArray modules; Sending sending; };
+    struct Known { State state = looking; juce::String name; juce::StringArray units; std::array<uint8_t, mjl::kLights * 3> rgb {}; rl::Face face; std::array<rl::Col, 4> cols; juce::StringArray modules; rl::Sound sound; Sending sending; };
     struct Wire;
     void handleAsyncUpdate() override;
     void say (uint8_t type, const uint8_t*, int n);

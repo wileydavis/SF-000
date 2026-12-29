@@ -43,6 +43,12 @@ footer p{position:absolute;inset:0;display:flex;align-items:center;justify-conte
 #list button{display:block;width:100%;max-width:520px;margin:0 auto 8px;text-align:left;height:52px;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #list button.on{border-color:#e2672a;color:#ff9a5e}
 #list .do{background:#e2672a;border-color:#e2672a;color:#1b1a16;text-align:center}
+#list h2{font-size:14px;color:#a39d88;max-width:520px;margin:16px auto 8px;font-weight:600}
+#list p{max-width:520px;margin:0 auto 10px;font-size:15px;color:#e9e1cd}
+#list p.q{color:#a39d88;font-size:14px}
+#list .row{display:flex;flex-wrap:wrap;gap:8px;max-width:520px;margin:0 auto 8px}
+#list .row button{width:auto;flex:1 0 21%;margin:0;text-align:center;padding:0 4px;font-size:16px}
+#list input{display:block;width:100%;max-width:520px;height:44px;margin:0 auto;accent-color:#e2672a}
 #list .shut{text-align:center;background:none}
 @media (max-width:430px){#next{padding:0 10px}header{gap:6px;padding:7px 8px}}
 </style>
@@ -60,7 +66,7 @@ footer p{position:absolute;inset:0;display:flex;align-items:center;justify-conte
 'use strict';
 const $=i=>document.getElementById(i),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),now=()=>performance.now();
 // ------------------------------------------------------------------ the box's words (Source/RemoteLink.h, box/link/minij_link.h)
-const SPEAKS=1,T={hello:64,knob:65,key:66,turn:67,fader:68,run:69,next:70,alive:71,pick:72,file:73,part:74,welcome:80,face:81,col:82,module:83,fileIs:84,lights:16};
+const SPEAKS=1,T={hello:64,knob:65,key:66,turn:67,fader:68,run:69,next:70,alive:71,pick:72,file:73,part:74,welcome:80,face:81,col:82,module:83,fileIs:84,sound:85,out:86,soundDo:75,lights:16};
 const CRC16=new Uint16Array(256),CRC32=new Uint32Array(256);
 for(let i=0;i<256;i++){let c=i<<8;for(let k=0;k<8;k++)c=c&0x8000?(c<<1)^0x1021:c<<1;CRC16[i]=c;let d=i;for(let k=0;k<8;k++)d=d&1?(d>>>1)^0xedb88320:d>>>1;CRC32[i]=d>>>0}
 const crc16=(b,n)=>{let c=0xffff;for(let i=0;i<n;i++)c=((c<<8)^CRC16[(c>>8)^b[i]])&0xffff;return c};
@@ -99,7 +105,9 @@ function take(t,p){
   else if(t===T.lights){st.lights=p;dirty();return}
   else if(t===T.face){st.run=!!(p[0]&1);st.sound=!!(p[0]&4);st.tempo=v.getUint16(1,true)/10;st.load=p[3];st.module=p[4]-1;st.temp=p[6];i=7;st.name=text()}
   else if(t===T.col){const c=st.cols[p[0]];if(!c)return;c.mode=p[1];c.param=p[2];c.live=!!(p[3]&1);c.macroLive=!!(p[3]&2);c.muted=!!(p[3]&4);c.travels=!!(p[3]&8);c.own=p[3]>>4&3;c.takes=!!(p[3]&64);c.knob=v.getUint16(4,true)/65535;c.fader=v.getUint16(6,true)/65535;i=8;c.says=text();c.macro=text();dirty()}
-  else if(t===T.module){i=2;const s=text();st.modules.length=p[0];st.modules[p[1]]=s;if($('list').className)list()}
+  else if(t===T.module){i=2;const s=text();st.modules.length=p[0];st.modules[p[1]]=s;if(page==='list')list()}
+  else if(t===T.sound){const b=p[4];i=6;snd={how:p[0],pair:p[1],pairs:p[2],level:p[3],blue:!!(b&1),looking:!!(b&2),heard:!!(b&4),outs:snd.outs.slice(0,p[5]),n:p[5],says:text()};if(page==='sound')sounds()}
+  else if(t===T.out){i=2;const o={blue:!!(p[1]&1),chosen:!!(p[1]&2),paired:!!(p[1]&4),connected:!!(p[1]&8)};o.id=text();o.name=text();if(p[0]<snd.n)snd.outs[p[0]]=o;if(page==='sound')sounds()}
   else if(t===T.fileIs){i=1;const s=text();if(p[0]===0)pump();else if(p[0]===1){if(job)job.waits=true;tell(name_(job)+' is there. Stop the music to take it in')}else{const w=name_(job);job=null;tell(p[0]===2?w+' is on the Mini-J':w+' was not taken: '+s.toLowerCase(),p[0]!==2);nextFile()}}
   words_()
 }
@@ -130,7 +138,7 @@ function words_(){
   if(!st.on)h.textContent='Looking for the Mini-J';
   else if(job&&!job.waits)h.textContent='Sending '+name_(job)+'  '+Math.min(100,Math.round(job.at/(job.data?job.data.length:1e9)*100))+'%';
   else if(fresh||job){h.textContent=said.s;h.style.color=said.bad?'#ff8a55':'#8fe07f'}
-  else h.textContent=st.tempo.toFixed(1)+' BPM   load '+st.load+'%'+(st.temp?'   '+st.temp+'\u00b0C':'')+(st.sound?'':'   no sound interface');
+  else h.textContent=st.tempo.toFixed(1)+' BPM   load '+st.load+'%'+(st.temp?'   '+st.temp+'\u00b0C':'')+(st.sound?'':'   no sound output');
   $('bar').style.width=job&&job.data&&!job.waits?Math.min(100,job.at/job.data.length*100)+'%':'0';
   const r=$('run');r.disabled=!st.on;r.textContent=st.run&&st.on?'STOP':'RUN';r.className=st.run&&st.on?'on':'';$('next').disabled=!st.on||st.modules.length<2;
   let f='';
@@ -144,13 +152,37 @@ function words_(){
 // (a stack taken from its journey, or let go of: its knob pressed and turned a hair)
 $('foot').addEventListener('click',e=>{const c=e.target.dataset.c;if(c===undefined)return;send(T.knob,[+c,1]);send(T.turn,[+c,1,0,0,0]);send(T.knob,[+c,0]);buzz()});
 $('run').onclick=()=>send(T.run);$('next').onclick=()=>send(T.next);
+let page='',snd={how:0,pair:0,pairs:0,level:60,blue:false,looking:false,outs:[],n:0,says:''},drawn='',sliding=0;
+const shut=()=>{page='';$('list').className=''},put=(l,t,c,f)=>{const e=document.createElement('button');e.textContent=t;e.className=c;e.onclick=f;l.append(e);return e};
 function list(){
-  const l=$('list');l.className='open';l.innerHTML='';const b=(t,c,f)=>{const e=document.createElement('button');e.textContent=t;e.className=c;e.onclick=f;l.append(e)};
+  page='list';const l=$('list');l.className='open';l.innerHTML='';const b=(t,c,f)=>put(l,t,c,f);
+  b('Sound output','',()=>{page='sound';drawn='';l.scrollTop=0;soundDo(0);sounds()});
   b('Add a module from this device','do',()=>{$('file').click()});
-  st.modules.forEach((m,i)=>b(m||'','' +(i===st.module?'on':''),()=>{send(T.pick,[i,...words(m,100)]);l.className=''}));b('Close','shut',()=>{l.className=''})
+  st.modules.forEach((m,i)=>b(m||'','' +(i===st.module?'on':''),()=>{send(T.pick,[i,...words(m,100)]);shut()}));b('Close','shut',shut)
 }
-$('who').onclick=()=>{if($('list').className)$('list').className='';else if(st.on)list()};
-$('file').onchange=e=>{queue.push(...e.target.files);e.target.value='';$('list').className='';nextFile()};
+// ------------------------------------------------------------------ where its sound goes
+const soundDo=(what,n=0,s='')=>send(T.soundDo,[what,n,...words(s,120)]);
+setInterval(()=>{if(page==='sound')soundDo(0)},3000);
+function sounds(){
+  const key=JSON.stringify(snd);if(key===drawn||now()-sliding<700)return;drawn=key;
+  const l=$('list'),top=l.scrollTop;l.className='open';l.innerHTML='';const say=(t,c,tag='p')=>{const e=document.createElement(tag);e.textContent=t;if(c)e.className=c;l.append(e)};
+  say(snd.says||'Asking the Mini-J');
+  say('USB interfaces','','h2');put(l,'Any that is plugged in',snd.how===0?'on':'',()=>soundDo(1));
+  const outs=snd.outs.filter(o=>o);outs.filter(o=>!o.blue).forEach(o=>put(l,o.name,o.chosen?'on':'',()=>soundDo(2,0,o.id)));
+  if(snd.how!==2&&snd.pairs>1){say('Which of its outputs','','h2');const r=document.createElement('div');r.className='row';for(let i=0;i<Math.min(16,snd.pairs);i++)put(r,(2*i+1)+' + '+(2*i+2),snd.pair===i?'on':'',()=>soundDo(6,i));l.append(r)}
+  say('Bluetooth headphones','','h2');
+  if(!snd.blue)say('This Mini-J has no Bluetooth to use. Run its installer again to add it.','q');
+  else{
+    outs.filter(o=>o.blue).forEach(o=>put(l,o.name+(o.connected?'  (joined)':o.paired?'':'  (new)'),o.chosen?'on':'',()=>soundDo(3,0,o.id)));
+    if(snd.how===2){const e=document.createElement('input');e.type='range';e.min=0;e.max=100;e.value=snd.level;e.setAttribute('aria-label','Headphone level');say('Headphone level','q');e.oninput=()=>{sliding=now();snd.level=+e.value;soundDo(7,+e.value)};l.append(e)}
+    const e=put(l,snd.looking?'Looking':'Look for headphones',snd.looking?'':'do',()=>soundDo(4));e.disabled=snd.looking;
+    const c=outs.find(o=>o.blue&&o.chosen);if(c)put(l,'Forget '+c.name,'',()=>soundDo(5,0,c.id));
+    say('Put the headphones in pairing mode before you look for them. Bluetooth is heard late, often by a fifth of a second: good for listening, not for playing in time.','q')
+  }
+  put(l,'Close','shut',shut);l.scrollTop=top
+}
+$('who').onclick=()=>{if(page)shut();else if(st.on)list()};
+$('file').onchange=e=>{queue.push(...e.target.files);e.target.value='';shut();nextFile()};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();queue.push(...e.dataTransfer.files);nextFile()});
 
 // ------------------------------------------------------------------ the picture (remote/View.cpp's, for a browser)

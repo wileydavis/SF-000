@@ -2,6 +2,7 @@
 // A box with the control board for its face and a Raspberry Pi 5 inside, whatever it is: Mini-J (Box.h) or the mixer
 // (MixBox.h). This is what they share: the wire to the board (box/link/minij_link.h) and its firmware, the hands put in order,
 // the lights sent, the USB audio interface found and found again (or none: it goes on without), and the log.
+#include "BoxSound.h"
 #include "Engine.h"
 #include "../box/board/core.h"
 #include <deque>
@@ -28,6 +29,7 @@ public:
         LinkSync* link = nullptr;                       // others on the network, played with when there are any
         int remote = 0;                                 // where Mini-J Remote is listened for (0: it is not; -1: any port, for the checks)
         int web = 0;                                    // and where the page of it is served (RemoteHost)
+        juce::File soundFile;                           // where it is kept which way the sound goes (none: any interface, and nothing kept)
         juce::File sticks;                              // where USB sticks are mounted, each in a folder of its own (none: not looked for)
     };
     explicit Unit (Setup);
@@ -41,6 +43,14 @@ public:
     int  badFrames() const              { return bad.load(); }
     bool updating() const               { return upState.load() != upNone; }
     bool withoutCard() const            { return alone.load(); }
+    // ---- where its sound goes (message thread)
+    void soundTo (SoundWish);
+    const SoundWish& soundWish() const  { return wish; }
+    bool heard() const                  { return ! alone.load() || (blue != nullptr && blue->playing()); }
+    juce::StringArray interfaces (bool lookAgain);                                 // those that are plugged in now
+    int  pairs() const;                                                            // how many pairs of outputs the one in use has (0: none in use)
+    juce::String soundSays() const;                                                // in words, for the page
+    Bluetooth* bluetooth();                                                        // (made when it is first asked for)
     void say (const juce::String&);                                                // a line in the log
     std::function<void (const mjl::State&)> onState;                               // (checks)
     std::function<void()> onSwitch;                                                // the four keys held for two seconds
@@ -101,6 +111,7 @@ private:
     std::unique_ptr<juce::FileOutputStream> log; juce::CriticalSection logLock;
     double logT0 = 0.0; juce::uint32 loggedAt = 0, audioAt = 0, audioMovedAt = 0; juce::int64 audioCalls = -1; juce::int64 loggedCalls = -1;
     std::array<std::atomic<int>, 12> handled {};         // how often each control was used since the last line
+    SoundWish wish; std::unique_ptr<Bluetooth> blue; juce::StringArray cardsNow; juce::String cardsListed; bool cardsLooked = false;
     struct NoCard; std::unique_ptr<NoCard> noCard; std::atomic<bool> alone { false }; juce::String cardsThen;
     struct Pi; std::unique_ptr<Pi> pi;      // its temperature, its supply: read on a thread that may wait
 };

@@ -72,7 +72,7 @@ static std::atomic<bool> told { false };
 // A sound card that is not there: the same calls at the same pace, by the system's clock, and what comes back is let go.
 struct Unit::NoCard : juce::AudioIODevice, juce::Thread
 {
-    NoCard (juce::AudioIODeviceCallback& c, int n) : juce::AudioIODevice ("No interface", "None"), juce::Thread ("Mini-J no card"), to (c), size (n)
+    NoCard (juce::AudioIODeviceCallback& c, int n, Bluetooth* b) : juce::AudioIODevice ("No interface", "None"), juce::Thread ("Mini-J no card"), to (c), size (n), blue (b)
     {
         to.audioDeviceAboutToStart (this);
         if (! startRealtimeThread (juce::Thread::RealtimeOptions().withPriority (8))) startThread (juce::Thread::Priority::highest);
@@ -85,6 +85,7 @@ struct Unit::NoCard : juce::AudioIODevice, juce::Thread
         while (! threadShouldExit())
         {
             to.audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, size, {});
+            if (blue != nullptr) blue->give (l.data(), r.data(), size);
             next += each;
             const double left = next - juce::Time::getMillisecondCounterHiRes();
             if (left > 0.05) std::this_thread::sleep_for (std::chrono::microseconds ((juce::int64) (left * 1000.0)));
@@ -110,7 +111,7 @@ struct Unit::NoCard : juce::AudioIODevice, juce::Thread
     juce::BigInteger getActiveInputChannels() const override { return {}; }
     int getOutputLatencyInSamples() override { return 0; }
     int getInputLatencyInSamples() override { return 0; }
-    juce::AudioIODeviceCallback& to; const int size;
+    juce::AudioIODeviceCallback& to; const int size; Bluetooth* const blue;        // (headphones: what comes back is handed on to them)
 };
 
 // ==================================================================================== made and put away
@@ -126,6 +127,7 @@ Unit::Unit (Setup su) : juce::Thread ("Mini-J wire"), set (std::move (su))
         if (log != nullptr) pi = std::make_unique<Pi>();
     }
     if (set.firmware.existsAsFile() && set.firmware.loadFileAsData (image)) imageVersion = mjb::versionIn ((const uint8_t*) image.getData(), (uint32_t) image.getSize());
+    if (set.soundFile != juce::File()) wish = SoundWish::read (set.soundFile);
     for (auto& p : set.ports) { auto n = std::make_unique<Port>(); n->name = p; ports.push_back (std::move (n)); }
 
 }
@@ -141,7 +143,7 @@ void Unit::stop()
     stopTimer();
     signalThreadShouldExit(); stopThread (3000);
     cancelPendingUpdate();
-    noCard = nullptr;
+    noCard = nullptr; blue = nullptr;
     // (dark as it goes, so a box that has been shut down looks it)
     uint8_t none[kLights * 3] {};
     send (tLights, none, sizeof (none));
@@ -407,6 +409,14 @@ void Unit::audioTick()
     const auto now = juce::Time::getMillisecondCounter();
     // With no interface it goes on by itself, for whoever listens over the network; and looks again when a card comes or goes.
     const juce::File list ("/proc/asound/cards");
+    if (wish.how == SoundWish::bluetooth && set.sound != nullptr)
+    {
+        if (noCard != nullptr && noCard->blue != nullptr) return;
+        noCard = nullptr; set.devices->closeAudioDevice();
+        auto* b = bluetooth(); b->setLevel (wish.level); b->use (wish.mac);
+        noCard = std::make_unique<NoCard> (*set.sound, set.buffer, b); alone = true; say ("sound to headphones: " + wish.name);
+        return;
+    }
     if (noCard != nullptr)
     {
         if (list.loadFileAsString() == cardsThen) return;
@@ -433,12 +443,17 @@ void Unit::audioTick()
             const int v = n.containsIgnoreCase ("usb") ? 2 : 1;
             if (v > how) { how = v; best = i; }
         }
+        // (the one that was chosen, if it is here; if it is not, any is better than none)
+        const int mine = wish.how == SoundWish::interface_ ? names.indexOf (wish.name) : -1; if (mine >= 0) best = mine;
         if (best < 0) continue;
         dm.setCurrentAudioDeviceType (type->getTypeName(), true);
         juce::AudioDeviceManager::AudioDeviceSetup su;
         su.outputDeviceName = names[best]; su.inputDeviceName = {}; su.sampleRate = 48000.0; su.bufferSize = set.buffer;
         su.useDefaultInputChannels = false; su.inputChannels.clear(); su.useDefaultOutputChannels = true;
-        const auto err = dm.setAudioDeviceSetup (su, true);
+        if (mine >= 0 && wish.pair > 0) { su.useDefaultOutputChannels = false; su.outputChannels.clear(); su.outputChannels.setRange (wish.pair * 2, 2, true); }
+        auto err = dm.setAudioDeviceSetup (su, true);
+        // (a pair it does not have: its first)
+        if (mine >= 0 && wish.pair > 0 && (err.isNotEmpty() || dm.getCurrentAudioDevice() == nullptr || dm.getCurrentAudioDevice()->getActiveOutputChannels().countNumberOfSetBits() < 2)) { wish.pair = 0; su.useDefaultOutputChannels = true; err = dm.setAudioDeviceSetup (su, true); }
         if (auto* d = dm.getCurrentAudioDevice(); err.isEmpty() && d != nullptr)
         {
             say ("sound on " + d->getName() + ", " + juce::String (d->getCurrentBufferSizeSamples()) + " samples at " + juce::String (d->getCurrentSampleRate(), 0));
@@ -446,7 +461,42 @@ void Unit::audioTick()
         }
         say ("could not open " + names[best] + ": " + err);
     }
-    if (set.sound != nullptr) { noCard = std::make_unique<NoCard> (*set.sound, set.buffer); alone = true; say ("no interface: it plays to the network only"); }
+    if (set.sound != nullptr) { noCard = std::make_unique<NoCard> (*set.sound, set.buffer, nullptr); alone = true; say ("no interface: it plays to the network only"); }
+}
+
+// ------------------------------------------------------------------------------------ and where it was asked to go
+Bluetooth* Unit::bluetooth() { if (blue == nullptr) blue = std::make_unique<Bluetooth>(); return blue.get(); }
+void Unit::soundTo (SoundWish w)
+{
+    const bool same = w.how == wish.how && w.name == wish.name && w.mac == wish.mac && w.pair == wish.pair;
+    wish = w; if (set.soundFile != juce::File()) wish.write (set.soundFile);
+    if (blue != nullptr) { blue->setLevel (wish.level); if (wish.how != SoundWish::bluetooth) blue->use ({}); else blue->use (wish.mac); }
+    if (same) return;
+    // (what there is now is let go, and what is wanted taken up at the next look, half a second on)
+    noCard = nullptr; alone = false; if (set.devices != nullptr) set.devices->closeAudioDevice();
+    audioCalls = -1; audioMovedAt = juce::Time::getMillisecondCounter() - 5000; audioCalls = soundCalls(); audioAt = 0;
+}
+juce::StringArray Unit::interfaces (bool again)
+{
+    if (set.devices == nullptr) return {};
+    const auto cards = juce::File ("/proc/asound/cards").loadFileAsString();
+    if (again || ! cardsLooked || cards != cardsListed)
+    {
+        cardsLooked = true; cardsListed = cards; cardsNow.clear();
+        for (auto* type : set.devices->getAvailableDeviceTypes()) { type->scanForDevices(); for (auto& n : type->getDeviceNames (false)) if (! n.containsIgnoreCase ("hdmi") && ! n.containsIgnoreCase ("dummy")) cardsNow.addIfNotAlreadyThere (n); }
+    }
+    auto r = cardsNow;
+    if (auto* d = set.devices->getCurrentAudioDevice()) r.addIfNotAlreadyThere (d->getName());       // (the one in use may not answer a second time)
+    return r;
+}
+int Unit::pairs() const { auto* d = set.devices != nullptr ? set.devices->getCurrentAudioDevice() : nullptr; return d != nullptr ? d->getOutputChannelNames().size() / 2 : 0; }
+juce::String Unit::soundSays() const
+{
+    if (wish.how == SoundWish::bluetooth) { const auto w = blue != nullptr ? blue->word() : juce::String(); return w.isNotEmpty() ? w : heard() ? "Playing to " + wish.name : "Waiting for " + wish.name; }
+    auto* d = set.devices != nullptr ? set.devices->getCurrentAudioDevice() : nullptr;
+    if (d == nullptr) return "No USB interface. The sound goes to the network only";
+    const auto on = "Playing to " + d->getName().upToFirstOccurrenceOf (",", false, false);
+    return wish.how == SoundWish::interface_ && d->getName() != wish.name ? wish.name.upToFirstOccurrenceOf (",", false, false) + " is not plugged in. " + on : on;
 }
 
 // A line a second: what a closed box would otherwise keep to itself.

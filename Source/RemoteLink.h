@@ -34,16 +34,27 @@ enum Type : uint8_t
     rPick = 72,         // which of its modules u8, and that one's name (another there by now: nothing)
     rFile = 73,         // a module's file: how long u32, crc32 u32, its name
     rPart = 74,         // the next 256 bytes of it, or what is left
+    rSoundDo = 75,      // where its sound goes: SoundDo u8, a figure u8, words (an interface's name, or headphones' address)
     // from the box
     rWelcome = 80,      // speaks u8, its name
     rFace = 81,         // Face
     rCol = 82,          // Col
     rModule = 83,       // one of its modules: how many u8, which u8, its name
+    rSound = 85,        // Sound
+    rOut = 86,          // one place it can go: which u8, Out (how many: in rSound, before them)
     rFileIs = 84        // the file: FileIs, and words to go with it
 };
 
 enum FileIs : uint8_t { fSend = 0, fWaits = 1, fTaken = 2, fRefused = 3 };      // (send it; here, and waiting for the music to stop; taken in; no)
 
+// (dTell: what there is, said for some seconds from now; dPair: which two of its outputs; dLevel: 0 to 100, for headphones)
+enum SoundDo : uint8_t { dTell = 0, dAny, dInterface, dHeadphones, dLook, dForget, dPair, dLevel };
+struct Out { bool blue = false, chosen = false, paired = false, connected = false; juce::String id, name; bool operator== (const Out& o) const { return blue == o.blue && chosen == o.chosen && paired == o.paired && connected == o.connected && id == o.id && name == o.name; } };
+struct Sound        // (how: SoundWish::How)
+{
+    int how = 0, pair = 0, pairs = 0, level = 0; bool bluetooth = false, looking = false, heard = false; juce::String says; std::vector<Out> outs;
+    bool operator== (const Sound& o) const { return how == o.how && pair == o.pair && pairs == o.pairs && level == o.level && bluetooth == o.bluetooth && looking == o.looking && heard == o.heard && says == o.says && outs == o.outs; }
+};
 struct Face
 {
     bool run = false, board = false, sound = false; float tempo = 0.0f; int load = 0, module = -1, modules = 0, temp = 0, beat = -1;
@@ -70,6 +81,10 @@ inline juce::String getText (mjl::Get& r)
     const auto s = juce::CharPointer_UTF8::isValidString ((const char*) r.p, n) ? juce::String::fromUTF8 ((const char*) r.p, n) : juce::String();
     r.p += n; r.left -= n; return s;
 }
+inline int put (uint8_t* to, const Sound& s) { mjl::Put w { to }; w.u8 ((uint8_t) s.how); w.u8 ((uint8_t) s.pair); w.u8 ((uint8_t) s.pairs); w.u8 ((uint8_t) s.level); w.u8 ((uint8_t) (s.bluetooth | s.looking << 1 | s.heard << 2)); w.u8 ((uint8_t) s.outs.size()); putText (w, s.says, 200); return w.n; }
+inline bool get (const uint8_t* p, int n, Sound& s) { mjl::Get r { p, n }; s.how = r.u8(); s.pair = r.u8(); s.pairs = r.u8(); s.level = r.u8(); const int b = r.u8(); s.bluetooth = b & 1; s.looking = b & 2; s.heard = b & 4; const int k = r.u8(); s.says = getText (r); if (r.ok) s.outs.resize ((size_t) k); return r.ok; }
+inline int put (uint8_t* to, int i, const Out& o) { mjl::Put w { to }; w.u8 ((uint8_t) i); w.u8 ((uint8_t) (o.blue | o.chosen << 1 | o.paired << 2 | o.connected << 3)); putText (w, o.id, 120); putText (w, o.name, 100); return w.n; }
+inline bool get (const uint8_t* p, int n, int& i, Out& o) { mjl::Get r { p, n }; i = r.u8(); const int b = r.u8(); o.blue = b & 1; o.chosen = b & 2; o.paired = b & 4; o.connected = b & 8; o.id = getText (r); o.name = getText (r); return r.ok; }
 inline int put (uint8_t* to, const Face& f)
 {
     mjl::Put w { to }; w.u8 ((uint8_t) (f.run | f.board << 1 | f.sound << 2)); w.u16 ((uint16_t) juce::roundToInt (f.tempo * 10.0f)); w.u8 ((uint8_t) juce::jlimit (0, 255, f.load));

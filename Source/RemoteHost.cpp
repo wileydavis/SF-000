@@ -108,6 +108,7 @@ void RemoteHost::take (Player& p, juce::uint32 now)
         return;
     }
     if (p.in.type == rRun || p.in.type == rNext) { event ({ p.in.type, 0, 0.0f, p.id, {} }); return; }
+    if (p.in.type == rSoundDo) { const int what = r.u8(), figure = r.u8(); const auto s = getText (r); if (r.ok) event ({ rSoundDo, what, (float) figure, p.id, s }); return; }
     if (p.in.type == rPick) { const int i = r.u8(); const auto s = getText (r); if (r.ok) event ({ rPick, i, 0.0f, p.id, s }); return; }
     if (p.in.type == rFile)
     {
@@ -189,7 +190,8 @@ void RemoteHost::run()
             for (auto& a : answers) for (auto& p : players_) if (p->id == a.who) { if (a.how != fWaits) p->busy = false; mjl::Put o { w }; o.u8 (a.how); putText (o, a.words, 200); send (*p, rFileIs, w, o.n); }
             answers.clear();
             if (namesNew) for (auto& p : players_) if (p->met) for (int i = 0; i < names.size(); ++i) { mjl::Put o { w }; o.u8 ((uint8_t) names.size()); o.u8 ((uint8_t) i); putText (o, names[i], 100); send (*p, rModule, w, o.n); }
-            namesNew = false;
+            if (soundNew) for (auto& p : players_) if (p->met && p->out.size() < 60000) { send (*p, rSound, w, put (w, soundNow)); for (size_t i = 0; i < soundNow.outs.size(); ++i) send (*p, rOut, w, put (w, (int) i, soundNow.outs[i])); }
+            namesNew = soundNew = false;
             rgbNew = faceNew = false; colNew.fill (false);
         }
         for (auto& p : players_)
@@ -314,6 +316,7 @@ void RemoteHost::modules (const juce::StringArray& n)
     { const juce::ScopedLock g (showLock); auto m = n; m.removeRange (250, m.size()); if (m == names) return; names = m; namesNew = true; }
     wake();
 }
+void RemoteHost::sound (const Sound& s) { { const juce::ScopedLock g (showLock); soundNow = s; if (soundNow.outs.size() > 60) soundNow.outs.resize (60); soundNew = true; } wake(); }
 void RemoteHost::fileIs (int who, FileIs how, const juce::String& words) { { const juce::ScopedLock g (showLock); answers.push_back ({ who, how, words }); } wake(); }
 
 void RemoteHost::letGo (int who)
@@ -333,6 +336,7 @@ void RemoteHost::handleAsyncUpdate()
     for (auto& e : now)
         switch (e.type)
         {
+            case rSoundDo: if (onSound) onSound (e.c, (int) e.v, e.text); break;
             case rPick:   if (onPick) onPick (e.c, e.text); break;
             case rFile:   if (onFile) onFile (juce::File (e.text), e.who); else juce::File (e.text).getParentDirectory().deleteRecursively(); break;
             case 0:       letGo (e.who); if (onSay) onSay ("remote gone: " + e.text); break;

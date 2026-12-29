@@ -27308,7 +27308,7 @@ public:
             su.ports = juce::StringArray::fromTokens (env ("MINIJ_PORT", "/dev/ttyAMA0"), ",", "");
             if (const auto f = env ("MINIJ_FIRMWARE", ""); juce::File::isAbsolutePath (f)) su.firmware = juce::File (f);
             su.logs = sf0::Session::homeDir().getChildFile ("box");
-            su.devices = &devices;
+            su.devices = &devices; su.soundFile = su.logs.getChildFile ("sound.json");
             su.buffer = juce::jlimit (32, 2048, env ("MINIJ_BUFFER", "128").getIntValue());
         };
         if (mixerFile.existsAsFile() || env ("MINIJ_MIXER", "0") == "1")
