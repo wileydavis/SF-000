@@ -29,7 +29,7 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
         remote->onKnobGone = [this] (int c) { panel.leave (c); };
         remote->onKey = [this] (int c, bool d) { panel.key (c, d, juce::Time::getMillisecondCounter()); };
         remote->onTurn = [this] (int c, float by) { panel.turn (c, by); };
-        remote->onFader = [this] (int c, float to) { panel.fader (c, to); };        // (a remote's fader stands where the macro is: it never has to be picked up. The board's own then has to.)
+        remote->onFader = [this] (int c, float to) { parked[(size_t) c] = juce::jlimit (0.0f, 1.0f, to); panel.fader (c, to); };        // (a remote's fader stands where the macro is: it never has to be picked up. The board's own then has to.)
         remote->onRun = [this] { panel.onRun(); };
         remote->onNext = [this] { panel.onNextModule(); };
         remote->onPick = [this] (int i, const juce::String& name) { if (i >= 0 && i < (int) ses.modules.size() && ses.modules[(size_t) i].name.startsWith (name) && i != ses.moduleIndex() && ses.moduleLoad (i)) say ("MODULE " + ses.moduleName()); };
@@ -118,6 +118,7 @@ void Box::remoteTick (const juce::uint8* rgb)
         rl::Col k; k.mode = panel.mode (c); k.param = panel.param (c); k.knobLive = panel.live (c); k.faderLive = ses.knobLive (c); k.muted = panel.muted (c);
         k.travels = ses.travels (MiniPanel::stackOf (c)); k.takes = ses.travelTakes (MiniPanel::stackOf (c)); k.own = ses.travelState (MiniPanel::stackOf (c)) == TravelRun::taken ? (int) TravelRun::manual : ses.travelOwn (MiniPanel::stackOf (c)); k.knob = juce::roundToInt (panel.value (c) * 1000.0f) / 1000.0f; k.knobSays = panel.says (c);
         if (k.faderLive) { k.fader = juce::roundToInt (ses.value (cx::kSnap + c) * 4095.0f) / 4095.0f; k.faderSays = ses.knobs[(size_t) c].name; }
+        else k.fader = parked[(size_t) c];
         remote->col (c, k);
     }
     if (now - facedAt >= 1000) { facedAt = now; face.load = juce::roundToInt (eng.cpu.load() * 100.0f); face.temp = juce::roundToInt (boardTemp()); }

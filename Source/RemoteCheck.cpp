@@ -45,6 +45,12 @@ int remoteCheck()
             check (can && mine && given && until ([&] { return ! a.col (0).takes; }, 1000) && box->panel.mode (0) == MiniPanel::stack, "A stack is taken from its journey from there, and let go of");
             a.knob (0, true); wait (40); a.knobGone (0); wait (60); check (box->panel.mode (0) == MiniPanel::stack && ! box->panel.waits (0), "A finger taken away from a knob is not a press");
         }
+        {
+            // a fader with no macro does nothing, and stays where it was put
+            const auto kept = ses.knobs[2]; ses.knobs[2] = MacroKnob(); a.fader (2, 0.6f); wait (700);
+            check (! a.col (2).faderLive && std::abs (a.col (2).fader - 0.6f) < 0.001f, "A fader with no macro stays where it is put");
+            ses.knobs[2] = kept;
+        }
         a.key (1, true); wait (50); a.key (1, false); check (until ([&] { return box->panel.slot (1) == 1; }, 1000), "A key tapped brings its next macro");
         a.key (0, true); a.key (3, true); wait (40); a.key (0, false); a.key (3, false); check (until ([&] { return e.isRunning() && a.face().run; }, 1500), "The outer two keys start it");
         a.run(); check (until ([&] { return ! e.isRunning(); }, 1000), "RUN stops it"); a.run(); until ([&] { return e.isRunning(); }, 1000);
