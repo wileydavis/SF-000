@@ -276,6 +276,7 @@ void Screen::gridEditAction(int a,int b)
 {
     const bool song=desk==dSong;
     switch(a){
+        case sTravel:travelAction(b);break;
         case sTab:rackTab=b;rackOffset=0;deskPage=0;break;
         case sDrawerPage:{
             int& offset=b/2==1?savedPage:b/2==2?rackOffset:b/2==3?orgPage:deskPage;

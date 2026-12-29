@@ -54,6 +54,30 @@ Hold the two left keys (1 and 2): the rings show the tempo, a digit on each (hun
 
 A snapshot has no tempo, so a stack never changes it. A module can have one: it is set in the app, at the top of the main page, and goes into the file at EXPORT. The unit takes it only when the module is loaded with the music stopped and nobody else on the network playing. A module without one leaves the tempo as it is.
 
+## Stacks
+
+**How far a click goes.** An encoder on its stack goes by how fast it is turned: slowly (four clicks a second or fewer) the whole travel is 1024 clicks, at an ordinary pace 256, spun 48, with no step between the three. A pause of a third of a second or a turn the other way starts careful again.
+
+**Travels.** A stack can turn itself. In the app: MODULES, a stack, TRAVEL. It is kept with the module and goes to the unit on the stick.
+
+| | |
+|---|---|
+| START WITH RUN | it sets off when the music starts (a module's travels never start by being loaded while it plays) |
+| WAY | once; back and forth; loop (jumps back to its beginning); drift (wanders between the two places, never outside them, the same way each time; press DRIFT again for another way) |
+| CURVE | even, smooth, slow start, slow end. On a drift, of each of its legs |
+| FROM, TO | OFF, any stop, or HERE: anywhere between two of them. AS IT STANDS: from wherever the knob is |
+| OVER | a quarter of a bar to 16384 bars, or a second to eight hours. Of a back and forth, one way; of a drift, a leg |
+| YOUR HAND | TAKES IT: the travel is over until the next RUN or START. MOVES IT: it goes on, that much further along. AND IT RETURNS: the same, and what you added goes away over the time you say |
+| ALSO BLENDS | the steps' gates, and what their locks add, on the way to a stop whose N is lit (as velocities always do). Out unless pressed |
+| REACHES | which parts of its tracks this stack moves |
+| ALL STACKS | EACH TAKES OVER: as ever, whichever moves draws the set its way. ADDED TOGETHER: every stack adds what it does to the sound under all of them, so what is heard depends only on where the four stand. There a track's steps, effects, EQ bands and instrument, which cannot be added, are the first stack's that reaches them |
+
+Stopped, a travel stands and waits. A change of tempo changes how fast the bars come, not where it is. Others on the network joining or moving the song do not move it.
+
+It is worked out afresh from the song's position (or the samples played) a hundred times a second and never added up, and the set is brought there by the same code a hand's turn uses. None of it is on the sound's thread. A macro held up over a travel does what it does over a turn by hand. Checks: `Mini-J --stackcheck`.
+
+**A unit under load.** `stress.sf000` has four stacks travelling at once, in ways that never line up. Load it from a stick and do the closed-box test with it. `/opt/mini-j/Mini-J --stackbench 5` renders five minutes of the same as fast as it can and says what it cost (stop the service first: `sudo systemctl stop minij`).
+
 ## Tracks
 
 All four are the same: any engine on any of them, playing hits (one pitch, a decay) or notes (a pitch each step, a gate). The setting is PLAYS. The others duck under the first track that has KICK FORGE; with none, under track 1 if it plays hits; else under nothing. POCKET DEPTH at 0 leaves a track out of it.

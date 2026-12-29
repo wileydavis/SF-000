@@ -226,7 +226,8 @@ void Screen::gridTickUI()
     // (R8) MODULES: the chosen stack's travel follows its knob
     if(desk==dRack && Session::isStack(selKnob) && !travelRect.isEmpty()){
         const float v=eng.shown(cx::kSnap+selKnob);
-        if(v!=travelWas){travelWas=v;dirty(travelRect);}
+        const auto said=travelSays();
+        if(v!=travelWas||said!=travelSaid){travelWas=v;travelSaid=said;dirty(travelRect);}
     }
     // (R8) a knob on its way somewhere pulses: its patch is painted again while it travels. And GLIDE taken on a bank's
     // first encoder (the hardware's press of it) is shown on that bank's EN16.

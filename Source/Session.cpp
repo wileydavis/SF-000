@@ -11,7 +11,6 @@ namespace sf0
 {
 using juce::var;
 
-static const int kMorphEnd = cx::kRetMS;      // lanes, returns and the drum bus: what a snapshot knob can reach
 
 juce::String Session::madeBy() { return juce::String (JUCE_APPLICATION_VERSION_STRING) + " " + SF000_COMMIT; }
 juce::String Session::hashOf (const juce::String& text) { return juce::SHA256 (text.toRawUTF8(), text.getNumBytesAsUTF8()).toHexString(); }
@@ -23,7 +22,7 @@ Session::Session (Engine& e, bool disk) : engine (e), useDisk (disk)
     engine.handSet = [this] (int ctl, float v) { userSet (ctl, v); };       // (a display's drag on a panel knob's control: as the knob turned by hand)
     for (auto& a : movedAt) a = 0;
     for (auto& b : movedBy) b = 0;
-    base.resize ((size_t) cx::kCount);
+    base.resize ((size_t) cx::kCount); fine.assign ((size_t) cx::kCount, 0.0); fineCells.resize ((size_t) cx::kCount);
     offset.assign ((size_t) cx::kCount, 0.0f);
     for (int i = 0; i < cx::kCount; ++i) base[(size_t) i] = engine.target (i);
     for (int r = 0; r < 2; ++r) retInit[(size_t) r] = engine.getSetup ({ 2, 0, r });
@@ -41,7 +40,7 @@ Session::Session (Engine& e, bool disk) : engine (e), useDisk (disk)
 
 Session::~Session()
 {
-    stopTimer();
+    stopTimer(); travelTimer.stopTimer();
     engine.handSet = nullptr;
     // (a print still going when the app shuts: its rig and its part-made files go, and the bus has its clock back)
     if (print != nullptr) { onChange = nullptr; audioResume = nullptr; printCancel(); }
@@ -806,16 +805,47 @@ void Session::turnSnapKnob (int k, float v)
     else
     {
         // CUE out: the set itself, from where it is toward the next snapshot the way the knob is going
-        const auto on = kn.picked;
-        if (v != was) kn.going = v > was ? 1 : -1;
-        sweepKnob (k, was, v);
-        engine.set (cx::kSnap + k, v);
-        applyMorph (0.0);           // (the hundred and forty-seventh build: at once, a hand takes what it moves from a glide)
+        double to = v;
+        if (auto& run = runs[(size_t) k]; run.state == TravelRun::going || run.state == TravelRun::done)
+        {
+            // (its travel under a hand: over, or moved by as much as the hand turned it)
+            if (kn.travel.hand == Travel::take) { if (run.state == TravelRun::going) run.state = TravelRun::taken; }
+            else
+            {
+                const double at = stackAt (k), by = (double) v - (double) was;
+                to = juce::jlimit (0.0, 1.0, at + by);
+                run.offset = to - kn.travel.place (run.stood, run.elapsed() / kn.travel.length);
+                run.handAt = run.elapsed();
+                run.state = TravelRun::going; travelWatch();
+            }
+        }
+        stackTo (k, to);
         takeFromGlide (k);
-        if (kn.picked != on && onChange) onChange();        // (it has come to one, or left it: the panel names the one it stands on)
-        if (kn.picked != on && kn.picked != 0) logAction ("knob", kn.picked, { { "knob", k + 1 }, { "how", "turn" } });
     }
     touch();
+}
+
+// A stack knob to a place, by a hand or by its travel: the same way, whichever it is.
+void Session::stackTo (int k, double v)
+{
+    auto& kn = knobs[(size_t) k];
+    const double was = stackAt (k);
+    const auto on = kn.picked;
+    if (v != was) kn.going = v > was ? 1 : -1;
+    sweepKnob (k, was, v);
+    engine.set (cx::kSnap + k, (float) v);
+    kn.at = v; kn.atSaid = engine.target (cx::kSnap + k);
+    if (stacksTogether) togetherApply();
+    applyMorph (0.0);           // (the hundred and forty-seventh build: at once, a hand takes what it moves from a glide)
+    if (kn.picked != on && onChange) onChange();        // (it has come to one, or left it: the panel names the one it stands on)
+    if (kn.picked != on && kn.picked != 0 && ! byTravel) logAction ("knob", kn.picked, { { "knob", k + 1 }, { "how", "turn" } });
+}
+
+double Session::stackAt (int k) const
+{
+    const float now = engine.target (cx::kSnap + k);
+    const auto& kn = knobs[(size_t) k];
+    return kn.atSaid == now ? kn.at : (double) now;
 }
 
 bool Session::reaches (const Engine& e, int ctl) { return ctl >= 0 && ctl < kMorphEnd && e.control (ctl).morph; }
@@ -1000,7 +1030,7 @@ void Session::setStackCue (bool on)
 }
 
 // Whether a snapshot of a stack, with those parts of the rig chosen for it, takes that control.
-static bool scopeTakes (const Session::Scope& sc, int i)
+bool Session::takesControl (const Scope& sc, int i)
 {
     return i < cx::kRet ? sc.lane[(size_t) juce::jmin (kLanes - 1, i / cx::kPerLane)]
          : i < cx::kBus ? sc.returns : i < cx::kRetMS ? sc.bus : (i >= cx::kMaster && i < cx::kSnap) ? sc.master : true;
@@ -1010,7 +1040,7 @@ static bool scopeTakes (const Session::Scope& sc, int i)
 // direction of the turn by as much of the way as the knob went of its way to that snapshot's place.
 // It is worked out from what is playing (the scene under the macro knobs), so there is nothing to
 // jump from; at a snapshot's place the scene is that snapshot, for the parts of the rig it takes.
-void Session::sweepKnob (int k, float from, float to)
+void Session::sweepKnob (int k, double from, double to)
 {
     const auto hs = held (k);
     const int ns = (int) hs.size();
@@ -1019,7 +1049,10 @@ void Session::sweepKnob (int k, float from, float to)
     // none, as it is now: a recall since, or a knob that has not left it), a stop of the path below the snapshots, for the
     // parts of the rig any of them takes. Turned all the way down, the set is that again.
     auto& kn = knobs[(size_t) k];
-    if (kn.origin == nullptr || from <= kKnobOff) kn.origin = std::make_shared<const Snapshot> (capture());
+    // (still within a click of the bottom, and nothing else has touched the set since this knob last moved: OFF is what it was.
+    // Taken again at each of the small steps up from there, it would be taken with some of the way already gone.)
+    if (kn.origin == nullptr || from <= 0.0 || (! byTravel && ! stacksTogether && from <= (double) kKnobOff && kn.originAt != changes)) kn.origin = std::make_shared<const Snapshot> (capture());
+    kn.originAt = byTravel ? changes : changes + 1;         // (a hand's turn is itself one change: turnSnapKnob's touch)
     juce::uint32 any = 0;
     for (const auto& it : hs) any |= it.lanes;
     std::vector<Held> h;
@@ -1030,43 +1063,57 @@ void Session::sweepKnob (int k, float from, float to)
     { Held o; o.s = kn.origin.get(); o.id = 0; o.lanes = any; o.notes = anyNotes; h.push_back (o); }
     for (const auto& it : hs) h.push_back (it);
     const int n = (int) h.size();
-    auto placeOf = [n] (int i) { return (float) i / (float) (n - 1); };     // (OFF at 0, the snapshots after it)
-    const float dir = to > from ? 1.0f : -1.0f;
-    float at = from;
-    for (int guard = 0; guard < 256 && dir * (to - at) > 1.0e-6f; ++guard)
+    auto placeOf = [n] (int i) { return (double) i / (double) (n - 1); };     // (OFF at 0, the snapshots after it)
+    const double dir = to > from ? 1.0 : -1.0;
+    constexpr double hair = 1.0e-12;            // (a place and itself: no turn is so small that it is left out)
+    double at = from;
+    for (int guard = 0; guard < 256 && dir * (to - at) > hair; ++guard)
     {
         int next = -1;
-        if (dir > 0.0f) { for (int i = 0; i < n; ++i) if (placeOf (i) > at + 1.0e-6f) { next = i; break; } }
-        else            { for (int i = n - 1; i >= 0; --i) if (placeOf (i) < at - 1.0e-6f) { next = i; break; } }
+        if (dir > 0.0) { for (int i = 0; i < n; ++i) if (placeOf (i) > at + hair) { next = i; break; } }
+        else           { for (int i = n - 1; i >= 0; --i) if (placeOf (i) < at - hair) { next = i; break; } }
         if (next < 0) break;                            // (past its last: nothing further to go toward)
-        const float span = std::abs (placeOf (next) - at), step = std::min (std::abs (to - at), span);
-        const float f = span > 1.0e-6f ? step / span : 1.0f;
+        const double span = std::abs (placeOf (next) - at), step = std::min (std::abs (to - at), span);
+        const bool there = step >= span - hair;
+        const double f = there ? 1.0 : step / span;
         const auto& snap = *h[(size_t) next].s;
         const auto sc = scopeOf (h[(size_t) next].lanes);
-        for (int i = 0; i < kMorphEnd && i < (int) snap.values.size(); ++i)
+        for (int i = 0; ! stacksTogether && i < kMorphEnd && i < (int) snap.values.size(); ++i)
         {
             if (! engine.control (i).morph || snap.values[(size_t) i] < 0.0f) continue;
+            if (kn.reach != MacroKnob::rAll) if (const auto of = reachOf (i); of != 0 && (kn.reach & of) == 0) continue;
+            if (kn.spares (i)) continue;
             // (toward where the snapshot has it as it sounds: on its place the knob is there, whatever the macro knobs add)
-            if (scopeTakes (sc, i)) base[(size_t) i] += (snap.values[(size_t) i] - offset[(size_t) i] - base[(size_t) i]) * f;
+            if (! takesControl (sc, i)) continue;
+            const double now = fineOf (i), goes = (double) snap.values[(size_t) i] - (double) offset[(size_t) i];
+            baseTo (i, there ? goes : now + (goes - now) * f);
         }
         {
             // the effects in the racks go with it (sweepSlots). How far the knob is between the place behind it and the one ahead:
-            const float ahead = placeOf (next), behind = (next - (int) dir >= 0 && next - (int) dir < n) ? placeOf (next - (int) dir) : (dir > 0.0f ? 0.0f : 1.0f);
-            const float whole = std::abs (ahead - behind);
-            const float g0 = whole > 1.0e-6f ? juce::jlimit (0.0f, 1.0f, std::abs (at - behind) / whole) : 1.0f;
-            const float g1 = whole > 1.0e-6f ? juce::jlimit (0.0f, 1.0f, std::abs (at + dir * step - behind) / whole) : 1.0f;
-            sweepSlots (h[(size_t) next], f, g0, g1);
-            sweepEq (h[(size_t) next], f, g0, g1);
+            const double ahead = placeOf (next), behind = (next - (int) dir >= 0 && next - (int) dir < n) ? placeOf (next - (int) dir) : (dir > 0.0 ? 0.0 : 1.0);
+            const double whole = std::abs (ahead - behind);
+            const float g0 = whole > hair ? (float) juce::jlimit (0.0, 1.0, std::abs (at - behind) / whole) : 1.0f;
+            const float g1 = there ? 1.0f : whole > hair ? (float) juce::jlimit (0.0, 1.0, std::abs (at + dir * step - behind) / whole) : 1.0f;
+            auto takes = [&] (juce::uint32 what)
+            {
+                Held it = h[(size_t) next];
+                if ((kn.reach & what) == 0) it.lanes = 0;
+                else if (stacksTogether) for (int l = 0; l < kLanes; ++l) if (ownerOf (l, what) != k) it.lanes &= ~(1u << l);
+                return it;
+            };
+            sweepSlots (takes (MacroKnob::rEffects), f, g0, g1);
+            sweepEq (takes (MacroKnob::rEq), f, g0, g1);
             // and the lanes' own instruments, toward one whose M is lit (or back from one, to where the knob came from)
             const int bi = next - (int) dir;
-            sweepInstruments (h[(size_t) next], bi >= 0 && bi < n ? h[(size_t) bi].id : 0, g1, step >= span);
+            sweepInstruments (takes (MacroKnob::rInstrument), bi >= 0 && bi < n ? h[(size_t) bi].id : 0, g1, there);
+            const auto steps = scopeOf (takes (MacroKnob::rSteps).lanes);
+            // come to one whose N is lit (or through it, on the way to the next): its notes, into the lanes it takes. The sound
+            // came with the turn; what cannot travel comes with the arrival, as a part's notes come with its bar line.
+            if (there && h[(size_t) next].notes) bringNotes (snap, steps);
+            else if (h[(size_t) next].notes) sweepNotes (snap, steps, f, kn.between);       // (on the way: its steps' velocities, as far: the hundred and seventy-third build)
         }
-        at += dir * step;
-        kn.picked = step >= span ? h[(size_t) next].id : 0;
-        // come to one whose N is lit (or through it, on the way to the next): its notes, into the lanes it takes. The sound
-        // came with the turn; what cannot travel comes with the arrival, as a part's notes come with its bar line.
-        if (step >= span && h[(size_t) next].notes) bringNotes (snap, sc);
-        else if (h[(size_t) next].notes) sweepNotes (snap, sc, f);       // (on the way: its steps' velocities, as far: the hundred and seventy-third build)
+        at = there ? placeOf (next) : at + dir * step;
+        kn.picked = there ? h[(size_t) next].id : 0;
     }
     stacksLeft (k);
     baseId = 0;
@@ -1189,9 +1236,14 @@ void Session::bringNotes (const Snapshot& s, const Scope& sc)
 // the pattern's length, what the steps learnt) comes with the arrival, as it did: bringNotes. Wiley, Dec 16: "add stack
 // morphing of sequencer using velocity like the macros do now. Keep the ability to toggle whether or not notes morph with
 // the n key still."
-void Session::sweepNotes (const Snapshot& s, const Scope& sc, float f)
+//
+// (Mini-J) A step's figures are kept in full (fineSteps) from one turn to the next. A step too quiet to be played is out, as
+// it was, but how far in it has come is not lost: turned up in a thousand small steps it comes in where it does in ten.
+// between: its GATE goes with its velocity, and so does what its LOCK adds to each knob, where the stack says so.
+void Session::sweepNotes (const Snapshot& s, const Scope& sc, double f, juce::uint32 between)
 {
-    if (f <= 0.0f) return;
+    if (f <= 0.0) return;
+    auto same = [] (const Step& a, const Step& b) { return a.on == b.on && a.vel == b.vel && a.gate == b.gate && a.ratchet == b.ratchet && a.note == b.note && a.octave == b.octave && a.lock == b.lock; };
     for (int l = 0; l < kLanes; ++l)
     {
         if (! sc.lane[(size_t) l] || laneRecHeld (l)) continue;
@@ -1202,19 +1254,59 @@ void Session::sweepNotes (const Snapshot& s, const Scope& sc, float f)
         {
             auto& a = p.steps[(size_t) i];
             const auto& b = to.steps[(size_t) i];
-            if (! a.on && ! b.on) continue;
-            const float cur = a.on ? a.vel : 0.0f, tgt = b.on ? b.vel : 0.0f;
-            const float v = cur + (tgt - cur) * f;
-            if (std::abs (v - cur) < 1.0e-6f) continue;
-            if (! a.on) { const bool lk = a.lock; a = b; a.lock = lk; }        // (coming in: the snapshot's step, from nothing)
-            if (v < 0.005f) { a.on = false; a.vel = cur > 0.0f ? cur : a.vel; }  // (gone out: at rest, with what it held)
-            else { a.on = true; a.vel = juce::jlimit (0.0f, 1.0f, v); }
-            changed = true;
+            auto& fs = fineSteps[(size_t) l][(size_t) i];
+            const bool ours = fs.ours && same (a, fs.said);
+            if (! a.on && ! b.on && ! (ours && fs.vel > 0.0)) continue;
+            const Step was = a;
+            const double cur = ours ? fs.vel : a.on ? (double) a.vel : 0.0, tgt = b.on ? (double) b.vel : 0.0;
+            const double v = juce::jlimit (0.0, 1.0, cur + (tgt - cur) * f);
+            double gate = ours ? fs.gate : (double) a.gate;
+            if (! a.on && b.on) { const bool lk = a.lock; a = b; a.lock = lk; if (! ours) gate = (double) b.gate; }       // (coming in: the snapshot's step, from nothing)
+            if ((between & MacroKnob::gates) != 0 && b.on) { gate += ((double) b.gate - gate) * f; a.gate = (float) gate; }
+            if (v < 0.005) { a.on = false; if (was.on) a.vel = was.vel; }           // (gone out, or not in yet: at rest, with what it held)
+            else { a.on = true; a.vel = (float) v; }
+            fs.vel = v; fs.gate = gate; fs.said = a; fs.ours = true;
+            changed = changed || ! same (a, was);
         }
+        if ((between & MacroKnob::stepLocks) != 0 && sweepLocks (l, p, to, f)) changed = true;
         if (! changed) continue;
-        engine.setPattern (l, p);           // (at once: it is a velocity, as a knob's)
+        if (byTravel) engine.editPattern (l, p);        // (notes that wait for their bar line go on waiting for it)
+        else engine.setPattern (l, p);                  // (at once: it is a velocity, as a knob's)
         if (genType[(size_t) l] >= 0) genType[(size_t) l] = -1;      // (no longer what its generator wrote)
     }
+}
+
+// What the steps' LOCKs add to the lane's knobs, that much of the way from what they add now to what the snapshot's do. A
+// menu or a switch has nothing between two of its choices: it comes with the arrival. False: nothing moved.
+bool Session::sweepLocks (int l, Pattern& p, const Pattern& to, double f)
+{
+    auto& kept = fineLocks[(size_t) l];
+    std::set<int> keys;
+    for (auto& k : p.locks) if (k.step != 255) keys.insert (k.step * 256 + k.ctl);
+    for (auto& k : to.locks) if (k.step != 255) keys.insert (k.step * 256 + k.ctl);
+    for (auto it = kept.begin(); it != kept.end();) { if (std::abs (it->second.d) > 1.0e-9 || keys.count (it->first) != 0) { keys.insert (it->first); ++it; } else it = kept.erase (it); }
+    bool changed = false;
+    for (const int key : keys)
+    {
+        const int step = key / 256, ctl = key % 256;
+        if (ctl >= cx::kGen || ! engine.control (cx::lane (l, ctl)).glides) continue;
+        auto& a = p.steps[(size_t) step];
+        const float now = a.lock ? lockOff (p, step, ctl) : 0.0f, goes = to.steps[(size_t) step].lock ? lockOff (to, step, ctl) : 0.0f;
+        const double cur = kept.count (key) != 0 ? kept[key].of (now) : (double) now, v = cur + ((double) goes - cur) * f;
+        if (! a.lock)
+        {
+            // (its LOCK is dark: what it holds is not heard, and lit with it would be. It starts from nothing.)
+            if (goes == 0.0f && std::abs (cur) < 1.0e-9) continue;
+            for (auto& k : p.locks) if (k.step == step) k = StepLock();
+            a.lock = true; changed = true;
+        }
+        if (! setLockOff (p, step, ctl, (float) v)) continue;       // (as many as a pattern holds: this one waits for the arrival)
+        const float written = lockOff (p, step, ctl);
+        kept[key].is (v, written);
+        changed = changed || written != now;
+    }
+    for (int i = 0; i < kMaxSteps; ++i) fineSteps[(size_t) l][(size_t) i].said.lock = p.steps[(size_t) i].lock;
+    return changed;
 }
 
 Session::StackWay Session::stackWay (int k, float v) const
@@ -1275,7 +1367,7 @@ void Session::takeFromGlide (int k)
     if (any == 0) return;
     const auto sc = scopeOf (any);
     for (int i = 0; i < kMorphEnd; ++i)
-        if (engine.control (i).morph && scopeTakes (sc, i) && engine.isGliding (i)) engine.set (i, engine.target (i), 0.0);
+        if (engine.control (i).morph && takesControl (sc, i) && engine.isGliding (i)) engine.set (i, engine.target (i), 0.0);
 }
 
 // (the hundred and forty-seventh build) whether what a snapshot knob moves is still on its way: a macro's links; a stack knob's
@@ -1299,7 +1391,7 @@ bool Session::knobGliding (int k) const
         if (any == 0) return false;
         const auto sc = scopeOf (any);
         for (int i = 0; i < kMorphEnd; ++i)
-            if (engine.control (i).morph && scopeTakes (sc, i) && engine.isGliding (i)) return true;
+            if (engine.control (i).morph && takesControl (sc, i) && engine.isGliding (i)) return true;
         return false;
     };
     if (still()) return true;
@@ -1500,8 +1592,8 @@ void Session::pressSnapKnob (int k)
         for (int i = 0; i < kMorphEnd; ++i)
         {
             if (! engine.control (i).morph) continue;
-            const bool ta = i < (int) A.s->values.size() && A.s->values[(size_t) i] >= 0.0f && scopeTakes (sa, i);
-            const bool tb = i < (int) B.s->values.size() && B.s->values[(size_t) i] >= 0.0f && scopeTakes (sb, i);
+            const bool ta = i < (int) A.s->values.size() && A.s->values[(size_t) i] >= 0.0f && takesControl (sa, i);
+            const bool tb = i < (int) B.s->values.size() && B.s->values[(size_t) i] >= 0.0f && takesControl (sb, i);
             if (! ta && ! tb) continue;
             // (as it sounds: what the macro knobs add now is in "now", and is taken off the scene beneath again)
             const float off = offset[(size_t) i], now = base[(size_t) i] + off, va = ta ? A.s->values[(size_t) i] : now, vb = tb ? B.s->values[(size_t) i] : now;
@@ -3039,7 +3131,7 @@ std::array<Engine::EqBand, Engine::kEqBands> Session::eqOf (const Snapshot& s, i
     return out;
 }
 
-void Session::sweepEq (const Held& toward, float f, float g0, float g1)
+void Session::sweepEq (const Held& toward, double f, float g0, float g1)
 {
     if (toward.s == nullptr || ! toward.s->hasSetup) return;
     const auto sc = scopeOf (toward.lanes);
@@ -3055,16 +3147,29 @@ void Session::sweepEq (const Held& toward, float f, float g0, float g1)
             const auto was = here;
             // (a band that is off on both sides has nothing to travel)
             if (here.type == Engine::eqOff && t.type == Engine::eqOff && ! arrived) continue;
-            here.hz = arrived ? t.hz : here.hz * std::pow (t.hz / std::max (1.0f, here.hz), f);
-            here.q = arrived ? t.q : here.q + f * (t.q - here.q);
-            if (Engine::eqKnobOf (b) < 0) here.db = arrived ? t.db : here.db + f * (t.db - here.db);       // (LOW, MID and HIGH: their knobs travel as knobs)
+            auto& kept = fineEq[(size_t) l][(size_t) b];
+            const double hz0 = std::max (1.0, kept[0].of (here.hz)), q0 = kept[1].of (here.q), db0 = kept[2].of (here.db);
+            const double hz = arrived ? (double) t.hz : hz0 * std::pow ((double) t.hz / hz0, f), q = arrived ? (double) t.q : q0 + f * ((double) t.q - q0), db = arrived ? (double) t.db : db0 + f * ((double) t.db - db0);
+            here.hz = (float) hz; here.q = (float) q;
+            if (Engine::eqKnobOf (b) < 0) here.db = (float) db;       // (LOW, MID and HIGH: their knobs travel as knobs)
             if (crossed || arrived || g1 >= 0.5f) here.type = t.type; else if (g1 < 0.5f && g0 >= 0.5f) {}
             if (here.type != was.type || std::abs (here.hz - was.hz) > 1.0e-3f || std::abs (here.q - was.q) > 1.0e-5f || std::abs (here.db - was.db) > 1.0e-5f) engine.setEqBand (l, b, here);
+            const auto now = engine.eqBand (l, b);
+            kept[0].is (hz, now.hz); kept[1].is (q, now.q); kept[2].is (db, now.db);
         }
     }
 }
 
-void Session::sweepSlots (const Held& toward, float f, float g0, float g1)
+// An effect's MIX brought down by that much, kept in full.
+float Session::cellDown (int l, int k, int c, float now, double by)
+{
+    auto& kept = fineCells[(size_t) cx::ins (l, k, c)];
+    const double v = kept.of (now) * by;
+    kept.is (v, (float) v);
+    return (float) v;
+}
+
+void Session::sweepSlots (const Held& toward, double f, float g0, float g1)
 {
     const auto sc = scopeOf (toward.lanes);
     const double glide = glideBeats();
@@ -3088,7 +3193,14 @@ void Session::sweepSlots (const Held& toward, float f, float g0, float g1)
                     const float hv = here.cells[(size_t) c], tv = there.cells[(size_t) c];
                     if (kind == 'h') { here.cells[(size_t) c] = -1.0f; continue; }
                     if (tv < 0.0f || hv < 0.0f) continue;
-                    if (kind == 'u' || kind == 'b') { if (std::abs (tv - hv) > 1.0e-6f) { here.cells[(size_t) c] = hv + (tv - hv) * f; moved = true; } }
+                    if (kind == 'u' || kind == 'b')
+                    {
+                        auto& kept = fineCells[(size_t) cx::ins (l, k, c)];
+                        const double now = kept.of (hv), v = arrived ? (double) tv : now + ((double) tv - now) * f;
+                        kept.is (v, (float) v);
+                        if ((float) v != hv) { here.cells[(size_t) c] = (float) v; moved = true; }
+                        else kept.said = hv;
+                    }
                     else if (g1 >= 0.5f && std::abs (tv - hv) > 1.0e-4f) { here.cells[(size_t) c] = tv; moved = true; }
                 }
                 if (crossed || arrived) here.from = toward.s;
@@ -3097,19 +3209,19 @@ void Session::sweepSlots (const Held& toward, float f, float g0, float g1)
             else if (here.type < 0)
             {
                 // nothing there, an effect ahead: it is put in with its MIX at nothing, and comes up as the knob goes
-                if (tm >= 0) slotTo (l, k, slotBetween (here, there, f), glide);
+                if (tm >= 0) slotTo (l, k, slotBetween (here, there, (float) f), glide);
                 else if (g1 >= 0.5f) slotTo (l, k, there, glide);
             }
             else if (there.type < 0)
             {
                 // an effect there, nothing ahead: its MIX comes down as the knob goes, and at the snapshot's place it is taken out
                 if (arrived || (hm < 0 && g1 >= 0.5f)) slotTo (l, k, there, glide);
-                else if (hm >= 0 && here.cells[(size_t) hm] >= 0.0f) { here.cells[(size_t) hm] *= 1.0f - f; for (int c = 0; c < kCells; ++c) if (c != hm) here.cells[(size_t) c] = -1.0f; slotTo (l, k, here, glide); }
+                else if (hm >= 0 && here.cells[(size_t) hm] >= 0.0f) { here.cells[(size_t) hm] = cellDown (l, k, hm, here.cells[(size_t) hm], 1.0 - f); for (int c = 0; c < kCells; ++c) if (c != hm) here.cells[(size_t) c] = -1.0f; slotTo (l, k, here, glide); }
             }
             else if (g1 < 0.5f && hm >= 0)
             {
                 // another effect ahead, and the knob short of half way: this one's MIX comes down, to be nothing at half way
-                if (here.cells[(size_t) hm] >= 0.0f) { here.cells[(size_t) hm] *= (0.5f - g1) / std::max (1.0e-6f, 0.5f - g0); for (int c = 0; c < kCells; ++c) if (c != hm) here.cells[(size_t) c] = -1.0f; slotTo (l, k, here, glide); }
+                if (here.cells[(size_t) hm] >= 0.0f) { here.cells[(size_t) hm] = cellDown (l, k, hm, here.cells[(size_t) hm], (0.5 - g1) / std::max (1.0e-9, 0.5 - (double) g0)); for (int c = 0; c < kCells; ++c) if (c != hm) here.cells[(size_t) c] = -1.0f; slotTo (l, k, here, glide); }
             }
             else if (g1 >= 0.5f && (g0 < 0.5f || hm < 0 || here.cells[(size_t) hm] <= 1.0e-4f || arrived))
             {
@@ -3120,7 +3232,7 @@ void Session::sweepSlots (const Held& toward, float f, float g0, float g1)
             {
                 // past half way with another effect still sounding (the set came here some other way): its MIX comes down as the
                 // knob goes, so nothing jumps, and at the snapshot's place the one ahead takes the slot
-                here.cells[(size_t) hm] *= 1.0f - f; for (int c = 0; c < kCells; ++c) if (c != hm) here.cells[(size_t) c] = -1.0f; slotTo (l, k, here, glide);
+                here.cells[(size_t) hm] = cellDown (l, k, hm, here.cells[(size_t) hm], 1.0 - f); for (int c = 0; c < kCells; ++c) if (c != hm) here.cells[(size_t) c] = -1.0f; slotTo (l, k, here, glide);
             }
         }
     }
@@ -4701,6 +4813,29 @@ void Session::learnTouch (Engine::Target t, const juce::String& id)
     learnCfg.push_back ({ t, id, engine.cfgGet (t, id) });
 }
 
+static const char* const kBetweenNames[] = { "gates", "locks" };
+static const char* const kReachNames[] = { "sound", "filter", "level", "sends", "eq", "effects", "steps", "instrument" };
+
+// (Mini-J) A stack's travel, what goes between its snapshots, and what of the rig it reaches
+void Session::stackMoreFrom (MacroKnob& r, const juce::var& o) const
+{
+    r.travel = Travel::fromVar (o.getProperty ("travel", juce::var()));
+    auto bits = [&o] (const char* key, const char* const* names, int n, juce::uint32 or_)
+    {
+        const juce::var list = o.getProperty (key, juce::var());
+        auto* l = list.getArray(); if (l == nullptr) return or_;
+        juce::uint32 b = 0; for (auto& v : *l) for (int i = 0; i < n; ++i) if (v.toString() == names[i]) b |= 1u << i;
+        return b;
+    };
+    r.between = bits ("between", kBetweenNames, 2, 0); r.reach = bits ("reach", kReachNames, 8, MacroKnob::rAll);
+    r.spared.clear();
+    if (const juce::var list = o.getProperty ("spares", juce::var()); list.isArray())
+    {
+        for (auto& v : *list.getArray()) if (const int i = engine.find (v.toString()); i >= 0) r.spared.push_back (i);
+        std::sort (r.spared.begin(), r.spared.end());
+    }
+}
+
 juce::var Session::knobVar (const MacroKnob& k) const
 {
     auto* o = new juce::DynamicObject();
@@ -4732,6 +4867,12 @@ juce::var Session::knobVar (const MacroKnob& k) const
         o->setProperty ("links", ls);
     }
     if (! k.cfg.empty()) o->setProperty ("cfg", cfgVar (k.cfg));        // (the hundred and sixty-first build: FORMAT.md)
+    // a stack's travel, and what of the rig it reaches: said only where there is something to say
+    if (k.travel.set) o->setProperty ("travel", k.travel.toVar());
+    auto named = [] (juce::uint32 bits, const char* const* names, int n) { juce::Array<var> l; for (int i = 0; i < n; ++i) if ((bits >> i & 1u) != 0) l.add (names[i]); return l; };
+    if (k.between != 0) o->setProperty ("between", named (k.between, kBetweenNames, 2));
+    if (k.reach != MacroKnob::rAll) o->setProperty ("reach", named (k.reach, kReachNames, 8));
+    if (! k.spared.empty()) { juce::Array<var> l; for (int i : k.spared) l.add (engine.control (i).id); o->setProperty ("spares", l); }
     for (auto& m : k.more) o->setProperty (m.name, m.value);
     return var (o);
 }
@@ -4755,10 +4896,11 @@ MacroKnob Session::knobFrom (const var& o) const
             else r.linksKept.add (l);
         }
     r.cfg = cfgFrom (o.getProperty ("cfg", var()));
+    stackMoreFrom (r, o);
     if (auto* ko = o.getDynamicObject())
         for (auto& p : ko->getProperties())
         {
-            static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at", "cfg" };
+            static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at", "cfg", "travel", "between", "reach", "spares" };
             bool is = false;
             for (auto* m : mine) is = is || p.name == juce::Identifier (m);
             if (! is) r.more.set (p.name, p.value);
@@ -5109,6 +5251,7 @@ bool Session::moduleLoad (int index)
         engine.set (i, v); base[(size_t) i] = engine.target (i);
     }
     moduleAt = m.id;
+    travelsNew();
     takeModuleTempo();
     baseId = 0;
     cueStack.clear(); cueCursor = -1; cueStackKnob = -1; cueStackName.clear();
@@ -7216,10 +7359,11 @@ void Session::takeState (const var& root)
                     else r.linksKept.add (l);       // (a knob this build does not have, or cannot push: carried)
                 }
             r.cfg = cfgFrom (o.getProperty ("cfg", var()));
+    stackMoreFrom (r, o);
             if (auto* ko = o.getDynamicObject())
                 for (auto& p : ko->getProperties())
                 {
-                    static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at", "cfg" };
+                    static const char* const mine[] = { "name", "depth", "snaps", "links", "pick", "lanes", "at", "cfg", "travel", "between", "reach", "spares" };
                     bool is = false;
                     for (auto* m : mine) is = is || p.name == juce::Identifier (m);
                     if (! is) r.more.set (p.name, p.value);
@@ -7411,6 +7555,7 @@ void Session::warmInserts()
                     if (const auto& refs = s.insFiles[(size_t) l][(size_t) k]; ! refs.empty())
                         engine.warmInsert (l, k, s.inserts[(size_t) l][(size_t) k], refs);
     modulesReady();
+    travelsNew();
     arrsReady();
 }
 

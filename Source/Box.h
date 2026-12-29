@@ -20,9 +20,6 @@ public:
     bool picked (int c) const           { return faders[(size_t) c].picked; }      // (message thread)
     int stickGood() const { return shownGood; } int stickBad() const { return shownBad; }      // of the last stick: files taken in, files that could not be
 
-    // ---- how far a click goes: the ring's whole travel in 48 clicks (two turns) on a stack, 32 on the rest
-    static constexpr float kStackClick = 1.0f / 48.0f, kClick = 1.0f / 32.0f;
-
 private:
     void knob (int c, bool d, juce::uint32 now) override    { panel.knob (c, d, now); }
     void key (int c, bool d, juce::uint32 now) override     { panel.key (c, d, now); }

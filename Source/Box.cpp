@@ -24,7 +24,7 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
 }
 Box::~Box() { panel.letGo(); stop(); ses.othersPlay = nullptr; }
 
-void Box::turned (int c, int by) { panel.turn (c, (float) by * (panel.tempoUp() ? MiniPanel::kClick : panel.mode (c) == MiniPanel::stack ? kStackClick : kClick)); }
+void Box::turned (int c, int by) { panel.turnClicks (c, by, juce::Time::getMillisecondCounter()); }
 // As the box comes up its faders are the truth: each one's macro goes to where the fader stands (take). After that a fader
 // stands where the hand left it, whatever its macro has come to since (another module). It
 // takes hold when it comes to where the macro is, and until then its light blinks: nothing ever jumps.
@@ -50,6 +50,8 @@ void Box::tick (juce::uint32 now)
         if (! ses.knobLive (c)) f.picked = false;
         else if (const float is = ses.value (cx::kSnap + c); std::abs (is - f.sent) > 0.004f) { f.picked = f.at >= 0.0f && std::abs (f.at - is) < 0.02f; if (f.picked) f.sent = is; }
     }
+    if (askedRun.exchange (0) > 0) panel.onRun();
+    if (askedNext.exchange (0) > 0) panel.onNextModule();
     clockTick (now);
     if (now - stickAt >= 1000) { stickAt = now; stickTick(); }
 }

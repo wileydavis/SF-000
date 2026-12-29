@@ -130,6 +130,7 @@ void Unit::endWhenTold()
 {
    #if JUCE_LINUX || JUCE_MAC
     for (int s : { SIGTERM, SIGINT, SIGHUP }) ::signal (s, [] (int) { told = true; });
+    ::signal (SIGUSR1, [] (int) { ++askedRun; }); ::signal (SIGUSR2, [] (int) { ++askedNext; });
    #endif
 }
 

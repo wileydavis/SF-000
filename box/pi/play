@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# RUN on a unit without its control board: starts the music, or stops it.    /opt/mini-j/play        its next module:  play next
+#   play file.sf000 ...   those modules, as if from a stick (with the music stopped)
+P=$(systemctl show -p MainPID --value minij); [ "${P:-0}" -gt 0 ] || { echo "Mini-J is not running:  systemctl status minij"; exit 1; }
+if [ "${1:-}" = next ]; then kill -USR2 "$P"; sleep 1
+elif [ $# -gt 0 ]; then
+  sudo rm -rf /media/minij/from-here-*; D=/media/minij/from-here-$$
+  sudo mkdir -p "$D.new" && sudo cp "$@" "$D.new/" && sudo chmod -R a+rX "$D.new" && sudo mv "$D.new" "$D"; sleep 5
+else kill -USR1 "$P"; sleep 1; fi
+F=$(ls -t ~/.config/Mini-J/box/box-*.jsonl | head -1); grep '"say"' "$F" | tail -3 | sed -E 's/.*"say": ?"(.*)".*/\1/'

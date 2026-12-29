@@ -96,6 +96,15 @@ order (up to 128), no `links`, `depth` not used.
 - `lanes`, on a stack knob, is one number for each of its `snaps`, in the same order: a bit for
   each part of the rig that snapshot takes (bit 0 the first lane, ... bit 10 the eleventh, bit
   11 the returns, 12 the drum bus, 13 the key). Absent: every snapshot takes everything.
+- (Mini-J) `travel`, on a stack knob: the knob turned by itself. `on` (it sets off with RUN), `mode`
+  ("once", "pendulum", "loop", "drift"), `curve` ("linear", "smooth", "slow_start", "slow_end"), `hand`
+  ("take", "offset", "return"), `from` (0 to 1; absent: wherever it stands), `to`, `bars` or `seconds`
+  (0.25 to 16384, or 1 to 28800), `return_over` (in the same unit; with "return"), `seed` (a drift's).
+  `between`: ["gates", "locks"], what else of a step goes with its velocity. `reach`: the parts of its lanes
+  it moves, of "sound", "filter", "level", "sends", "eq", "effects", "steps", "instrument" (absent: all).
+  `spares`: controls by id it leaves alone. Each is absent where there is nothing to say, and a file without
+  them is as it always was. A module's own `stacks_together`: true has its stacks added together (absent: each
+  draws the set toward its own snapshots). A build that knows none of these carries them.
 - `at`, on a stack knob while `stackCue` is true: where the knob stood when CUE was lit (the
   knob's own value, `snap.kN` in `controls`, is then where it has been turned to choose).
 - A session with no `"module"` is from before the two kinds: any of its sixteen could hold

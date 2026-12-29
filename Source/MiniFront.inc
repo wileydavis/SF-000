@@ -305,6 +305,25 @@ int Screen::miniScreenCheck()
     draw();
     check(only,"Stepping a bank's lane never lands on one it does not have");
     check(find(hStudio,sArrange,0).isEmpty()&&find(hStudio,sRhEdit,ses.banks[0].target).isEmpty(),"No arrangement and no Rabbit Hole");
+    {
+        // the TRAVEL page, pressed key by key
+        const int k=Session::kMacroKnobs+1;
+        press(sModules,0);selKnob=k;rackTab=3;hits.clear();draw();
+        const auto& kn=ses.knobs[(size_t)k];const auto& t=kn.travel;
+        check(!t.set&&!find(hStudio,sTravel,0).isEmpty(),"A stack has a TRAVEL page, and starts with none");
+        press(sTravel,11);press(sTravel,21);press(sTravel,32);press(sTravel,103);press(sTravel,102);press(sTravel,200);press(sTravel,301);press(sTravel,106);
+        check(t.set&&t.on&&t.mode==Travel::pendulum&&t.curve==Travel::smooth&&t.hand==Travel::back&&t.length==132&&t.from==0&&std::abs(t.to-1.0/kn.snaps.size())<1e-9&&t.backOver==9,"Its way, curve, hand, places and lengths are set by its keys");
+        press(sTravel,110);check(!t.bars&&t.length>1,"Its length is bars or time");
+        for(int i=0;i<20;i++)press(sTravel,103);check(t.length==Travel::kMostSeconds,"Eight hours is the most");
+        press(sTravel,110);for(int i=0;i<20;i++)press(sTravel,103);check(t.length==Travel::kMostBars,"And 16384 bars");
+        for(int i=0;i<24;i++)press(sTravel,100);check(t.length==Travel::kLeastBars,"And a quarter of a bar the least");
+        press(sTravel,120);press(sTravel,131);press(sTravel,141);
+        check(kn.between==1&&kn.reach==(MacroKnob::rAll&~(unsigned)MacroKnob::rFilter)&&ses.stacksTogether,"Gates, what it reaches and the stacks together");
+        press(sTravel,140);press(sTravel,120);press(sTravel,131);
+        press(sTravel,0);check(ses.travels(k),"START sets it off");press(sTravel,0);check(!ses.travels(k),"And STOP stops it");
+        press(sTravel,3);check(!t.set&&kn.between==0&&kn.reach==MacroKnob::rAll&&!ses.stacksTogether,"NO TRAVEL takes it away");
+        rackTab=0;press(sModules,0);
+    }
     const float f0=eng.target(cx::kSnap+1);
     press(sMiniFader,1,40);
     check(eng.target(cx::kSnap+1)>f0+.1f,"A fader dragged up turns its macro up");

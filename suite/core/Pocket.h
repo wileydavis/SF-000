@@ -117,26 +117,34 @@ public:
         const float dutyCoef = std::exp (-1.0f / (float) (2.0 * secPerBeat * sr));
         const float presUp = (float) (1.0 / (secPerBeat * sr)), presDown = (float) (1.0 / (8.0 * secPerBeat * sr));
 
+        const double now = Bus::nowSec();
         for (int i = 0; i < n; ++i)
         {
+            const bool bellTurn = ((c.samplePos + i) & 15) == 0;    // on the stream grid: block-size independent
             const double tq = c.ppqAt (i) - lookBeats;    // musical time of the sample leaving now
             float env = 0.0f, pitch = f1, kickEnv = 0.0f;
             bool anyRecent = false;
             if (busKick)
             {
-                double best = -1e9;
+                double best = -1e9; int bestHit = -1; float bestDt = 0.0f;
                 for (int h = 0; h < numHits; ++h)
                 {
                     const double dtBeats = tq - hits[h].ppq;
                     if (dtBeats < 0.0 || dtBeats > 8.0) continue;
-                    if (! Bus::kickCurrent (hits[h], dtBeats, secPerBeat, lookSec)) continue;   // left over from before a jump
+                    if (! Bus::kickCurrent (hits[h], dtBeats, secPerBeat, lookSec, now)) continue;   // left over from before a jump
                     anyRecent = anyRecent || dtBeats < 8.0;
                     const float dt = (float) (dtBeats * secPerBeat);
                     // (SF-000) what the kick has left of the level: nothing on the hit, all of it when the kick is gone
                     const float att = std::min (1.0f, dt / 0.002f);
-                    const float room = 1.0f - std::exp (-dt / std::max (0.01f, hits[h].decay * wrapLen));
-                    const float e = hits[h].vel * att * (1.0f - room * room);
-                    env = std::max (env, e);
+                    // (long gone, nothing is left of it to the last figure a float has: exp of less than -17.4 is less than half
+                    // of what 1 can lose. With kicks come thick there are twenty of those to one that is heard.)
+                    const float fall = dt / std::max (0.01f, hits[h].decay * wrapLen);
+                    if (fall < 18.0f)
+                    {
+                        const float room = 1.0f - std::exp (-fall);
+                        const float e = hits[h].vel * att * (1.0f - room * room);
+                        env = std::max (env, e);
+                    }
                     if (dropDb > 0.0f && hits[h].ppq >= dropAt - dropEarly)
                     {
                         // The drop duck follows the kick itself: back within half a beat at most.
@@ -145,10 +153,10 @@ public:
                     }
                     if (hits[h].ppq > best)
                     {
-                        best = hits[h].ppq;
-                        pitch = hits[h].f1 + (hits[h].f0 - hits[h].f1) * std::exp (-dt / std::max (0.001f, hits[h].tau));
+                        best = hits[h].ppq; bestHit = h; bestDt = dt;
                     }
                 }
+                if (bellTurn && bestHit >= 0) { const auto& k = hits[bestHit]; pitch = k.f1 + (k.f0 - k.f1) * std::exp (-bestDt / std::max (0.001f, k.tau)); }
             }
             else if (useSide)
             {
@@ -167,7 +175,7 @@ public:
             duty = envHold + dutyCoef * (duty - envHold);
             const float e = enabled ? envHold * presence : 0.0f;
 
-            if (((c.samplePos + i) & 15) == 0)          // on the stream grid: block-size independent
+            if (bellTurn)
             {
                 const float g = -18.0f * bellAmt * e * lowPresence;
                 for (int ci = 0; ci < 2; ++ci) bell[ci].peak (std::max (30.0f, pitch), 2.2f, g, sr);

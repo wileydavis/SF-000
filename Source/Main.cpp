@@ -20897,6 +20897,7 @@ static int shot (const juce::StringArray& args)
         }
         if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
         if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());      // (R7: Grid's deck on the stage, for a picture of it)
+        if (args.contains ("--rack")) { juce::StringArray n; n.addTokens (arg ("--rack", "4,3"), ",", ""); sc.testStackPage (n[0].getIntValue(), n[1].getIntValue()); }      // (a picture of MODULES: a knob chosen, and which of its pages)
         if (args.contains ("--minipose")) sc.testMiniPose();
         sc.setThree (true);
         for (int i = 0; i < 400 && sc.isThree() && ! sc.threeShowing(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
@@ -21053,6 +21054,7 @@ static int shot (const juce::StringArray& args)
         }
         if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
         if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());
+        if (args.contains ("--rack")) { juce::StringArray n; n.addTokens (arg ("--rack", "4,3"), ",", ""); sc.testStackPage (n[0].getIntValue(), n[1].getIntValue()); }      // (a picture of MODULES: a knob chosen, and which of its pages)
         if (const double secs = arg ("--play", "0").getDoubleValue(); secs > 0.0)
         {
             // (--play N: the rig played for N seconds with the screen as it stands, its timer run before and after:
@@ -26913,6 +26915,9 @@ public:
         }
         if (args.contains ("--mixcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::mixCheck()); quit(); return; }
         if (args.contains ("--linkcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::linkCheck()); quit(); return; }
+        if (args.contains ("--stackcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackCheck()); quit(); return; }
+        if (const int w = args.indexOf ("--stackmake"); w >= 0 && w + 1 < args.size()) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackMake (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()))); quit(); return; }
+        if (const int w = args.indexOf ("--stackbench"); w >= 0) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackBench (w + 1 < args.size() ? args[w + 1].getDoubleValue() : 5.0, w + 2 < args.size() ? args[w + 2] : juce::String())); quit(); return; }
         if (args.contains ("--boxcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::boxCheck()); quit(); return; }
         if (args.contains ("--minicheck")) 
         {

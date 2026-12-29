@@ -2,6 +2,7 @@
 // SF-000 session (message thread): what the screens edit. The base scene, the snapshot library,
 // the sixteen snapshot knobs and their morph, the armed generators, and the file it is all kept in.
 #include "Engine.h"
+#include "Travel.h"
 #include <set>
 #include <mutex>
 #include <unordered_map>
@@ -64,6 +65,7 @@ struct Snapshot
     juce::var kept;
 };
 
+constexpr int kMorphEnd = cx::kRetMS;      // lanes, returns and the drum bus: what a snapshot knob can reach
 constexpr juce::int64 kCleanSlateId = 999;
 constexpr juce::int64 kCueNowId = 998;       // (in a cue's rig only: the first rig as it stood when the cue was asked for)
 constexpr juce::int64 kInitId = 1000;         // INIT, the rig as it first came up; 1001 to 1005 are the five pushes made from it
@@ -118,6 +120,16 @@ struct MacroKnob
     // (the hundred and forty-seventh build) a stack knob's OFF: the sound as it was when the knob last left the bottom of its turn
     // (or, since a recall, when it was next turned). Turned all the way down, the set goes back to it. Not kept in the file.
     std::shared_ptr<const Snapshot> origin;
+    // ---- (Mini-J) a stack knob's travel, and what of the rig it reaches. A stack that says nothing of these is as it always was.
+    Travel travel;
+    enum Between { gates = 1, stepLocks = 2 };      // what else of a step goes with its velocity on the way to a snapshot whose N is lit
+    juce::uint32 between = 0;
+    enum Reach { rSound = 1, rFilter = 2, rLevel = 4, rSends = 8, rEq = 16, rEffects = 32, rSteps = 64, rInstrument = 128, rAll = 255 };
+    juce::uint32 reach = rAll;
+    std::vector<int> spared;            // single controls it leaves alone, in order
+    bool spares (int ctl) const         { return ! spared.empty() && std::binary_search (spared.begin(), spared.end(), ctl); }
+    double at = 0.0; float atSaid = -1.0f;          // where it stands, in full, and the figure the engine was given for that
+    juce::uint32 originAt = 0;                      // (Session::changes as it was when OFF was kept and it last moved)
     juce::NamedValueSet more;           // what the file says of it that this build does not know: carried
     juce::Array<juce::var> linksKept;   // links to knobs this build does not have, as the file had them: carried
 };
@@ -454,6 +466,23 @@ public:
     // The parts of the rig the snapshot in the headphones is narrowed to (nullptr: it is not narrowed, or that one is not it)
     const Scope* cueNarrowed (juce::int64 id) const;
     void turnSnapKnob (int k, float v);
+    // ---- (Mini-J) A STACK'S TRAVEL (Travel.h): the knob turned by itself, over bars or over time played. Its place is worked
+    // out from the song each time and the set is brought there as a hand would bring it. Message thread; the audio thread has
+    // no part in it but to count.
+    double stackAt (int k) const;                           // where a stack knob stands, in full
+    void travelSet (int k, const Travel&);                  // (an edit, kept with the module)
+    void travelStart (int k); void travelStop (int k);
+    bool travels (int k) const                              { return k >= 0 && k < 16 && runs[(size_t) k].state == TravelRun::going; }
+    int  travelState (int k) const                          { return runs[(size_t) juce::jlimit (0, 15, k)].state; }
+    double travelLeft (int k) const;                        // of the leg it is on, in its own unit
+    void travelTick();                                      // a hundred times a second while any is under way
+    void stackReach (int k, juce::uint32 reach); void stackBetween (int k, juce::uint32 what);
+    static juce::uint32 reachOf (int ctl);                  // which of MacroKnob::Reach a lane's control is (0: no lane's)
+    // The module's stacks TOGETHER: each adds what it does to the ground under all of them, so where they all stand is what is
+    // heard, whichever moved last or how. Otherwise, as ever, a stack draws the set toward its own snapshots from wherever it is.
+    bool stacksTogether = false;
+    void setStacksTogether (bool);
+    int  ownerOf (int lane, juce::uint32 reach) const;      // (together: a lane's steps, effects, EQ bands and instrument are one stack's, the first that reaches them)
     // ---- The snapshot module's sixteen knobs are of two kinds, by where they are.
     // Knobs 1 to 4 are MACRO knobs: each is tied to knobs of the rig (LEARN) and turns them.
     // Knobs 5 to 12, 14 and 15 are STACK knobs: each holds an ordered list of snapshots, one at each of even
@@ -544,7 +573,7 @@ public:
     void takeFromGlide (int k);                             // (a hand on it: what it moves is where it was going, at once)
     int nearest (int k, float v) const;                     // the index (in held) of the snapshot nearest that place of the knob; -1: none
     juce::int64 pickAt (int k) const;                       // the snapshot a stack knob stands on (0: it holds none)
-    void sweepKnob (int k, float from, float to);           // CUE out: the set, morphed as that turn of the knob has it
+    void sweepKnob (int k, double from, double to);           // CUE out: the set, morphed as that turn of the knob has it
     // A snapshot's notes into the lanes it takes, as a recall with its notes brings them: what each lane was playing into its
     // sequencer (on the next bar line while the clock runs), its generator and that generator's knobs, its sequencer's mute.
     // A stack knob that comes to a snapshot whose N is lit does this; its sound has come with the turn.
@@ -607,7 +636,7 @@ public:
     void cfgLaws();
     // a CONFIG tie: where it reaches now (false: nothing here it can reach, it waits), and what it is called on the screen
     bool cfgTarget (const MacroKnob::CfgLink&, Engine::Target&) const;
-    void sweepNotes (const Snapshot&, const Scope&, float f);        // (the hundred and seventy-third build: a stack knob's way, in the steps' velocities)
+    void sweepNotes (const Snapshot&, const Scope&, double f, juce::uint32 between = 0);        // (the hundred and seventy-third build: a stack knob's way, in the steps' velocities)
     static constexpr float kSeqWake = 0.08f;                         // (how far a dark step's knob is turned up before it comes in)
     int seqWakeLane = -1, seqWakeStep = -1; float seqWakeSum = 0.0f; juce::uint32 seqWakeAt = 0;
     float stepVelPush (int lane, int step) const;           // (the hundred and seventieth build) what the macro knobs add to a step's velocity now
@@ -1263,10 +1292,10 @@ private:
     SlotSide slotOf (const Snapshot*, int lane, int slot) const;        // nullptr: the rig as it stands
     static SlotSide slotBetween (const SlotSide& a, const SlotSide& b, float f);
     void slotTo (int lane, int slot, const SlotSide&, double glideBeats);
-    void sweepSlots (const Held& toward, float f, float g0, float g1);
+    void sweepSlots (const Held& toward, double f, float g0, float g1);
     // The lanes' EQs with a knob's turn: a band's frequency, gain and width go that much of the way; what kind it is, is
     // the snapshot's from half way on.
-    void sweepEq (const Held& toward, float f, float g0, float g1);
+    void sweepEq (const Held& toward, double f, float g0, float g1);
     static std::array<Engine::EqBand, Engine::kEqBands> eqOf (const Snapshot&, int lane);      // a lane's EQ as a snapshot has it (as it starts, where it says nothing)
     // ---- a lane's instrument between two snapshots (a stack knob turned toward one whose M is lit, with CUE out)
     // What of a lane's instrument cannot travel on a knob: its sample, its CONFIG (its model among it), a menu or a switch.
@@ -1330,6 +1359,32 @@ private:
     double glideBeats() const;
 
     std::vector<float> base, offset;
+    // What a stack moves is kept in full beside the figure it is written down as: a turn far finer than that figure can say is
+    // not lost, and hours of them come to what they should. Each holds only while the figure is still the one it was written as.
+    std::vector<double> fine;                               // base's
+    double fineOf (int i) const         { const double d = fine[(size_t) i]; return (float) d == base[(size_t) i] ? d : (double) base[(size_t) i]; }
+    void baseTo (int i, double v)       { fine[(size_t) i] = v; base[(size_t) i] = (float) v; }
+    struct Fine { double d = 0.0; float said = -1.0e9f; double of (float now) const { return now == said ? d : (double) now; } void is (double v, float written) { d = v; said = written; } };
+    struct FineStep { double vel = 0.0, gate = 0.0; Step said; bool ours = false; };
+    std::array<std::array<FineStep, kMaxSteps>, kLanes> fineSteps;
+    std::array<std::map<int, Fine>, kLanes> fineLocks;      // (by step * 256 + control)
+    std::array<std::array<std::array<Fine, 3>, Engine::kEqBands>, kLanes> fineEq;
+    std::vector<Fine> fineCells;                            // (the inserts' knobs, by control)
+    std::array<TravelRun, 16> runs;
+    bool byTravel = false;                                  // (the turn being made is a travel's)
+    void stackTo (int k, double v);
+    bool sweepLocks (int lane, Pattern&, const Pattern& to, double f);
+    float cellDown (int lane, int slot, int cell, float now, double by);
+    void travelBegin (int k);
+    void travelTo (int k, double p);
+    void stackMoreFrom (MacroKnob&, const juce::var&) const;
+    static bool takesControl (const Scope&, int ctl);       // whether a snapshot of a stack, with those parts chosen for it, takes that control
+    void travelsNew();                                      // other knobs in the chassis: every travel as it starts
+    void togetherApply(); void togetherGround();
+    std::vector<double> ground, groundSaid;
+    struct TravelTimer : juce::Timer { explicit TravelTimer (Session& x) : s (x) {} void timerCallback() override { s.travelTick(); } Session& s; };
+    TravelTimer travelTimer { *this };
+    void travelWatch();                                     // the timer on or off
     std::vector<float> learnBase;       // the scene under the knobs as it stood when LEARN was pressed
     struct CfgTouched { Engine::Target t; juce::String id; float from = 0.0f; };
     std::vector<std::array<float, kMaxSteps>> learnVel;     // (the hundred and seventieth build) every lane's steps' velocities as LEARN began (a dark step: -1)

@@ -24,6 +24,8 @@
 namespace sf0
 {
 int miniCheck();        // the checks of all this (MiniCheck.cpp): --mini --minicheck
+int stackCheck();       // the stacks' fine travel and their travels by themselves (StackCheck.cpp): --stackcheck
+int stackBench (double minutes, const juce::String& how); int stackMake (const juce::File&);
 class MiniPanel
 {
 public:
@@ -37,6 +39,31 @@ public:
     std::function<void()> onRun, onNextModule, onChange;      // (the program's own ways of doing these)
     std::function<void (const juce::String&)> onSay;
     static constexpr double kSlow = 60.0, kFast = 200.0;
+
+    // ---- how far a click of an encoder goes on a stack: by how fast the clicks come. Slow, the whole of its travel is 1024
+    // of them; at an ordinary pace 256; as fast as a hand spins it, 48 (two turns), as it always was. Between the three it
+    // is a smooth line, so there is no pace at which it changes gear.
+    static constexpr double kFine = 1024.0, kUsual = 256.0, kQuick = 48.0;
+    static double clicksFor (double perSecond)
+    {
+        constexpr double slow = 4.0, mid = 12.0, fast = 40.0;                  // clicks a second
+        auto way = [] (double v, double a, double b) { const double u = juce::jlimit (0.0, 1.0, std::log (v / a) / std::log (b / a)); return u * u * (3.0 - 2.0 * u); };
+        if (perSecond <= mid) return kFine * std::pow (kUsual / kFine, way (std::max (0.01, perSecond), slow, mid));
+        return kUsual * std::pow (kQuick / kUsual, way (perSecond, mid, fast));
+    }
+    void turnClicks (int c, int clicks, juce::uint32 now)
+    {
+        if (! col (c) || clicks == 0) return;
+        if (tempoUp() || mode (c) != stack) { turn (c, (float) clicks * kClick); return; }
+        auto& p = pace[(size_t) c];
+        const int way = clicks > 0 ? 1 : -1;
+        const juce::uint32 gap = now - p.at;
+        const double rate = 1000.0 * std::abs (clicks) / std::max (1.0, (double) gap);
+        // (a pause, or the other way: a new movement, and a careful one until it shows otherwise)
+        p.rate = p.way != way || gap > 300 ? std::min (rate, 4.0) : p.rate + 0.5 * (rate - p.rate);
+        p.way = way; p.at = now;
+        turn (c, (float) (clicks / clicksFor (p.rate)));
+    }
 
     // ---- what the hand does (now: milliseconds)
     void turn (int c, float by)                                // by: how much of the whole travel
@@ -246,6 +273,8 @@ public:
 
 private:
     struct Col { Mode mode = stack; int param = 0; bool down = false, turned = false, spent = false; juce::uint32 downAt = 0; int wants = -1; };      // (wants: 1 muted, 0 back, on the beat to come; -1 nothing)
+    struct Pace { juce::uint32 at = 0; int way = 0; double rate = 0.0; };
+    std::array<Pace, kCols> pace {};
     struct Key { bool down = false, fired = false, spent = false, effect = false, muted = false; juce::uint32 at = 0; };
     Session& ses;
     Engine& eng;

@@ -272,15 +272,17 @@ void Screen::gridRack(G& g,R r)
         if(stack){
             gridKey(g,actions.removeFromLeft(w).reduced(3,3),"SAVE STACK",sMacroOp,1,false,yellow);
             gridKey(g,actions.removeFromLeft(w).reduced(3,3),"SAVE KNOB",sMacroOp,0,false,paper);
+            if(mini::on)gridKey(g,actions.removeFromLeft(w).reduced(3,3),"TRAVEL",sTab,rackTab==3?0:3,rackTab==3||ses.travels(selKnob),green);
         }else{
             gridKey(g,actions.removeFromLeft(w).reduced(3,3),ses.learning==selKnob?"KEEP LEARN":"LEARN",sControl,aLearn,ses.learning==selKnob,fire);
             gridKey(g,actions.removeFromLeft(w).reduced(3,3),"SAVE KNOB",sMacroOp,0,false,paper);
             gridKey(g,actions.removeFromLeft(w).reduced(3,3),"UPDATE SAVED",sMacroOp,3,false,paper);
             gridKey(g,actions.removeFromLeft(w).reduced(3,3),"HOLD TO CLEAR",aClearKnob,0,false,red,hAct);
         }
-        gridKey(g,actions.removeFromRight(w).reduced(3,3),"SAVED",sTab,rackTab?0:(stack?2:1),rackTab!=0,ice);
+        gridKey(g,actions.removeFromRight(w).reduced(3,3),"SAVED",sTab,rackTab==1||rackTab==2?0:(stack?2:1),rackTab==1||rackTab==2,ice);
     }
     r.removeFromTop(12);
+    if(rackTab==3){if(stack){gridTravel(g,r);return;}rackTab=0;}
     if(rackTab){
         // what is kept apart from any module: knobs to load into an empty place, stacks to put on the end of the chosen one
         auto tabs=r.removeFromTop(50);
@@ -303,22 +305,7 @@ void Screen::gridRack(G& g,R r)
     }
     const int count=stack?(int)kn.snaps.size():(int)(kn.links.size()+kn.cfg.size());
     if(stack){
-        // the knob's travel: its stops, evenly along it, and where the knob stands among them
-        auto travel=r.removeFromTop(58);r.removeFromTop(10);
-        if(collect)travelRect=travel;
-        if(!recording&&vis(g,travel)){
-            g.setColour(black);g.fillRoundedRectangle(travel,6);g.setColour(gs::line);g.drawRoundedRectangle(travel,6,1);
-            auto in=travel.reduced(26,0);
-            for(int i=0;i<count;i++){
-                const float x=in.getX()+(count>1?in.getWidth()*i/(float)(count-1):in.getWidth()*.5f);
-                g.setColour(yellow.withAlpha(.85f));g.fillRect(R(x-1.5f,in.getY()+8,3,20));
-                gridText(g,R(x-24,in.getY()+30,48,22),two(i+1),15,dim);
-            }
-            if(ses.knobLive(selKnob)){
-                const float v=juce::jlimit(0.f,1.f,eng.shown(cx::kSnap+selKnob)),x=in.getX()+in.getWidth()*v;
-                g.setColour(paper);g.fillRoundedRectangle(R(x-4,travel.getY()+3,8,travel.getHeight()-6),3);
-            }
-        }
+        gridRibbon(g,r.removeFromTop(58));r.removeFromTop(10);
         auto info=r.removeFromTop(46);r.removeFromTop(8);
         gridPager(g,info.removeFromRight(330),deskPage,count,kStopRows);
         gridRead(g,info.removeFromLeft(70),String(count),24,-1);
@@ -373,6 +360,149 @@ void Screen::gridRack(G& g,R r)
         }
         gridText(g,line.removeFromLeft(196),loc,18,dim,-1);gridText(g,line,label,22,paper,-1);
     }
+}
+// A stack knob's turn: OFF at the left end, its stops evenly along it (the last at the right end), and where it stands.
+// While it travels, the part it goes between and what is left of it.
+String Screen::travelSays() const
+{
+    if(!Session::isStack(selKnob))return {};
+    const auto& t=ses.knobs[(size_t)selKnob].travel;const int st=ses.travelState(selKnob);
+    if(!t.set)return "NO TRAVEL";
+    if(st==TravelRun::done)return "THERE";
+    if(st==TravelRun::taken)return "YOURS";
+    if(st!=TravelRun::going)return t.on?"STARTS WITH RUN":"WAITING";
+    const double left=ses.travelLeft(selKnob);
+    return (eng.isRunning()?"":"HELD   ")+(t.bars?String(left,left<100?1:0)+" BARS LEFT":travelTime(left)+" LEFT");
+}
+String Screen::travelTime(double s)
+{
+    const int n=juce::roundToInt(s);
+    return n>=3600?String(n/3600)+":"+String(n/60%60).paddedLeft('0',2)+":"+String(n%60).paddedLeft('0',2):String(n/60)+":"+String(n%60).paddedLeft('0',2);
+}
+void Screen::gridRibbon(G& g,R travel)
+{
+    using namespace gs;
+    if(collect)travelRect=travel;
+    if(recording||!vis(g,travel))return;
+    const auto& kn=ses.knobs[(size_t)selKnob];const int count=(int)kn.snaps.size();
+    g.setColour(black);g.fillRoundedRectangle(travel,6);g.setColour(gs::line);g.drawRoundedRectangle(travel,6,1);
+    auto in=travel.reduced(26,0);
+    if(rackTab==3){
+        auto says=in.removeFromRight(250);in.removeFromRight(26);
+        gridText(g,says,travelSays(),20,ses.travels(selKnob)?green:dim,1);
+        if(kn.travel.set){
+            const float a=(float)(kn.travel.from<0?ses.stackAt(selKnob):kn.travel.from),b=(float)kn.travel.to;
+            g.setColour(green.withAlpha(.28f));g.fillRect(R(in.getX()+in.getWidth()*std::min(a,b),in.getY()+4,std::max(2.f,in.getWidth()*std::abs(b-a)),24));
+        }
+    }
+    for(int i=0;i<=count;i++){
+        const float x=in.getX()+in.getWidth()*i/(float)std::max(1,count);
+        g.setColour(i?yellow.withAlpha(.85f):dim);g.fillRect(R(x-1.5f,in.getY()+8,3,20));
+        gridText(g,R(x-24,in.getY()+30,48,22),i?two(i):String("OFF"),15,dim);
+    }
+    if(ses.knobLive(selKnob)){
+        const float v=juce::jlimit(0.f,1.f,eng.shown(cx::kSnap+selKnob)),x=in.getX()+in.getWidth()*v;
+        g.setColour(paper);g.fillRoundedRectangle(R(x-4,travel.getY()+3,8,travel.getHeight()-6),3);
+    }
+}
+// TRAVEL. The chosen stack knob turned by itself: where to, over how long, which way, and what a hand on it means; what
+// goes between two snapshots besides their sound and their velocities; and which of the rig this stack reaches.
+void Screen::gridTravel(G& g,R r)
+{
+    using namespace gs;
+    const auto& kn=ses.knobs[(size_t)selKnob];const auto& t=kn.travel;
+    const int count=(int)kn.snaps.size();
+    gridRibbon(g,r.removeFromTop(58));r.removeFromTop(8);
+    const float h=std::min(62.f,r.getHeight()/13.f);
+    auto row=[&](const String& name){auto q=r.removeFromTop(h).reduced(0,3);if(name.isNotEmpty())gridText(g,q.removeFromLeft(128),name,18,dim,-1);return q;};
+    auto keys=[&](R q,std::initializer_list<const char*> names,int first,auto lit,Colour c){
+        const float w=q.getWidth()/(float)names.size();int i=0;
+        for(auto* n:names){gridKey(g,q.removeFromLeft(w).reduced(3,2),n,sTravel,first+i,lit(i),c);i++;}
+    };
+    {
+        auto q=row({});const float w=q.getWidth()/4;const bool go=ses.travels(selKnob);
+        gridKey(g,q.removeFromLeft(w).reduced(3,2),go?"STOP TRAVEL":"START TRAVEL",sTravel,0,go,green);
+        gridKey(g,q.removeFromLeft(w).reduced(3,2),"START WITH RUN",sTravel,1,t.set&&t.on,green);
+        gridKey(g,q.removeFromLeft(w).reduced(3,2),"ALL FOUR",sTravel,2,false,green);
+        gridKey(g,q.reduced(3,2),"NO TRAVEL",sTravel,3,!t.set,red);
+    }
+    keys(row("WAY"),{"ONCE","BACK AND FORTH","LOOP","DRIFT"},10,[&](int i){return t.set&&t.mode==i;},yellow);
+    keys(row("CURVE"),{"EVEN","SMOOTH","SLOW START","SLOW END"},20,[&](int i){return t.set&&t.curve==i;},yellow);
+    auto places=[&](const String& name,int first,double at,bool stands){
+        auto q=row(name);const int more=stands?2:1,shown=std::min(count,24);
+        const float w=q.getWidth()/(float)(shown+1+more*2);
+        if(stands)gridKey(g,q.removeFromLeft(w*2).reduced(3,2),"AS IT STANDS",sTravel,first+90,t.set&&at<0,ice);
+        const double now=ses.stackAt(selKnob);bool onStop=false;
+        for(int i=0;i<=shown;i++){
+            const bool is=t.set&&at>=0&&std::abs(at-(count?i/(double)count:0.0))<1e-6;onStop=onStop||is;
+            gridKey(g,q.removeFromLeft(w).reduced(2,2),i?two(i):String("OFF"),sTravel,first+i,is,ice);
+        }
+        gridKey(g,q.reduced(3,2),t.set&&at>=0&&!onStop?String(juce::roundToInt(at*1000)/10.0,1)+" %":"HERE   "+String(now*100,1)+" %",sTravel,first+91,t.set&&at>=0&&!onStop,ice);
+    };
+    places("FROM",200,t.from,true);
+    places("TO",300,t.to,false);
+    auto length=[&](const String& name,double v,int first,bool unit){
+        auto q=row(name);const float w=q.getWidth()/7;
+        gridKey(g,q.removeFromLeft(w).reduced(3,2),"/ 2",sTravel,first,false,paper);gridKey(g,q.removeFromLeft(w).reduced(3,2),"-",sTravel,first+1,false,paper);
+        gridRead(g,q.removeFromLeft(w*2).reduced(3,2),t.bars?String(v,v==std::floor(v)?0:2)+(v==1?" BAR":" BARS"):travelTime(v),22,0);
+        gridKey(g,q.removeFromLeft(w).reduced(3,2),"+",sTravel,first+2,false,paper);gridKey(g,q.removeFromLeft(w).reduced(3,2),"X 2",sTravel,first+3,false,paper);
+        if(unit)gridKey(g,q.reduced(3,2),t.bars?"BARS":"TIME",sTravel,110,!t.bars,ice);
+    };
+    length("OVER",t.length,100,true);
+    keys(row("YOUR HAND"),{"TAKES IT","MOVES IT","AND IT RETURNS"},30,[&](int i){return t.set&&t.hand==i;},yellow);
+    if(t.hand==Travel::back)length("RETURNS IN",t.backOver,104,false);else row({});
+    keys(row("ALSO BLENDS"),{"GATES (STOPS WITH N)","LOCKS (STOPS WITH N)"},120,[&](int i){return (kn.between>>i&1u)!=0;},fire);
+    {
+        auto q=row("REACHES");auto low=row(" ");
+        keys(q,{"SOUND","FILTER","LEVEL","SENDS"},130,[&](int i){return (kn.reach>>i&1u)!=0;},ice);
+        keys(low,{"EQ","EFFECTS","STEPS","INSTRUMENT"},134,[&](int i){return (kn.reach>>(i+4)&1u)!=0;},ice);
+    }
+    keys(row("ALL STACKS"),{"EACH TAKES OVER","ADDED TOGETHER"},140,[&](int i){return ses.stacksTogether==(i==1);},yellow);
+}
+void Screen::travelAction(int b)
+{
+    if(!Session::isStack(selKnob))return;
+    const auto& kn=ses.knobs[(size_t)selKnob];auto t=kn.travel;
+    const int count=std::max(1,(int)kn.snaps.size());
+    // (a length: halved, doubled, or one step of its size)
+    auto longer=[&](double& v,int k){
+        if(k==0)v*=.5;else if(k==3)v*=2;
+        else{const double d=k==1?-1:1,ref=v+(d<0?-1e-6:0),unit=t.bars?(ref<2?.25:ref<64?1:ref<512?4:ref<4096?16:64):(ref<60?1:ref<600?10:60);v=std::round(v/unit)*unit+d*unit;}
+        v=juce::jlimit(t.least(),t.most(),v);
+    };
+    if(b==0){
+        if(ses.travels(selKnob)){ses.travelStop(selKnob);return;}
+        if(!ses.knobLive(selKnob)){gridNotice("PUT SNAPSHOTS ON THIS STACK FIRST");return;}
+        if(!t.set){t.set=true;t.on=false;ses.travelSet(selKnob,t);}
+        ses.travelStart(selKnob);if(!eng.isRunning())gridNotice("IT TRAVELS WHILE THE MUSIC RUNS");return;
+    }
+    if(b==2){
+        bool any=false;for(int i=0;i<4;i++)any=any||ses.travels(Session::kMacroKnobs+i);
+        for(int i=0;i<4;i++){const int k=Session::kMacroKnobs+i;if(any)ses.travelStop(k);else ses.travelStart(k);}
+        return;
+    }
+    if(b==3){ses.travelSet(selKnob,Travel());return;}
+    if(b==120||b==121){ses.stackBetween(selKnob,kn.between^(1u<<(b-120)));return;}
+    if(b>=130&&b<138){ses.stackReach(selKnob,kn.reach^(1u<<(b-130)));return;}
+    if(b==140||b==141){ses.setStacksTogether(b==141);return;}
+    if(!t.set){t.set=true;t.on=true;}
+    if(b==1)t.on=!t.on||!kn.travel.set;
+    else if(b>=10&&b<14){if(b==13&&t.mode==Travel::drift)t.seed=t.seed*1664525u+1013904223u;t.mode=b-10;}
+    else if(b>=20&&b<24)t.curve=b-20;
+    else if(b>=30&&b<33)t.hand=b-30;
+    else if(b>=100&&b<104)longer(t.length,b-100);
+    else if(b>=104&&b<108)longer(t.backOver,b-104);
+    else if(b==110){
+        // (the same length in the other unit, at the tempo now)
+        const double bar=240.0/std::max(20.0,eng.tempo()),by=t.bars?bar:1/bar;t.bars=!t.bars;
+        auto neat=[&](double v){return juce::jlimit(t.least(),t.most(),std::max(t.bars?.25:1.0,std::round(v)));};
+        t.length=neat(t.length*by);t.backOver=neat(t.backOver*by);
+    }
+    else if(b>=200&&b<400){
+        double& at=b<300?t.from:t.to;const int i=b%100;
+        at=i==90?-1.0:i==91?ses.stackAt(selKnob):std::min(1.0,i/(double)count);
+    }
+    ses.travelSet(selKnob,t);
 }
 // ARRANGE. The arrangement as rows of bars, each part as long as it lasts, with its snapshot's picture and how much is
 // going on in it; under it the part chosen; right, the organizer: a snapshot's + puts it after the chosen part.

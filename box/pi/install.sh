@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if [ "${1:-}" = "off" ]; then sudo systemctl disable --now minij; echo "Mini-J no longer starts with the Pi."; exit 0; fi
 [ "$(uname -m)" = "aarch64" ] || { echo "This needs the 64-bit Raspberry Pi OS."; exit 1; }
-for f in Mini-J minij_board.bin minij.service; do [ -f "$f" ] || { echo "$f is missing from this folder."; exit 1; }; done
+for f in Mini-J minij_board.bin minij.service play; do [ -f "$f" ] || { echo "$f is missing from this folder."; exit 1; }; done
 WHO="$(id -un)"
 [ "$WHO" != "root" ] || { echo "Run it as your own user, not as root: it asks for what it needs."; exit 1; }
 
@@ -17,7 +17,7 @@ if ldd ./Mini-J | grep -E "not found"; then echo "This Raspberry Pi OS is too ol
 echo "2/4  The program"
 sudo systemctl stop minij 2>/dev/null || true
 sudo install -d /opt/mini-j
-sudo install -m 755 Mini-J report.py /opt/mini-j/
+sudo install -m 755 Mini-J report.py play /opt/mini-j/
 sudo install -m 644 minij_board.bin /opt/mini-j/
 sed "s|@USER@|$WHO|; s|@HOME@|$HOME|" minij.service | sudo tee /etc/systemd/system/minij.service >/dev/null
 # the processor at its full speed always: a set is not the time to be waiting for it
@@ -53,4 +53,5 @@ echo "4/4  Starting it with the Pi"
 sudo systemctl daemon-reload
 sudo systemctl enable --now minij-speed minij
 if [ "$AGAIN" = 1 ]; then echo; echo "Done. Restart the Pi once:  sudo reboot"; else echo; echo "Done. It is running."; fi
+echo "Start or stop the music without the control board:  /opt/mini-j/play      Its next module:  /opt/mini-j/play next"
 echo "How it is doing:  /opt/mini-j/report.py"

@@ -31,6 +31,7 @@ public:
     explicit Unit (Setup);
     ~Unit() override;
     static void endWhenTold();              // the program ends in order when the system says so
+    static inline std::atomic<int> askedRun { 0 }, askedNext { 0 };      // RUN, and the next module, asked of the program from outside (USR1, USR2: box/pi/play), for a unit with no board yet
 
     // ---- how it is (any thread)
     bool linked() const                 { return juce::Time::getMillisecondCounter() - heardAt.load() < 500 && heardAt.load() != 0; }

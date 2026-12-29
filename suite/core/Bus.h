@@ -199,9 +199,11 @@ public:
     void publishKick (const KickHit&);
     int recentKicks (KickHit* out, int max) const;     // newest first
     // A report is current if the wall time since it was made fits the musical time since it.
-    static bool kickCurrent (const KickHit& h, double dtBeats, double secPerBeat, double lookSec)
+    static bool kickCurrent (const KickHit& h, double dtBeats, double secPerBeat, double lookSec) { return kickCurrent (h, dtBeats, secPerBeat, lookSec, nowSec()); }
+    // (now: Bus::nowSec, asked for once by who asks this of many samples: to ask the clock costs more than all the rest of it)
+    static bool kickCurrent (const KickHit& h, double dtBeats, double secPerBeat, double lookSec, double now)
     {
-        const double elapsed = nowSec() - h.wall;
+        const double elapsed = now - h.wall;
         return elapsed <= dtBeats * secPerBeat + lookSec + 0.35;
     }
     bool kickAlive (int64_t withinMs = 4000) const;

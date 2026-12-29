@@ -17,7 +17,7 @@ int boxTake (const juce::File& to, int buffer, double seconds)
     const int total = (int) (seconds * 48000.0);
     for (int at = 0; at < total; at += buffer)
     {
-        if (at % 48000 < buffer) { const float v = juce::jlimit (0.0f, 1.0f, (float) (at / 48000) / 10.0f); ses.userSet (cx::kSnap + 0, v); ses.userSet (cx::kSnap + 2, v); }
+        if (at % 48000 < buffer) { const float v = juce::jlimit (0.0f, 1.0f, (float) (at / 48000) / 10.0f); ses.userSet (cx::kSnap + 0, v); ses.userSet (cx::kSnap + 2, v); for (int k = 0; k < 4; ++k) ses.userSet (cx::kSnap + Session::kMacroKnobs + k, juce::jlimit (0.0f, 1.0f, (at / 48000 < 15 ? 1.0f : -1.0f) * (float) (at / 48000 - (at / 48000 < 15 ? 0 : 30)) / (12.0f + k))); }
         b.clear(); e.render (b);
         for (int i = 0; i < buffer; ++i) { const float v[2] = { b.getSample (0, i), b.getSample (1, i) }; out.append (v, sizeof (v)); }
     }
@@ -112,10 +112,13 @@ int boxCheck()
     auto tap = [&] (int k) { hw.press (k, true); wait (40); hw.press (k, false); wait (40); };
     const int st = cx::kSnap + MiniPanel::stackOf (0);
     const float s0 = e.target (st);
-    hw.click (0, 12); wait (60);
-    check (std::abs (e.target (st) - s0 - 12 * Box::kStackClick) < 0.001f, "Twelve clicks of the first encoder morph its stack by a quarter");
-    hw.click (0, -12); wait (60);
-    check (std::abs (e.target (st) - s0) < 0.001f, "And twelve back bring it home");
+    for (int i = 0; i < 4; ++i) { hw.click (0, 1); wait (330); }
+    check (std::abs (ses.stackAt (MiniPanel::stackOf (0)) - s0 - 4.0 / MiniPanel::kFine) < 1.0e-6, "Four slow clicks of the first encoder move its stack by four parts of a thousand and twenty-four");
+    for (int i = 0; i < 4; ++i) { hw.click (0, -1); wait (330); }
+    check (std::abs (ses.stackAt (MiniPanel::stackOf (0)) - s0) < 1.0e-6, "And four back bring it home");
+    for (int i = 0; i < 24; ++i) { hw.click (0, 1); wait (20); }
+    { const float far = e.target (st) - s0; check (far > 12.0f / 48.0f && far <= 24.0f / 48.0f + 0.001f, "Spun, the same encoder takes it more than ten times as far a click (24 clicks: " + juce::String (far, 3) + " of its travel)"); }
+    ses.userSet (st, s0); wait (320);
     tap (1);
     check (p.mode (1) == MiniPanel::level, "An encoder pressed, bounce and all, goes one mode on and not two");
     hw.press (1, true); wait (600); hw.press (1, false); wait (60);
@@ -191,14 +194,15 @@ int boxCheck()
     // ---- a wire that damages a byte in 250: nothing is lost and nothing is made up
     {
         hw.noise = 0.004f;
-        while (p.mode (3) != MiniPanel::stack) tap (3);
-        const int st3 = cx::kSnap + MiniPanel::stackOf (3); ses.userSet (st3, 0.0f);
+        while (p.mode (3) != MiniPanel::level) tap (3);
+        const int l3 = mini::laneAt (3); const float l3was = e.mixFader (l3); e.setMixFader (l3, 0.0f);
         while (p.mode (2) != MiniPanel::parameter) tap (2);
         const int slotWas = p.param (2);
-        for (int i = 0; i < 40; ++i) { hw.click (3, 1); wait (25); }
+        for (int i = 0; i < 28; ++i) { hw.click (3, 1); wait (25); }
         for (int i = 0; i < 7; ++i) { hw.press (4 + 2, true); wait (35); hw.press (4 + 2, false); wait (35); }
         wait (200); hw.noise = 0.0f; wait (150);
-        check (std::abs (e.target (st3) - 40 * Box::kStackClick) < 0.001f && p.param (2) == (slotWas + 7) % 4, "On a wire damaging bytes all the while, forty clicks are forty and seven taps are seven (" + juce::String (box->badFrames()) + " frames dropped here)");
+        check (std::abs (e.mixFader (l3) - 28 * MiniPanel::kClick) < 0.001f && p.param (2) == (slotWas + 7) % 4, "On a wire damaging bytes all the while, twenty-eight clicks are twenty-eight and seven taps are seven (" + juce::String (box->badFrames()) + " frames dropped here)");
+        e.setMixFader (l3, l3was); while (p.mode (3) != MiniPanel::stack) tap (3);
     }
     // ---- the wire cut while a key is held
     {
@@ -211,7 +215,7 @@ int boxCheck()
         check (red == 4, "The board, alone, says so with a red light going round each knob");
         hw.press (5, false); hw.cut = false; wait (500);
         const float a = e.target (st); hw.click (0, 2); wait (60);
-        check (box->linked() && std::abs (e.target (st) - a - 2 * Box::kStackClick) < 0.001f && e.target (mute) < 0.5f, "Joined again, it is played as before");
+        check (box->linked() && e.target (st) - a > 1.5 / MiniPanel::kFine && e.target (st) - a < 2.1 / MiniPanel::kQuick && e.target (mute) < 0.5f, "Joined again, it is played as before");
     }
     // ---- the board starting again by itself, in the middle
     {
@@ -221,7 +225,7 @@ int boxCheck()
         wait (400);
         check (e.target (st) == a && std::abs (e.target (cx::kSnap + 2) - 0.4f) < 0.001f && e.isRunning(), "The board starting again changes nothing in the music, nor a macro its fader is away from");
         hw.click (0, 1); wait (60);
-        check (std::abs (e.target (st) - a - Box::kStackClick) < 0.001f, "And its next click is one click");
+        check (std::abs (e.target (st) - a - 1.0 / MiniPanel::kFine) < 1.0e-5, "And its next click is one click");
     }
     // ---- modules, from another Mini-J's app to this one on a stick
     {

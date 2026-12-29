@@ -149,6 +149,10 @@ public:
     void setRunning (bool r)                    { running = r; }
     bool isRunning() const                      { return running.load(); }
     double songPos() const                      { return ppqShown.load(); }
+    // How long it has played, in seconds: counted in samples, so it is the same at any rate and with any buffer.
+    double ranSeconds() const                   { return ranBefore.load() + (double) ranSamples.load() / std::max (1.0, sr); }
+    // (checks only, with nothing rendering: the song put at a beat, and so many seconds played)
+    void clockForTests (double beats, double seconds)   { ppqShown = beats; ranBefore = 0.0; ranSamples = (juce::int64) std::llround (seconds * sr); }
     double tempo() const                        { return tempoFor (target (cx::kTempo)); }
     void synthPatchForTests (int l, const char* patch);
     std::atomic<int> keyLane { 0 };                  // (Mini-J) the lane the others duck under (-1: none)
@@ -163,6 +167,8 @@ public:
     // onBarLine: taken up on the next bar line while the clock runs. afterBeats (with it): not before a move that sets off
     // on the next beat and takes that long has ended (a recall's notes come in when its glide is over).
     void setPattern (int lane, const Pattern&, bool onBarLine = false, double afterBeats = 0.0);
+    // An edit to a pattern that is waiting for its bar line, and goes on waiting (none waiting: at once).
+    void editPattern (int lane, const Pattern&);
     // A pitch wheel on a lane's channel (-1 to 1): it adds to the lane's TUNE, kBendSemis either way at its ends. The
     // note lanes, RUMBLE and VOICE follow it while a note sounds; a drum takes it as each hit starts. Any thread.
     static constexpr float kBendSemis = 2.0f;
@@ -1367,6 +1373,7 @@ private:
     void takeIn (const float* l, const float* r, int n, int at);       // audio thread
     int64_t samplesDone = 0;
     std::atomic<double> ppqShown { 0.0 };
+    std::atomic<double> ranBefore { 0.0 }; std::atomic<juce::int64> ranSamples { 0 };
     std::atomic<uint64_t> blockCount { 0 };
     std::atomic<int> maxLat { 0 };
     int holdLat = 0;                            // what every lane is held to, whatever is on it

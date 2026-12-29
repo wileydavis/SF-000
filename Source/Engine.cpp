@@ -802,6 +802,14 @@ void Engine::setPattern (int l, const Pattern& p, bool onBarLine, double afterBe
     else { ln.patWait = false; ln.patDirty = true; }
 }
 
+void Engine::editPattern (int l, const Pattern& p)
+{
+    stateMoved();
+    auto& ln = lane[(size_t) l];
+    { const juce::SpinLock::ScopedLockType g (patLock); ln.shared = p; }
+    if (! ln.patWait.load() && ! ln.patFresh.load()) ln.patDirty = true;       // (taken up at its line between the two: this is an edit to it)
+}
+
 // ----------------------------------------------------------------------------------------- MIDI
 void Engine::noteIn (const juce::MidiMessage& m, double arrivedMs)
 {
@@ -3953,6 +3961,7 @@ void Engine::applySetup (Target t, const SetupState& st)
 // ---------------------------------------------------------------------------------------- audio
 void Engine::prepare (double rate, int block)
 {
+    if (rate != sr) { ranBefore = ranSeconds(); ranSamples = 0; }
     prepared = false;
     {
         // a recording being made at another rate stops being fed here: nothing at the new rate goes into its files
@@ -5498,7 +5507,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     if (liveOut)        // (the device's: what it plays is the mix after MASTER)
         for (int ch = 0; ch < 2; ++ch) juce::FloatVectorOperations::copy (out.getWritePointer (ch), postBuf.getReadPointer (ch), n);
     if (with != nullptr) with->sound (out.getReadPointer (0), out.getReadPointer (1), n, sr);
-    if (run) ppq += beats;
+    if (run) { ppq += beats; ranSamples.fetch_add (n, std::memory_order_relaxed); }
     profAll += since (tAll);
     ppqShown = ppq;
     samplesDone += n;

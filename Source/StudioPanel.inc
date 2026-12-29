@@ -8,6 +8,7 @@ public:
     void setStudio (bool, juce::String workspace = {});
     MiniPanel* testMini() { return miniPanel.get(); }
     void testMiniPose();
+    void testStackPage(int k,int tab){selKnob=k;rackTab=tab;pageStale=true;}
     int miniScreenCheck();
     juce::Rectangle<float> testMiniHit (int what, int c) const { for (auto& h : hits) if (h.kind == hStudio && h.a == (what == 0 ? sMiniKnob : what == 1 ? sMiniFader : sMiniKey) && h.b == c) return toCase (h.r); return {}; }
 private:
@@ -19,6 +20,7 @@ private:
         sPaste,sSequenceOp,sScopeSet,sFocusPart,sRhEdit,sRhTab,sRhOff,sRhSource,sRhLoad,sRhGate,sRhTask,sRhPattern,sRhCorner,sRhPad,sAppMenu,sExpand,sKill,sPin,sPinPick,sLamp,sHome,sRhMini,
         sOrgSort,sOrgAdd,sLibTaken,sLibUsed,sLibCell,
         sMiniKnob,sMiniFader,sMiniKey,
+        sTravel,
         sInsPage };                                         // (R9: an insert's own page put up in the lane's page's place, or put away)      // (R8: the organizer and the LIBRARY page)
     // (Mini-J) the box beside the deck (MiniFront.inc) and what the mouse has hold of on it
     std::unique_ptr<MiniPanel> miniPanel;
@@ -87,7 +89,9 @@ private:
     static constexpr int kOrgW=716,kStopRows=5,kArrRowBars=64,kArrRows=3;
     int orgSort=0,orgPage=0,orgPer=12,libTaken=0,libUsed=0,libCell=-1,savedRows=4;
     juce::int64 orgLike=0;
-    R travelRect;float travelWas=-1;
+    R travelRect;float travelWas=-1;juce::String travelSaid;
+    void gridTravel(G&,R);void gridRibbon(G&,R);void travelAction(int);
+    juce::String travelSays() const;static juce::String travelTime(double);
     // (Grid R9) the layout changed and the stage is to draw the way to it; where the controller block (mixer, banks, and the
     // EQ over them) stands in the layout last drawn, for that
     static constexpr int kMoveMs=280,kFadeMs=160;

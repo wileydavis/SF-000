@@ -1,0 +1,248 @@
+// (Mini-J) The stacks' travels (Travel.h) and the stacks TOGETHER: Session's part of both.
+#include "Session.h"
+
+namespace sf0
+{
+// ------------------------------------------------------------------------------------ what a stack reaches
+juce::uint32 Session::reachOf (int ctl)
+{
+    if (ctl < 0 || ctl >= cx::kRet) return 0;
+    const int c = ctl % cx::kPerLane;
+    if (c < kSoundKnobs + 1) return MacroKnob::rSound;              // (its eight, and DECAY or GATE)
+    if (c == kSoundKnobs + 1) return MacroKnob::rSteps;             // DENSITY
+    if (c == kSoundKnobs + 2) return MacroKnob::rFilter;
+    if (c == kSoundKnobs + 3) return MacroKnob::rLevel;
+    if (c < cx::kEqLow) return MacroKnob::rSends;
+    if (c < cx::kIns) return MacroKnob::rEq;
+    if (c < cx::kGen) return MacroKnob::rEffects;
+    return MacroKnob::rSteps;
+}
+
+void Session::stackReach (int k, juce::uint32 reach)
+{
+    if (! isStack (k)) return;
+    knobs[(size_t) k].reach = reach & MacroKnob::rAll;
+    if (stacksTogether) { togetherApply(); applyMorph (0.0); }
+    touch(); if (onChange) onChange();
+}
+
+void Session::stackBetween (int k, juce::uint32 what)
+{
+    if (! isStack (k)) return;
+    knobs[(size_t) k].between = what & (MacroKnob::gates | MacroKnob::stepLocks);
+    touch(); if (onChange) onChange();
+}
+
+// ------------------------------------------------------------------------------------ travels
+void Session::travelSet (int k, const Travel& t)
+{
+    if (! isStack (k)) return;
+    auto& kn = knobs[(size_t) k];
+    const Travel was = kn.travel;
+    kn.travel = t; kn.travel.tidy();
+    auto& run = runs[(size_t) k];
+    if (! t.set) run = TravelRun();
+    // (another way or another length under one that is going: it sets off again from where it is, so nothing jumps)
+    else if (run.state == TravelRun::going && (was.mode != kn.travel.mode || was.curve != kn.travel.curve || was.from != kn.travel.from || was.to != kn.travel.to || was.bars != kn.travel.bars || was.length != kn.travel.length || was.seed != kn.travel.seed)) travelBegin (k);
+    travelWatch();
+    touch(); if (onChange) onChange();
+}
+
+void Session::travelBegin (int k)
+{
+    auto& run = runs[(size_t) k];
+    const auto& t = knobs[(size_t) k].travel;
+    run = TravelRun();
+    run.state = TravelRun::going;
+    run.stood = stackAt (k);
+    run.starts = engine.starts();
+    run.ref = run.last = t.bars ? engine.songPos() * 0.25 : engine.ranSeconds();
+}
+
+void Session::travelStart (int k)
+{
+    if (! isStack (k) || ! knobs[(size_t) k].travel.set || ! knobLive (k)) return;
+    travelBegin (k); travelWatch();
+    if (onChange) onChange();
+}
+
+void Session::travelStop (int k)
+{
+    if (k < 0 || k >= 16) return;
+    runs[(size_t) k].state = TravelRun::taken;
+    travelWatch();
+    if (onChange) onChange();
+}
+
+double Session::travelLeft (int k) const
+{
+    const auto& run = runs[(size_t) juce::jlimit (0, 15, k)]; const auto& t = knobs[(size_t) juce::jlimit (0, 15, k)].travel;
+    if (run.state != TravelRun::going) return 0.0;
+    const double x = run.elapsed() / t.length;
+    return t.mode == Travel::once ? std::max (0.0, 1.0 - x) * t.length : (1.0 - (x - std::floor (x))) * t.length;
+}
+
+void Session::travelsNew()
+{
+    for (auto& r : runs) r = TravelRun();
+    const int at = moduleIndex();
+    stacksTogether = at >= 0 && (bool) modules[(size_t) at].more.getProperty ("stacks_together", false);
+    ground.clear();
+    travelWatch();
+}
+
+void Session::travelWatch()
+{
+    bool any = false;
+    for (int k = kMacroKnobs; k < 16; ++k) any = any || (isStack (k) && knobs[(size_t) k].travel.set && (knobs[(size_t) k].travel.on || runs[(size_t) k].state == TravelRun::going));
+    if (any && ! travelTimer.isTimerRunning()) travelTimer.startTimer (10);
+    else if (! any && travelTimer.isTimerRunning()) travelTimer.stopTimer();
+}
+
+// Each stack's own clock, and the set brought to where each of them says. In the stacks' order, always.
+//   Stopped, the song stands still and so does every travel; RUN, and it goes on from there.
+//   A change of tempo changes how fast the bars come and not how many have been.
+//   Others on the network (Link) hold the song to the shared bars, and a travel in bars with it; where the song is taken
+//   somewhere else (a unit joining), the travel has come as far as it had.
+void Session::travelTick()
+{
+    if (printRig || stackCue) return;
+    const bool running = engine.isRunning();
+    const int starts = engine.starts();
+    for (int k = kMacroKnobs; k < 16; ++k)
+    {
+        if (! isStack (k)) continue;
+        auto& kn = knobs[(size_t) k];
+        const auto& t = kn.travel;
+        if (! t.set) continue;
+        auto& run = runs[(size_t) k];
+        const double now = t.bars ? engine.songPos() * 0.25 : engine.ranSeconds();
+        if (run.starts != starts)
+        {
+            // the clock has set off since. (A travel the hand took goes on from the hand's place.)
+            if (t.on && (run.state == TravelRun::idle || run.state == TravelRun::taken) && knobLive (k)) travelBegin (k);
+            else run.held += std::max (0.0, run.last - run.ref);
+            run.starts = starts;
+            if (t.bars) run.ref = run.last = now > 0.0 && now < 0.5 ? 0.0 : now;     // (from the first beat, whenever this looked)
+            else run.ref = run.last;
+        }
+        if (run.state != TravelRun::going) continue;
+        if (t.bars && (now < run.last - 1.0e-9 || now > run.last + 1.01)) { run.held += run.last - run.ref; run.ref = now; }
+        run.last = now;
+        if (! running) continue;
+
+        const double e = run.elapsed(), x = e / t.length, leg = std::floor (x);
+        double plus = run.offset;
+        if (t.hand == Travel::back && plus != 0.0)
+        {
+            const double u = (e - run.handAt) / t.backOver;
+            plus *= 1.0 - Travel::shaped (Travel::smooth, u);
+            if (u >= 1.0) { run.offset = 0.0; plus = 0.0; }
+        }
+        // the end of a leg is come to, however far past it the song is by now: a snapshot at the end of a swing is arrived at
+        if (leg > run.leg && (t.mode == Travel::pendulum || t.mode == Travel::loop))
+        {
+            auto end = [&] (double n) { return t.mode == Travel::loop || std::fmod (n, 2.0) < 0.5 ? t.to : t.from < 0.0 ? run.stood : t.from; };
+            if (leg - run.leg > 1.5) travelTo (k, end (leg - 2.0) + plus);
+            travelTo (k, end (leg - 1.0) + plus);
+        }
+        run.leg = leg;
+        const bool over = t.mode == Travel::once && x >= 1.0;
+        const double p = juce::jlimit (0.0, 1.0, t.place (run.stood, x) + plus);
+        // (so little that no figure of the sound would change by it: it waits until there is more. Nothing is lost: the place is
+        // worked out whole each time.)
+        if (over || std::abs (p - stackAt (k)) >= 1.0 / 262144.0) travelTo (k, p);
+        if (over && (t.hand != Travel::back || run.offset == 0.0)) { run.state = TravelRun::done; if (onChange) onChange(); travelWatch(); }
+    }
+}
+
+void Session::travelTo (int k, double p)
+{
+    p = juce::jlimit (0.0, 1.0, p);
+    if (p == stackAt (k)) return;
+    byTravel = true;
+    stackTo (k, p);
+    byTravel = false;
+}
+
+// ------------------------------------------------------------------------------------ the stacks together
+void Session::setStacksTogether (bool on)
+{
+    modulesReady();
+    if (on == stacksTogether) return;
+    // (each comes home first, the way it always has: what they stand on then is the ground)
+    for (int k = kMacroKnobs; k < 16; ++k) if (isStack (k)) { travelStop (k); if (stackAt (k) > 0.0) stackTo (k, 0.0); }
+    stacksTogether = on; ground.clear();
+    auto& m = modules[(size_t) moduleIndex()];
+    juce::DynamicObject::Ptr o = new juce::DynamicObject();
+    if (auto* was = m.more.getDynamicObject()) for (auto& p : was->getProperties()) o->setProperty (p.name, p.value);
+    if (on) o->setProperty ("stacks_together", true); else o->removeProperty ("stacks_together");
+    m.more = juce::var (o.get());
+    touch(); if (onChange) onChange();
+}
+
+int Session::ownerOf (int l, juce::uint32 what) const
+{
+    for (int k = kMacroKnobs; k < 16; ++k)
+    {
+        const auto& kn = knobs[(size_t) k];
+        if (! isStack (k) || (kn.reach & what) == 0) continue;
+        for (size_t i = 0; i < kn.snaps.size(); ++i)
+            if ((kn.keysAt (i) >> l & 1u) != 0 && findSnap (kn.snaps[i]) != nullptr
+                && (what != MacroKnob::rSteps || kn.notesAt (i)) && (what != MacroKnob::rInstrument || kn.blendAt (i))) return k;
+    }
+    return -1;
+}
+
+// What anything but a stack has done to a knob since the last look (a hand, a recall) is done to the ground.
+void Session::togetherGround()
+{
+    if (ground.size() != base.size())
+    {
+        ground.resize (base.size()); groundSaid.resize (base.size());
+        for (size_t i = 0; i < base.size(); ++i) ground[i] = groundSaid[i] = fineOf ((int) i);
+        return;
+    }
+    for (int i = 0; i < kMorphEnd; ++i)
+        if (const double now = fineOf (i); now != groundSaid[(size_t) i]) { ground[(size_t) i] += now - groundSaid[(size_t) i]; groundSaid[(size_t) i] = now; }
+}
+
+// Every sound knob from the ground and where the stacks stand, and from nothing else: not from how they came there.
+void Session::togetherApply()
+{
+    togetherGround();
+    struct Way { const MacroKnob* kn; std::vector<Held> h; std::vector<Scope> sc; int up = 0; double part = 0.0; };
+    std::vector<Way> ways;
+    for (int k = kMacroKnobs; k < 16; ++k)
+    {
+        if (! isStack (k)) continue;
+        const double v = stackAt (k);
+        if (v <= 0.0) continue;
+        Way w { &knobs[(size_t) k], held (k), {}, 0, 0.0 };
+        const int n = (int) w.h.size();
+        if (n == 0) continue;
+        for (auto& it : w.h) w.sc.push_back (scopeOf (it.lanes));
+        const double x = v * n; w.up = juce::jlimit (0, n - 1, (int) std::ceil (x - 1.0e-9) - 1); w.part = juce::jlimit (0.0, 1.0, x - w.up);
+        if (w.part > 1.0 - 1.0e-9) w.part = 1.0;
+        ways.push_back (std::move (w));
+    }
+    for (int i = 0; i < kMorphEnd; ++i)
+    {
+        if (! engine.control (i).morph) continue;
+        const double g = ground[(size_t) i];
+        const auto of = reachOf (i);
+        double sum = 0.0; int from = 0;
+        for (auto& w : ways)
+        {
+            if ((of != 0 && (w.kn->reach & of) == 0) || w.kn->spares (i)) continue;
+            // (a snapshot that does not take it leaves it as the one below has it)
+            auto has = [&] (int j) { for (; j >= 0; --j) if (const auto& s = *w.h[(size_t) j].s; i < (int) s.values.size() && s.values[(size_t) i] >= 0.0f && takesControl (w.sc[(size_t) j], i)) return (double) s.values[(size_t) i]; return g; };
+            const double a = has (w.up - 1), b = has (w.up);
+            sum += a + (b - a) * w.part - g; ++from;
+        }
+        const double v = from == 0 ? g : juce::jlimit (0.0, 1.0, g + sum);
+        if (v != groundSaid[(size_t) i]) baseTo (i, v);
+        groundSaid[(size_t) i] = fineOf (i);
+    }
+}
+}
