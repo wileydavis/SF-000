@@ -1075,11 +1075,12 @@ void SynthEngine::render (const Ctx& c, float* L, float* R, int n, float layerGa
         chunkBeat = c.ppq + (double) i0 * c.bpm / 60.0 / sr;       // (SCAN SYNC: where in the song this piece begins)
         bool any4 = false, any2 = false;
         int many = 0; for (auto& v : voices) many += v.on ? 1 : 0;
-        if (hand != nullptr && apartRoom >= (size_t) (4 * m) && many >= 3 && m >= 32 && ids.ok() && ! c.offline && blk.noise <= 0.001f && blk.circuit != kDiode)
+        if (hand != nullptr && apartRoom >= (size_t) (4 * m) && many >= 3 && m >= 32 && ids.ok() && ! c.offline && blk.noise <= 0.001f && blk.circuit != kDiode && blk.tableA < kTableFile && blk.tableB < kTableFile)
         {
             // Shared with another thread: each takes the next note that nobody has, into a place of its own; then they are added up
             // in the order they always were, so the sum is the same to the last bit. (NOISE is one stream for all the notes, and
-            // DIODE's accents are too: those are not shared.)
+            // DIODE's accents are too, and a table made
+            // from a recording is taken up by whoever asks for it first: those are not shared.)
             struct Piece { SynthEngine* s; int m; float layer; int list[kSlots], count = 0, os[kSlots]; std::atomic<int> next { 0 }; } p;
             p.s = this; p.m = m; p.layer = layerGain;
             for (int k = 0; k < kSlots; ++k) if (voices[(size_t) k].on) { p.os[p.count] = voices[(size_t) k].os; p.list[p.count++] = k; }
