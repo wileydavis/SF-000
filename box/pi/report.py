@@ -26,7 +26,9 @@ power, known = 0, any(r["power"] >= 0 for r in rows)
 for r in rows:
     if r["power"] >= 0:
         power |= r["power"]
-silent = sum(1 for r in steady if r["run"] and (r["peak"] < -60 or not r["sound"]))
+silent = sum(1 for r in steady if r["run"] and (r["peak"] < -60 or (r.get("interface", True) and not r["sound"])))
+bench = not any(r["board"] for r in rows)           # (no control board on it yet: its lines are not counted)
+alone = sum(1 for r in steady if not r.get("interface", True))
 gone = sum(1 for r in steady if not r["board"])
 b0, b1 = steady[0]["bad"], steady[-1]["bad"]
 checks = [
@@ -36,7 +38,7 @@ checks = [
     (known and not power & 0x70007, "supply and speed: " + ("not known" if not known else "nothing wrong" if not power & 0x70007 else
         ", ".join(n for b, n in ((0, "voltage too low"), (1, "speed capped"), (2, "slowed down")) if power & (0x10001 << b)))),
     (silent == 0, f"{silent} s silent while playing"),
-    (gone == 0, f"control board missing for {gone} s"),
+    (bench or gone == 0, "no control board on it: not counted" if bench else f"control board missing for {gone} s"),
     (b1 - b0 == 0, f"{b1 - b0} damaged messages from the board"),
     (not any(r["light_fault"] for r in rows), "lights: " + ("the supply complained" if any(r["light_fault"] for r in rows) else "within their current")),
 ]
@@ -44,6 +46,8 @@ print(files[-1])
 for ok, what in checks:
     print("  ok   " if ok else "  FAIL ", what)
 print(f"  processor: {100 * sum(r['cpu'] for r in steady) / len(steady):.0f} % of the time there is on average, {100 * max(r['cpu_most'] for r in steady):.0f} % at worst")
+if alone:
+    print(f"  no sound interface for {alone / 60:.0f} of those minutes (it plays on, to the network only)")
 for r in said:
     print(f"  {r['t'] / 60:6.1f} min  {r['say']}")
 sys.exit(0 if all(ok for ok, _ in checks) else 1)
