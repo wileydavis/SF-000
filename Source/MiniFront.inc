@@ -343,6 +343,23 @@ int Screen::miniScreenCheck()
     check(eng.target(cx::kSnap+MiniPanel::stackOf(0))>s0+.02f&&miniPanel->mode(0)==MiniPanel::stack,"An encoder dragged turns its stack, and is not pressed");
     press(sMiniKnob,1);
     check(ses.banks[0].target==mini::laneAt(1)&&miniPanel->mode(1)==MiniPanel::stack,"The encoder in the hand brings its lane to its side, and a click alone is not a press");
+    {
+        // the second of two clicks, dragged: a stack is taken from its journey, and given back
+        const int k=MiniPanel::stackOf(0);Travel t;t.set=true;t.to=1;t.length=600;t.bars=false;t.backOver=20;
+        ses.travelSet(k,t);ses.travelStart(k);const double at0=ses.stackAt(k);
+        press(sMiniKnob,0);press(sMiniKnob,0,60,false,2);
+        check(ses.travelOwn(k)==TravelRun::manual&&ses.stackAt(k)==at0&&miniPanel->mode(0)==MiniPanel::stack,"Two clicks, the second dragged: its stack is taken from its journey, and nothing moves");
+        check(miniPanel->travelWord(0)=="MANUAL"&&miniPanel->breath(0,gs::now()+1000)==1.f,"And the app says so");
+        press(sMiniKnob,0,40);const double at1=ses.stackAt(k);
+        check(at1>at0+.01&&ses.travelOwn(k)==TravelRun::manual,"Then a drag turns it freely");
+        press(sMiniKnob,0);press(sMiniKnob,0,-60,false,2);
+        check(ses.travelOwn(k)==TravelRun::returning&&ses.stackAt(k)==at1&&miniPanel->mode(0)==MiniPanel::stack,"And the same again gives it back, from where it is");
+        press(sModules,0);selKnob=k;rackTab=3;hits.clear();draw();
+        check(travelSays().startsWith("RETURNING"),"The TRAVEL page says it is returning");
+        press(sTravel,151);check(ses.knobs[(size_t)k].travel.fromHere&&find(hStudio,sTravel,105).isEmpty(),"GOES ON FROM HERE is chosen there, and has no length to return over");
+        press(sTravel,150);check(!ses.knobs[(size_t)k].travel.fromHere&&!find(hStudio,sTravel,105).isEmpty(),"REJOINS ITS TIME has one, whatever the hand does");
+        press(sTravel,3);rackTab=0;press(sModules,0);
+    }
     twice(0);
     check(miniPanel->mode(0)==MiniPanel::level,"Two clicks press it");
     {
