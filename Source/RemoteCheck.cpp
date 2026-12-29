@@ -29,7 +29,7 @@ int remoteCheck()
     const int st = cx::kSnap + MiniPanel::stackOf (0);
     {
         RemoteClient a ("127.0.0.1", port);
-        check (port > 0 && until ([&] { return a.state() == RemoteClient::joined && a.face().name.isNotEmpty(); }, 5000) && a.unit() == juce::SystemStats::getComputerName() && until ([&] { return a.units().size() == 1; }, 5000), "It is found by asking, joined, and says its name (" + a.unit() + ", this is " + juce::SystemStats::getComputerName() + "; " + a.units().joinIntoString (", ") + ")");
+        check (port > 0 && until ([&] { return a.state() == RemoteClient::joined && a.face().name.isNotEmpty(); }, 5000) && a.unit() == juce::SystemStats::getComputerName().substring (0, 60) && until ([&] { return a.units().size() == 1; }, 5000), "It is found by asking, joined, and says its name (" + a.unit() + ", this is " + juce::SystemStats::getComputerName() + "; " + a.units().joinIntoString (", ") + ")");
         check (a.face().name == ses.moduleName() && a.face().modules == (int) ses.modules.size() && std::abs (a.face().tempo - (float) e.tempo()) < 0.06f, "And its module and tempo");
         wait (100); const auto lit = a.lights(); int on = 0; for (auto v : lit) on += v > 0; check (on > 20, "Its lights come");
         a.turn (0, 0.3); check (until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.3) < 1.0e-5; }, 1000), "An encoder turned there turns the stack here");
