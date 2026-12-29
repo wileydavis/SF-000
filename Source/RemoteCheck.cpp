@@ -29,7 +29,7 @@ int remoteCheck()
     const int st = cx::kSnap + MiniPanel::stackOf (0);
     {
         RemoteClient a ("127.0.0.1", port);
-        check (port > 0 && until ([&] { return a.state() == RemoteClient::joined && a.face().name.isNotEmpty(); }, 5000) && a.unit() == juce::SystemStats::getComputerName() && a.units().size() == 1, "It is found by asking, joined, and says its name");
+        check (port > 0 && until ([&] { return a.state() == RemoteClient::joined && a.face().name.isNotEmpty(); }, 5000) && a.unit() == juce::SystemStats::getComputerName() && until ([&] { return a.units().size() == 1; }, 5000), "It is found by asking, joined, and says its name (" + a.unit() + ", this is " + juce::SystemStats::getComputerName() + "; " + a.units().joinIntoString (", ") + ")");
         check (a.face().name == ses.moduleName() && a.face().modules == (int) ses.modules.size() && std::abs (a.face().tempo - (float) e.tempo()) < 0.06f, "And its module and tempo");
         wait (100); const auto lit = a.lights(); int on = 0; for (auto v : lit) on += v > 0; check (on > 20, "Its lights come");
         a.turn (0, 0.3); check (until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.3) < 1.0e-5; }, 1000), "An encoder turned there turns the stack here");
@@ -97,6 +97,7 @@ int remoteCheck()
         std::sort (ms.begin(), ms.end()); check (ms[30] < 10.0, "From a hand there to the control here: " + juce::String (ms[30], 1) + " ms, one in twenty over " + juce::String (ms[56], 1) + " (this machine to itself)");
     }
     box = nullptr; playing = false; sound.join();
+   #if JUCE_LINUX          // (the box is a Linux machine: a Mac has sound of its own, and no bluetoothctl)
     // ---- where the sound goes: with a pretended bluetoothctl and aplay, which do what the real ones are written to do
     {
         const auto dir = juce::File::createTempFile ("blue"); dir.createDirectory(); const auto at = dir.getFullPathName();
@@ -140,6 +141,7 @@ esac
         check (until ([&] { return unit->soundWish().how == SoundWish::any && ! dir.getChildFile ("paired").exists() && unit->withoutCard(); }, 8000), "Forgotten, they are, and the sound goes where it did before");
         unit = nullptr; ::unsetenv ("MINIJ_BTCTL"); ::unsetenv ("MINIJ_APLAY"); dir.deleteRecursively();
     }
+   #endif
     std::printf (bad == 0 ? "THE REMOTE: ALL CHECKS PASSED\n" : "THE REMOTE: %d FAILED\n", bad);
     return bad == 0 ? 0 : 1;
 }

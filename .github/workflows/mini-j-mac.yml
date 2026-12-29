@@ -27,6 +27,7 @@ jobs:
         run: |
           APP="build-mini/SF000_artefacts/Release/Mini-J.app"
           lipo -archs "$APP/Contents/MacOS/Mini-J"
+          set -o pipefail          # (a check that fails fails the build)
           "$APP/Contents/MacOS/Mini-J" --minicheck | tail -80
           "$APP/Contents/MacOS/Mini-J" --remotecheck | tail -40
           lipo -archs "build-mini/MiniJRemote_artefacts/Release/Mini-J Remote.app/Contents/MacOS/Mini-J Remote"
