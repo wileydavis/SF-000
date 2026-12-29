@@ -82,8 +82,9 @@ void Screen::gridMini(G& g,R r)
             g.setGradientFill(juce::ColourGradient(rust.brighter(.15f),x-10,y-16,rust.darker(.1f),x+10,y+16,false));g.fillEllipse(x-18,y-18,36,36);
             g.setColour(rust.darker(.3f));g.drawEllipse(x-12,y-12,24,24,1.2f);
         }
+        const float breath=m.breath(c,gs::now());
         if(!recording&&vis(g,dial.expanded(4)))for(int i=0;i<=MiniPanel::kRing;i++){       // (the last is the foot's: on the box it beats, here it is lit while it plays)
-            const float t=(-150.f+30.f*i)*juce::MathConstants<float>::pi/180.f,v=i<MiniPanel::kRing?m.ringAt(c,i)*m.ringLevel(c):m.redFoot(c)?m.footAt(c,gs::now()):eng.isRunning()?.6f:0.f;
+            const float t=(-150.f+30.f*i)*juce::MathConstants<float>::pi/180.f,v=i<MiniPanel::kRing?m.ringAt(c,i)*m.ringLevel(c)*breath:m.redFoot(c)?m.footAt(c,gs::now()):eng.isRunning()?.6f:0.f;
             const auto light=i==MiniPanel::kRing&&m.redFoot(c)?slots[0]:ringColour(m,c);
             const float px=x+std::sin(t)*ring,py=y-std::cos(t)*ring;
             g.setColour(etch);g.fillEllipse(px-5.5f,py-5.5f,11,11);
@@ -97,7 +98,8 @@ void Screen::gridMini(G& g,R r)
         // what the box does not say, the app does: what the encoder is on, and the fader's macro
         auto label=col.removeFromTop(23);
         const bool out=m.muted(c);
-        const auto says=out?String("MUTE"):m.says(c);
+        const int own=mode==MiniPanel::stack&&!m.tempoUp()?ses.travelOwn(MiniPanel::stackOf(c)):TravelRun::itself;       // (taken from its journey, or on the way back to it: that, in place of its name)
+        const auto says=out?String("MUTE"):own!=TravelRun::itself?m.travelWord(c):m.says(c);
         if(!recording)gridText(g,label,says.isEmpty()?String("STACK ")+String(c+1):gridName(says,label.getWidth(),18,true),18,says.isEmpty()?etch:out?slots[0].brighter(.25f):mode==MiniPanel::stack?bone:light.brighter(.1f));
         // the key, at the foot
         const float side=std::min(cw-18.f,88.f*tall);
@@ -159,12 +161,18 @@ juce::int64 Screen::miniSays(int c) const
     h=h*8+m.slot(c)*2+(m.live(c)?1:0);
     h=h*8+(m.muted(c)?1:0)+(m.waits(c)?(gs::now()/90%2?2:4):0);
     h=h*4+(m.keyDown(c)||miniLatch==c?2:0)+(m.holding(c)?1:0);
+    h=h*16+juce::roundToInt(m.breath(c,gs::now())*12);
+    h=h*4+ses.travelOwn(MiniPanel::stackOf(c));
     h=h*1024+juce::roundToInt(m.value(c)*1000);
     return h*1024+juce::roundToInt(gridMacroValue(c)*1000);
 }
 void Screen::miniTick()
 {
     if(!mini::on||miniPanel==nullptr)return;
+    if(miniHand!=0&&miniFore&&!juce::Process::isForegroundProcess()){         // (another program came in front with the mouse still down: that press is over, and was none)
+        if(miniHand==sMiniKnob)miniPanel->leave(miniCol);else if(miniHand==sMiniKey)miniPanel->letGo();
+        miniHand=0;miniStill=false;
+    }
     miniPanel->tick(gs::now());
     if(!studioOn()||desk!=dClosed)return;
     bool any=false;
@@ -180,7 +188,7 @@ bool Screen::miniDown(const Hit& h,juce::Point<float> p,int clicks)
     if(!mini::on||h.kind!=hStudio||(h.a!=sMiniKnob&&h.a!=sMiniFader&&h.a!=sMiniKey))return false;
     const auto now=gs::now();
     miniTwice=h.a==sMiniKnob&&clicks>1&&clicks%2==0&&miniStill&&miniCol==h.b;
-    miniHand=h.a;miniCol=h.b;miniAt=p;miniMoved=miniStill=false;
+    miniHand=h.a;miniCol=h.b;miniAt=p;miniFore=juce::Process::isForegroundProcess();miniMoved=miniStill=miniTook=false;
     if(h.a==sMiniKnob){
         // (and its lane is the one its side's EN16 and panel have: the column in the hand is the lane being worked on)
         const int l=mini::laneAt(h.b);
@@ -211,7 +219,10 @@ bool Screen::miniDrag(juce::Point<float> p,bool fine)
         if(!miniMoved&&std::abs(dy)<3)return true;
         if(!miniMoved){
             miniMoved=true;miniAt=p;
-            if(miniTwice)miniPanel->leave(miniCol);
+            // (the second of two clicks, dragged: pressed and turned, which takes a stack from its journey or lets it go. On
+            // anything else it is a turn, and the press is over)
+            if(miniTwice&&!(miniTook=miniPanel->pressTurn(miniCol,gs::now())))miniPanel->leave(miniCol);
+            miniTick();
             return true;
         }
         const float whole=miniPanel->tempoUp()?320.f:miniPanel->mode(miniCol)==MiniPanel::stack?900.f:300.f;      // (a stack is turned finely, as the deck's are)
@@ -229,7 +240,7 @@ bool Screen::miniUp()
     const auto now=gs::now();
     if(miniHand==sMiniKnob){
         miniStill=!miniMoved;
-        if(miniTwice&&miniStill)miniPanel->knob(miniCol,false,now);
+        if(miniTwice&&(miniStill||miniTook))miniPanel->knob(miniCol,false,now);
     }
     else if(miniHand==sMiniKey)miniPanel->key(miniCol,false,now);
     miniHand=0;

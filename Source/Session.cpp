@@ -806,15 +806,17 @@ void Session::turnSnapKnob (int k, float v)
     {
         // CUE out: the set itself, from where it is toward the next snapshot the way the knob is going
         double to = v;
-        if (auto& run = runs[(size_t) k]; run.state == TravelRun::going || run.state == TravelRun::done)
+        if (auto& run = runs[(size_t) k]; run.own == TravelRun::manual) to = juce::jlimit (0.0, 1.0, stackAt (k) + ((double) v - (double) was));      // (latched: as free as a stack with no travel)
+        else if (run.state == TravelRun::going || run.state == TravelRun::done)
         {
+            run.own = TravelRun::itself;         // (on its way back: from here on it is this hand's)
             // (its travel under a hand: over, or moved by as much as the hand turned it)
-            if (kn.travel.hand == Travel::take) { if (run.state == TravelRun::going) run.state = TravelRun::taken; }
+            if (kn.travel.hand == Travel::take) { if (run.state == TravelRun::going) { run.state = TravelRun::taken; run.byHand = true; run.frozen = run.elapsed(); run.caught = -1.0; run.onPath = false; } }
             else
             {
                 const double at = stackAt (k), by = (double) v - (double) was;
                 to = juce::jlimit (0.0, 1.0, at + by);
-                run.offset = to - kn.travel.place (run.stood, run.elapsed() / kn.travel.length);
+                run.offset = to - run.path (kn.travel, run.elapsed());
                 run.handAt = run.elapsed();
                 run.state = TravelRun::going; travelWatch();
             }

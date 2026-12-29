@@ -33,6 +33,9 @@ footer{height:56px;position:relative;border-top:1px solid #3a382f;font-size:15px
 footer div{position:absolute;top:8px;transform:translateX(-50%);text-align:center;overflow:hidden}
 footer b,footer i{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-style:normal}
 footer i{font-size:12.5px;color:#a39d88;margin-top:2px}
+footer.tall{height:92px}
+footer button{display:block;margin:7px auto 0;height:32px;padding:0 6px;width:100%;max-width:120px;font-size:13px;border-radius:6px;background:#6fce6222;border-color:#6fce62;color:#8fe07f}
+footer button.mine{background:#e9e1cd;border-color:#e9e1cd;color:#1b1a16}
 footer u{position:absolute;top:0;left:50%;width:22px;margin-left:-11px;height:3px;border-radius:2px;background:#6fce62}
 footer p{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 14px;color:#a39d88;font-size:14px}
 #list{position:absolute;inset:0;background:#1b1a16f5;overflow:auto;padding:14px;display:none;z-index:3;touch-action:pan-y;-webkit-overflow-scrolling:touch}
@@ -95,7 +98,7 @@ function take(t,p){
   if(t===T.welcome){i=1;st.unit=text();if(p[0]!==SPEAKS){location.reload();return}st.on=true;trouble=''}
   else if(t===T.lights){st.lights=p;dirty();return}
   else if(t===T.face){st.run=!!(p[0]&1);st.sound=!!(p[0]&4);st.tempo=v.getUint16(1,true)/10;st.load=p[3];st.module=p[4]-1;st.temp=p[6];i=7;st.name=text()}
-  else if(t===T.col){const c=st.cols[p[0]];if(!c)return;c.mode=p[1];c.param=p[2];c.live=!!(p[3]&1);c.macroLive=!!(p[3]&2);c.muted=!!(p[3]&4);c.travels=!!(p[3]&8);c.knob=v.getUint16(4,true)/65535;c.fader=v.getUint16(6,true)/65535;i=8;c.says=text();c.macro=text();dirty()}
+  else if(t===T.col){const c=st.cols[p[0]];if(!c)return;c.mode=p[1];c.param=p[2];c.live=!!(p[3]&1);c.macroLive=!!(p[3]&2);c.muted=!!(p[3]&4);c.travels=!!(p[3]&8);c.own=p[3]>>4&3;c.takes=!!(p[3]&64);c.knob=v.getUint16(4,true)/65535;c.fader=v.getUint16(6,true)/65535;i=8;c.says=text();c.macro=text();dirty()}
   else if(t===T.module){i=2;const s=text();st.modules.length=p[0];st.modules[p[1]]=s;if($('list').className)list()}
   else if(t===T.fileIs){i=1;const s=text();if(p[0]===0)pump();else if(p[0]===1){if(job)job.waits=true;tell(name_(job)+' is there. Stop the music to take it in')}else{const w=name_(job);job=null;tell(p[0]===2?w+' is on the Mini-J':w+' was not taken: '+s.toLowerCase(),p[0]!==2);nextFile()}}
   words_()
@@ -133,10 +136,13 @@ function words_(){
   let f='';
   if(trouble)f='<p>'+esc(trouble)+'</p>';
   else if(!st.on)f='<p>Is the Mini-J on, and this on the same Wi-Fi?</p>';
-  else{const x=columns(),w=Math.max(60,x[1]-x[0]-8);st.cols.forEach((c,i)=>{const ink=c.muted?SLOT[0]:c.mode===2?SLOT[c.param&3]:INK[c.mode]||INK[0];
-    f+='<div style="left:'+x[i].toFixed(1)+'px;width:'+w.toFixed(0)+'px"><b style="color:'+(c.live||c.muted?ink:'#a39d88')+'">'+esc(c.muted?'MUTED':c.says||(c.live?'STACK '+(i+1):'EMPTY'))+'</b><i>'+esc(c.macroLive?c.macro:'no macro')+'</i></div>'+(c.travels?'<u style="left:'+x[i].toFixed(1)+'px"></u>':'')})}
+  const canTake=c=>c.takes&&c.mode===0&&!c.muted,tall=!trouble&&st.on&&st.cols.some(canTake);if(tall!==$('foot').classList.contains('tall'))$('foot').classList.toggle('tall',tall);
+  if(!f){const x=columns(),w=Math.max(60,x[1]-x[0]-8);st.cols.forEach((c,i)=>{const ink=c.muted?SLOT[0]:c.mode===2?SLOT[c.param&3]:INK[c.mode]||INK[0];
+    f+='<div style="left:'+x[i].toFixed(1)+'px;width:'+w.toFixed(0)+'px"><b style="color:'+(c.live||c.muted?ink:'#a39d88')+'">'+esc(c.muted?'MUTED':c.says||(c.live?'STACK '+(i+1):'EMPTY'))+'</b><i>'+esc(c.macroLive?c.macro:'no macro')+'</i>'+(canTake(c)?'<button data-c="'+i+'" class="'+(c.own===1?'mine':'')+'">'+(c.own===1?'LET GO':c.own===2?'RETURNING':'TAKE OVER')+'</button>':'')+'</div>'+(c.travels&&!canTake(c)?'<u style="left:'+x[i].toFixed(1)+'px"></u>':'')})}
   if(f!==footWas)$('foot').innerHTML=footWas=f
 }
+// (a stack taken from its journey, or let go of: its knob pressed and turned a hair)
+$('foot').addEventListener('click',e=>{const c=e.target.dataset.c;if(c===undefined)return;send(T.knob,[+c,1]);send(T.turn,[+c,1,0,0,0]);send(T.knob,[+c,0]);buzz()});
 $('run').onclick=()=>send(T.run);$('next').onclick=()=>send(T.next);
 function list(){
   const l=$('list');l.className='open';l.innerHTML='';const b=(t,c,f)=>{const e=document.createElement('button');e.textContent=t;e.className=c;e.onclick=f;l.append(e)};
@@ -286,14 +292,14 @@ cv.addEventListener('pointermove',e=>{
 function up(e){
   const h=hands.get(e.pointerId);if(!h)return;hands.delete(e.pointerId);
   if(h.what==='key')press(h.c,false);
-  else if(h.what==='knob'){if(h.touch){if(h.held)send(T.knob,[h.c,0]);else if(!h.moved&&e.type==='pointerup'){send(T.knob,[h.c,1]);send(T.knob,[h.c,0]);buzz()}}else if(h.twice)send(T.knob,[h.c,0])}
+  else if(h.what==='knob'){if(h.touch){if(h.held)send(T.knob,[h.c,e.type==='pointerup'?0:2]);else if(!h.moved&&e.type==='pointerup'){send(T.knob,[h.c,1]);send(T.knob,[h.c,0]);buzz()}}else if(h.twice)send(T.knob,[h.c,e.type==='pointerup'?0:2])}
   lastClick=h.moved?null:{c:h.what==='knob'?h.c:h.what==='eye'?-1:-2,at:now()};if(h.twice)lastClick=null
 }
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=at(e),h=hitAt(x,y),d=-e.deltaY*(e.deltaMode?16:1)/400;if(h&&h.what==='knob'&&st.on)turn(h.c,d*(st.cols[h.c].mode===0?.15:.3)/(e.shiftKey?5:1));else if(!h){eye.near=clamp(eye.near*Math.exp(d*.8),.5,3);dirty();words_()}},{passive:false});
 addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase(),n='1234'.indexOf(k),q='qwer'.indexOf(k);if(n>=0){byKey.add(k);press(n,true)}else if(q>=0){byKey.add(k);send(T.knob,[q,1])}else if(k===' '){e.preventDefault();send(T.run)}else if(k==='m')send(T.next);else if(k==='0'){eye=HOME();dirty();words_()}});
-function lift(k){if(!byKey.delete(k))return;const n='1234'.indexOf(k),q='qwer'.indexOf(k);if(n>=0)press(n,false);else send(T.knob,[q,0])}
-addEventListener('keyup',e=>lift(e.key.toLowerCase()));addEventListener('blur',()=>{for(const k of[...byKey])lift(k)});
+function lift(k,gone){if(!byKey.delete(k))return;const n='1234'.indexOf(k),q='qwer'.indexOf(k);if(n>=0)press(n,false);else send(T.knob,[q,gone?2:0])}
+addEventListener('keyup',e=>lift(e.key.toLowerCase()));addEventListener('blur',()=>{for(const k of[...byKey])lift(k,true)});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 new ResizeObserver(()=>{dirty();words_()}).observe($('stage'));
 begin();join();words_();tick();

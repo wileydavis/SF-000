@@ -35,6 +35,9 @@ public:
 
     // ---- the hands
     void knob (int c, bool down)        { const uint8_t w[2] = { (uint8_t) c, down }; say (rl::rKnob, w, 2); }
+    void knobGone (int c)               { const uint8_t w[2] = { (uint8_t) c, 2 }; say (rl::rKnob, w, 2); }       // (up, and it was no press)
+    // its stack taken from its journey or let go of: the encoder pressed and turned a hair (Source/MiniPanel.h)
+    void takeOver (int c)               { knob (c, true); const uint8_t w[5] = { (uint8_t) c, 1, 0, 0, 0 }; say (rl::rTurn, w, 5); knob (c, false); }
     void key (int c, bool down)         { const uint8_t w[2] = { (uint8_t) c, down }; say (rl::rKey, w, 2); }
     void turn (int c, double by);
     void fader (int c, float to);

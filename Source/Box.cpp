@@ -26,6 +26,7 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
         remote = std::make_unique<RemoteHost> (juce::jmax (0, set.remote), set.web);
         remote->onSay = [this] (const juce::String& w) { say (w); };
         remote->onKnob = [this] (int c, bool d) { panel.knob (c, d, juce::Time::getMillisecondCounter()); };
+        remote->onKnobGone = [this] (int c) { panel.leave (c); };
         remote->onKey = [this] (int c, bool d) { panel.key (c, d, juce::Time::getMillisecondCounter()); };
         remote->onTurn = [this] (int c, float by) { panel.turn (c, by); };
         remote->onFader = [this] (int c, float to) { panel.fader (c, to); };        // (a remote's fader stands where the macro is: it never has to be picked up. The board's own then has to.)
@@ -95,7 +96,7 @@ void Box::lights (juce::uint8* w, juce::uint32 now)
         }
         const auto mode = panel.mode (c);
         const auto* ink = mode == MiniPanel::parameter ? slot[panel.param (c)] : mode == MiniPanel::level ? blue : warm;
-        for (int i = 0; i < kArc; ++i) put (ringLight (c, i), ink, moduleShown ? (i <= moduleShownN % kArc ? 0.8f : 0.0f) : panel.ringAt (c, i) * 0.7f * panel.ringLevel (c));
+        for (int i = 0; i < kArc; ++i) put (ringLight (c, i), ink, moduleShown ? (i <= moduleShownN % kArc ? 0.8f : 0.0f) : panel.ringAt (c, i) * 0.7f * panel.ringLevel (c) * panel.breath (c, now));
         if (panel.redFoot (c)) put (ringLight (c, kArc), slot[0], panel.footAt (c, now));
         else put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : led ? 0.6f : 0.12f);
         const auto* mine = mode == MiniPanel::parameter ? slot[panel.param (c)] : slot[panel.slot (c)];
@@ -114,7 +115,7 @@ void Box::remoteTick (const juce::uint8* rgb)
     for (int c = 0; c < 4; ++c)
     {
         rl::Col k; k.mode = panel.mode (c); k.param = panel.param (c); k.knobLive = panel.live (c); k.faderLive = ses.knobLive (c); k.muted = panel.muted (c);
-        k.travels = ses.travels (MiniPanel::stackOf (c)); k.knob = juce::roundToInt (panel.value (c) * 1000.0f) / 1000.0f; k.knobSays = panel.says (c);
+        k.travels = ses.travels (MiniPanel::stackOf (c)); k.takes = ses.travelTakes (MiniPanel::stackOf (c)); k.own = ses.travelState (MiniPanel::stackOf (c)) == TravelRun::taken ? (int) TravelRun::manual : ses.travelOwn (MiniPanel::stackOf (c)); k.knob = juce::roundToInt (panel.value (c) * 1000.0f) / 1000.0f; k.knobSays = panel.says (c);
         if (k.faderLive) { k.fader = juce::roundToInt (ses.value (cx::kSnap + c) * 4095.0f) / 4095.0f; k.faderSays = ses.knobs[(size_t) c].name; }
         remote->col (c, k);
     }

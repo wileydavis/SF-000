@@ -23,6 +23,10 @@ struct Travel
     bool bars = true;               // its lengths are bars, or seconds played
     double length = 64.0, backOver = 8.0;
     juce::uint32 seed = 1;          // (drift: which of the ways it can wander)
+    // What letting go of the latch does (a press and a turn, taken again): the travel's own clock went on meanwhile and the stack
+    // comes back to it over backOver; or its clock stood still, and it goes on from the hand's place.
+    bool fromHere = false;
+    double usualBack() const        { return bars ? 8.0 : 30.0; }
 
     double most() const             { return bars ? kMostBars : kMostSeconds; }
     double least() const            { return bars ? kLeastBars : kLeastSeconds; }
@@ -72,6 +76,9 @@ struct Travel
         return p + (post (n + 1) - p) * shaped (curve, u);
     }
 
+    // Where the leg it is on ends (n: how many have been): before a loop has jumped back.
+    double legEnd (double stood, double n) const { return mode == once || mode == loop ? to : place (stood, n + 1.0); }
+
     static const char* const* modes()   { static const char* const n[] = { "once", "pendulum", "loop", "drift" }; return n; }
     static const char* const* curves()  { static const char* const n[] = { "linear", "smooth", "slow_start", "slow_end" }; return n; }
     static const char* const* hands()   { static const char* const n[] = { "take", "offset", "return" }; return n; }
@@ -81,7 +88,8 @@ struct Travel
         o->setProperty ("on", on); o->setProperty ("mode", modes()[mode]); o->setProperty ("curve", curves()[curve]); o->setProperty ("hand", hands()[hand]);
         if (from >= 0.0) o->setProperty ("from", from);
         o->setProperty ("to", to); o->setProperty (bars ? "bars" : "seconds", length);
-        if (hand == back) o->setProperty ("return_over", backOver);
+        if (hand == back || backOver != usualBack()) o->setProperty ("return_over", backOver);
+        if (fromHere) o->setProperty ("resume_policy", "from_here");
         if (mode == drift) o->setProperty ("seed", (juce::int64) seed);
         return juce::var (o);
     }
@@ -94,7 +102,7 @@ struct Travel
         t.mode = which ("mode", modes(), kModes, once); t.curve = which ("curve", curves(), kCurves, linear); t.hand = which ("hand", hands(), kHands, take);
         t.from = (double) v.getProperty ("from", -1.0); t.to = (double) v.getProperty ("to", 1.0);
         t.bars = ! v.hasProperty ("seconds"); t.length = (double) v.getProperty (t.bars ? "bars" : "seconds", 64.0);
-        t.backOver = (double) v.getProperty ("return_over", t.bars ? 8.0 : 30.0); t.seed = (juce::uint32) (juce::int64) v.getProperty ("seed", 1);
+        t.backOver = (double) v.getProperty ("return_over", t.usualBack()); t.fromHere = v.getProperty ("resume_policy", "").toString() == "from_here"; t.seed = (juce::uint32) (juce::int64) v.getProperty ("seed", 1);
         t.tidy();
         return t;
     }
@@ -110,6 +118,24 @@ struct TravelRun
     int starts = 0;                         // (how many times the clock had set off, as this last saw it)
     double offset = 0.0, handAt = 0.0;      // what a hand has added, and when it last did
     double leg = 0.0;                       // (which leg it was on: the end of one is always come to)
+    // Whose it is. The latch: manual until it is let go, through STOP and RUN, whatever the clock does; then returning, and its
+    // own again. (An ordinary hand under TAKES IT is `taken` instead: over until the next RUN. byHand: its clock went on.)
+    enum Own { itself = 0, manual, returning };
+    int own = itself; bool byHand = false;
+    double caught = 0.0, frozen = 0.0; bool onPath = false;         // where it was latched, how far its clock had come, and whether that was its own place
+    double homeFrom = 0.0, homeAt = 0.0, homeOver = 0.0;            // coming back: from where, since when, over how long
+    bool bent = false; double bentAt = 0.0, bentFrom = 0.0;         // resumed from a hand's place: until this leg's end it goes from there
+    // where its own clock has it, e since it set off
+    double path (const Travel& t, double e) const
+    {
+        const double x = e / t.length;
+        if (bent)
+        {
+            const double n = std::floor (bentAt / t.length), end = n + 1.0;
+            if (x < end) { const double a = bentAt / t.length; return bentFrom + (t.legEnd (stood, n) - bentFrom) * Travel::shaped (t.curve, (x - a) / std::max (1.0e-12, end - a)); }
+        }
+        return t.place (stood, x);
+    }
     double elapsed() const                  { return std::max (0.0, held + last - ref); }
 };
 }

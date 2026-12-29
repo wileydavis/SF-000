@@ -368,6 +368,9 @@ String Screen::travelSays() const
     if(!Session::isStack(selKnob))return {};
     const auto& t=ses.knobs[(size_t)selKnob].travel;const int st=ses.travelState(selKnob);
     if(!t.set)return "NO TRAVEL";
+    const int own=ses.travelOwn(selKnob);
+    if(own==TravelRun::manual)return "MANUAL";
+    if(own==TravelRun::returning){const double l=ses.travelLeft(selKnob);return "RETURNING   "+(t.bars?String(l,l<100?1:0)+" BARS":travelTime(l));}
     if(st==TravelRun::done)return "THERE";
     if(st==TravelRun::taken)return "YOURS";
     if(st!=TravelRun::going)return t.on?"STARTS WITH RUN":"WAITING";
@@ -413,14 +416,14 @@ void Screen::gridTravel(G& g,R r)
     const auto& kn=ses.knobs[(size_t)selKnob];const auto& t=kn.travel;
     const int count=(int)kn.snaps.size();
     gridRibbon(g,r.removeFromTop(58));r.removeFromTop(8);
-    const float h=std::min(62.f,r.getHeight()/13.f);
+    const float h=std::min(62.f,r.getHeight()/14.f);
     auto row=[&](const String& name){auto q=r.removeFromTop(h).reduced(0,3);if(name.isNotEmpty())gridText(g,q.removeFromLeft(128),name,18,dim,-1);return q;};
     auto keys=[&](R q,std::initializer_list<const char*> names,int first,auto lit,Colour c){
         const float w=q.getWidth()/(float)names.size();int i=0;
         for(auto* n:names){gridKey(g,q.removeFromLeft(w).reduced(3,2),n,sTravel,first+i,lit(i),c);i++;}
     };
     {
-        auto q=row({});const float w=q.getWidth()/4;const bool go=ses.travels(selKnob);
+        auto q=row({});const float w=q.getWidth()/4;const bool go=ses.travels(selKnob)||ses.travelOwn(selKnob)!=TravelRun::itself;
         gridKey(g,q.removeFromLeft(w).reduced(3,2),go?"STOP TRAVEL":"START TRAVEL",sTravel,0,go,green);
         gridKey(g,q.removeFromLeft(w).reduced(3,2),"START WITH RUN",sTravel,1,t.set&&t.on,green);
         gridKey(g,q.removeFromLeft(w).reduced(3,2),"ALL FOUR",sTravel,2,false,green);
@@ -450,7 +453,8 @@ void Screen::gridTravel(G& g,R r)
     };
     length("OVER",t.length,100,true);
     keys(row("YOUR HAND"),{"TAKES IT","MOVES IT","AND IT RETURNS"},30,[&](int i){return t.set&&t.hand==i;},yellow);
-    if(t.hand==Travel::back)length("RETURNS IN",t.backOver,104,false);else row({});
+    keys(row("LET GO, IT"),{"REJOINS ITS TIME","GOES ON FROM HERE"},150,[&](int i){return t.set&&t.fromHere==(i==1);},yellow);
+    if(t.hand==Travel::back||!t.fromHere)length("RETURNS IN",t.backOver,104,false);else row({});
     keys(row("ALSO BLENDS"),{"GATES (STOPS WITH N)","LOCKS (STOPS WITH N)"},120,[&](int i){return (kn.between>>i&1u)!=0;},fire);
     {
         auto q=row("REACHES");auto low=row(" ");
@@ -471,13 +475,13 @@ void Screen::travelAction(int b)
         v=juce::jlimit(t.least(),t.most(),v);
     };
     if(b==0){
-        if(ses.travels(selKnob)){ses.travelStop(selKnob);return;}
+        if(ses.travels(selKnob)||ses.travelOwn(selKnob)!=TravelRun::itself){ses.travelStop(selKnob);return;}
         if(!ses.knobLive(selKnob)){gridNotice("PUT SNAPSHOTS ON THIS STACK FIRST");return;}
         if(!t.set){t.set=true;t.on=false;ses.travelSet(selKnob,t);}
         ses.travelStart(selKnob);if(!eng.isRunning())gridNotice("IT TRAVELS WHILE THE MUSIC RUNS");return;
     }
     if(b==2){
-        bool any=false;for(int i=0;i<4;i++)any=any||ses.travels(Session::kMacroKnobs+i);
+        bool any=false;for(int i=0;i<4;i++)any=any||ses.travels(Session::kMacroKnobs+i)||ses.travelOwn(Session::kMacroKnobs+i)!=TravelRun::itself;
         for(int i=0;i<4;i++){const int k=Session::kMacroKnobs+i;if(any)ses.travelStop(k);else ses.travelStart(k);}
         return;
     }
@@ -490,6 +494,7 @@ void Screen::travelAction(int b)
     else if(b>=10&&b<14){if(b==13&&t.mode==Travel::drift)t.seed=t.seed*1664525u+1013904223u;t.mode=b-10;}
     else if(b>=20&&b<24)t.curve=b-20;
     else if(b>=30&&b<33)t.hand=b-30;
+    else if(b==150||b==151)t.fromHere=b==151;
     else if(b>=100&&b<104)longer(t.length,b-100);
     else if(b>=104&&b<108)longer(t.backOver,b-104);
     else if(b==110){

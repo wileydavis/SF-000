@@ -125,7 +125,7 @@ void RemoteHost::take (Player& p, juce::uint32 now)
     }
     if (p.in.type < rKnob || p.in.type > rFader) return;
     const int c = r.u8();
-    const float v = p.in.type == rTurn ? (float) ((int32_t) r.u32() / 16777216.0) : p.in.type == rFader ? r.u16() / 65535.0f : r.u8() != 0 ? 1.0f : 0.0f;
+    const float v = p.in.type == rTurn ? (float) ((int32_t) r.u32() / 16777216.0) : p.in.type == rFader ? r.u16() / 65535.0f : (float) r.u8();
     if (r.ok && c < 4) event ({ p.in.type, c, p.in.type == rTurn ? juce::jlimit (-1.0f, 1.0f, v) : v, p.id, {} });
 }
 void RemoteHost::event (Ev e)
@@ -318,7 +318,7 @@ void RemoteHost::fileIs (int who, FileIs how, const juce::String& words) { { con
 
 void RemoteHost::letGo (int who)
 {
-    for (auto& h : held) if (h[0] == who) { auto& f = h[1] ? onKey : onKnob; if (f) f (h[2], false); }
+    for (auto& h : held) if (h[0] == who) { if (h[1]) { if (onKey) onKey (h[2], false); } else if (onKnobGone) onKnobGone (h[2]); }
     held.erase (std::remove_if (held.begin(), held.end(), [who] (auto& h) { return h[0] == who; }), held.end());
 }
 void RemoteHost::handleAsyncUpdate()
@@ -343,10 +343,11 @@ void RemoteHost::handleAsyncUpdate()
             case rFader:  if (onFader) onFader (e.c, e.v); break;
             default:
             {
-                const int key = e.type == rKey; const bool down = e.v > 0.5f;
+                const int key = e.type == rKey; const bool down = e.v > 0.5f && e.v < 1.5f;
                 const std::array<int, 3> h { e.who, key, e.c }; const auto it = std::find (held.begin(), held.end(), h);
                 if (down == (it != held.end())) break;
                 if (down) held.push_back (h); else held.erase (it);
+                if (! key && e.v > 1.5f) { if (onKnobGone) onKnobGone (e.c); break; }
                 if (auto& f = key ? onKey : onKnob) f (e.c, down);
             }
         }

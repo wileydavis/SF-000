@@ -132,6 +132,20 @@ int boxCheck()
     hw.press (2, true); { const juce::ScopedLock g (hw.lock); hw.turn[2] += 1; } wait (30); { const juce::ScopedLock g (hw.lock); hw.turn[2] -= 1; } hw.press (2, false); wait (40);
     check (p.mode (2) == MiniPanel::level, "A press that rocks the encoder a quarter of a click is still a press");
     tap (2); tap (2);
+    {
+        // a stack that travels, taken and let go of by the encoder pressed and turned: down, clicks and up in one word from the
+        // board, and each in a word of its own
+        const int k = MiniPanel::stackOf (2); Travel t; t.set = true; t.to = 1.0; t.length = 400.0; t.backOver = 2.0; t.bars = false; const float was = e.target (cx::kSnap + k); ses.travelSet (k, t); ses.travelStart (k); wait (60);
+        { const juce::ScopedLock g (hw.lock); auto& h = hw.b->hands; h.st.edges[2] = (uint8_t) (h.st.edges[2] + 2); h.st.turn[2] = (int16_t) (h.st.turn[2] + 8); h.changed = true; }
+        const bool one = until ([&] { return ses.travelOwn (k) == TravelRun::manual; }, 1000); wait (40); const bool still = p.mode (2) == MiniPanel::stack && ! p.waits (2) && ! p.muted (2); const double at = ses.stackAt (k);
+        wait (700); const bool steady = ses.stackAt (k) == at; { const juce::ScopedLock g (hw.lock); hw.turn[2] += 4; } const bool free = until ([&] { return ses.stackAt (k) > at; }, 500) && std::abs (ses.stackAt (k) - at - 1.0 / 1024.0) < 1.0e-6;
+        const auto l0 = hw.light (mjl::ringLight (2, 0))[0]; wait (300); const auto l1 = hw.light (mjl::ringLight (2, 0))[0];
+        check (one && still && steady && free && l0 == l1 && l0 > 100, "Down, two clicks and up in one word from the board: its stack is latched, no press comes of it, its ring is steady, and the next click is a fine one");
+        hw.press (2, true); wait (40); { const juce::ScopedLock g (hw.lock); hw.turn[2] -= 4; } wait (40); hw.press (2, false); wait (40);
+        const bool back = ses.travelOwn (k) == TravelRun::returning && p.mode (2) == MiniPanel::stack; int lo = 255, hi = 0; for (int i = 0; i < 110; ++i) { const int v = hw.light (mjl::ringLight (2, 0))[0]; lo = std::min (lo, v); hi = std::max (hi, v); wait (10); }
+        check (back && lo < 60 && hi > 160, "Pressed and turned again, one after the other: it is on its way back, and its ring pulses");
+        ses.travelSet (k, Travel()); ses.turnSnapKnob (k, was); wait (30);
+    }
 
     hw.slide (0, 0.6f); wait (80); hw.slide (0, 0.6f); wait (40);
     ses.userSet (cx::kSnap + 0, 0.3f); wait (60);

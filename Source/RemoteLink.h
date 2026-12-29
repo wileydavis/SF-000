@@ -25,7 +25,7 @@ enum Type : uint8_t
 {
     // from the remote
     rHello = 64,        // speaks u8, its name
-    rKnob = 65,         // which u8, down u8
+    rKnob = 65,         // which u8, down u8 (2: up again, but it was no press: the finger was taken away)
     rKey = 66,          // which u8, down u8
     rTurn = 67,         // which u8, how much of the whole travel i32 / 2^24
     rFader = 68,        // which u8, where u16 / 65535
@@ -50,11 +50,11 @@ struct Face
     juce::String name;
     bool operator== (const Face& o) const { return run == o.run && board == o.board && sound == o.sound && tempo == o.tempo && load == o.load && module == o.module && modules == o.modules && temp == o.temp && name == o.name; }
 };
-struct Col
+struct Col          // (takes: it has a journey it can be taken from; own: whose it is, TravelRun::Own)
 {
-    int mode = 0, param = 0; bool knobLive = false, faderLive = false, muted = false, travels = false; float knob = 0.0f, fader = 0.0f;
+    int mode = 0, param = 0; bool knobLive = false, faderLive = false, muted = false, travels = false, takes = false; int own = 0; float knob = 0.0f, fader = 0.0f;
     juce::String knobSays, faderSays;
-    bool operator== (const Col& o) const { return mode == o.mode && param == o.param && knobLive == o.knobLive && faderLive == o.faderLive && muted == o.muted && travels == o.travels && knob == o.knob && fader == o.fader && knobSays == o.knobSays && faderSays == o.faderSays; }
+    bool operator== (const Col& o) const { return mode == o.mode && param == o.param && knobLive == o.knobLive && faderLive == o.faderLive && muted == o.muted && travels == o.travels && takes == o.takes && own == o.own && knob == o.knob && fader == o.fader && knobSays == o.knobSays && faderSays == o.faderSays; }
 };
 
 // a line of words: how long, and as much of it as there is room for (never half a letter)
@@ -81,13 +81,13 @@ inline bool get (const uint8_t* p, int n, Face& f)
 }
 inline int put (uint8_t* to, int c, const Col& k)
 {
-    mjl::Put w { to }; w.u8 ((uint8_t) c); w.u8 ((uint8_t) k.mode); w.u8 ((uint8_t) k.param); w.u8 ((uint8_t) (k.knobLive | k.faderLive << 1 | k.muted << 2 | k.travels << 3));
+    mjl::Put w { to }; w.u8 ((uint8_t) c); w.u8 ((uint8_t) k.mode); w.u8 ((uint8_t) k.param); w.u8 ((uint8_t) (k.knobLive | k.faderLive << 1 | k.muted << 2 | k.travels << 3 | (k.own & 3) << 4 | k.takes << 6));
     w.u16 ((uint16_t) juce::roundToInt (juce::jlimit (0.0f, 1.0f, k.knob) * 65535.0f)); w.u16 ((uint16_t) juce::roundToInt (juce::jlimit (0.0f, 1.0f, k.fader) * 65535.0f));
     putText (w, k.knobSays, 60); putText (w, k.faderSays, 60); return w.n;
 }
 inline bool get (const uint8_t* p, int n, int& c, Col& k)
 {
-    mjl::Get r { p, n }; c = r.u8(); k.mode = r.u8(); k.param = r.u8(); const int b = r.u8(); k.knobLive = b & 1; k.faderLive = b & 2; k.muted = b & 4; k.travels = b & 8;
+    mjl::Get r { p, n }; c = r.u8(); k.mode = r.u8(); k.param = r.u8(); const int b = r.u8(); k.knobLive = b & 1; k.faderLive = b & 2; k.muted = b & 4; k.travels = b & 8; k.own = b >> 4 & 3; k.takes = b & 64;
     k.knob = r.u16() / 65535.0f; k.fader = r.u16() / 65535.0f; k.knobSays = getText (r); k.faderSays = getText (r); return r.ok && c < 4;
 }
 }

@@ -44,7 +44,7 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds(); top = r.removeFromTop (58); foot = r.removeFromBottom (74); view.setBounds (r);
+        auto r = getLocalBounds(); top = r.removeFromTop (58); foot = r.removeFromBottom (98); view.setBounds (r);
         auto k = top.reduced (12, 11); addKey.setBounds (k.removeFromRight (108)); k.removeFromRight (8); nextKey.setBounds (k.removeFromRight (64)); k.removeFromRight (8); runKey.setBounds (k.removeFromRight (64));
     }
     void paint (juce::Graphics& g) override
@@ -96,7 +96,15 @@ public:
             const auto ink = k.muted ? slots[0] : k.mode == 2 ? slots[juce::jlimit (0, 3, k.param)] : k.mode == 1 ? ice : bone;
             text (q.removeFromTop (38).withTrimmedTop (12), k.muted ? "MUTED" : k.knobSays.isEmpty() ? (k.knobLive ? "STACK " + juce::String (c + 1) : juce::String ("EMPTY")) : k.knobSays, 18, k.knobLive || k.muted ? ink : dim, juce::Justification::centred, true);
             text (q.removeFromTop (22), k.faderLive ? k.faderSays : "NO MACRO", 15, dim.brighter (k.faderLive ? 0.25f : 0.0f), juce::Justification::centred);
-            if (k.travels) { g.setColour (green); g.fillRoundedRectangle (juce::Rectangle<float> (x - 11, (float) foot.getY() + 5.0f, 22, 3), 1.5f); }
+            takeAt[(size_t) c] = {};
+            if (k.takes && k.mode == 0 && ! k.muted)
+            {
+                // whose the stack is, and the way to change that
+                const bool mine = k.own == 1; const auto r = q.removeFromTop (30).withSizeKeepingCentre (juce::jmin (118, q.getWidth()), 26); takeAt[(size_t) c] = r;
+                g.setColour (mine ? bone : green.withAlpha (0.18f)); g.fillRoundedRectangle (r.toFloat(), 6.0f); g.setColour (mine ? bone : green); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 6.0f, 1.2f);
+                text (r, mine ? "LET GO" : k.own == 2 ? "RETURNING" : "TAKE OVER", 14, mine ? juce::Colour (0xff1b1a16) : green, juce::Justification::centred);
+            }
+            else if (k.travels) { g.setColour (green); g.fillRoundedRectangle (juce::Rectangle<float> (x - 11, (float) foot.getY() + 5.0f, 22, 3), 1.5f); }
         }
     }
 
@@ -104,6 +112,7 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         grabKeyboardFocus(); last = e.position; start = e.position; moved = false; hold = View::Hit();
+        if (e.eventComponent != &view) for (int c = 0; c < 4; ++c) if (takeAt[(size_t) c].contains (e.getPosition()) && client.state() == RemoteClient::joined) { client.takeOver (c); return; }
         if (e.eventComponent != &view) { if (canChoose() && nameAt.contains (e.getPosition())) menu(); return; }
         const auto h = view.at (e.position);
         if (e.mods.isPopupMenu() || h.what == View::nothing) { orbit = true; return; }
@@ -262,7 +271,7 @@ private:
         if (! hasKeyboardFocus (true) && (byKey != std::array<bool, 4>() || knobs != std::array<bool, 4>())) letGo();
     }
 
-    Key runKey { "RUN" }, nextKey { "NEXT" }, addKey { "ADD MODULE" }; juce::Rectangle<int> top, foot, nameAt; juce::StringArray queue; std::unique_ptr<juce::FileChooser> chooser; bool over = false, overName = false; juce::uint32 saidAt = 0; View::Look look;
+    Key runKey { "RUN" }, nextKey { "NEXT" }, addKey { "ADD MODULE" }; juce::Rectangle<int> top, foot, nameAt; std::array<juce::Rectangle<int>, 4> takeAt; juce::StringArray queue; std::unique_ptr<juce::FileChooser> chooser; bool over = false, overName = false; juce::uint32 saidAt = 0; View::Look look;
     juce::Point<float> last, start; View::Hit hold; bool moved = false, orbit = false, twice = false, still = false, tempoHeld = false, wasIn = false, told = false; int stillAt = -1, latched = -1, tempoWith = 0; float from = 0, grip = 0;
     std::array<bool, 4> down {}, byKey {}, knobs {}; std::array<float, 4> mine {}; std::array<juce::uint32, 4> mineAt {}; juce::uint32 since = 0;
     juce::TooltipWindow tips { this };

@@ -474,6 +474,12 @@ public:
     void travelStart (int k); void travelStop (int k);
     bool travels (int k) const                              { return k >= 0 && k < 16 && runs[(size_t) k].state == TravelRun::going; }
     int  travelState (int k) const                          { return runs[(size_t) juce::jlimit (0, 15, k)].state; }
+    // The latch (Mini-J: an encoder pressed and turned a click). Whether a stack has a journey to be latched or let go of; and the
+    // one or the other done: what it is now (TravelRun::manual, returning or itself)
+    bool travelTakes (int k) const;
+    int  travelLatch (int k);
+    int  travelOwn (int k) const                            { return runs[(size_t) juce::jlimit (0, 15, k)].own; }
+    bool travelTimerRuns() const                            { return travelTimer.isTimerRunning(); }
     double travelLeft (int k) const;                        // of the leg it is on, in its own unit
     void travelTick();                                      // a hundred times a second while any is under way
     void stackReach (int k, juce::uint32 reach); void stackBetween (int k, juce::uint32 what);

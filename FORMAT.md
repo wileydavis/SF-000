@@ -99,7 +99,10 @@ order (up to 128), no `links`, `depth` not used.
 - (Mini-J) `travel`, on a stack knob: the knob turned by itself. `on` (it sets off with RUN), `mode`
   ("once", "pendulum", "loop", "drift"), `curve` ("linear", "smooth", "slow_start", "slow_end"), `hand`
   ("take", "offset", "return"), `from` (0 to 1; absent: wherever it stands), `to`, `bars` or `seconds`
-  (0.25 to 16384, or 1 to 28800), `return_over` (in the same unit; with "return"), `seed` (a drift's).
+  (0.25 to 16384, or 1 to 28800), `return_over` (in the same unit: how long it takes to come back, after a
+  hand with "return" and after the latch; absent: 8 bars or 30 seconds), `seed` (a drift's), `resume_policy`
+  (what it does when the latch is let go: "timeline", the same as absent, back to where its clock is by
+  then; "from_here", on from the hand's place). Whether a stack is latched is never written.
   `between`: ["gates", "locks"], what else of a step goes with its velocity. `reach`: the parts of its lanes
   it moves, of "sound", "filter", "level", "sends", "eq", "effects", "steps", "instrument" (absent: all).
   `spares`: controls by id it leaves alone. Each is absent where there is nothing to say, and a file without

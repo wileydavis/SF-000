@@ -38,6 +38,10 @@ After that the board never needs its USB-C again: when the Pi has another versio
 | Ring | the encoder's value; white a stack, blue a level, red, orange, yellow or green a parameter |
 | Foot of the ring | the beat; faint and steady when stopped. **Red, the ring faint:** its track is muted. **Blinking red:** it goes out, or comes back, on the next beat |
 | Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is only after changing module. A tap to another macro brings it in at the fader and puts the one before it to nought, as on Jumbo-J; and as the box starts, the macros go to the faders |
+| A white ring breathing slowly (three seconds) | its stack is travelling by itself |
+| Steady | it is in your hand, or has no travel |
+| Pulsing (one second) | it is on its way back to its travel |
+| Dark, light, dark | it has just been taken over, or let go |
 | All rings alike, for a second | the module's number |
 | Every light green | a USB stick was read and its modules are in. Red: at least one of its files could not be |
 | Foot of the ring, brighter, stopped | it is joined to others on the network, or following a MIDI clock |
@@ -67,10 +71,17 @@ A snapshot has no tempo, so a stack never changes it. A module can have one: it 
 | CURVE | even, smooth, slow start, slow end. On a drift, of each of its legs |
 | FROM, TO | OFF, any stop, or HERE: anywhere between two of them. AS IT STANDS: from wherever the knob is |
 | OVER | a quarter of a bar to 16384 bars, or a second to eight hours. Of a back and forth, one way; of a drift, a leg |
-| YOUR HAND | TAKES IT: the travel is over until the next RUN or START. MOVES IT: it goes on, that much further along. AND IT RETURNS: the same, and what you added goes away over the time you say |
+| YOUR HAND | what an ordinary turn does. TAKES IT: the travel is over until the next RUN or START. MOVES IT: it goes on, that much further along. AND IT RETURNS: the same, and what you added goes away over the time you say |
+| LET GO, IT | what happens after you take it over (below) and let it go. REJOINS ITS TIME: its clock has gone on meanwhile, and it comes back to where it would have been by now, over RETURNS IN. GOES ON FROM HERE: its clock has stood still, and from your place it goes to where that leg was going, in the time the leg had left |
 | ALSO BLENDS | the steps' gates, and what their locks add, on the way to a stop whose N is lit (as velocities always do). Out unless pressed |
 | REACHES | which parts of its tracks this stack moves |
 | ALL STACKS | EACH TAKES OVER: as ever, whichever moves draws the set its way. ADDED TOGETHER: every stack adds what it does to the sound under all of them, so what is heard depends only on where the four stand. There a track's steps, effects, EQ bands and instrument, which cannot be added, are the first stack's that reaches them |
+
+**Taking one over.** With the ring white, **press the encoder and turn it one click**, either way. The stack stays exactly where it is, for as long as you like, through STOP and RUN; the click itself moves nothing. Let go of the press and turn freely. The other stacks, the faders, the sequencer and everything else go on. **Press and turn again** and it goes back to its travel, smoothly, from where it is heard. Do it once more on the way and it stops there. One press does it once, however far you turn. If an ordinary turn has taken a stack (TAKES IT), the same gesture sends it back.
+
+Pressing without turning is what it always was: short, the next mode; held for 0.45 s, the mute. So turn before then. With a track muted, a press brings the track back, and the next press can take its stack over. A travel that was stopped with STOP TRAVEL, or never set off, is not started by this.
+
+With REJOINS ITS TIME, no end that went by meanwhile is run to. A loop that jumps back while its stack is returning is caught up with in the time that is left. Loading another module forgets who has what; nothing of it is saved in a module.
 
 Stopped, a travel stands and waits. A change of tempo changes how fast the bars come, not where it is. Others on the network joining or moving the song do not move it.
 

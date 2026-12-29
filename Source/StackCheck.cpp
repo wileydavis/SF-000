@@ -91,6 +91,7 @@ void hand (Rig& r, int k, double from, double to, int clicks)      // a hand's t
 {
     for (int i = 1; i <= clicks; ++i) r.s->turnSnapKnob (k, (float) (from + (to - from) * i / clicks));
 }
+#include "TakeoverCheck.inc"
 }
 
 int stackCheck()
@@ -314,6 +315,7 @@ int stackCheck()
         const double d = apart (state (a), state (b)); check (d < 3.0e-4, "And the sound is what a hand brings in eleven turns (" + num (d) + ")");
         std::printf ("        (%d looks at four travels in %.1f s: %.3f ms each, the longest %.2f ms)\n", a.ticks, (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, a.tickSum / a.ticks, a.worstTick);
     }
+    bad += takeoverCheck();
     std::printf (bad == 0 ? "THE STACKS: ALL CHECKS PASSED\n" : "THE STACKS: %d FAILED\n", bad);
     return bad == 0 ? 0 : 1;
 }

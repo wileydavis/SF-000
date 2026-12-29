@@ -24,6 +24,7 @@ public:
 
     // ---- the hands (message thread)
     std::function<void (int c, bool down)> onKnob, onKey;
+    std::function<void (int c)> onKnobGone;             // (whoever had it down is gone: it is up, and that was no press)
     std::function<void (int c, float by)> onTurn;
     std::function<void (int c, float to)> onFader;
     std::function<void()> onRun, onNext;

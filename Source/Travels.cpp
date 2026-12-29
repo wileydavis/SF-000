@@ -43,7 +43,12 @@ void Session::travelSet (int k, const Travel& t)
     auto& run = runs[(size_t) k];
     if (! t.set) run = TravelRun();
     // (another way or another length under one that is going: it sets off again from where it is, so nothing jumps)
-    else if (run.state == TravelRun::going && (was.mode != kn.travel.mode || was.curve != kn.travel.curve || was.from != kn.travel.from || was.to != kn.travel.to || was.bars != kn.travel.bars || was.length != kn.travel.length || was.seed != kn.travel.seed)) travelBegin (k);
+    else if (run.state == TravelRun::going && (was.mode != kn.travel.mode || was.curve != kn.travel.curve || was.from != kn.travel.from || was.to != kn.travel.to || was.bars != kn.travel.bars || was.length != kn.travel.length || was.seed != kn.travel.seed))
+    {
+        // (latched, it stays in the hand: the new journey begins behind it)
+        const bool mine = run.own == TravelRun::manual; travelBegin (k);
+        if (mine) { run.own = TravelRun::manual; run.caught = stackAt (k); run.frozen = 0.0; run.onPath = true; }
+    }
     travelWatch();
     touch(); if (onChange) onChange();
 }
@@ -69,15 +74,66 @@ void Session::travelStart (int k)
 void Session::travelStop (int k)
 {
     if (k < 0 || k >= 16) return;
-    runs[(size_t) k].state = TravelRun::taken;
+    auto& run = runs[(size_t) k];
+    run.state = TravelRun::taken; run.byHand = false; run.own = TravelRun::itself; run.offset = 0.0; run.bent = false;
     travelWatch();
     if (onChange) onChange();
+}
+
+bool Session::travelTakes (int k) const
+{
+    if (! isStack (k) || ! knobs[(size_t) k].travel.set || ! knobLive (k) || stackCue || printRig) return false;
+    const auto& run = runs[(size_t) k];
+    return run.own != TravelRun::itself || run.state == TravelRun::going || run.state == TravelRun::done || (run.state == TravelRun::taken && run.byHand);
+}
+
+// Latched where it stands, to the last figure: nothing is moved, only whose it is. Or let go: back to its own path, over its own
+// time (timeline), or on from here to where this leg was going (from here).
+int Session::travelLatch (int k)
+{
+    if (! travelTakes (k)) return TravelRun::itself;
+    auto& run = runs[(size_t) k]; const auto& t = knobs[(size_t) k].travel;
+    const double at = stackAt (k);
+    const bool mine = run.own == TravelRun::manual || run.state == TravelRun::taken;        // (a hand under TAKES IT has it already)
+    if (! mine)
+    {
+        run.onPath = run.own == TravelRun::itself && run.offset == 0.0 && run.state == TravelRun::going;
+        run.own = TravelRun::manual; run.caught = at; run.frozen = run.elapsed(); run.offset = 0.0;
+    }
+    else
+    {
+        if (run.state == TravelRun::done) { run.held = run.elapsed(); run.ref = run.last = t.bars ? engine.songPos() * 0.25 : engine.ranSeconds(); }
+        const bool ended = t.mode == Travel::once && (t.fromHere ? run.frozen : run.elapsed()) >= t.length;
+        run.state = TravelRun::going; run.byHand = false; run.offset = 0.0; run.own = TravelRun::itself;
+        if (t.fromHere && ! ended)
+        {
+            double e = run.frozen; const double n = std::floor (e / t.length);
+            const bool moved = at != run.caught || ! run.onPath;
+            // (with next to nothing left of the leg, there would be a jump at the end of it: the leg after it, then)
+            const bool brink = ((n + 1.0) * t.length - e) < t.least() * 0.25;
+            if (moved && brink && t.mode != Travel::once) e = (n + 1.0) * t.length;
+            run.held = e; run.ref = run.last;
+            if (moved && brink && t.mode == Travel::once) { run.own = TravelRun::returning; run.held = t.length; run.homeFrom = at; run.homeAt = t.length; run.homeOver = t.backOver; run.bent = false; }
+            else if (moved) { run.bent = true; run.bentAt = e; run.bentFrom = at; }
+        }
+        else
+        {
+            run.bent = false;
+            if (t.fromHere) { run.held = t.length; run.ref = run.last; }
+            const double e = run.elapsed();
+            if (std::abs (run.path (t, e) - at) >= 1.0 / 262144.0) { run.own = TravelRun::returning; run.homeFrom = at; run.homeAt = e; run.homeOver = t.backOver; }
+        }
+        run.leg = std::floor (run.elapsed() / t.length);            // (no end that went by meanwhile is come to now)
+    }
+    travelWatch(); if (onChange) onChange();
+    return run.own;
 }
 
 double Session::travelLeft (int k) const
 {
     const auto& run = runs[(size_t) juce::jlimit (0, 15, k)]; const auto& t = knobs[(size_t) juce::jlimit (0, 15, k)].travel;
     if (run.state != TravelRun::going) return 0.0;
+    if (run.own == TravelRun::returning) return std::max (0.0, run.homeAt + run.homeOver - run.elapsed());
     const double x = run.elapsed() / t.length;
     return t.mode == Travel::once ? std::max (0.0, 1.0 - x) * t.length : (1.0 - (x - std::floor (x))) * t.length;
 }
@@ -94,7 +150,7 @@ void Session::travelsNew()
 void Session::travelWatch()
 {
     bool any = false;
-    for (int k = kMacroKnobs; k < 16; ++k) any = any || (isStack (k) && knobs[(size_t) k].travel.set && (knobs[(size_t) k].travel.on || runs[(size_t) k].state == TravelRun::going));
+    for (int k = kMacroKnobs; k < 16; ++k) any = any || (isStack (k) && knobs[(size_t) k].travel.set && (knobs[(size_t) k].travel.on || runs[(size_t) k].state == TravelRun::going || (runs[(size_t) k].state == TravelRun::taken && runs[(size_t) k].byHand)));
     if (any && ! travelTimer.isTimerRunning()) travelTimer.startTimer (10);
     else if (! any && travelTimer.isTimerRunning()) travelTimer.stopTimer();
 }
@@ -121,18 +177,31 @@ void Session::travelTick()
         if (run.starts != starts)
         {
             // the clock has set off since. (A travel the hand took goes on from the hand's place.)
-            if (t.on && (run.state == TravelRun::idle || run.state == TravelRun::taken) && knobLive (k)) travelBegin (k);
+            if (t.on && run.own == TravelRun::itself && (run.state == TravelRun::idle || run.state == TravelRun::taken) && knobLive (k)) travelBegin (k);
             else run.held += std::max (0.0, run.last - run.ref);
             run.starts = starts;
             if (t.bars) run.ref = run.last = now > 0.0 && now < 0.5 ? 0.0 : now;     // (from the first beat, whenever this looked)
             else run.ref = run.last;
         }
-        if (run.state != TravelRun::going) continue;
+        if (run.state != TravelRun::going && ! (run.state == TravelRun::taken && run.byHand)) continue;
         if (t.bars && (now < run.last - 1.0e-9 || now > run.last + 1.01)) { run.held += run.last - run.ref; run.ref = now; }
         run.last = now;
         if (! running) continue;
 
+        // its clock has come so far: from here on, what is done with that. In a hand, nothing.
         const double e = run.elapsed(), x = e / t.length, leg = std::floor (x);
+        if (run.own == TravelRun::manual || run.state == TravelRun::taken) { run.leg = leg; continue; }
+        if (run.own == TravelRun::returning)
+        {
+            // (a loop that jumped back meanwhile: on from what is heard, in the time that is left)
+            if (t.mode == Travel::loop && leg > run.leg) { run.homeOver = std::max (0.0, run.homeAt + run.homeOver - e); run.homeFrom = stackAt (k); run.homeAt = e; }
+            run.leg = leg;
+            const double u = run.homeOver > 1.0e-9 ? (e - run.homeAt) / run.homeOver : 1.0, there = run.path (t, e);
+            const double p = u >= 1.0 ? there : run.homeFrom + Travel::shaped (Travel::smooth, u) * (there - run.homeFrom);
+            if (u >= 1.0 || std::abs (p - stackAt (k)) >= 1.0 / 262144.0) travelTo (k, p);
+            if (u >= 1.0) { run.own = TravelRun::itself; if (t.mode == Travel::once && x >= 1.0) run.state = TravelRun::done; if (onChange) onChange(); travelWatch(); }
+            continue;
+        }
         double plus = run.offset;
         if (t.hand == Travel::back && plus != 0.0)
         {
@@ -147,9 +216,10 @@ void Session::travelTick()
             if (leg - run.leg > 1.5) travelTo (k, end (leg - 2.0) + plus);
             travelTo (k, end (leg - 1.0) + plus);
         }
+        if (run.bent && leg > std::floor (run.bentAt / t.length)) run.bent = false;
         run.leg = leg;
         const bool over = t.mode == Travel::once && x >= 1.0;
-        const double p = juce::jlimit (0.0, 1.0, t.place (run.stood, x) + plus);
+        const double p = juce::jlimit (0.0, 1.0, run.path (t, e) + plus);
         // (so little that no figure of the sound would change by it: it waits until there is more. Nothing is lost: the place is
         // worked out whole each time.)
         if (over || std::abs (p - stackAt (k)) >= 1.0 / 262144.0) travelTo (k, p);

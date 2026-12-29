@@ -36,6 +36,15 @@ int remoteCheck()
         for (int i = 0; i < 1500; ++i) a.turn (0, 0.0002); const bool sum = until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.6) < 1.0e-4; }, 3000); check (sum, "Fifteen hundred turns of a five-thousandth, all at once, add up (" + juce::String (ses.stackAt (MiniPanel::stackOf (0)), 6) + ")");
         a.fader (1, 0.75f); check (until ([&] { return std::abs (e.target (cx::kSnap + 1) - 0.75f) < 0.001f && std::abs (a.col (1).fader - 0.75f) < 0.001f; }, 1000), "A fader goes where it is put, at once, and the box says so back");
         a.knob (0, true); wait (60); a.knob (0, false); check (until ([&] { return box->panel.mode (0) == MiniPanel::level && a.col (0).mode == MiniPanel::level && a.col (0).knobSays == "LEVEL"; }, 1000) && until ([&] { const auto* q = a.lights().data() + mjl::ringLight (0, 0) * 3; return q[2] > 100 && q[0] < 20; }, 1000), "An encoder pressed changes its mode, and its ring is blue there too");
+        {
+            // its stack taken over from there, and let go of; and a finger that was taken away is not a press
+            const int k = MiniPanel::stackOf (0); box->panel.knob (0, true, 1); box->panel.knob (0, false, 9); box->panel.knob (0, true, 20); box->panel.knob (0, false, 29);
+            Travel t; t.set = true; t.to = 1.0; t.length = 300.0; t.bars = false; t.backOver = 1.0; ses.travelSet (k, t); ses.travelStart (k); const bool can = until ([&] { return a.col (0).takes && a.col (0).own == 0; }, 1000); const double p0 = ses.stackAt (k);
+            a.takeOver (0); const bool mine = until ([&] { return a.col (0).own == 1; }, 1000) && ses.travelOwn (k) == TravelRun::manual && ses.stackAt (k) == p0 && box->panel.mode (0) == MiniPanel::stack;
+            a.takeOver (0); const bool given = until ([&] { return ses.travelOwn (k) != TravelRun::manual; }, 1000); ses.travelSet (k, Travel());
+            check (can && mine && given && until ([&] { return ! a.col (0).takes; }, 1000) && box->panel.mode (0) == MiniPanel::stack, "A stack is taken from its journey from there, and let go of");
+            a.knob (0, true); wait (40); a.knobGone (0); wait (60); check (box->panel.mode (0) == MiniPanel::stack && ! box->panel.waits (0), "A finger taken away from a knob is not a press");
+        }
         a.key (1, true); wait (50); a.key (1, false); check (until ([&] { return box->panel.slot (1) == 1; }, 1000), "A key tapped brings its next macro");
         a.key (0, true); a.key (3, true); wait (40); a.key (0, false); a.key (3, false); check (until ([&] { return e.isRunning() && a.face().run; }, 1500), "The outer two keys start it");
         a.run(); check (until ([&] { return ! e.isRunning(); }, 1000), "RUN stops it"); a.run(); until ([&] { return e.isRunning(); }, 1000);

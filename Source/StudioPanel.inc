@@ -25,7 +25,7 @@ private:
     // (Mini-J) the box beside the deck (MiniFront.inc) and what the mouse has hold of on it
     std::unique_ptr<MiniPanel> miniPanel;
     int miniHand=0,miniCol=0,miniLatch=-1;
-    bool miniMoved=false,miniStill=false,miniTwice=false;
+    bool miniMoved=false,miniStill=false,miniTwice=false,miniTook=false,miniFore=false;
     float miniStart=0;
     juce::Point<float> miniAt;
     std::array<R,4> miniTracks{};
