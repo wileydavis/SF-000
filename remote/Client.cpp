@@ -73,7 +73,7 @@ struct RemoteClient::Wire : juce::Thread
     {
         sockaddr_in s {}; s.sin_family = AF_INET; s.sin_port = htons ((uint16_t) port); ::inet_pton (AF_INET, address.toRawUTF8(), &s.sin_addr);
         fd = ::socket (AF_INET, SOCK_STREAM, 0); if (fd < 0) return false;
-        quiet (fd); const int on = 1; ::setsockopt (fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof (on));
+        quiet (fd); const int on = 1, room = 48 * 1024; ::setsockopt (fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof (on)); ::setsockopt (fd, SOL_SOCKET, SO_SNDBUF, &room, sizeof (room));
         if (::connect (fd, (sockaddr*) &s, sizeof (s)) != 0)
         {
             pollfd f { fd, POLLOUT, 0 }; int e = 0; socklen_t n = sizeof (e);

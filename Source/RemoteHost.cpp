@@ -33,7 +33,8 @@ static int doorAt (int& port)
 {
     sockaddr_in a {}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl (INADDR_ANY); a.sin_port = htons ((uint16_t) port); const int on = 1;
     const int fd = ::socket (AF_INET, SOCK_STREAM, 0); if (fd < 0) return -1;
-    quiet (fd); ::setsockopt (fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof (on));
+    // (little held on the way in: a hand's word behind a long file is behind only that much of it)
+    const int room = 64 * 1024; quiet (fd); ::setsockopt (fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof (on)); ::setsockopt (fd, SOL_SOCKET, SO_RCVBUF, &room, sizeof (room));
     if (::bind (fd, (sockaddr*) &a, sizeof (a)) != 0 || ::listen (fd, 16) != 0) { ::close (fd); return -1; }
     socklen_t n = sizeof (a); ::getsockname (fd, (sockaddr*) &a, &n); port = ntohs (a.sin_port); return fd;
 }
@@ -43,7 +44,7 @@ RemoteHost::RemoteHost (int port, int webPort) : juce::Thread ("Mini-J remote")
     if (webPort != 0) { int p = juce::jmax (0, webPort); web = doorAt (p); if (web < 0 && webPort == kWebPort) { p = kWebPortElse; web = doorAt (p); } if (web >= 0) webAt = p; }
     sockaddr_in a {}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl (INADDR_ANY); a.sin_port = htons ((uint16_t) port);
     const int on = 1;
-    listener = ::socket (AF_INET, SOCK_STREAM, 0); if (listener >= 0) { quiet (listener); ::setsockopt (listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof (on)); }
+    listener = ::socket (AF_INET, SOCK_STREAM, 0); if (listener >= 0) { const int room = 64 * 1024; quiet (listener); ::setsockopt (listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof (on)); ::setsockopt (listener, SOL_SOCKET, SO_RCVBUF, &room, sizeof (room)); }
     if (listener < 0 || ::bind (listener, (sockaddr*) &a, sizeof (a)) != 0 || ::listen (listener, 4) != 0) { if (listener >= 0) ::close (listener); listener = -1; return; }
     socklen_t n = sizeof (a); ::getsockname (listener, (sockaddr*) &a, &n); at = ntohs (a.sin_port);
     asks = ::socket (AF_INET, SOCK_DGRAM, 0);
