@@ -171,6 +171,13 @@ void Box::logMore (juce::DynamicObject& o)
     num ("cpu", eng.cpu.load(), 1000.0); num ("cpu_most", eng.cpuMost.load(), 1000.0);
     const int ov = eng.overCount.load(); o.setProperty ("late", ov - overs); overs = ov;
     const int ow = eng.overOwn.load(); o.setProperty ("late_own", ow - oversOwn); oversOwn = ow;
+    if (const auto s = eng.takeSlowest(); s.wall > 0.0f)
+    {
+        static const char* const names[12] = { "before", "knobs", "notes", "t1", "t2", "t3", "t4", "effects", "returns", "pockets", "master", "all" };
+        juce::String w; w << "own " << juce::String (s.own, 2) << " wall " << juce::String (s.wall, 2);
+        for (int i = 0; i < 12; ++i) w << " " << names[i] << " " << juce::String (s.at[(size_t) i], 2);
+        w << " faults " << s.faults << " aside " << s.switches; o.setProperty ("slowest", w);
+    }
     o.setProperty ("rt", SoundThread::priority.load()); o.setProperty ("core", SoundThread::core.load());
     o.setProperty ("run", eng.isRunning()); num ("peak", juce::jmax (eng.peakL.load(), eng.peakR.load()), 10.0);
 }

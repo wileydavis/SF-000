@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# What a unit's slow buffers are due to: the stress module played four ways, a minute and a half each, and what the slowest
+# buffer of each second was spent on. Leaves the unit as it was, stopped.    /opt/mini-j/diagnose
+set -u
+[ -f ~/mini-j/stress.sf000 ] || { echo "stress.sf000 is not in ~/mini-j"; exit 1; }
+sudo -v || exit 1
+D=/run/systemd/system/minij.service.d
+end() { sudo rm -rf "$D"; sudo systemctl daemon-reload; sudo systemctl restart minij; }
+trap end EXIT
+echo "About seven minutes. $(uname -r), cores kept for the sound: $(cat /sys/devices/system/cpu/isolated), $(cat /sys/devices/system/cpu/cpu3/cpufreq/scaling_governor)"
+try() {
+  sudo mkdir -p "$D"; { echo "[Service]"; for e in "${@:2}"; do echo "Environment=$e"; done; } | sudo tee "$D/try.conf" >/dev/null
+  sudo systemctl daemon-reload; sudo systemctl restart minij; sleep 8
+  /opt/mini-j/play ~/mini-j/stress.sf000 >/dev/null; /opt/mini-j/play >/dev/null; sleep 80
+  echo; echo "== $1"
+  python3 - "$(ls -t ~/.config/Mini-J/box/box-*.jsonl | head -1)" <<'P'
+import json, sys
+rows = []
+for l in open(sys.argv[1]):
+    try: r = json.loads(l)
+    except ValueError: continue
+    if r.get("run") and "slowest" in r: rows.append(r)
+rows = rows[5:]
+if not rows: sys.exit("   it did not play")
+w = [r["slowest"].split() for r in rows]; f = [dict(zip(x[0::2], map(float, x[1::2]))) for x in w]
+print(f"   {len(rows)} s, {100*sum(r['cpu'] for r in rows)/len(rows):.0f} % on average, late {sum(r['late'] for r in rows)}, by its own work {sum(r['late_own'] for r in rows)}, rt {rows[-1]['rt']} core {rows[-1]['core']}, {rows[-1]['mhz']} MHz, {rows[-1]['temp']:.0f} C")
+f.sort(key=lambda x: -x["wall"])
+for x in f[:4] + f[len(f)//2:len(f)//2+1]: print("   " + "  ".join(f"{k} {v:g}" for k, v in x.items() if v >= 0.02 or k in ("own", "wall")))
+P
+}
+try "As it is" MINIJ_X=1
+try "Without the network" MINIJ_LINK=0
+try "The stacks standing still" MINIJ_STILL=1
+try "Buffers twice as long" MINIJ_BUFFER=256
+echo; echo "Done."

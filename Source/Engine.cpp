@@ -4636,10 +4636,14 @@ void Engine::render (juce::AudioBuffer<float>& out)
         }
     }
     wasRunning = run;
+    const auto tCtl = clock();
     advanceControls (beats, n);
+    profCtl += since (tCtl);
+    const auto tNotes = clock();
     recTick (spb, n, run);
     fillTick();
     gatherNotes (n, spb);
+    profNotes += since (tNotes);
     if (srec.state == recTaking && run && offline == false)
     {
         const double heardEnd = ((ppq + (double) n / spb) - recLagMs() * blockBpm / 60000.0) / kStepBeats;
@@ -4755,6 +4759,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
         if(key>=0&&routes[key]<0)for(int i=0;i<count;i++)if(order[i]==key){for(;i>0;i--)order[i]=order[i-1];order[0]=key;break;}
         keyLane=key;
     }
+    profPre += since (tAll);
     for(int li=0;li<count;li++)
     {
         const int l=order[li];
@@ -5564,10 +5569,23 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* d)
     inOpen = d->getActiveInputChannels().countNumberOfSetBits();
 }
 
+// before the first lane (of it: the knobs, the notes), the four tracks and their effects, the returns, the pockets, the master, all
+std::array<double, 14> Engine::profNow() const
+{
+    std::array<double, 14> v {};
+    v[0] = profPre; v[1] = profCtl; v[2] = profNotes;
+    for (int c = 0; c < 4; ++c) { const auto l = (size_t) std::max (0, mini::laneAt (c)); v[(size_t) (3 + c)] = profLane[l]; v[7] += profIns[l]; }
+    v[8] = profRet; v[9] = profPockets; v[10] = profMaster; v[11] = profAll;
+    return v;
+}
+
 void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int numIn, float* const* outData, int numOut, int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
     SoundThread::here();
-    const double own0 = SoundThread::box.load (std::memory_order_relaxed) ? SoundThread::own() : 0.0;
+    const bool boxed = SoundThread::box.load (std::memory_order_relaxed);
+    const double own0 = boxed ? SoundThread::own() : 0.0;
+    std::array<double, 14> prof0; if (boxed) { profile = true; prof0 = profNow(); }
+    SoundThread::Seen seen0; if (boxed) seen0 = SoundThread::seen();
     // RECORD: the inputs (the first one alone is both sides), and how loud they are
     const float* inL = numIn > 0 ? inData[0] : nullptr;
     const float* inR = numIn > 1 && inData[1] != nullptr ? inData[1] : inL;
@@ -5614,7 +5632,21 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
     const double used = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0), avail = numSamples / sr;
     cpu = cpu.load() + 0.1 * (used / avail - cpu.load());
     cpuMost = std::max (used / avail, cpuMost.load() * std::exp (-avail / 4.0));
-    if (used > avail && SoundThread::box.load (std::memory_order_relaxed) && SoundThread::own() - own0 > avail) overOwn.fetch_add (1);
+    if (boxed)
+    {
+        const double own = SoundThread::own() - own0;
+        if (used > avail && own > avail) overOwn.fetch_add (1);
+        if (used * 1000.0 > slowest.wall)
+        {
+            const juce::SpinLock::ScopedTryLockType g (slowLock);
+            if (g.isLocked())
+            {
+                slowest.own = (float) (own * 1000.0); slowest.wall = (float) (used * 1000.0);
+                const auto now = profNow(); for (size_t i = 0; i < now.size(); ++i) slowest.at[i] = (float) ((now[i] - prof0[i]) * 1000.0);
+                const auto seen = SoundThread::seen(); slowest.faults = (int) (seen.faults - seen0.faults); slowest.switches = (int) (seen.switches - seen0.switches);
+            }
+        }
+    }
     if (used > avail) { overCount.fetch_add (1); overAt = juce::Time::getMillisecondCounter(); }
 }
 } // namespace sf0

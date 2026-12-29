@@ -929,6 +929,12 @@ public:
     // tests: where a block's time goes, in seconds summed, while profile is on
     bool profile = false;
     std::array<double, kLanes> profLane {}, profIns {};
+    double profCtl = 0.0, profNotes = 0.0, profPre = 0.0;     // (the knobs taken up; the notes gathered; all there is before the first lane)
+    // (in the box) the slowest buffer since it was last asked for: how long the engine itself worked on it, and on what (ms)
+    struct Slowest { float own = 0.0f, wall = 0.0f; std::array<float, 14> at {}; int faults = 0, switches = 0; };
+    juce::SpinLock slowLock; Slowest slowest;
+    Slowest takeSlowest()                       { const juce::SpinLock::ScopedLockType g (slowLock); auto s = slowest; slowest = {}; return s; }
+    std::array<double, 14> profNow() const;
     double profRet = 0.0, profMaster = 0.0, profAll = 0.0, profPockets = 0.0;
     double sampleRate() const                   { return sr; }
     // (the hundred and sixty-second build) what the device's callback has asked for, for the audio log: how many times it has

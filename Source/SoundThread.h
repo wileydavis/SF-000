@@ -7,6 +7,7 @@
  #include <pthread.h>
  #include <sched.h>
  #include <sys/mman.h>
+ #include <sys/resource.h>
  #include <time.h>
 #endif
 namespace sf0
@@ -32,6 +33,15 @@ struct SoundThread
        #if defined (__linux__)
         box = true;
         ::mlockall (MCL_CURRENT | MCL_FUTURE);
+       #endif
+    }
+    struct Seen { long faults = 0, switches = 0; };         // memory it had to wait to be given; times it was put aside for another
+    static Seen seen() noexcept
+    {
+       #if defined (__linux__)
+        rusage u {}; getrusage (RUSAGE_THREAD, &u); return { u.ru_minflt + u.ru_majflt, u.ru_nivcsw };
+       #else
+        return {};
        #endif
     }
     // how long this thread itself has worked, in seconds: not what it was kept waiting

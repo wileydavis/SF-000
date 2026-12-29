@@ -106,7 +106,8 @@ void Session::travelWatch()
 //   somewhere else (a unit joining), the travel has come as far as it had.
 void Session::travelTick()
 {
-    if (printRig || stackCue) return;
+    static const bool stands = juce::SystemStats::getEnvironmentVariable ("MINIJ_STILL", "").isNotEmpty();     // (box/pi/diagnose: the same module with its stacks standing)
+    if (stands || printRig || stackCue) return;
     const bool running = engine.isRunning();
     const int starts = engine.starts();
     for (int k = kMacroKnobs; k < 16; ++k)
