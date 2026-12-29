@@ -4,6 +4,8 @@
  #include <fcntl.h>
  #include <poll.h>
  #include <signal.h>
+ #include <spawn.h>
+ #include <sys/wait.h>
  #include <termios.h>
  #include <unistd.h>
 #endif
@@ -29,12 +31,36 @@ struct Unit::Pi : juce::Thread
             mhz = juce::File ("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").loadFileAsString().getIntValue() / 1000;
             if (asks)
             {
-                juce::ChildProcess p;
-                if (p.start ("/usr/bin/vcgencmd get_throttled") && p.waitForProcessToFinish (1500))
-                    throttled = p.readAllProcessOutput().fromFirstOccurrenceOf ("0x", false, true).getHexValue32();
+                if (const auto s = asked ("/usr/bin/vcgencmd", "get_throttled"); s.contains ("0x"))
+                    throttled = s.fromFirstOccurrenceOf ("0x", false, true).getHexValue32();
             }
             wait (2000);
         }
+    }
+    // What a program says, started without a copy of this one being made for it (as fork, and so juce::ChildProcess, makes):
+    // after a copy every page of memory the sound writes to has to be given to it again, some two hundred of them, at the
+    // moment it needs them. On a Pi 5 that was a buffer four milliseconds late every two seconds.
+    static juce::String asked (const char* what, const char* arg)
+    {
+        juce::String said;
+       #if JUCE_LINUX || JUCE_MAC
+        int p[2]; if (::pipe (p) != 0) return said;
+        posix_spawn_file_actions_t f; posix_spawn_file_actions_init (&f);
+        posix_spawn_file_actions_adddup2 (&f, p[1], 1); posix_spawn_file_actions_addclose (&f, p[0]); posix_spawn_file_actions_addclose (&f, p[1]);
+        char* const argv[] = { const_cast<char*> (what), const_cast<char*> (arg), nullptr }; char* const env[] = { nullptr };
+        pid_t pid = 0; const bool ok = ::posix_spawn (&pid, what, &f, nullptr, argv, env) == 0;
+        posix_spawn_file_actions_destroy (&f); ::close (p[1]);
+        if (ok)
+        {
+            char b[256]; pollfd q { p[0], POLLIN, 0 }; const auto t0 = juce::Time::getMillisecondCounter();
+            while (juce::Time::getMillisecondCounter() - t0 < 1500 && ::poll (&q, 1, 1500) > 0) { const auto n = ::read (p[0], b, sizeof (b)); if (n <= 0) break; said << juce::String::fromUTF8 (b, (int) n); }
+            int how = 0; if (::waitpid (pid, &how, WNOHANG) == 0) { juce::Thread::sleep (20); if (::waitpid (pid, &how, WNOHANG) == 0) { ::kill (pid, SIGKILL); ::waitpid (pid, &how, 0); } }
+        }
+        ::close (p[0]);
+       #else
+        juce::ignoreUnused (what, arg);
+       #endif
+        return said;
     }
     std::atomic<float> tempC { 0.0f }; std::atomic<int> mhz { 0 }, throttled { -1 };
 };
