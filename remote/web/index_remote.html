@@ -278,6 +278,7 @@ function updates(){
   else{const e=put(l,upd.state===1?'Looking':'Look for a new version','do',go(1));e.disabled=upd.state!==0}
   say('Install by itself','','h2');const r=document.createElement('div');r.className='row';put(r,'When asked',upd.auto?'':'on',go(4));put(r,'By itself',upd.auto?'on':'',go(3));l.append(r);
   say(upd.auto?'Once the music has been stopped for ten minutes. Never while it plays.':'It tells you here when there is a new version.','q');
+  say('With the music stopped, it looks for a new version '+(upd.test?'about every half hour. This one takes test builds.':'a few times a day.'),'q');
   if(upd.back){const e=put(l,'Go back to '+upd.back,'',go(5));e.disabled=st.run||upd.state!==0}
   say('Without the internet: put the update file on a USB stick and plug it into the Mini-J, or send it from this phone.','q');put(l,'Send an update file','',()=>$('file').click());
   put(l,'Close','shut',shut);l.scrollTop=top
