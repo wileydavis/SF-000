@@ -140,7 +140,7 @@ function words_(){
   if(!st.on)h.textContent='Looking for the Mini-J';
   else if(job&&!job.waits)h.textContent='Sending '+name_(job)+'  '+Math.min(100,Math.round(job.at/(job.data?job.data.length:1e9)*100))+'%';
   else if(fresh||job){h.textContent=said.s;h.style.color=said.bad?'#ff8a55':'#8fe07f'}
-  else h.textContent=st.tempo.toFixed(1)+' BPM   load '+st.load+'%'+(st.temp?'   '+st.temp+'\u00b0C':'')+(st.sound?st.gaps===undefined?'':'   '+dropped():'   no sound output');
+  else h.textContent=st.tempo.toFixed(1)+' BPM  load '+st.load+'%'+(st.sound?st.gaps===undefined?'':'  '+dropped():'  no sound output')+(st.temp?'  '+st.temp+'\u00b0C':'');
   if(st.on&&!job&&!fresh&&st.gapAt&&now()-st.gapAt<10000)h.style.color='#ff8a55';
   $('bar').style.width=job&&job.data&&!job.waits?Math.min(100,job.at/job.data.length*100)+'%':'0';
   const r=$('run');r.disabled=!st.on;r.textContent=st.run&&st.on?'STOP':'RUN';r.className=st.run&&st.on?'on':'';$('next').disabled=!st.on||st.modules.length<2;
