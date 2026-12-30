@@ -54,6 +54,7 @@ footer p{position:absolute;inset:0;display:flex;align-items:center;justify-conte
 #list p.warn{color:#ff9a5e}
 #list input.text,#list select{display:block;width:100%;max-width:520px;height:50px;margin:0 auto 8px;padding:0 12px;font:inherit;font-size:18px;color:#e9e1cd;background:#24231d;border:1px solid #5a564a;border-radius:7px;-webkit-user-select:text;user-select:text}
 #list input.text::placeholder{color:#a39d88}
+#list .del{background:#b3372a;border-color:#b3372a;color:#fff;text-align:center}
 #list .shut{text-align:center;background:none}
 @media (max-width:430px){#next{padding:0 10px}header{gap:6px;padding:7px 8px}}
 </style>
@@ -71,7 +72,7 @@ footer p{position:absolute;inset:0;display:flex;align-items:center;justify-conte
 'use strict';
 const $=i=>document.getElementById(i),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),now=()=>performance.now();
 // ------------------------------------------------------------------ the box's words (Source/RemoteLink.h, box/link/minij_link.h)
-const SPEAKS=1,T={hello:64,knob:65,key:66,turn:67,fader:68,run:69,next:70,alive:71,pick:72,file:73,part:74,welcome:80,face:81,col:82,module:83,fileIs:84,sound:85,out:86,soundDo:75,updateDo:76,update:87,updateSays:88,netDo:77,net:89,netOne:90,lights:16};
+const SPEAKS=1,T={hello:64,knob:65,key:66,turn:67,fader:68,run:69,next:70,alive:71,pick:72,file:73,part:74,welcome:80,face:81,col:82,module:83,fileIs:84,sound:85,out:86,soundDo:75,updateDo:76,drop:78,update:87,updateSays:88,netDo:77,net:89,netOne:90,lights:16};
 const CRC16=new Uint16Array(256),CRC32=new Uint32Array(256);
 for(let i=0;i<256;i++){let c=i<<8;for(let k=0;k<8;k++)c=c&0x8000?(c<<1)^0x1021:c<<1;CRC16[i]=c;let d=i;for(let k=0;k<8;k++)d=d&1?(d>>>1)^0xedb88320:d>>>1;CRC32[i]=d>>>0}
 const crc16=(b,n)=>{let c=0xffff;for(let i=0;i<n;i++)c=((c<<8)^CRC16[(c>>8)^b[i]])&0xffff;return c};
@@ -180,14 +181,21 @@ function words_(){
 $('foot').addEventListener('click',e=>{const c=e.target.dataset.c;if(c===undefined)return;send(T.knob,[+c,1]);send(T.turn,[+c,1,0,0,0]);send(T.knob,[+c,0]);buzz()});
 $('run').onclick=()=>send(T.run);$('next').onclick=()=>send(T.next);
 let page='',snd={how:0,pair:0,pairs:0,level:60,blue:false,looking:false,outs:[],n:0,says:''},drawn='',sliding=0;
-const shut=()=>{page='';$('list').className=''},put=(l,t,c,f)=>{const e=document.createElement('button');e.textContent=t;e.className=c;e.onclick=f;l.append(e);return e};
+const shut=()=>{page='';del=-2;$('list').className=''},put=(l,t,c,f)=>{const e=document.createElement('button');e.textContent=t;e.className=c;e.onclick=f;l.append(e);return e};
+let del=-2;      // (-2: not deleting; -1: asked which; else which, and asked whether)
 function list(){
   page='list';const l=$('list');l.className='open';l.innerHTML='';const b=(t,c,f)=>put(l,t,c,f);
   if(net.there)b('Wi-Fi'+(net.ssid?': '+net.ssid:''),'',()=>{page='net';drawn='';l.scrollTop=0;nets()});
   if(upd.there)b(upd.offer&&upd.state!==3?'New version: '+upd.offer:'Updates',upd.offer?'on':'',()=>{page='upd';drawn='';l.scrollTop=0;updates()});
   b('Sound output','',()=>{page='sound';drawn='';l.scrollTop=0;soundDo(0);sounds()});
+  if(del>=st.modules.length||st.modules.length<2)del=-2;
+  if(del>=0){       // (asked once more, by name)
+    const m=st.modules[del],i=del,e=document.createElement('p');e.className='warn';e.textContent='Delete '+m+'? It is gone from this Mini-J. To have it back you need its file.';l.append(e);
+    const y=b('Delete '+m,'del',()=>{send(T.drop,[i,...words(m,100)]);del=-2;list()});y.disabled=st.run;if(st.run){const p=document.createElement('p');p.className='q';p.textContent='Stop the music first.';l.append(p)}
+    b('Keep it','shut',()=>{del=-2;list()});return}
+  if(del===-1){const e=document.createElement('p');e.textContent='Which one do you want to delete?';l.append(e);st.modules.forEach((m,i)=>b(m||'','',()=>{del=i;list()}));b('Back','shut',()=>{del=-2;list()});return}
   b('Add a module from this device','do',()=>{$('file').click()});
-  st.modules.forEach((m,i)=>b(m||'','' +(i===st.module?'on':''),()=>{send(T.pick,[i,...words(m,100)]);shut()}));b('Close','shut',shut)
+  st.modules.forEach((m,i)=>b(m||'','' +(i===st.module?'on':''),()=>{send(T.pick,[i,...words(m,100)]);shut()}));if(st.modules.length>1)b('Delete a module','',()=>{del=-1;l.scrollTop=0;list()});b('Close','shut',shut)
 }
 // ------------------------------------------------------------------ where its sound goes
 const soundDo=(what,n=0,s='')=>send(T.soundDo,[what,n,...words(s,120)]);

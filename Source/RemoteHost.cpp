@@ -123,6 +123,7 @@ void RemoteHost::take (Player& p, juce::uint32 now)
     if (p.in.type == rSoundDo) { const int what = r.u8(), figure = r.u8(); const auto s = getText (r); if (r.ok) event ({ rSoundDo, what, (float) figure, p.id, s }); return; }
     if (p.in.type == rNetDo) { const int what = r.u8(), hid = r.u8(); const auto s = getText (r), k = getText (r); if (r.ok) event ({ rNetDo, what, (float) hid, p.id, s, k }); return; }
     if (p.in.type == rUpdateDo) { const int what = r.u8(); if (r.ok) event ({ rUpdateDo, what, 0.0f, p.id, {} }); return; }
+    if (p.in.type == rDrop) { const int i = r.u8(); const auto s = getText (r); if (r.ok && s.isNotEmpty()) event ({ rDrop, i, 0.0f, p.id, s }); return; }
     if (p.in.type == rPick) { const int i = r.u8(); const auto s = getText (r); if (r.ok) event ({ rPick, i, 0.0f, p.id, s }); return; }
     if (p.in.type == rFile)
     {
@@ -393,6 +394,7 @@ void RemoteHost::handleAsyncUpdate()
             case rSoundDo: if (onSound) onSound (e.c, (int) e.v, e.text); break;
             case rNetDo:  if (onNet) onNet (e.c, e.v > 0.5f, e.text, e.more); break;
             case rUpdateDo: if (onUpdate) onUpdate (e.c); break;
+            case rDrop:   if (onDrop) onDrop (e.c, e.text); break;
             case rPick:   if (onPick) onPick (e.c, e.text); break;
             case rFile:   if (onFile) onFile (juce::File (e.text), e.who); else juce::File (e.text).getParentDirectory().deleteRecursively(); break;
             case 0:       letGo (e.who); if (onSay) onSay ("remote gone: " + e.text); break;

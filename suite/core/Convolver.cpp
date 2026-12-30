@@ -9,6 +9,7 @@ namespace
 {
 constexpr int kB1 = IrFilter::kB1, kB2 = IrFilter::kB2, kP1 = IrFilter::kP1, kT1 = IrFilter::kT1;
 constexpr int kN1 = IrFilter::kN1, kN2 = IrFilter::kN2, kBins1 = IrFilter::kBins1, kBins2 = IrFilter::kBins2;
+constexpr int kEarly = kB2 - kB1;                      // of a tail block: from here on all of its input has come in
 constexpr int kDelayMask = 1023;                       // tail input delay line (kB1 < 1024)
 
 inline void split (const float* w, float* re, float* im, int bins)
@@ -91,6 +92,7 @@ void Convolver::prepare (int maxTapsWanted)
     accRe.assign ((size_t) 4 * kBins2, 0.0f); accIm.assign (accRe.size(), 0.0f);
     hOut.assign ((size_t) 4 * kB1, 0.0f);
     tOut.assign ((size_t) 4 * kB2, 0.0f);
+    tNext.assign ((size_t) 4 * kB2, 0.0f);
     xfGain.resize ((size_t) kB2);
     for (int j = 0; j < kB2; ++j) xfGain[(size_t) j] = (float) (0.5 - 0.5 * std::cos (3.14159265358979323846 * (j + 0.5) / kB2));
     reset();
@@ -98,9 +100,9 @@ void Convolver::prepare (int maxTapsWanted)
 
 void Convolver::reset()
 {
-    for (auto* v : { &hIn, &tIn, &tDelay, &fdl1Re, &fdl1Im, &fdl2Re, &fdl2Im, &accRe, &accIm, &hOut, &tOut })
+    for (auto* v : { &hIn, &tIn, &tDelay, &fdl1Re, &fdl1Im, &fdl2Re, &fdl2Im, &accRe, &accIm, &hOut, &tOut, &tNext })
         std::fill (v->begin(), v->end(), 0.0f);
-    hFill = tFill = hRead = tRead = tdW = xfPos = 0;
+    hFill = tFill = hRead = tRead = tdW = xfPos = step = 0;
     newest1 = newest2 = 0;
     if (state != Idle && set[s1] != nullptr)
     {
@@ -130,6 +132,8 @@ int Convolver::release (IrFilter** out)
     accOn[0] = accOn[1] = false;
     std::fill (hOut.begin(), hOut.end(), 0.0f);
     std::fill (tOut.begin(), tOut.end(), 0.0f);
+    std::fill (tNext.begin(), tNext.end(), 0.0f);
+    step = std::min (step, 1);
     return k;
 }
 
@@ -148,6 +152,7 @@ bool Convolver::offer (IrFilter* f)
         // The first IR: used at once. Its tail products for the current block catch up in spread().
         set[s0] = f;
         accOn[s0] = true; done[s0] = 1;
+        step = std::min (step, 1);               // (what was made of the next block was made without it)
         std::fill (acc (s0, 0, false), acc (s0, 0, false) + kBins2, 0.0f); std::fill (acc (s0, 0, true), acc (s0, 0, true) + kBins2, 0.0f);
         std::fill (acc (s0, 1, false), acc (s0, 1, false) + kBins2, 0.0f); std::fill (acc (s0, 1, true), acc (s0, 1, true) + kBins2, 0.0f);
         return true;
@@ -177,42 +182,55 @@ void Convolver::spread()
     {
         const IrFilter* f = set[s];
         if (! accOn[s] || f == nullptr || f->p2 <= 1) continue;
-        const int target = 1 + (int) ((int64_t) tFill * (f->p2 - 1) / kB2);
+        const int target = 1 + (int) ((int64_t) std::min (tFill, kEarly) * (f->p2 - 1) / kEarly);      // (all of it by the time the way back begins)
         accumulate (s, target);
+    }
+    if (tFill >= kEarly) ahead (std::min (kSteps, 1 + (tFill - kEarly) * kSteps / kB1));
+}
+
+// What the next tail block needs of this one's whole input, in steps, done in this order whenever they are done. The input
+// is all there kB1 samples before the block line: the last of it is still in the delay it comes through.
+void Convolver::ahead (int steps)
+{
+    for (; step < steps; ++step)
+    {
+        const int next = (newest2 + 1) % maxP2;
+        if (step == 0)
+        {
+            // The newest input frame into the delay line, beside those still in use (its place is the oldest's, which no
+            // partition of this block reaches).
+            const int owed = kB2 - tFill;
+            std::copy (tIn.begin(), tIn.begin() + kB2 + tFill, work.begin());
+            for (int i = 0; i < owed; ++i) work[(size_t) (kB2 + tFill + i)] = tDelay[(size_t) ((tdW - kB1 + i) & kDelayMask)];
+            fft2->performRealOnlyForwardTransform (work.data(), true);
+            split (work.data(), fdl2 (next, false), fdl2 (next, true), kBins2);
+            continue;
+        }
+        // Outputs for the next block: the IR in use; while preparing a swap, the new one too; during
+        // the crossfade, only the new one (the block after it is the new IR's alone).
+        const int s = (step - 1) / 2, ch = (step - 1) % 2;
+        const bool want = (s == s0 && (state == Idle || state == Prep)) || (s == s1 && (state == Prep || state == Xfade));
+        const IrFilter* f = set[s];
+        float* o = tNext.data() + ((size_t) s * 2 + (size_t) ch) * kB2;
+        if (! want || f == nullptr || f->p2 == 0) { std::fill (o, o + kB2, 0.0f); continue; }
+        if (ch == 0 && accOn[s]) accumulate (s, f->p2);              // (the products still owed)
+        float* ar = acc (s, ch, false); float* ai = acc (s, ch, true);
+        cmac (ar, ai, fdl2 (next, false), fdl2 (next, true), f->tail (ch, 0, false), f->tail (ch, 0, true), kBins2);
+        join (work.data(), ar, ai, kBins2);
+        fft2->performRealOnlyInverseTransform (work.data());
+        std::copy (work.begin() + kB2, work.begin() + kN2, o);
     }
 }
 
 void Convolver::tailBoundary()
 {
-    // The products still owed for the block about to start.
-    for (int s = 0; s < 2; ++s)
-        if (accOn[s] && set[s] != nullptr) accumulate (s, set[s]->p2);
-    // The newest input frame into the delay line.
+    ahead (kSteps);
+    step = 0;
     newest2 = (newest2 + 1) % maxP2;
-    std::copy (tIn.begin(), tIn.end(), work.begin());
-    fft2->performRealOnlyForwardTransform (work.data(), true);
-    split (work.data(), fdl2 (newest2, false), fdl2 (newest2, true), kBins2);
     std::copy (tIn.begin() + kB2, tIn.end(), tIn.begin());
     tFill = 0;
     tRead = 0;
-    // Outputs for the next block: the IR in use; while preparing a swap, the new one too; during
-    // the crossfade, only the new one (the block after it is the new IR's alone).
-    const bool outS0 = state == Idle || state == Prep, outS1 = state == Prep || state == Xfade;
-    for (int s = 0; s < 2; ++s)
-    {
-        float* o = tOut.data() + (size_t) s * 2 * kB2;
-        const bool want = (s == s0 && outS0) || (s == s1 && outS1);
-        const IrFilter* f = set[s];
-        if (! want || f == nullptr || f->p2 == 0) { if (want || f == nullptr) std::fill (o, o + 2 * kB2, 0.0f); continue; }
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            float* ar = acc (s, ch, false); float* ai = acc (s, ch, true);
-            cmac (ar, ai, fdl2 (newest2, false), fdl2 (newest2, true), f->tail (ch, 0, false), f->tail (ch, 0, true), kBins2);
-            join (work.data(), ar, ai, kBins2);
-            fft2->performRealOnlyInverseTransform (work.data());
-            std::copy (work.begin() + kB2, work.begin() + kN2, o + (size_t) ch * kB2);
-        }
-    }
+    tOut.swap (tNext);
     // Swap steps.
     if (state == Prep) { state = Xfade; xfPos = 0; }
     else if (state == Xfade)
@@ -227,6 +245,7 @@ void Convolver::tailBoundary()
         set[s1] = waiting;
         waiting = nullptr;
         state = Prep;
+        swaps.fetch_add (1, std::memory_order_relaxed);
     }
     // What accumulates during the next block.
     accOn[s0] = set[s0] != nullptr && (state == Idle || state == Prep);

@@ -33,6 +33,7 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
         remote->onFader = [this] (int c, float to) { parked[(size_t) c] = juce::jlimit (0.0f, 1.0f, to); panel.fader (c, to); };        // (a remote's fader stands where the macro is: it never has to be picked up. The board's own then has to.)
         remote->onRun = [this] { panel.onRun(); };
         remote->onNext = [this] { panel.onNextModule(); };
+        remote->onDrop = [this] (int i, const juce::String& name) { dropModule (i, name); };
         remote->onPick = [this] (int i, const juce::String& name) { if (i >= 0 && i < (int) ses.modules.size() && ses.modules[(size_t) i].name.startsWith (name) && i != ses.moduleIndex() && ses.moduleLoad (i)) say ("MODULE " + ses.moduleName()); };
         remote->onFile = [this] (const juce::File& f, int who)
         {
@@ -260,6 +261,28 @@ void Box::clockTick (juce::uint32 now)
     const double age = set.midi->clockAgeMs();
     if (! set.midi->followsClock()) { if (! eng.isRunning() && now - ranAt > 1000 && age < 200.0) { set.midi->setOnBeat (true); set.midi->setFollowsClock (true); say ("following the clock from outside"); } }
     else if (age > 2000.0) { set.midi->setFollowsClock (false); say ("its own clock again"); }
+}
+
+// A module deleted, from a remote: with the music stopped, by its name as well as its place, and never the last there is. The
+// snapshots that only it had go with it, and so do the recordings that only they had. (There is nothing else on the box that
+// could hold them, and nowhere there to find them again.)
+void Box::dropModule (int i, const juce::String& name)
+{
+    if (i < 0 || i >= (int) ses.modules.size() || ses.modules.size() < 2 || ses.modules[(size_t) i].name.substring (0, 100) != name) return;
+    if (eng.isRunning()) { say ("Stop the music to delete a module"); return; }
+    const auto id = ses.modules[(size_t) i].id; const auto called = ses.modules[(size_t) i].name;
+    if (i == ses.moduleIndex()) ses.moduleLoad (i + 1 < (int) ses.modules.size() ? i + 1 : i - 1);
+    auto snapsOf = [] (const juce::var& knobs, std::set<juce::int64>& to)
+    { if (auto* ks = knobs.getArray()) for (auto& k : *ks) if (auto* sn = k.getProperty ("snaps", juce::var()).getArray()) for (auto& n : *sn) to.insert ((juce::int64) n); };
+    std::set<juce::int64> its, others; int at = -1;
+    for (int m = 0; m < (int) ses.modules.size(); ++m) { const bool it = ses.modules[(size_t) m].id == id; if (it) at = m; snapsOf (ses.modules[(size_t) m].knobs, it ? its : others); }
+    if (at < 0 || ! ses.moduleRemove (at)) return;
+    for (auto& k : ses.knobs) others.insert (k.snaps.begin(), k.snaps.end());
+    for (auto& s : ses.stacks) others.insert (s.snaps.begin(), s.snaps.end());
+    for (auto& p : ses.arrangement) others.insert (p.snap);
+    for (auto& k : ses.keptKnobs) snapsOf (juce::Array<juce::var> { k.knob }, others);
+    for (const auto n : its) if (others.count (n) == 0 && (n < kCueNowId || n > kInitId + 5)) ses.remove (n);
+    say (called + " deleted");
 }
 
 // Modules from a USB stick. The system mounts it to be read only (box/pi/install.sh), so it can be pulled out at any time.

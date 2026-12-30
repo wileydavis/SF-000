@@ -28,7 +28,7 @@ public:
     std::function<void (int c, float by)> onTurn;
     std::function<void (int c, float to)> onFader;
     std::function<void()> onRun, onNext;
-    std::function<void (int, const juce::String&)> onPick;
+    std::function<void (int, const juce::String&)> onPick, onDrop;
     // a module's file, whole: it is the owner's now, in a folder of its own, to be put away with the folder. Say what became of it with fileIs
     std::function<void (const juce::File&, int who)> onFile;
     void fileIs (int who, rl::FileIs, const juce::String& words);

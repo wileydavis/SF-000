@@ -4,8 +4,10 @@
 //         Pocket::kLatency, the latency the module reports to Live.
 //   Tail: taps 4096 on, in 4096-sample blocks, fed the input 512 samples late, so its first tap
 //         lands exactly where the head's last one stops. The products for the next tail block
-//         are spread over the current one (only partition 0 waits for the block line), so no
-//         chunk carries a whole block's work.
+//         are spread over the current one, and what has to wait for the block's last sample
+//         (its own transform, partition 0, the way back: three to five transforms of 8192) over
+//         the 512 samples between that sample's coming in and the block line. So no chunk
+//         carries a whole block's work, whether a swap is going on or not.
 // Mono in (the module sends the sum), stereo out (one IR per output channel). The input spectra
 // (the frequency-domain delay lines) do not depend on the IR, so a new IR takes over with the
 // whole input history: both IRs are computed for one tail block and crossfaded (raised cosine,
@@ -14,6 +16,7 @@
 // Audio thread: no allocation, no locks. IRs are built elsewhere (makeIrFilter) and handed over.
 #include <juce_dsp/juce_dsp.h>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -54,6 +57,7 @@ class Convolver
 {
 public:
     static constexpr int kLatency = IrFilter::kB1;
+    static inline std::atomic<unsigned> swaps { 0 };       // how many times a new IR has begun to take over, in all (the log, the tests)
 
     // maxTaps: the longest IR this engine will be handed (sets the tail's history).
     void prepare (int maxTaps);
@@ -87,6 +91,7 @@ private:
     void tailBoundary();
     void accumulate (int s, int upTo);           // tail partitions 1..upTo-1 of set slot s, in order
     void spread();                               // the share of the tail work due by now
+    void ahead (int steps);                      // what the next tail block needs, in order, as far as that step
     float* acc (int s, int ch, bool im) { return (im ? accIm : accRe).data() + ((size_t) s * 2 + (size_t) ch) * IrFilter::kBins2; }
     float* fdl2 (int k, bool im) { return (im ? fdl2Im : fdl2Re).data() + (size_t) k * IrFilter::kBins2; }
     float* fdl1 (int k, bool im) { return (im ? fdl1Im : fdl1Re).data() + (size_t) k * IrFilter::kBins1; }
@@ -108,5 +113,8 @@ private:
     int newest1 = 0, newest2 = 0;                // newest input spectrum in each delay line
     int done[2] { 1, 1 };                        // tail partitions accumulated so far, per set slot
     bool accOn[2] { false, false };              // which set slots accumulate for the next tail block
+    std::vector<float> tNext;                    // [set slot][ch][sample]: the next block's output, being made
+    static constexpr int kSteps = 5;             // the input's transform; then each set slot's two ways back
+    int step = 0;                                // how many of them are done for the block about to start
 };
 } // namespace sf

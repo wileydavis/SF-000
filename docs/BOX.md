@@ -107,7 +107,7 @@ The unit serves its own remote. On the same Wi-Fi, open **http://minij.local** o
 
 The module's name at the top opens the list of modules: pick one, or add one from a file on that device. It is taken in as one from a USB stick is, once the music is stopped. **Mini-J Remote** is the same as a Mac app, built beside Mini-J by `Build Mini-J.command`; module files can be dropped on its window.
 
-Several can play at once, with the unit's own controls too. If a phone goes away with a key held, the key is let go. Anyone on the same network can play it, as with Link: `MINIJ_WEB=0` in `minij.service` takes the page away, `MINIJ_REMOTE=0` both. Nothing that comes this way can read a file or remove a module. An update sent this way goes in only if Mini-J's maker signed it. Anyone on the page can change its Wi-Fi settings while the music is stopped. Checks: `Mini-J --remotecheck`.
+Several can play at once, with the unit's own controls too. If a phone goes away with a key held, the key is let go. Anyone on the same network can play it, as with Link: `MINIJ_WEB=0` in `minij.service` takes the page away, `MINIJ_REMOTE=0` both. Nothing that comes this way can read a file, but for the box's own notes about its sound (**Updates**, **Save a report**). Anyone on the page can delete a module while the music is stopped (**Delete a module**, under the list; it asks once more). The last one cannot be deleted. An update sent this way goes in only if Mini-J's maker signed it. Anyone on the page can change its Wi-Fi settings while the music is stopped. Checks: `Mini-J --remotecheck`.
 
 ## Tracks
 
@@ -167,7 +167,7 @@ While you play, the line under the module's name on the web page (and in Mini-J 
 
 ## The sound's place on the Pi
 
-One of the four cores is kept for the thread that makes the sound (`isolcpus=3 irqaffinity=0-2`, put in `/boot/firmware/cmdline.txt` by the installer; the file as it was is beside it as `cmdline.txt.before-minij`), and it goes before every other thread, Link's among them. Measured on a Pi 5 with no heatsink, `--stackbench`: four stacks travelling take 54% of the time on average and 70% at the longest, none late. A line of the log says what the thread was given (`rt`, `core`) and how many late buffers were its own work (`late_own`).
+One of the four cores is kept for the thread that makes the sound (`isolcpus=3 irqaffinity=0-2`, put in `/boot/firmware/cmdline.txt` by the installer; the file as it was is beside it as `cmdline.txt.before-minij`), and it goes before every other thread, Link's among them. Measured on a Pi 5 with no heatsink, `--stackbench`: four stacks travelling take 54% of the time on average and 70% at the longest, none late. A line of the log says what the thread was given (`rt`, `core`), how many buffers were late (`late`) and how many of those were its own work (`late_own`). `each_late` has every one of them: how long ago, the beat, which tracks were crossing between two instruments (`cross`: 1, 2, 4, 8), how many notes began in it, and the milliseconds spent on each track, the effects, the returns and the master. `stacks` and `faders` are where they stood. The load the page shows is an average: one buffer can be late with it at 40%. `Mini-J --roomsweep FILE.sf000` moves one control of the room at a time and times each buffer.
 
 ## Never tried on the real thing
 

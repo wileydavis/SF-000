@@ -26918,7 +26918,7 @@ public:
         if (args.contains ("--mixcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::mixCheck()); quit(); return; }
         if (args.contains ("--linkcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::linkCheck()); quit(); return; }
         if (args.contains ("--elevencheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::elevensCheck()); quit(); return; }
-        if (args.contains ("--roomcheck") || args.contains ("--roombind") || args.contains ("--roomplay") || args.contains ("--roomexample")) { sf0::mini::on = true; setApplicationReturnValue (sf0::roomsCheck (args)); quit(); return; }
+        if (args.contains ("--roomcheck") || args.contains ("--roombind") || args.contains ("--roomplay") || args.contains ("--roomsweep") || args.contains ("--roomexample")) { sf0::mini::on = true; setApplicationReturnValue (sf0::roomsCheck (args)); quit(); return; }
         if (args.contains ("--drycheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::dryShapeCheck()); quit(); return; }
         if (const int w = args.indexOf ("--offsetcheck"); w >= 0) { sf0::mini::on = true; setApplicationReturnValue (sf0::offsetsCheck (w + 1 < args.size() ? juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()) : juce::File())); quit(); return; }
         if (args.contains ("--stackcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackCheck()); quit(); return; }

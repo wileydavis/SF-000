@@ -3,6 +3,7 @@
 //   Mini-J --stackbench [minutes]   four stacks travelling at once on this machine: what the sound and the travels cost
 //   Mini-J --stackmake file.sf000   a module with four stacks that travel by themselves, for a unit to be tried with
 #include "MiniPanel.h"
+#include "../suite/core/Convolver.h"
 #include "Engine.h"
 #include "core/Convolver.h"
 #include "modules/RoomLoop.h"

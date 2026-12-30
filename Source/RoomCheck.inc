@@ -107,6 +107,48 @@ static int roomExampleTool (const juce::StringArray& a)
     tmp.deleteRecursively(); return bad;
 }
 
+//   Mini-J --roomsweep IN.sf000 [SECONDS] [MACRO ...]       one control of the room moved at a time, at the pace music has, and each
+//   buffer timed: the time this thread itself worked, so a busy machine does not count. x N: what a Pi 5 takes to this machine's 1
+static int roomSweepTool (const juce::StringArray& a)
+{
+    if (a.isEmpty()) { std::printf ("--roomsweep IN.sf000 [SECONDS] [MACRO ...]\n"); return 1; }
+    const auto tmp = juce::File::createTempFile ("sweep"); const double secs = a.size() > 1 && a[1].getDoubleValue() > 0 ? a[1].getDoubleValue() : 12.0; const double pi = juce::SystemStats::getEnvironmentVariable ("MINIJ_PI", "1").getDoubleValue();
+    {
+        Library l (tmp); juce::String why; auto& s = *l.s;
+        if (! l.take (juce::File::getCurrentWorkingDirectory().getChildFile (a[0].unquoted()), why)) { std::printf ("It cannot be read: %s\n", why.toRawUTF8()); return 2; }
+        s.moduleLoad ((int) s.modules.size() - 1); l.settle(); for (auto& k : s.knobs) k.travel = Travel(); l.e.profile = true; l.e.setRunning (true);
+        const Engine::Target space { 2, 0, 1 }; const double due = l.n / 48.0; const double t0 = juce::Time::getMillisecondCounterHiRes(); juce::int64 done = 0;
+        std::vector<float> all, ret;
+        auto run = [&] (double seconds, const std::function<void (float)>& move)
+        {
+            all.clear(); ret.clear(); const int n = juce::roundToInt (seconds * 48000.0 / l.n); int last = -1;
+            for (int i = 0; i < n; ++i)
+            {
+                const double at = i * l.n / 48000.0; if (move != nullptr) if (const int step = (int) (at * 100.0); step != last) { last = step; const double p = std::fmod (at, 4.0) / 4.0; move ((float) (p < 0.5 ? 2.0 * p : 2.0 - 2.0 * p)); }
+                l.b.clear(); const double r0 = l.e.profRet, t = threadMs(); l.e.render (l.b); all.push_back ((float) (threadMs() - t)); ret.push_back ((float) ((l.e.profRet - r0) * 1000.0));
+                ++done; while (juce::Time::getMillisecondCounterHiRes() - t0 < (double) done * due - 4.0) juce::Thread::sleep (1);        // (the room is built again by the clock on the wall)
+            }
+        };
+        auto say = [&] (const juce::String& what, unsigned swaps)
+        {
+            auto v = all; std::sort (v.begin(), v.end()); auto w = ret; std::sort (w.begin(), w.end()); double sum = 0; for (float x : v) sum += x; int late = 0, hot = 0; for (float x : v) { late += x * pi > due; hot += x * pi > 0.8 * due; }
+            auto q = [&] (const std::vector<float>& z, double p) { return 100.0 * pi * z[(size_t) juce::jlimit (0, (int) z.size() - 1, (int) (p * (double) z.size()))] / due; };
+            // (the buffer the reverb's block line falls in comes every 32nd: what the returns take there, a slow one of a few of them, clear of a stray hold-up)
+            double line = 0.0; const int per = std::max (1, 4096 / l.n); for (int p = 0; p < per; ++p) { std::vector<float> z; for (size_t i = (size_t) p; i < ret.size(); i += (size_t) per) z.push_back (ret[i]); std::sort (z.begin(), z.end()); if (! z.empty()) line = std::max (line, 100.0 * pi * z[z.size() * 8 / 10] / due); }
+            std::printf ("%-12s returns' heaviest buffer %5.1f %%   mean %5.1f %%  1 in 100 %5.1f  1 in 1000 %5.1f  longest %6.1f %%   returns 1 in 1000 %5.1f   over 80 %%: %4d  over: %4d   new rooms %4.1f a second\n", what.toRawUTF8(), line, 100.0 * pi * sum / (double) v.size() / due, q (v, 0.99), q (v, 0.999), 100.0 * pi * v.back() / due, q (w, 0.999), hot, late, swaps / secs);
+            std::fflush (stdout);
+        };
+        auto sweep = [&] (const juce::String& what, const std::function<void (float)>& move, float back) { run (1.5, nullptr); const auto s0 = sf::Convolver::swaps.load(); run (secs, move); say (what, sf::Convolver::swaps.load() - s0); if (move != nullptr) move (back); };
+        for (int k = 0; k < 16; ++k) if (s.knobs[(size_t) k].name.equalsIgnoreCase ("SPACE")) s.turnSnapKnob (k, 0.6f);
+        std::printf ("%s, SPACE is %s, %d samples a buffer, %.0f s each\n", s.moduleName().toRawUTF8(), l.e.spaceModel() == 1 ? "CONVOLUTION" : "another", l.n, secs);
+        run (3.0, nullptr); sweep ("(nothing)", nullptr, 0.0f);
+        for (int i = 2; i < a.size(); ++i) for (int k = 0; k < 16; ++k) if (s.knobs[(size_t) k].name.equalsIgnoreCase (a[i])) sweep (a[i], [&, k] (float v) { s.turnSnapKnob (k, v); }, a[i].equalsIgnoreCase ("SPACE") ? 0.6f : 0.0f);
+        for (auto* id : { "ret.conv_dark", "ret.conv_size", "ret.conv_decay", "ret.conv_duck" }) if (const int c = l.e.find (id); c >= 0) { const float was = l.e.target (c); sweep (juce::String (id).fromFirstOccurrenceOf ("conv_", false, false).toUpperCase(), [&, c] (float v) { s.userSet (c, v); }, was); s.userSet (c, was); }
+        for (auto* id : { "regen", "damping", "lo_cut", "width" }) { const float was = l.cfg (id); sweep (juce::String (id).toUpperCase(), [&, id] (float v) { l.e.setSetup (space, id, v); }, was); l.e.setSetup (space, id, was); }
+    }
+    tmp.deleteRecursively(); return 0;
+}
+
 static int roomPlayTool (const juce::StringArray& a)
 {
     auto at = [] (const juce::String& p) { return juce::File::getCurrentWorkingDirectory().getChildFile (p.unquoted()); };
@@ -283,6 +325,7 @@ int roomCommand (const juce::StringArray& args)
     auto after = [&] (const char* w) { juce::StringArray r (args); r.removeRange (0, args.indexOf (w) + 1); return r; };
     if (args.contains ("--roombind")) return roomBindTool (after ("--roombind"));
     if (args.contains ("--roomexample")) return roomExampleTool (after ("--roomexample"));
+    if (args.contains ("--roomsweep")) return roomSweepTool (after ("--roomsweep"));
     if (args.contains ("--roomplay")) return roomPlayTool (after ("--roomplay"));
     return roomCheck();
 }

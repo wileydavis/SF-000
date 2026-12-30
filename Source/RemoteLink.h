@@ -38,6 +38,7 @@ enum Type : uint8_t
     rSoundDo = 75,      // where its sound goes: SoundDo u8, a figure u8, words (an interface's name, or headphones' address)
     rUpdateDo = 76,     // its updates: UpdateDo u8
     rNetDo = 77,        // its Wi-Fi: NetDo u8, hidden u8, a network's name (or a country's two letters), its password
+    rDrop = 78,         // one of its modules, to be deleted: which u8, and its name (another there by now: nothing)
     // from the box
     rWelcome = 80,      // speaks u8, its name
     rFace = 81,         // Face
