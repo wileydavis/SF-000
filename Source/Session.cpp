@@ -1496,7 +1496,7 @@ void Session::motionLaws()
     {
         if (! on[(size_t) k]) continue;
         const auto& kn = knobs[(size_t) k];
-        mix ((juce::uint64) k + 1); mixF (kn.depth); mix (stackCue ? 2u : 1u); if (stackCue) mixF (kn.sweptAt);
+        mix ((juce::uint64) k + 1); mixF (kn.depth); mix (kn.reach); for (int q : kn.spared) mix ((juce::uint64) q + 11); mix (0xBEEFu); mix (stackCue ? 2u : 1u); if (stackCue) mixF (kn.sweptAt);
         for (auto m : kn.lanes) mix (m);
         for (auto id : kn.snaps) { mix ((juce::uint64) id); mix (findSnap (id) != nullptr ? 2u : 3u); }
         mix (0xABCDu);
@@ -1525,6 +1525,8 @@ void Session::motionLaws()
             r.ctl = i;
             // (a macro's assignments, a row each: two to one control keep their own shapes)
             if (! isStack (k)) { for (const auto& l : kn.links) if (l.ctl == i) { r.link = kn.depth * l.amount; r.shape = l.shape.scaled (kn.depth); if (r.link != 0.0f || r.shape.from != 0.0f) law.rows.push_back (r); } continue; }
+            // (what the stack is told to leave alone, its wave leaves alone too)
+            if (const auto of = reachOf (i); (of != 0 && (kn.reach & of) == 0) || kn.spares (i)) continue;
             bool moves = false;
             const bool laneCtl = i < cx::kRet, retCtl = i >= cx::kRet && i < cx::kBus, busCtl = i >= cx::kBus && i < cx::kRetMS, masCtl = i >= cx::kMaster && i < cx::kSnap;
             auto speaks = [&] (const Held& it)

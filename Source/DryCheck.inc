@@ -68,9 +68,9 @@ int dryCheck()
         check (whole && jump < 0.13f && early < 0.45f && early > 0.1f && zero.dNow == 0.0f && zero.bNow == 0.0f && g.back().dNow + g.back().bNow == 1.0f, "It is slid to, back and forth, with no step in it, and lands on 0 and on 1 exactly (at 12 ms " + num (early) + ")" + at);
         // a throw held with it at none, a return soloed, the lane on the drum bus and off it again
         for (auto* r : { &h, &z }) { r->taps.clear(); r->s->userSet (cx::kRetMS + 3, 1.0f); r->seconds (0.3); }
-        check (rms (h.lane (k), h.lane (k).size() / 2) == 0.0 && most (h.ret (1), z.ret (1)) == 0.0 && rms (h.ret (1)) > 1.0e-5, "SPACE soloed: no lane's direct sound, and SPACE as it was" + at);
+        check (rms (h.lane (k), h.lane (k).size() / 2) == 0.0 && most (h.ret (1), z.ret (1)) == 0.0 && rms (h.ret (1)) > 1.0e-5, "SPACE soloed: no lane's direct sound (" + num (rms (h.lane (k), h.lane (k).size() / 2)) + "), and SPACE as it was (off by " + num (most (h.ret (1), z.ret (1))) + ")" + at);
         for (auto* r : { &h, &z }) { r->s->userSet (cx::kRetMS + 3, 0.0f); r->s->userSet (cx::lane (k, cx::kMute), 1.0f); r->seconds (0.3); r->taps.clear(); r->seconds (0.2); }
-        check (rms (h.lane (k)) < 1.0e-6 && most (h.ret (0), z.ret (0)) == 0.0, "Muted, the lane is silent and sends nothing new, whatever DRY is" + at);
+        check (rms (h.lane (k)) < 1.0e-6 && most (h.ret (0), z.ret (0)) == 0.0, "Muted, the lane is silent (" + num (rms (h.lane (k))) + ") and sends nothing new (off by " + num (most (h.ret (0), z.ret (0))) + "), whatever DRY is" + at);
     }
     {
         // the pockets on and off: they work before it, and hear the lane as they did
@@ -101,6 +101,19 @@ int dryCheck()
         s.userSet (d, 0.9f); s.knobs[0].links = { { d, -1.0f } }; s.turnSnapKnob (0, 1.0f); s.bank[1][1].knob.links = { { d, -0.3f } }; s.bank[1][1].at = 1.0f; s.turnSnapKnob (0, s.value (cx::kSnap)); const float gone = r.e.target (d);
         const int was = s.moduleIndex(); s.moduleNew ("B"); check (gone == 0.0f && r.e.target (d) == 1.0f, "Another module begins with every lane heard, however the last one had faded it (" + num (gone) + ", then " + num (r.e.target (d)) + ")");
         s.moduleLoad (was); check (r.e.target (d) == 1.0f, "and the first, come back to, with its macros at rest");
+    }
+    // a stack swung by MOTION: what it is told to leave alone its wave leaves alone too, on the audio thread, changed while it goes
+    for (const bool together : { false, true })
+    {
+        Heard h; auto& s = *h.s; const int k = h.kick, d = Heard::dry (k); const auto lane = 1u << k;
+        auto stop = [&] (float dry, juce::int64 id) { auto sn = s.capture (true); sn.values[(size_t) d] = dry; sn.id = id; sn.hasPlayed = false; s.library.push_back (sn); s.stackAdd (kFirst, id, lane); };
+        stop (0.0f, 9200001); stop (1.0f, 9200002); s.setStacksTogether (together); s.stackReach (kFirst, MacroKnob::rSteps); s.userSet (d, 1.0f); s.knobs[0].links = { { d, -1.0f } }; s.knobs[0].cfg.clear(); s.turnSnapKnob (0, 1.0f); s.turnSnapKnob (kFirst, 0.75f);
+        auto choose = [&] (int c, const char* name) { const auto& q = h.e.control (c); for (int i = 0; i < q.steps(); ++i) if (q.choices[i] == name) s.userSet (c, (float) i / (float) (q.steps() - 1)); };
+        choose (cx::mot (0, 0), "SINE"); s.userSet (cx::mot (0, 2), (float) kFirst / 15.0f); s.userSet (cx::mot (0, 3), 0.7f); s.turnSnapKnob (0, 1.0f); h.on(); h.seconds (0.3);
+        auto most_ = [&] (double secs) { float m = 0.0f, sw = 0.0f; h.taps.clear(); for (double t = 0; t < secs; t += h.n / h.sr) { h.block(); m = std::max (m, std::abs (h.e.motionPush (d))); sw = std::max (sw, std::abs (h.e.motionPush (cx::kSnap + kFirst))); } return std::pair<float, float> { m, sw }; };
+        const auto out = most_ (2.0); const double quiet = rms (h.lane (k)); s.stackReach (kFirst, MacroKnob::rAll); h.seconds (0.1); const auto in = most_ (2.0); s.stackReach (kFirst, MacroKnob::rSteps); h.seconds (0.1); const auto again = most_ (2.0); const double quiet2 = rms (h.lane (k));
+        s.stackReach (kFirst, MacroKnob::rAll); s.knobs[(size_t) kFirst].spared = { d }; s.turnSnapKnob (0, 1.0f); h.seconds (0.1); const auto spare = most_ (1.0);
+        check (out.second > 0.05f && out.first == 0.0f && quiet == 0.0 && in.first > 0.02f && again.first == 0.0f && quiet2 == 0.0 && spare.first == 0.0f, juce::String (together ? "Together" : "One by one") + ": swung by MOTION, a stack that reaches only steps never brings a faded lane back; told to reach everything it does (" + num (in.first) + "), and told not to again, or to spare it, it does not");
     }
     // ================================================================================ shapes: the sum itself
     {
@@ -185,6 +198,16 @@ int dryCheck()
         check (error.isEmpty() && said.contains ("macro.shapes.v1") && plan.getProperty ("errors", juce::var()).size() == 0, "A module sent out says it needs shapes, and another Mini-J would take it" + error);
         const auto no = juce::JSON::toString (o.s->exchangePlan (juce::JSON::parse (said.replace ("slow-end", "sideways")), {}, {}));
         check (no.contains ("shape cannot be used") && no.contains (".shape"), "One whose shape is wrong is refused, and says where");
+        // the end of a shaped tie, as it is written: panel, CONFIG and velocity, up and in a slot
+        int caught = 0, wanted = 0;
+        for (const auto& value : { juce::var (-2.0), juce::var ("far"), juce::var(), juce::var (1.01) }) for (const bool slot : { false, true }) for (auto* key : { "links", "cfg" })
+        {
+            auto w = juce::JSON::parse (said); auto knob = w["native"]["modules"][0]["knobs"][0]; juce::String path = "native.modules[0].knobs[0]"; if (slot) { knob = knob["bank"]["slots"][3]["knob"]; path << ".bank.slots[3].knob"; }
+            auto* tie = knob[key][0].getDynamicObject(); ++wanted; if (tie == nullptr) continue; if (value.isVoid()) tie->removeProperty ("d"); else tie->setProperty ("d", value);
+            const auto p = o.s->exchangePlan (w, {}, {}); if (auto* es = p.getProperty ("errors", juce::var()).getArray()) for (auto& e : *es) if (e.getProperty ("code", "").toString() == "INVALID_TARGET" && juce::JSON::toString (e).contains (path + "." + key + "[0].d")) { ++caught; break; }
+        }
+        auto zero = juce::JSON::parse (said); zero["native"]["modules"][0]["knobs"][0]["links"][0].getDynamicObject()->setProperty ("d", 0);
+        check (caught == wanted && wanted == 16 && o.s->exchangePlan (zero, {}, {}).getProperty ("errors", juce::var()).size() == 0, "A shaped tie whose end is missing, no number or out of range is refused at its place (" + juce::String (caught) + " of " + juce::String (wanted) + "); an end at nothing with a start that is not is taken");
     }
     std::printf (bad == 0 ? "DRY AND THE SHAPES: ALL CHECKS PASSED\n" : "DRY AND THE SHAPES: %d FAILED\n", bad); return bad;
 }

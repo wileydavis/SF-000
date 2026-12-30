@@ -23,6 +23,7 @@ void Session::stackReach (int k, juce::uint32 reach)
     if (! isStack (k)) return;
     knobs[(size_t) k].reach = reach & MacroKnob::rAll;
     if (stacksTogether) { togetherApply(); applyMorph (0.0); }
+    else motionLaws();                                      // (a wave on it goes by what it reaches now)
     touch(); if (onChange) onChange();
 }
 

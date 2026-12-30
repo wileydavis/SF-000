@@ -197,7 +197,13 @@ void shapesWrong (const var& knob, const String& path, const std::function<void 
         if (auto* l = knob.getProperty (key, var()).getArray())
             for (int i = 0; i < l->size(); ++i)
                 if (const var& t = l->getReference (i); t.hasProperty ("shape"))
-                { MacroShape s; if (const auto why = MacroShape::read (t["shape"], s); why.isNotEmpty()) say (why, path + "." + key + "[" + String (i) + "].shape"); }
+                {
+                    const String at = path + "." + key + "[" + String (i) + "]";
+                    MacroShape s; if (const auto why = MacroShape::read (t["shape"], s); why.isNotEmpty()) say (why, at + ".shape");
+                    // (its end, as the file has it: reading it would hold it to -1 to 1, and take what is no number for nothing)
+                    const var d = t["d"]; const double end = (double) d;
+                    if (! (d.isDouble() || d.isInt() || d.isInt64()) || ! std::isfinite (end) || end < -1.0 || end > 1.0) say ("its end, \"d\", is a number from -1 to 1", at + ".d");
+                }
     if (top) if (auto* q = knob.getProperty ("bank", var()).getProperty ("slots", var()).getArray())
         for (int i = 0; i < q->size(); ++i) if (const var& o = q->getReference (i); o.isObject()) shapesWrong (o.getProperty ("knob", var()), path + ".bank.slots[" + String (i) + "].knob", say, false);
 }
