@@ -21,6 +21,8 @@ All of its behaviour is one class with no screen and no wire in it. The box in t
 | Encoder, turned | STACK (white ring), LEVEL (blue), or one of four parameters (red, orange, yellow, green) |
 | Encoder, pressed | the next of those three |
 | Encoder, pressed and turned a click | in STACK, on a stack that travels by itself: it is yours, exactly where it is, until you do it again. Then it goes back to its travel (docs/BOX.md, Taking one over). The ring breathes slowly while a stack travels, is steady in your hand, and pulses while it returns |
+| Encoder, turned, in PARAMETER | what you add stays on that parameter, on top of whatever the stacks, their travels and the faders do. While something is added the key breathes, and a screen says how much (CUTOFF +15) |
+| Encoder, pressed twice quickly, in PARAMETER | what was added to that parameter eases away in 80 ms; the encoder stays in PARAMETER. 280 ms at most between the two; 450 with a mouse, a phone or a remote |
 | Encoder, held | its lane is muted on the next beat, and stays muted. A press then brings it back on the next beat (several pressed inside one beat come back together); it turns as ever meanwhile |
 | Key, tapped | the fader's next macro; in PARAMETER, the next parameter |
 | Key, held | in STACK its live effect (riser, impact, tape stop, stutter); in LEVEL and PARAMETER the lane drops out |
@@ -29,7 +31,9 @@ All of its behaviour is one class with no screen and no wire in it. The box in t
 
 The four parameters: GATE (DECAY on a drum), DENSITY, FILTER, and CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION on SAMPLE.
 
-With a mouse, a click only takes hold of an encoder: drag it to turn it, or use the wheel over it (SHIFT: finely). **Double-click it** to press it, for the next mode; double-click and drag on the second click to take over a stack that travels, or to let it go; double-click and hold to mute its lane, and double-click to bring it back. SHIFT and a click hold a key down, and the next key clicked is pressed with it.
+**What a hand adds** is kept apart from the set (`Session::handTurn`): where a parameter ends up is what the stacks make it, and the macros, and the hand, held between nothing and full. Carried past an end it is not lost, and turning further out at an end stores nothing up. It lasts through mutes, stops, modes, stacks and travels, until it is put back, another module is loaded or the Mini-J starts again. It is in no module, session or export. CUTOFF, POSITION and CHARACTER keep to their own instrument. A snapshot taken on the Mac holds what is heard, this with it. A knob turned on its lane's own page is simply at that place, and what was added to it is gone.
+
+With a mouse, a click only takes hold of an encoder: drag it to turn it, or use the wheel over it (SHIFT: finely). **Double-click it** to press it, for the next mode; double-click and drag on the second click to take over a stack that travels, or to let it go; two double-clicks one after the other put a parameter back; double-click and hold to mute its lane, and double-click to bring it back. SHIFT and a click hold a key down, and the next key clicked is pressed with it.
 
 ## The screen
 

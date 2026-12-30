@@ -55,5 +55,6 @@ private:
     juce::uint32 ranAt = 0, clockAt = 0; int withN = 0;
     juce::uint32 moduleShownAt = 0; bool moduleShown = false; int moduleShownN = 0;
     int overs = 0; int oversOwn = 0;
+    void gapTick (juce::uint32 now); std::atomic<int> gaps { 0 }, dries { 0 }; int gapLate = 0, gapDry = 0, gapStarts = -1, gapsWrote = 0, driesWrote = 0, gapModule = -2, gapsThen = 0; juce::uint32 gapAt = 0, gapQuiet = 0;
 };
 }

@@ -373,6 +373,18 @@ public:
     void userSet (int i, float v, bool sounding = false);
     void selectLane (int lane);         // the active lane, from outside the screen (a controller's page)
     float value (int i) const           { return engine.target (i); }
+    // ---- (Mini-J, the hands' offsets) What a hand adds to one of a track's parameters from its encoder. It lies on top of the
+    // scene and of what the macros add, so stacks, travels and faders go on moving what is under it and it stays on as much. It is
+    // this playing's only: in no snapshot's origin, no file and no module, and gone with another module or a restart.
+    void handTurn (int ctl, float by);                      // turned by that much of its travel
+    double handTrim (int ctl) const;                        // how much is on it now (0: nothing)
+    bool handTrimEases (int ctl) const;                     // it is on its way back to nothing
+    void handTrimBack (int ctl);                            // back to nothing, over kTrimBackMs
+    void handTrimsOff();                                    // all of them, at once
+    int handTrims() const               { return trims; }
+    static constexpr double kTrimBackMs = 80.0;
+    void trimTick();                                        // (its timer's; and a check's)
+    double trimClockForTests = -1.0;                        // (milliseconds; below 0: the machine's own)
 
     // ---- snapshots
     std::vector<Snapshot> library;
@@ -654,7 +666,7 @@ public:
     // Recall the nth (1 the first) of the snapshots a snapshot knob holds, as a recall from the
     // library is: an arrangement's way in, from a sequencer. False: it holds no such one.
     bool recallFromKnob (int k, int n);
-    Snapshot capture() const;
+    Snapshot capture (bool underHand = false) const;     // (underHand: without what the hands have added, for what the set goes back to)
     juce::int64 take();                 // the SNAPSHOT key
     // A new track: the rig as it starts. CLEAN SLATE whole and at once, its empty steps too whatever NOTES says (no steps,
     // no effects in the racks, every knob where the rig starts it, every generator let go); and what a snapshot leaves
@@ -1389,6 +1401,21 @@ private:
     void travelsNew();                                      // other knobs in the chassis: every travel as it starts
     void togetherApply(); void togetherGround();
     std::vector<double> ground, groundSaid;
+    // (a hand's: of a lane, and of one of its shared controls (k) or of an instrument's own parameter by its name, wherever the
+    // instrument that is in has it; at: the control that is now, or -1 while that instrument is not in)
+    struct Trim { int lane = 0, k = 0; const char* id = nullptr; int at = -1; double by = 0.0; bool eases = false; double from = 0.0, since = 0.0; };
+    static constexpr int kTrimsMost = 48;
+    std::array<Trim, kTrimsMost> trim; int trims = 0;
+    std::vector<float> trimNow;                             // by control, for applyMorph
+    int trimPlace (const Trim&) const;
+    int trimOf (int ctl) const;                             // which of them is on a control (-1: none)
+    void trimDrop (int n);
+    void trimsPlace();                                      // each to the control it is of now
+    void trimWatch();
+    double trimClock() const { return trimClockForTests >= 0.0 ? trimClockForTests : juce::Time::getMillisecondCounterHiRes(); }
+    float lands (int i) const { return juce::jlimit (0.0f, 1.0f, base[(size_t) i] + offset[(size_t) i] + trimNow[(size_t) i]); }      // where a sound knob is to be: the scene, the macros, the hand
+    struct TrimTimer : juce::Timer { explicit TrimTimer (Session& x) : s (x) {} void timerCallback() override { s.trimTick(); } Session& s; };
+    TrimTimer trimTimer { *this };
     struct TravelTimer : juce::Timer { explicit TravelTimer (Session& x) : s (x) {} void timerCallback() override { s.travelTick(); } Session& s; };
     TravelTimer travelTimer { *this };
     void travelWatch();                                     // the timer on or off

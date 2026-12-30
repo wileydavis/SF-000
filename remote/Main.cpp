@@ -72,7 +72,8 @@ public:
             else text (left.withTrimmedBottom (8), (client.units().size() > 1 ? client.unit() + "  (1 OF " + juce::String (client.units().size()) + " HERE)" : client.unit()) + (f.modules > 1 ? "    MODULE " + juce::String (f.module + 1) + " OF " + juce::String (f.modules) : juce::String()), 14, dim);
             text (r.removeFromTop (top.getHeight() / 2 + 6).withTrimmedTop (9), juce::String (f.tempo, 1) + " BPM", 22, bone, juce::Justification::centredRight, true);
             juce::StringArray how; if (! f.sound) how.add ("NO SOUND INTERFACE"); how.add ("LOAD " + juce::String (f.load) + "%"); if (f.temp > 0) how.add (juce::String (f.temp) + juce::String::fromUTF8 ("\xc2\xb0""C"));
-            text (r.withTrimmedBottom (8), how.joinIntoString ("   "), 14, f.load > 85 || f.temp >= 78 || ! f.sound ? rust : dim, juce::Justification::centredRight);
+            if (f.sound && f.gaps >= 0) how.add (f.gaps == 0 ? juce::String ("NO DROPOUTS") : juce::String (f.gaps) + (f.gaps == 1 ? " DROPOUT" : " DROPOUTS"));
+            text (r.withTrimmedBottom (8), how.joinIntoString ("   "), 14, f.gaps > 0 || f.load > 85 || f.temp >= 78 || ! f.sound ? rust : dim, juce::Justification::centredRight);
         }
         else text (r, client.state() == RemoteClient::otherVersion ? "THIS MINI-J HAS ANOTHER VERSION: UPDATE BOTH" : "LOOKING FOR A MINI-J ON THIS NETWORK", 20, bone, juce::Justification::centredLeft, true);
 

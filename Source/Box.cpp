@@ -25,7 +25,7 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
     {
         remote = std::make_unique<RemoteHost> (juce::jmax (0, set.remote), set.web);
         remote->onSay = [this] (const juce::String& w) { say (w); };
-        remote->onKnob = [this] (int c, bool d) { panel.knob (c, d, juce::Time::getMillisecondCounter()); };
+        remote->onKnob = [this] (int c, bool d) { panel.knob (c, d, juce::Time::getMillisecondCounter(), MiniPanel::kTwiceFarMs); };
         remote->onKnobGone = [this] (int c) { panel.leave (c); };
         remote->onKey = [this] (int c, bool d) { panel.key (c, d, juce::Time::getMillisecondCounter()); };
         remote->onTurn = [this] (int c, float by) { panel.turn (c, by); };
@@ -62,6 +62,7 @@ void Box::fader (int c, float to, bool take)
 void Box::tick (juce::uint32 now)
 {
     panel.tick (now);
+    gapTick (now);
     for (int c = 0; c < 4; ++c)
     {
         auto& f = faders[(size_t) c];
@@ -102,7 +103,7 @@ void Box::lights (juce::uint8* w, juce::uint32 now)
         else put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : led ? 0.6f : 0.12f);
         const auto* mine = mode == MiniPanel::parameter ? slot[panel.param (c)] : slot[panel.slot (c)];
         const bool waits = mode != MiniPanel::parameter && ! faders[(size_t) c].picked && faders[(size_t) c].at >= 0.0f && ses.knobLive (c);
-        put (keyLight (c), mine, panel.holding (c) ? 1.0f : waits ? (now / 160 % 2 ? 0.7f : 0.08f) : ses.knobLive (c) || mode == MiniPanel::parameter ? 0.7f : 0.0f);
+        put (keyLight (c), mine, panel.holding (c) ? 1.0f : waits ? (now / 160 % 2 ? 0.7f : 0.08f) : ses.knobLive (c) || mode == MiniPanel::parameter ? 0.7f * panel.keyGlow (c, now) : 0.0f);
     }
     remoteTick (w);
 }
@@ -117,11 +118,13 @@ void Box::remoteTick (const juce::uint8* rgb)
     for (int c = 0; c < 4; ++c)
     {
         rl::Col k; k.mode = panel.mode (c); k.param = panel.param (c); k.knobLive = panel.live (c); k.faderLive = ses.knobLive (c); k.muted = panel.muted (c);
-        k.travels = ses.travels (MiniPanel::stackOf (c)); k.takes = ses.travelTakes (MiniPanel::stackOf (c)); k.own = ses.travelState (MiniPanel::stackOf (c)) == TravelRun::taken ? (int) TravelRun::manual : ses.travelOwn (MiniPanel::stackOf (c)); k.knob = juce::roundToInt (panel.value (c) * 1000.0f) / 1000.0f; k.knobSays = panel.says (c);
+        k.travels = ses.travels (MiniPanel::stackOf (c)); k.takes = ses.travelTakes (MiniPanel::stackOf (c)); k.own = ses.travelState (MiniPanel::stackOf (c)) == TravelRun::taken ? (int) TravelRun::manual : ses.travelOwn (MiniPanel::stackOf (c)); k.knob = juce::roundToInt (panel.value (c) * 1000.0f) / 1000.0f; k.knobSays = panel.shows (c);
         if (k.faderLive) { k.fader = juce::roundToInt (ses.value (cx::kSnap + c) * 4095.0f) / 4095.0f; k.faderSays = ses.knobs[(size_t) c].name; }
         else k.fader = parked[(size_t) c];
         remote->col (c, k);
     }
+    if (ses.moduleIndex() != gapModule) { gapModule = ses.moduleIndex(); gapsThen = gaps; }        // (a remote is told of those since this module came on: which of them is too much is what is asked)
+    face.gaps = gaps - gapsThen;
     if (now - facedAt >= 1000) { facedAt = now; face.load = juce::roundToInt (eng.cpu.load() * 100.0f); face.temp = juce::roundToInt (boardTemp()); }
     face.run = eng.isRunning(); face.board = linked(); face.sound = heard(); face.tempo = (float) juce::roundToInt (eng.tempo() * 10.0) / 10.0f;
     face.module = ses.moduleIndex(); face.modules = (int) ses.modules.size(); face.name = ses.moduleName();
@@ -247,11 +250,25 @@ void Box::takeFiles (const juce::Array<juce::File>& files, bool replace)
     shownAt = juce::Time::getMillisecondCounter();
 }
 
+// The holes in the sound, as near as can be told from in here: a buffer that was not ready in its time, and an interface that ran dry
+// (both of the same hole: one). The first seconds of an interface are its own affair. (What a radio loses after it has left is not seen.)
+void Box::gapTick (juce::uint32 now)
+{
+    if (now - gapAt < 250) return;
+    gapAt = now;
+    const auto* d = set.devices != nullptr ? set.devices->getCurrentAudioDevice() : nullptr;
+    const int late = eng.overCount.load(), dry = d != nullptr ? std::max (0, d->getXRunCount()) : 0, starts = eng.devStarts.load();
+    if (starts != gapStarts || late < gapLate || dry < gapDry) { gapStarts = starts; gapQuiet = now + 4000; }
+    else if ((juce::int32) (now - gapQuiet) >= 0) { dries += dry - gapDry; gaps += std::max (late - gapLate, dry - gapDry); }
+    gapLate = late; gapDry = dry;
+}
+
 void Box::logMore (juce::DynamicObject& o)
 {
     auto num = [&] (const char* k, double v, double unit = 100.0) { o.setProperty (k, std::round (v * unit) / unit); };
     num ("cpu", eng.cpu.load(), 1000.0); num ("cpu_most", eng.cpuMost.load(), 1000.0);
     const int ov = eng.overCount.load(); o.setProperty ("late", ov - overs); overs = ov;
+    { const int g = gaps.load(), y = dries.load(); o.setProperty ("gaps", g - gapsWrote); o.setProperty ("ran_dry", y - driesWrote); gapsWrote = g; driesWrote = y; }
     const int ow = eng.overOwn.load(); o.setProperty ("late_own", ow - oversOwn); oversOwn = ow;
     if (const auto s = eng.takeSlowest(); s.wall > 0.0f)
     {

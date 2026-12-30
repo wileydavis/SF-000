@@ -12,6 +12,9 @@
 //                  Pressed and turned a click, in STACK, on a stack that travels by itself: it is latched where it stands,
 //                  and the hand's until the same is done again; then it comes back to its journey. Once a press, never more,
 //                  and what turned it is not also a turn.
+//                  In PARAMETER, what a turn adds stays on that parameter, on top of whatever the stacks, their travels and the
+//                  faders do under it (Session::handTurn). Pressed twice, quickly, it goes back to nothing and the encoder stays in
+//                  PARAMETER; the first press is the next mode at once, as ever. While something is added, the key breathes.
 //   A key          tapped: the fader's next macro; in PARAMETER, the encoder's next parameter.
 //                  Held: in STACK, its live effect (riser, impact, tape stop, stutter) for as long as it is held; in LEVEL
 //                  and PARAMETER, the lane drops out for as long as it is held.
@@ -27,12 +30,14 @@
 namespace sf0
 {
 int miniCheck();        // the checks of all this (MiniCheck.cpp): --mini --minicheck
+int offsetsCheck (const juce::File&);     // what a hand adds to a parameter, kept whatever moves (OffsetCheck.inc): --offsetcheck [a module to play it on], and in --stackcheck
 int stackCheck();       // the stacks' fine travel and their travels by themselves (StackCheck.cpp): --stackcheck
 int stackBench (double minutes, const juce::String& how); int stackMake (const juce::File&); int moduleCost (const juce::File&, double minutes);
 class MiniPanel
 {
 public:
     static constexpr int kCols = mini::kLanesUp, kRing = 11, kParams = 4;
+    static constexpr juce::uint32 kTwiceMs = 280, kTwiceFarMs = 450;           // (a press let go, and the next begun: on the box; by a mouse, whose press is two clicks, or over a network)
     static constexpr juce::uint32 kKeyHoldMs = 200, kPressHoldMs = 450;        // (the key's: Grid::kFxHoldMs, as on a PBF4)
     enum Mode { stack = 0, level, parameter, kModes };
 
@@ -93,6 +98,7 @@ public:
     void turn (int c, float by, juce::uint32 now)              // by: how much of the whole travel
     {
         if (! col (c) || pressTurn (c, now)) return;
+        cols[(size_t) c].twice = -1;
         cols[(size_t) c].turned = true;                        // (turned while it was down: letting go is not a press)
         if (tempoUp())
         {
@@ -113,11 +119,11 @@ public:
             case level:
                 ses.setupByHand ({ Engine::kMixPage, 0, 0 }, Engine::mixId (l), juce::jlimit (0.0f, 1.0f, eng.mixFader (l) + by));
                 break;
-            default: if (const int ctl = control (c); ctl >= 0) put (ctl, by); break;
+            default: if (const int ctl = control (c); ctl >= 0) ses.handTurn (ctl, by); break;
         }
         changed();
     }
-    void knob (int c, bool down, juce::uint32 now)
+    void knob (int c, bool down, juce::uint32 now, juce::uint32 within = kTwiceMs)
     {
         if (! col (c)) return;
         auto& k = cols[(size_t) c];
@@ -125,6 +131,8 @@ public:
         {
             if (k.down) return;                                 // (a switch that bounced, or another hand on the same one)
             k.down = true; k.turned = k.took = false; k.spent = tempoUp(); k.downAt = now; k.module = ses.moduleIndex();
+            k.again = k.twice >= 0 && ! k.spent && k.twiceModule == k.module && now - k.twiceAt <= within;
+            if (! k.again) k.twice = -1;
             if (k.spent) return;
             // (at the press, not at the letting go: a hand that is on time is on time)
             if (muted (c) || k.wants >= 0) { k.spent = true; mute (c, false); }
@@ -133,12 +141,27 @@ public:
         elsewhere (c);
         if (k.took) pace[(size_t) c] = Pace();                  // (what comes after it starts carefully)
         if (k.down && ! k.turned && ! k.spent && now - k.downAt >= kPressHoldMs) { k.spent = true; mute (c, true); }
-        if (k.down && ! k.turned && ! k.spent) { k.mode = (Mode) (((int) k.mode + 1) % (int) kModes); changed(); }
-        k.down = k.took = false;
+        if (k.down && ! k.turned && ! k.spent)
+        {
+            if (k.again && k.twice >= 0)
+            {
+                // (the second of two: the parameter the first was on, and what was added to it goes back)
+                k.mode = parameter; say (juce::String (eng.control (k.twice).label) + " BACK"); ses.handTrimBack (k.twice); k.twice = -1;
+            }
+            else
+            {
+                const int ctl = k.mode == parameter ? control (c) : -1;
+                k.twice = ctl >= 0 && ses.handTrim (ctl) != 0.0 && ! ses.handTrimEases (ctl) ? ctl : -1; k.twiceAt = now; k.twiceModule = ses.moduleIndex();
+                k.mode = (Mode) (((int) k.mode + 1) % (int) kModes);
+            }
+            changed();
+        }
+        else k.twice = -1;
+        k.down = k.took = k.again = false;
     }
     void leave (int c)                                          // up again, and it was not a press (a mouse that moved)
     {
-        if (col (c)) cols[(size_t) c].down = cols[(size_t) c].took = false;
+        if (col (c)) { auto& k = cols[(size_t) c]; k.down = k.took = k.again = false; k.twice = -1; }
     }
     void fader (int c, float v)
     {
@@ -153,6 +176,7 @@ public:
         if (down)
         {
             if (k.down) return;
+            cols[(size_t) c].twice = -1;
             k = Key(); k.down = true; k.at = now;
             if (tempoUp()) { k.spent = true; if (c == kCols - 1) tapTempo (now); changed(); return; }
             if (c < 2 && keys[(size_t) (1 - c)].down && ! keys[(size_t) (1 - c)].fired && ! keys[(size_t) (1 - c)].spent)
@@ -250,6 +274,18 @@ public:
         }
         return -1;
     }
+    double added (int c) const       { const int ctl = ! tempoIn && cols[(size_t) c].mode == parameter ? control (c) : -1; return ctl >= 0 ? ses.handTrim (ctl) : 0.0; }     // what a hand has on the parameter it is on
+    // Something added: the key, which has the parameter's own light, breathes. Not the ring (its place is the value's), nor its foot.
+    float keyGlow (int c, juce::uint32 now) const
+    {
+        return added (c) == 0.0 ? 1.0f : 0.65f + 0.35f * std::cos ((float) (now % 1600u) / 1600.0f * juce::MathConstants<float>::twoPi);
+    }
+    juce::String shows (int c) const                 // what it is on, and how much is added, where there is room for words
+    {
+        const double a = added (c); if (a == 0.0) return says (c);
+        const int n = std::max (1, juce::roundToInt (std::abs (a) * 100.0));
+        return says (c) + (a > 0.0 ? " +" : " -") + juce::String (n);
+    }
     bool live (int c) const          { return tempoIn || cols[(size_t) c].mode != stack || ses.knobLive (stackOf (c)); }
     float value (int c) const
     {
@@ -318,7 +354,7 @@ public:
     }
 
 private:
-    struct Col { Mode mode = stack; int param = 0; bool down = false, turned = false, spent = false, took = false, flash = false; juce::uint32 downAt = 0, flashAt = 0; int wants = -1, module = -1; };      // (wants: 1 muted, 0 back, on the beat to come; -1 nothing)
+    struct Col { Mode mode = stack; int param = 0; bool down = false, turned = false, spent = false, took = false, flash = false; juce::uint32 downAt = 0, flashAt = 0; int wants = -1, module = -1; int twice = -1, twiceModule = -1; juce::uint32 twiceAt = 0; bool again = false; };      // (wants: 1 muted, 0 back, on the beat to come; -1 nothing. twice: the control a second press would put back; again: this is that press)
     struct Pace { juce::uint32 at = 0; int way = 0; double rate = 0.0; };
     std::array<Pace, kCols> pace {};
     struct Key { bool down = false, fired = false, spent = false, effect = false, muted = false; juce::uint32 at = 0; };

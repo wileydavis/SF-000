@@ -57,9 +57,9 @@ struct Sound        // (how: SoundWish::How)
 };
 struct Face
 {
-    bool run = false, board = false, sound = false; float tempo = 0.0f; int load = 0, module = -1, modules = 0, temp = 0, beat = -1;
+    bool run = false, board = false, sound = false; float tempo = 0.0f; int load = 0, module = -1, modules = 0, temp = 0, beat = -1, gaps = -1;        // (gaps: holes in the sound since its module came on; -1, one that does not say)
     juce::String name;
-    bool operator== (const Face& o) const { return run == o.run && board == o.board && sound == o.sound && tempo == o.tempo && load == o.load && module == o.module && modules == o.modules && temp == o.temp && name == o.name; }
+    bool operator== (const Face& o) const { return run == o.run && board == o.board && sound == o.sound && tempo == o.tempo && load == o.load && module == o.module && modules == o.modules && temp == o.temp && gaps == o.gaps && name == o.name; }
 };
 struct Col          // (takes: it has a journey it can be taken from; own: whose it is, TravelRun::Own)
 {
@@ -88,11 +88,11 @@ inline bool get (const uint8_t* p, int n, int& i, Out& o) { mjl::Get r { p, n };
 inline int put (uint8_t* to, const Face& f)
 {
     mjl::Put w { to }; w.u8 ((uint8_t) (f.run | f.board << 1 | f.sound << 2)); w.u16 ((uint16_t) juce::roundToInt (f.tempo * 10.0f)); w.u8 ((uint8_t) juce::jlimit (0, 255, f.load));
-    w.u8 ((uint8_t) (f.module + 1)); w.u8 ((uint8_t) juce::jmin (255, f.modules)); w.u8 ((uint8_t) juce::jlimit (0, 255, f.temp)); putText (w, f.name, 100); return w.n;
+    w.u8 ((uint8_t) (f.module + 1)); w.u8 ((uint8_t) juce::jmin (255, f.modules)); w.u8 ((uint8_t) juce::jlimit (0, 255, f.temp)); putText (w, f.name, 100); w.u16 ((uint16_t) juce::jlimit (0, 65535, f.gaps)); return w.n;
 }
 inline bool get (const uint8_t* p, int n, Face& f)
 {
-    mjl::Get r { p, n }; const int b = r.u8(); f.run = b & 1; f.board = b & 2; f.sound = b & 4; f.tempo = r.u16() / 10.0f; f.load = r.u8(); f.module = r.u8() - 1; f.modules = r.u8(); f.temp = r.u8(); f.name = getText (r); return r.ok;
+    mjl::Get r { p, n }; const int b = r.u8(); f.run = b & 1; f.board = b & 2; f.sound = b & 4; f.tempo = r.u16() / 10.0f; f.load = r.u8(); f.module = r.u8() - 1; f.modules = r.u8(); f.temp = r.u8(); f.name = getText (r); f.gaps = r.ok && r.left >= 2 ? r.u16() : -1; return r.ok;
 }
 inline int put (uint8_t* to, int c, const Col& k)
 {

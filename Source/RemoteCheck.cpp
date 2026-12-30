@@ -33,6 +33,14 @@ int remoteCheck()
         RemoteClient a ("127.0.0.1", port);
         check (port > 0 && until ([&] { return a.state() == RemoteClient::joined && a.face().name.isNotEmpty(); }, 5000) && a.unit() == juce::SystemStats::getComputerName().substring (0, 60) && until ([&] { return a.units().size() == 1; }, 5000), "It is found by asking, joined, and says its name (" + a.unit() + ", this is " + juce::SystemStats::getComputerName() + "; " + a.units().joinIntoString (", ") + ")");
         check (a.face().name == ses.moduleName() && a.face().modules == (int) ses.modules.size() && std::abs (a.face().tempo - (float) e.tempo()) < 0.06f, "And its module and tempo");
+        {
+            const bool none = until ([&] { return a.face().gaps == 0; }, 2000); wait (4600); e.overCount.fetch_add (3); const bool three = until ([&] { return a.face().gaps == 3; }, 2500);
+            check (none && three, "Three buffers late are three dropouts there");
+            const int ctl = [&] { while (box->panel.mode (2) != MiniPanel::parameter) { a.knob (2, true); a.knob (2, false); wait (600); } return box->panel.control (2); }(); a.turn (2, ses.value (ctl) > 0.5f ? -0.15 : 0.15);
+            const bool added = until ([&] { return ses.handTrim (ctl) != 0.0 && a.col (2).knobSays.endsWith ("15"); }, 1500); a.knob (2, true); a.knob (2, false); wait (150); a.knob (2, true); a.knob (2, false);
+            const bool back = until ([&] { return ses.handTrim (ctl) == 0.0 && a.col (2).mode == MiniPanel::parameter; }, 1500); a.knob (2, true); a.knob (2, false); wait (600);
+            check (added && back, "What a hand adds to a parameter is said there, and two presses there put it back");
+        }
         wait (100); const auto lit = a.lights(); int on = 0; for (auto v : lit) on += v > 0; check (on > 20, "Its lights come");
         a.turn (0, 0.3); check (until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.3) < 1.0e-5; }, 1000), "An encoder turned there turns the stack here");
         for (int i = 0; i < 1500; ++i) a.turn (0, 0.0002); const bool sum = until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.6) < 1.0e-4; }, 3000); check (sum, "Fifteen hundred turns of a five-thousandth, all at once, add up (" + juce::String (ses.stackAt (MiniPanel::stackOf (0)), 6) + ")");

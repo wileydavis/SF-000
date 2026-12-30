@@ -99,7 +99,7 @@ void Screen::gridMini(G& g,R r)
         auto label=col.removeFromTop(23);
         const bool out=m.muted(c);
         const int own=mode==MiniPanel::stack&&!m.tempoUp()?ses.travelOwn(MiniPanel::stackOf(c)):TravelRun::itself;       // (taken from its journey, or on the way back to it: that, in place of its name)
-        const auto says=out?String("MUTE"):own!=TravelRun::itself?m.travelWord(c):m.says(c);
+        const auto says=out?String("MUTE"):own!=TravelRun::itself?m.travelWord(c):m.shows(c);
         if(!recording)gridText(g,label,says.isEmpty()?String("STACK ")+String(c+1):gridName(says,label.getWidth(),18,true),18,says.isEmpty()?etch:out?slots[0].brighter(.25f):mode==MiniPanel::stack?bone:light.brighter(.1f));
         // the key, at the foot
         const float side=std::min(cw-18.f,88.f*tall);
@@ -122,8 +122,9 @@ void Screen::gridMini(G& g,R r)
         if(!recording&&vis(g,lampR)){
             const float px=lampR.getCentreX(),py=lampR.getCentreY();
             g.setColour(etch);g.fillEllipse(px-6,py-6,12,12);
-            g.setColour(lit.withAlpha(.3f));g.fillEllipse(px-11,py-11,22,22);
-            g.setColour(lit);g.fillEllipse(px-5,py-5,10,10);
+            const float glow=m.keyGlow(c,gs::now());         // (breathing: a hand has added something to the parameter)
+            g.setColour(lit.withAlpha(.3f*glow));g.fillEllipse(px-11,py-11,22,22);
+            g.setColour(etch.interpolatedWith(lit,glow));g.fillEllipse(px-5,py-5,10,10);
             // what a tap of the key does, and what holding it does
             static const char* const holds[]={"RISER","IMPACT","TAPE","STUTTER"};
             const bool par=mode==MiniPanel::parameter;
@@ -162,6 +163,7 @@ juce::int64 Screen::miniSays(int c) const
     h=h*8+(m.muted(c)?1:0)+(m.waits(c)?(gs::now()/90%2?2:4):0);
     h=h*4+(m.keyDown(c)||miniLatch==c?2:0)+(m.holding(c)?1:0);
     h=h*16+juce::roundToInt(m.breath(c,gs::now())*12);
+    h=h*16+juce::roundToInt(m.keyGlow(c,gs::now())*12);
     h=h*4+ses.travelOwn(MiniPanel::stackOf(c));
     h=h*1024+juce::roundToInt(m.value(c)*1000);
     return h*1024+juce::roundToInt(gridMacroValue(c)*1000);
@@ -193,7 +195,7 @@ bool Screen::miniDown(const Hit& h,juce::Point<float> p,int clicks)
         // (and its lane is the one its side's EN16 and panel have: the column in the hand is the lane being worked on)
         const int l=mini::laneAt(h.b);
         ses.selectTarget(Session::bankOf(l),l);
-        if(miniTwice)miniPanel->knob(h.b,true,now);
+        if(miniTwice)miniPanel->knob(h.b,true,now,MiniPanel::kTwiceFarMs);
     }
     else if(h.a==sMiniFader)miniStart=gridMacroValue(h.b);
     else if(downShift){

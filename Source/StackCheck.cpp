@@ -91,9 +91,19 @@ void hand (Rig& r, int k, double from, double to, int clicks)      // a hand's t
 {
     for (int i = 1; i <= clicks; ++i) r.s->turnSnapKnob (k, (float) (from + (to - from) * i / clicks));
 }
+static double threadMs()
+{
+   #if JUCE_LINUX || JUCE_MAC
+    timespec t; clock_gettime (CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec * 1000.0 + t.tv_nsec * 1.0e-6;
+   #else
+    return juce::Time::getMillisecondCounterHiRes();
+   #endif
+}
 #include "TakeoverCheck.inc"
+#include "OffsetCheck.inc"
 }
 
+int offsetsCheck (const juce::File& f) { return f == juce::File() ? offsetCheck() : offsetPlay (f); }
 int stackCheck()
 {
     int bad = 0;
@@ -316,6 +326,7 @@ int stackCheck()
         std::printf ("        (%d looks at four travels in %.1f s: %.3f ms each, the longest %.2f ms)\n", a.ticks, (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, a.tickSum / a.ticks, a.worstTick);
     }
     bad += takeoverCheck();
+    bad += offsetCheck();
     std::printf (bad == 0 ? "THE STACKS: ALL CHECKS PASSED\n" : "THE STACKS: %d FAILED\n", bad);
     return bad == 0 ? 0 : 1;
 }
@@ -338,14 +349,6 @@ int stackMake (const juce::File& to)
     return ok ? 0 : 1;
 }
 
-static double threadMs()
-{
-   #if JUCE_LINUX || JUCE_MAC
-    timespec t; clock_gettime (CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec * 1000.0 + t.tv_nsec * 1.0e-6;
-   #else
-    return juce::Time::getMillisecondCounterHiRes();
-   #endif
-}
 // what is kept on this machine (as a unit would start with it), played: what it costs, and a sum of the sound, to be set beside
 // another build's
 static int hereBench (double minutes, bool two)

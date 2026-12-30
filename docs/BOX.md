@@ -160,6 +160,8 @@ While it plays, it sends start, stop and clock to every MIDI port. If clock from
 
 Start it with the two outer keys and leave it playing for an hour with the lid on, then on the Pi: `/opt/mini-j/report.py`. It passes on an hour run, under 80 C, no late buffer, nothing wrong with the supply, no silence, and nothing lost on the wire. A line a second is kept in `~/.config/Mini-J/box/`, for the last 30 starts.
 
+While you play, the line under the module's name on the web page (and in Mini-J Remote) says **no dropouts**, or how many there have been since that module came on, and turns orange for ten seconds at each new one. It counts a buffer that was not ready in time, or a sound interface that ran dry. Each can be a click. What Bluetooth headphones lose over the air is not seen by it.
+
 ## The sound's place on the Pi
 
 One of the four cores is kept for the thread that makes the sound (`isolcpus=3 irqaffinity=0-2`, put in `/boot/firmware/cmdline.txt` by the installer; the file as it was is beside it as `cmdline.txt.before-minij`), and it goes before every other thread, Link's among them. Measured on a Pi 5 with no heatsink, `--stackbench`: four stacks travelling take 54% of the time on average and 70% at the longest, none late. A line of the log says what the thread was given (`rt`, `core`) and how many late buffers were its own work (`late_own`).

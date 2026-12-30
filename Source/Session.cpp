@@ -23,7 +23,7 @@ Session::Session (Engine& e, bool disk) : engine (e), useDisk (disk)
     for (auto& a : movedAt) a = 0;
     for (auto& b : movedBy) b = 0;
     base.resize ((size_t) cx::kCount); fine.assign ((size_t) cx::kCount, 0.0); fineCells.resize ((size_t) cx::kCount);
-    offset.assign ((size_t) cx::kCount, 0.0f);
+    offset.assign ((size_t) cx::kCount, 0.0f); trimNow.assign ((size_t) cx::kCount, 0.0f);
     for (int i = 0; i < cx::kCount; ++i) base[(size_t) i] = engine.target (i);
     for (int r = 0; r < 2; ++r) retInit[(size_t) r] = engine.getSetup ({ 2, 0, r });
     busInit = engine.getSetup ({ 3, 0, 0 });
@@ -628,6 +628,9 @@ void Session::setupByHand (Engine::Target t, const juce::String& id, float v)
     const bool loopOn = t.kind == 0 && id == "smp_bars" && v > 0.0f;
     bool loopWas = false;
     if (loopOn) for (auto& sp : engine.setupParams (t)) if (sp.id == id) loopWas = sp.value > 0.0f;
+    // (what a hand has added is on its knobs as the engine has them: which of them the engine moves by itself is seen from here)
+    std::array<float, kSoundKnobs> stood {}; std::array<const char*, kSoundKnobs> were {};
+    if (t.kind == 0 && trims > 0) for (int k = 0; k < kSoundKnobs; ++k) { stood[(size_t) k] = engine.target (cx::lane (t.lane, k)); were[(size_t) k] = trimNow[(size_t) cx::lane (t.lane, k)] != 0.0f ? engine.laneKnob (t.lane, k).param : nullptr; }
     engine.setSetup (t, id, v);
     // (a compressor's START FROM: one of its three places to start from)
     if (id == "start" && (t.kind == 1 || t.kind == 4)) if (engine.isCompressor (t)) compStart (t, (int) std::lround (v * 3.0f));
@@ -641,7 +644,15 @@ void Session::setupByHand (Engine::Target t, const juce::String& id, float v)
     // where they had been, and a quit and a start put the filter and the envelope back there: "when i quite and reopen, the
     // closed hh lane doesn't retain the patch i set it to")
     if (t.kind == 0 && (id == "model" || id == "layer_model" || id == "sy_patch"))
-        for (int k = 0; k < kSoundKnobs; ++k) { const int i = cx::lane (t.lane, k); base[(size_t) i] = engine.target (i) - offset[(size_t) i]; }
+    {
+        for (int k = 0; k < kSoundKnobs; ++k)
+        {
+            const int i = cx::lane (t.lane, k); const auto* is = engine.laneKnob (t.lane, k).param;
+            if (were[(size_t) k] != nullptr && is != nullptr && std::strcmp (were[(size_t) k], is) == 0 && engine.target (i) == stood[(size_t) k]) continue;       // (a hand's is on it, and nothing moved it: the scene under it is as it was)
+            base[(size_t) i] = engine.target (i) - offset[(size_t) i];
+        }
+        if (trims > 0) applyMorph (0.0);
+    }
 }
 
 // A compressor's three places to start from (Presets.cpp has the same three for the suite's own use). What they set is
@@ -751,7 +762,10 @@ void Session::userSet (int i, float v, bool sounding)
         if (mini::on && tempoIsModules) moduleTempo (tempoFor (v));
     }
     const auto& c = engine.control (i);
-    base[(size_t) i] = c.morph && i < kMorphEnd ? v - offset[(size_t) i] : v;
+    // (a knob put to a place, on a page of its own or by a controller: that is where it is, and what an encoder had added is in it.
+    // While a macro is taught the scene is measured, so what was added stays apart)
+    if (trims > 0) if (const int n = trimOf (i); n >= 0 && learning < 0) trimDrop (n);
+    base[(size_t) i] = c.morph && i < kMorphEnd ? v - offset[(size_t) i] - trimNow[(size_t) i] : v;
     // a sound knob under the hand travels over the GLIDE time, as a recalled one does (OFF: at once)
     if (! sounding) engine.set (i, v, c.glides ? glideBeats() : 0.0);
     if (cx::isMot (i)) motionLaws();        // (MOTION put on a knob, or taken off: that knob's law is wanted, or no longer)
@@ -1053,7 +1067,7 @@ void Session::sweepKnob (int k, double from, double to)
     auto& kn = knobs[(size_t) k];
     // (still within a click of the bottom, and nothing else has touched the set since this knob last moved: OFF is what it was.
     // Taken again at each of the small steps up from there, it would be taken with some of the way already gone.)
-    if (kn.origin == nullptr || from <= 0.0 || (! byTravel && ! stacksTogether && from <= (double) kKnobOff && kn.originAt != changes)) kn.origin = std::make_shared<const Snapshot> (capture());
+    if (kn.origin == nullptr || from <= 0.0 || (! byTravel && ! stacksTogether && from <= (double) kKnobOff && kn.originAt != changes)) kn.origin = std::make_shared<const Snapshot> (capture (true));
     kn.originAt = byTravel ? changes : changes + 1;         // (a hand's turn is itself one change: turnSnapKnob's touch)
     juce::uint32 any = 0;
     for (const auto& it : hs) any |= it.lanes;
@@ -1409,6 +1423,7 @@ bool Session::knobGliding (int k) const
 
 void Session::applyMorph (double glide)
 {
+    if (trims > 0) trimsPlace();
     std::fill (offset.begin(), offset.end(), 0.0f);
     for (int k = 0; k < 16; ++k)
     {
@@ -1430,7 +1445,7 @@ void Session::applyMorph (double glide)
     for (int i = 0; i < kMorphEnd; ++i)
     {
         if (! engine.control (i).morph) continue;
-        const float t = juce::jlimit (0.0f, 1.0f, base[(size_t) i] + offset[(size_t) i]);
+        const float t = lands (i);
         if (std::abs (t - engine.target (i)) > 1e-5f) engine.set (i, t, glide);
     }
     motionLaws();
@@ -1590,7 +1605,7 @@ void Session::pressSnapKnob (int k)
         Held off;
         if (a < 0)
         {
-            if (kn.origin == nullptr) kn.origin = std::make_shared<const Snapshot> (capture());
+            if (kn.origin == nullptr) kn.origin = std::make_shared<const Snapshot> (capture (true));
             off.s = kn.origin.get(); off.id = 0;
             off.lanes = 0; for (const auto& it : h) off.lanes |= it.lanes;
         }
@@ -1921,7 +1936,7 @@ int Session::indexOf (juce::int64 id) const
     return -1;
 }
 
-Snapshot Session::capture() const
+Snapshot Session::capture (bool underHand) const
 {
     Snapshot s;
     for(int l=0;l<kLanes;l++){
@@ -1945,6 +1960,8 @@ Snapshot Session::capture() const
         const auto& c = engine.control (i);
         if (c.snapshot && c.used) s.values[(size_t) i] = engine.target (i);
     }
+    // (worked out from what is under it: taken off a knob that is at its end, what was added would not come off as it went on)
+    if (underHand) for (int n = 0; n < trims; ++n) if (const int i = trim[(size_t) n].at; i >= 0 && s.values[(size_t) i] >= 0.0f) s.values[(size_t) i] = juce::jlimit (0.0f, 1.0f, base[(size_t) i] + offset[(size_t) i]);
     for (int l = 0; l < kLanes; ++l)
     {
         s.patterns[(size_t) l] = engine.pattern (l);
@@ -3304,6 +3321,7 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
             if (s.hasInsFiles && type >= 0) engine.expectInsertFiles (l, k, refs);
             engine.setInsertType (l, k, type, false, s.hasSetup ? &s.insSetup[(size_t) l][(size_t) k] : nullptr, glide, cells);
         }
+    if (trims > 0) trimsPlace();           // (the instruments are in: each hand's share is where its parameter is now)
     // 3. every stored value. Sound knobs wait for the morph below; the knobs of an effect that
     //    stays travel; the rest go at once (they reach only what has just arrived)
     for (int i = 0; i < cx::kCount && i < (int) s.values.size(); ++i)
@@ -3316,7 +3334,9 @@ void Session::applySnapshot (const Snapshot& s, double glide, const std::array<b
         // that, with what they add now, the knob is where the snapshot has it. (It was set to the snapshot's value
         // itself, and the macro knobs then added to that again: a snapshot recalled with ENERGY still up was not the
         // sound its clip has, and one taken and recalled at once was pushed twice.)
-        base[(size_t) i] = morph ? v - offset[(size_t) i] : v;
+        // (what a hand has added is in a snapshot as the macros' share is, and off again the same way. A stack knob pressed on one
+        // of its places is the stack's doing, and the hand's stays on top, as when it is turned there)
+        base[(size_t) i] = morph ? v - offset[(size_t) i] - (logFrom == nullptr ? trimNow[(size_t) i] : 0.0f) : v;
         if (morph) continue;
         const int k = i < cx::kRet ? i % cx::kPerLane : -1;
         const bool cell = k >= cx::kIns && k < cx::kGen;
@@ -7275,6 +7295,7 @@ std::vector<float> Session::knobsBroughtOver (const std::array<MacroKnob, 16>& a
 // The session made what a file's contents say (see stateVar).
 void Session::takeState (const var& root)
 {
+    handTrimsOff();
     settleHolds();                  // (a lane held between two instruments by a knob: the file says which one it has)
     // What this build does not know is carried, not dropped: the next save writes it back.
     static const char* const known[] = { "performances", "sf000", "wrote", "libraryId", "defs", "base", "baseId", "controls", "activeLane", "files", "space", "insertFiles", "library", "knobs", "recallNotes", "transition", "finish", "hold", "masterComp", "mix", "cueInSet" /* (a switch of the forty-first build, taken out with it: let go of, not carried) */, "samples", "arrangement", "stacks", "module", "stackCue", "knobsAside", "knobsUnseated", "stacksGone", "modules", "moduleAt", "keptKnobs", "arrangements", "arrangementAt", "laneOut", "laneIn", "banks", "cueStack", "workspace", "workbench" };

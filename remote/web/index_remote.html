@@ -103,7 +103,7 @@ function take(t,p){
   const v=new DataView(p.buffer,p.byteOffset,p.length);let i=0;const text=()=>{const n=p[i++],s=dec.decode(p.subarray(i,i+n));i+=n;return s};
   if(t===T.welcome){i=1;st.unit=text();if(p[0]!==SPEAKS){location.reload();return}st.on=true;trouble=''}
   else if(t===T.lights){st.lights=p;dirty();return}
-  else if(t===T.face){st.run=!!(p[0]&1);st.sound=!!(p[0]&4);st.tempo=v.getUint16(1,true)/10;st.load=p[3];st.module=p[4]-1;st.temp=p[6];i=7;st.name=text()}
+  else if(t===T.face){st.run=!!(p[0]&1);st.sound=!!(p[0]&4);st.tempo=v.getUint16(1,true)/10;st.load=p[3];st.module=p[4]-1;st.temp=p[6];i=7;st.name=text();if(i+2<=p.length){const g=v.getUint16(i,true);if(st.gaps!==undefined&&g>st.gaps)st.gapAt=now();st.gaps=g}}
   else if(t===T.col){const c=st.cols[p[0]];if(!c)return;c.mode=p[1];c.param=p[2];c.live=!!(p[3]&1);c.macroLive=!!(p[3]&2);c.muted=!!(p[3]&4);c.travels=!!(p[3]&8);c.own=p[3]>>4&3;c.takes=!!(p[3]&64);c.knob=v.getUint16(4,true)/65535;c.fader=v.getUint16(6,true)/65535;i=8;c.says=text();c.macro=text();dirty()}
   else if(t===T.module){i=2;const s=text();st.modules.length=p[0];st.modules[p[1]]=s;if(page==='list')list()}
   else if(t===T.sound){const b=p[4];i=6;snd={how:p[0],pair:p[1],pairs:p[2],level:p[3],blue:!!(b&1),looking:!!(b&2),heard:!!(b&4),outs:snd.outs.slice(0,p[5]),n:p[5],says:text()};if(page==='sound')sounds()}
@@ -132,13 +132,16 @@ function pump(){
 const INK=['#e9e1cd','#4aa8ff'],SLOT=['#ff5040','#ff9a3a','#ffd84a','#4ade5e'];
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let footWas='';
+// (the holes in the sound since this module came on)
+const dropped=()=>st.gaps<1?'no dropouts':st.gaps===1?'1 dropout':st.gaps+' dropouts';
 function words_(){
   $('name').textContent=st.on?st.name||'No module':'Mini-J';
   const fresh=said&&now()-said.at<6000,h=$('how');h.style.color='';
   if(!st.on)h.textContent='Looking for the Mini-J';
   else if(job&&!job.waits)h.textContent='Sending '+name_(job)+'  '+Math.min(100,Math.round(job.at/(job.data?job.data.length:1e9)*100))+'%';
   else if(fresh||job){h.textContent=said.s;h.style.color=said.bad?'#ff8a55':'#8fe07f'}
-  else h.textContent=st.tempo.toFixed(1)+' BPM   load '+st.load+'%'+(st.temp?'   '+st.temp+'\u00b0C':'')+(st.sound?'':'   no sound output');
+  else h.textContent=st.tempo.toFixed(1)+' BPM   load '+st.load+'%'+(st.temp?'   '+st.temp+'\u00b0C':'')+(st.sound?st.gaps===undefined?'':'   '+dropped():'   no sound output');
+  if(st.on&&!job&&!fresh&&st.gapAt&&now()-st.gapAt<10000)h.style.color='#ff8a55';
   $('bar').style.width=job&&job.data&&!job.waits?Math.min(100,job.at/job.data.length*100)+'%':'0';
   const r=$('run');r.disabled=!st.on;r.textContent=st.run&&st.on?'STOP':'RUN';r.className=st.run&&st.on?'on':'';$('next').disabled=!st.on||st.modules.length<2;
   let f='';

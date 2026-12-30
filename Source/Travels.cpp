@@ -140,6 +140,7 @@ double Session::travelLeft (int k) const
 
 void Session::travelsNew()
 {
+    handTrimsOff();
     for (auto& r : runs) r = TravelRun();
     const int at = moduleIndex();
     stacksTogether = at >= 0 && (bool) modules[(size_t) at].more.getProperty ("stacks_together", false);
@@ -234,6 +235,107 @@ void Session::travelTo (int k, double p)
     byTravel = true;
     stackTo (k, p);
     byTravel = false;
+}
+
+// ------------------------------------------------------------------------------------ what the hands have added
+int Session::trimPlace (const Trim& t) const
+{
+    if (t.id == nullptr) return cx::lane (t.lane, t.k);
+    for (int k = 0; k < kSoundKnobs; ++k) if (const auto* id = engine.laneKnob (t.lane, k).param; id != nullptr && std::strcmp (id, t.id) == 0) return cx::lane (t.lane, k);
+    return -1;
+}
+
+int Session::trimOf (int ctl) const
+{
+    if (ctl >= 0) for (int n = 0; n < trims; ++n) if (trimPlace (trim[(size_t) n]) == ctl) return n;
+    return -1;
+}
+
+double Session::handTrim (int ctl) const     { const int n = trimOf (ctl); return n >= 0 ? trim[(size_t) n].by : 0.0; }
+bool Session::handTrimEases (int ctl) const  { const int n = trimOf (ctl); return n >= 0 && trim[(size_t) n].eases; }
+
+void Session::trimDrop (int n)
+{
+    if (const int i = trim[(size_t) n].at; i >= 0) trimNow[(size_t) i] = 0.0f;
+    trim[(size_t) n] = trim[(size_t) --trims]; trim[(size_t) trims] = Trim();
+    trimWatch();
+}
+
+void Session::handTrimsOff() { while (trims > 0) trimDrop (trims - 1); }
+
+void Session::trimsPlace()
+{
+    for (int n = 0; n < trims; ++n) if (const int i = trim[(size_t) n].at; i >= 0) trimNow[(size_t) i] = 0.0f;
+    for (int n = 0; n < trims; ++n)
+    {
+        auto& t = trim[(size_t) n];
+        t.at = trimPlace (t);
+        if (t.at >= 0 && ! reaches (engine, t.at)) t.at = -1;
+        if (t.at >= 0) trimNow[(size_t) t.at] = (float) t.by;
+    }
+}
+
+// Turned from where it is to be (not from where a swing or a step has it this moment). At an end, further out is nothing: no turn is
+// stored up that would have to be turned back. Inward, it moves at once, however far past the end what is under it has gone.
+void Session::handTurn (int i, float by)
+{
+    if (i < 0 || i >= cx::kCount || by == 0.0f) return;
+    const auto put = [&] { userSet (i, juce::jlimit (0.0f, 1.0f, engine.target (i) + by)); };
+    if (! reaches (engine, i) || i >= cx::kRet || learning >= 0 || lockTeaches (i)) { put(); return; }
+    int n = trimOf (i);
+    if (n < 0)
+    {
+        if (trims >= kTrimsMost) { put(); return; }
+        Trim t; t.lane = i / cx::kPerLane; t.k = i % cx::kPerLane; t.at = i;
+        if (t.k < kSoundKnobs) { t.id = engine.laneKnob (t.lane, t.k).param; if (t.id == nullptr) { put(); return; } }
+        n = trims++; trim[(size_t) n] = t;
+    }
+    auto& t = trim[(size_t) n];
+    t.eases = false;
+    const double under = fineOf (i) + (double) offset[(size_t) i], at = juce::jlimit (0.0, 1.0, under + t.by), to = juce::jlimit (0.0, 1.0, at + (double) by);
+    if (to != at) t.by = to - under;
+    if (std::abs (t.by) < 1.0e-6) trimDrop (n);
+    else { trimsPlace(); trimWatch(); }
+    const float v = lands (i);
+    if (v != engine.target (i)) engine.set (i, v, engine.control (i).glides ? glideBeats() : 0.0);
+}
+
+void Session::handTrimBack (int ctl)
+{
+    const int n = trimOf (ctl);
+    if (n < 0 || trim[(size_t) n].eases) return;
+    auto& t = trim[(size_t) n];
+    t.eases = true; t.from = t.by; t.since = trimClock();
+    trimWatch();
+}
+
+// What eases back is what was added, and not the knob: whatever moves under it meanwhile is in it all the way.
+void Session::trimTick()
+{
+    const double now = trimClock();
+    bool moved = false;
+    for (int n = trims; --n >= 0;)
+    {
+        auto& t = trim[(size_t) n];
+        if (trimPlace (t) != t.at) moved = true;            // (another instrument came in, or this one back)
+        if (! t.eases) continue;
+        const double u = (now - t.since) / kTrimBackMs;
+        const int i = t.at;
+        if (u >= 1.0) trimDrop (n);
+        else { t.by = t.from * (1.0 - Travel::shaped (Travel::smooth, std::max (0.0, u))); if (i >= 0) trimNow[(size_t) i] = (float) t.by; }
+        if (i >= 0 && ! moved) if (const float v = lands (i); v != engine.target (i)) engine.set (i, v, 0.0);
+    }
+    if (moved) applyMorph (0.0);
+    trimWatch();
+}
+
+void Session::trimWatch()
+{
+    bool any = false, eases = false;
+    for (int n = 0; n < trims; ++n) { eases = eases || trim[(size_t) n].eases; any = any || trim[(size_t) n].id != nullptr; }
+    const int ms = eases ? 10 : any ? 50 : 0;
+    if (ms == 0) trimTimer.stopTimer();
+    else if (! trimTimer.isTimerRunning() || trimTimer.getTimerInterval() != ms) trimTimer.startTimer (ms);
 }
 
 // ------------------------------------------------------------------------------------ the stacks together
