@@ -583,6 +583,7 @@ Engine::Engine()
     for (auto& row : lowBins) for (auto& b : row) b = 0.0f;
     for (auto& b : lowPk) b = 1.0f;
     for (int l = 0; l < kLanes; ++l) initSetup[(size_t) l] = getSetup ({ 0, l, 0 });
+    for (int m = kSpaceModels; --m >= 0;) { spaceWant = m; initSpace[(size_t) m] = getSetup ({ 2, 0, 1 }); }        // (left on the first)
 
     // To begin with the lead has a delay and a radio on it, as the design shows.
     setInsertType (7, 0, effectIndex ("DELAY"));
@@ -2140,6 +2141,7 @@ bool Engine::loadFiles (Target t, const juce::StringArray& paths)
     FileRef r;
     r.place = placeOf (*p);
     r.type = t.kind == 1 ? insType[(size_t) t.lane][(size_t) t.slot] : -1;
+    if (const int i = p->paramIndex ("import"); i >= 0) r.how = (int) std::lround (p->apvts.getRawParameterValue ("import")->load());
     r.files = ok;
     p->mod().loadFiles (ok);
     // what was held for that place, or for another effect in this slot, is replaced
@@ -2155,15 +2157,19 @@ void Engine::replayFiles (SFProcessor& p, const std::vector<FileRef>& refs)
     if (! p.mod().acceptsFiles()) return;
     const int pi = p.paramIndex ("place");
     const float was = pi >= 0 ? p.param (pi)->getValue() : 0.0f;
+    const int hi = p.paramIndex ("import");       // (and each by the choice it was first read by)
+    const float how = hi >= 0 ? p.param (hi)->getValue() : 0.0f;
     for (auto& r : refs)
     {
         juce::StringArray ok;
         for (auto& path : r.files) if (juce::File (path).existsAsFile()) ok.add (path);
         if (ok.isEmpty()) continue;
         if (pi >= 0) p.param (pi)->setValueNotifyingHost (p.param (pi)->convertTo0to1 ((float) r.place));
+        if (hi >= 0) p.param (hi)->setValueNotifyingHost (r.how >= 0 ? p.param (hi)->convertTo0to1 ((float) r.how) : how);
         p.mod().loadFiles (ok);
     }
     if (pi >= 0) p.param (pi)->setValueNotifyingHost (was);
+    if (hi >= 0) p.param (hi)->setValueNotifyingHost (how);
 }
 
 const std::vector<Engine::FileRef>& Engine::heldFiles (Target t) const
@@ -2185,6 +2191,42 @@ void Engine::setHeldFiles (Target t, const std::vector<FileRef>& refs)
         if (auto* in = lane[(size_t) t.lane].ins[t.slot].load())
             if (! refs.empty() && refs.front().type == in->type && ! (in->files == refs)) { replayFiles (*in->proc, refs); in->files = refs; }
     }
+}
+
+// ---- a module's room (Mini-J)
+void Engine::roomStage (const Room& r)
+{
+    std::vector<sf::Module::Staged> set;
+    for (auto& f : r.files) if (! f.files.isEmpty()) set.push_back ({ f.place, f.how, f.files });
+    space[1]->mod().stage (set);
+}
+
+int Engine::roomReady (const Room& r, juce::String& why) const
+{
+    if (r.files == spaceFiles) return 1;                     // (the very places it has)
+    return space[1]->mod().staged (why);
+}
+
+void Engine::roomTake (const Room& r)
+{
+    stateMoved();
+    const bool sounds = spaceWant.load() == 1 && r.model == 1;
+    if (! (r.files == spaceFiles)) { space[1]->mod().takeStaged (sounds); spaceFiles = r.files; }
+    // its CONFIG, whichever reverb is on now (applySetup only ever writes to that one), then the reverb itself
+    auto& p = *space[(size_t) juce::jlimit (0, kSpaceModels - 1, r.model)];
+    std::vector<std::string> bound;
+    for (auto& c : returnB (r.model).cells) if (c.param != nullptr) bound.push_back (c.param);
+    applySetupTo (p, bound, r.setup);
+    for (int k = 0; k < 4; ++k)
+        if (r.knobs[(size_t) k] >= 0.0f)
+        {
+            set (cx::space (r.model, k), r.knobs[(size_t) k]);
+            // (one that is not running is put there now: its response is built for it below)
+            const auto& cell = returnB (r.model).cells[k];
+            if (! sounds && cell.param != nullptr) if (const int i = p.paramIndex (cell.param); i >= 0) p.param (i)->setValueNotifyingHost (cell.lo + r.knobs[(size_t) k] * (cell.hi - cell.lo));
+        }
+    if (! sounds) p.mod().restored();                        // (its response, built here for where its knobs will stand)
+    setSpaceModel (r.model);
 }
 
 void Engine::expectInsertFiles (int l, int slot, const std::vector<FileRef>& refs)
@@ -2492,7 +2534,8 @@ const CfgCell kSynCells[] = { { "sy_table_a", 0 }, { "sy_shape", 1 }, { "sy_warp
 // an effect or a return, the second grid, TIME: what the delays and reverbs share
 const CfgCell kTimeCells[] = { { "__model", 0 }, { "throw", 1 }, { "freeze", 2 }, { "mix", 3 },
                                { "width", 4 }, { "lo_cut", 5 }, { "input", 6 }, { "dry", 7 },
-                               { "duck", 8 }, { "duck_shape", 9 }, { "duck_for", 10 }, { "predelay", 11 } };
+                               { "duck", 8 }, { "duck_shape", 9 }, { "duck_for", 10 }, { "predelay", 11 },
+                               { "regen", 12 }, { "damping", 13 } };       // (Mini-J: a convolution's two)
 // a convolution's BANDS (its fifth grid): the switch and the two crossovers, then a row a band
 const CfgCell kBandCells[] = { { "bands", 0 }, { "bx_low", 1 }, { "bx_high", 2 },
                                { "b1_place", 4 }, { "b1_level", 5 }, { "b1_decay", 6 }, { "b1_size", 7 },
@@ -3675,6 +3718,8 @@ Engine::SetupState Engine::laterOff (Target t) const
     {
         // (an effect's, a return's: what a reverb's DUCK makes room for, the kick and the source as it always was)
         if (auto* p = processorFor (t)) if (const int i = p->paramIndex ("duck_for"); i >= 0 && i < p->numModuleParams()) st.push_back ({ "duck_for", 0.0f });
+        // (Mini-J: a convolution's REGEN and DAMPING, off where a snapshot does not know of them)
+        if (auto* p = processorFor (t); p != nullptr && p->getName() == "SF TERROIR") for (const char* id : { "regen", "damping" }) st.push_back ({ id, 0.0f });
         // (a compressor's, since the ninetieth build: its KNEE, AUTO RELEASE and START FROM as they open. A snapshot from
         // before names none of them, and must not be left with the last compressor's.)
         if (auto* p = processorFor (t); p != nullptr && p->getName() == "SF GLUE")
@@ -5349,6 +5394,7 @@ void Engine::render (juce::AudioBuffer<float>& out)
     }
     spaceP->setExternal (extFor (cfgPlace ({ 2, 0, 1 })));
     spaceP->processBlock (bb2, noMidi);
+    if (spaceTapForTests != nullptr) for (int ch = 0; ch < 2; ++ch) spaceTapForTests->copyFrom (ch, 0, bb2, ch, 0, n);
     spaceP->heldIn[0] = spaceP->heldIn[1] = nullptr;
     profRet += since (tr);
     {

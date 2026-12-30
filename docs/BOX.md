@@ -52,6 +52,8 @@ After that the board never needs its USB-C again: when the Pi has another versio
 
 In the app: MODULES, EXPORT. Copy the `.sf000` files to the top of a USB stick (FAT32 or exFAT). With the music stopped, put it in a USB port. The files are added to what is there, the first is loaded, and the two inner keys step through all of them. The same module exported again takes the place of the older one. If the stick has a folder called `REPLACE`, the files in it take the place of every module on the unit. It is mounted to be read only: pull it out when the lights have said so.
 
+A module brings its room with it: which reverb SPACE is, how it is set, and its impulse response. EXPORT says what goes in the file and how large it is before it asks where to put it. A module from before there were rooms has none, and EXPORT offers to send the one it is in now. When a module is chosen while another plays, the old room goes on until the new one is read.
+
 ## Tempo
 
 Hold the two left keys (1 and 2): the rings show the tempo, a digit on each (hundreds, tens, ones, tenths). Still holding: knob 2 changes the tens, knob 3 the ones, knob 4 the tenths, and key 4 is tap tempo. The mixer has the same. The range is 60 to 200.

@@ -194,6 +194,12 @@ public:
     // Files (samplers, DECK). Message thread.
     virtual bool acceptsFiles() const               { return false; }
     virtual void loadFiles (const juce::StringArray&) {}
+    // (Mini-J) A whole set of files at once, for a module that keeps several (TERROIR's places): read off to one side while
+    // what is there plays on, and put in all together when every one of them is ready. A place the set does not name is empty.
+    struct Staged { int place = 0, how = -1; juce::StringArray files; };     // how: the IMPORT choice they are read by (-1: as it stands)
+    virtual bool stage (const std::vector<Staged>&) { return false; }        // (one asked for before this one is dropped)
+    virtual int staged (juce::String& /*why not*/) const { return 0; }       // 0 nothing or still reading, 1 ready, -1 one of them could not be read
+    virtual void takeStaged (bool /*sounding: the old one goes on till the new is ready*/) {}
     virtual juce::String fileHint() const           { return "DROP AUDIO FILE"; }
 
     // State beyond parameters (samples, track lists, stored tables). Message thread.

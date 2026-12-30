@@ -39,6 +39,7 @@ struct IrFilter
     std::vector<float> uncut[2];
     int uncutLen = 0;
     float uncutGain = 1.0f;
+    std::array<float, 24> own {};                                // the module's own measure of it (TERROIR: RoomLoop::Cal)
     const float* head (int ch, int p, bool im) const { return (im ? h1im : h1re).data() + ((size_t) ch * kP1 + (size_t) p) * kBins1; }
     const float* tail (int ch, int p, bool im) const { return (im ? h2im : h2re).data() + ((size_t) ch * (size_t) cap2 + (size_t) p) * kBins2; }
     static int headParts (int taps) { return std::min (kP1, (std::max (0, taps) + kB1 - 1) / kB1); }

@@ -147,7 +147,8 @@ public:
     juce::String valueText (int i) const;
 
     // ---- transport
-    void setRunning (bool r)                    { running = r; }
+    void setRunning (bool r)                    { if (r && beforeRun) beforeRun(); running = r; }
+    std::function<void()> beforeRun;            // (Mini-J) the session's: a room on its way is in before the first note
     bool isRunning() const                      { return running.load(); }
     double songPos() const                      { return ppqShown.load(); }
     // How long it has played, in seconds: counted in samples, so it is the same at any rate and with any buffer.
@@ -688,6 +689,7 @@ public:
     struct FileRef
     {
         int place = 0, type = -1;               // type: the insert effect they were given to
+        int how = -1;                           // (Mini-J) the IMPORT choice they were read by (-1: not said)
         juce::StringArray files;
         bool operator== (const FileRef& o) const { return place == o.place && type == o.type && files == o.files; }
     };
@@ -706,6 +708,14 @@ public:
     std::vector<FileRef> insertFiles (int lane, int slot) const;
     bool insertHolds (int lane, int slot, int type, const std::vector<FileRef>&) const;
     void warmInsert (int lane, int slot, int type, const std::vector<FileRef>&);
+    // (Mini-J) A module's room: which reverb SPACE is, its CONFIG, its four knobs and the places given to it. Read to one side
+    // (roomStage), and put in whole when it is ready (roomReady: 1), so that what plays goes on in the room it is in.
+    struct Room { int model = 0; SetupState setup; std::array<float, 4> knobs { { -1.0f, -1.0f, -1.0f, -1.0f } }; std::vector<FileRef> files; };
+    void roomStage (const Room&);
+    int roomReady (const Room&, juce::String& why) const;
+    void roomTake (const Room&);
+    juce::AudioBuffer<float>* spaceTapForTests = nullptr;     // (checks: what SPACE alone gives, a block at a time)
+    const SFProcessor& spaceForTests() const { return *space[(size_t) spaceNow]; }
     void expectInsertFiles (int lane, int slot, const std::vector<FileRef>&);    // what the next effect put in that slot is to hold (nothing is read)
 
     // ---- setup: every parameter of a hosted module that the performance screen does not show
@@ -856,6 +866,7 @@ public:
     SetupState getSetup (Target) const;
     void applySetup (Target, const SetupState&);
     const SetupState& initialSetup (int lane) const { return initSetup[(size_t) lane]; }
+    const SetupState& initialSpace (int model) const { return initSpace[(size_t) model]; }     // (Mini-J) each of SPACE's reverbs, as it opens
     // (on its way under GLIDE. What MOTION adds to a knob is not travel: it is left out.)
     bool isGliding (int i) const                { return glideV[(size_t) i].load() > 0.0f && std::abs (baseV[(size_t) i].load() - targetV[(size_t) i].load()) > 1e-4f; }
 
@@ -1186,6 +1197,7 @@ private:
     Pockets pockets;
     std::atomic<bool> pkWatch { false };
     std::array<SetupState, kLanes> initSetup;
+    std::array<SetupState, kSpaceModels> initSpace;
     std::array<juce::String, kLanes> files;
     std::vector<std::string> boundIds (Target) const;
     static std::vector<int> shownParams (SFProcessor&, const std::vector<std::string>& bound, const std::vector<SetupParam>& listed);     // the instrument's controls the panel or CONFIG shows now

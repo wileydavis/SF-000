@@ -15,6 +15,7 @@
 #include "../core/Capture.h"
 #include "../core/Convolver.h"
 #include "../core/IrTools.h"
+#include "RoomLoop.h"
 #include <array>
 #include <deque>
 #include <mutex>
@@ -183,10 +184,12 @@ public:
     enum { SIZE, DECAY, DARK, PREDELAY, DUCK, FREEZE, THROW, MIX, PLACE, LENGTH, REVERSE, START, WIDTH, LOCUT, DUCKSHAPE, INPUT, DRYON, IMPORT,
            // (SF-000) BANDS: three places across the spectrum, each with its own level, decay and size
            BANDS, XLOW, XHIGH, B1PLACE, B1LEVEL, B1DECAY, B1SIZE, B2PLACE, B2LEVEL, B2DECAY, B2SIZE, B3PLACE, B3LEVEL, B3DECAY, B3SIZE,
-           DUCKFOR };       // (SF-000) what DUCK makes room for: the kick and the source, or one alone
+           DUCKFOR,         // (SF-000) what DUCK makes room for: the kick and the source, or one alone
+           REGEN, DAMPING };        // (Mini-J) the room heard again by the room, and how dark it goes (RoomLoop.h)
     static constexpr int kBands = 3, kPerBand = 4;
     static constexpr int kSlots = 8;
     static constexpr double kMaxIrSec = 16.0;
+    static constexpr size_t kOwnPlaces = 23;                 // (IrFilter::own: the loop's measure of the room first, and this last)
 
     TerroirModule() : juce::Thread ("SF TERROIR")
     {
@@ -240,7 +243,10 @@ public:
                  bandPlace ("b1_place"), knob ("b1_level", "LEVEL", -24.0f, 12.0f, 0.0f, "dB"), knob ("b1_decay", "DECAY", 0.1f, 1.0f, 1.0f, "%"), knob ("b1_size", "SIZE", 0.5f, 2.0f, 1.0f, "%", 1.0f),
                  bandPlace ("b2_place"), knob ("b2_level", "LEVEL", -24.0f, 12.0f, 0.0f, "dB"), knob ("b2_decay", "DECAY", 0.1f, 1.0f, 1.0f, "%"), knob ("b2_size", "SIZE", 0.5f, 2.0f, 1.0f, "%", 1.0f),
                  bandPlace ("b3_place"), knob ("b3_level", "LEVEL", -24.0f, 12.0f, 0.0f, "dB"), knob ("b3_decay", "DECAY", 0.1f, 1.0f, 1.0f, "%"), knob ("b3_size", "SIZE", 0.5f, 2.0f, 1.0f, "%", 1.0f),
-                 choice ("duck_for", "DUCK FOR", { "KICK AND SOURCE", "KICK", "SOURCE" }, 0) };       // (SF-000)
+                 choice ("duck_for", "DUCK FOR", { "KICK AND SOURCE", "KICK", "SOURCE" }, 0),       // (SF-000)
+                 // (Mini-J) Both start at nought, where the room is exactly as it was without them. Each has a stretch at
+                 // its foot where it does nothing, so that one macro can bring in one after the other.
+                 knob ("regen", "REGEN", 0.0f, 1.0f, 0.0f, "REGEN"), knob ("damping", "DAMPING", 0.0f, 1.0f, 0.0f, "DAMP") };
     }
     static ParamSpec bandPlace (const char* id) { return choice (id, "PLACE", { "PLACE", "1", "2", "3", "4", "5", "6", "7", "8" }, 0); }
     // What a dropped or loaded file is (ir::Source): AUTO decides and says what it took it for; IR
@@ -288,6 +294,44 @@ public:
         setStatus ("IMPORTING " + add.front().name.toUpperCase() + (add.size() > 1 ? " AND " + juce::String ((int) add.size() - 1) + " MORE" : juce::String()), 0);
     }
 
+    // (Mini-J) a module's room: all its places, read by the worker and put in together
+    bool stage (const std::vector<Staged>& set) override
+    {
+        static const ir::Source kinds[] = { ir::Source::Auto, ir::Source::IrFile, ir::Source::Clap, ir::Source::Sweep };
+        std::vector<Job> all;
+        for (auto& s : set)
+        {
+            const int place = juce::jlimit (0, kSlots - 1, s.place);
+            const auto source = s.how < 0 ? importSource() : kinds[juce::jlimit (0, 3, s.how)];
+            if (s.files.size() > 1)
+            {
+                // (left first, whatever order they are named in, as when they were dropped)
+                juce::StringArray lr (s.files); if (lr.size() == 2 && sideOf (lr[0]) == 'R') lr.move (1, 0);
+                const auto pre = pairPrefix (lr[0], lr[1]);
+                if (pre.isNotEmpty()) { all.push_back ({ lr, place, pre, {}, source }); continue; }
+                for (int k = 0; k < std::min (lr.size(), kSlots); ++k) all.push_back ({ juce::StringArray (s.files[k]), (place + k) % kSlots, juce::File (s.files[k]).getFileNameWithoutExtension(), {}, source });
+                continue;
+            }
+            all.push_back ({ s.files, place, juce::File (s.files[0]).getFileNameWithoutExtension(), {}, source });
+        }
+        const std::lock_guard<std::mutex> g (stageLock);
+        stageJobs = std::move (all); stageMade = {}; stageState = 0; stageWhy = {}; stageWanted = true; ++stageAsk;
+        return true;
+    }
+    int staged (juce::String& why) const override { const std::lock_guard<std::mutex> g (stageLock); why = stageWhy; return stageState; }
+    void takeStaged (bool sounding) override
+    {
+        std::array<PlacePtr, kSlots> s;
+        { const std::lock_guard<std::mutex> g (stageLock); if (stageState != 1) return; s = std::move (stageMade); stageMade = {}; stageState = 0; stageWanted = false; }
+        { const std::lock_guard<std::mutex> g (jobLock); jobs.clear(); }     // (a file still on its way for the room before this one)
+        if (! sounding) awaited.store (true, std::memory_order_release);
+        for (int i = 0; i < kSlots; ++i)
+        {
+            bool same; { const std::lock_guard<std::mutex> g (slotLock); same = slots[(size_t) i] == nullptr && s[(size_t) i] == nullptr; }
+            if (! same) setSlot (i, s[(size_t) i]);
+        }
+        setStatus ({}, 0);
+    }
     // ------------------------------------------------------------------------------------- state
     void save (juce::ValueTree& t) const override
     {
@@ -361,6 +405,7 @@ public:
         for (auto& d : pre) d.prepare ((int) (rate * 2.5));
         for (auto& d : dry) d.prepare (Pocket::kLatency + 4);
         pocket.prepare (rate, mb);
+        loop.prepare (rate); roomMoves = false;
         wet.setSize (2, mb);
         mono.assign ((size_t) std::max (mb, 1), 0.0f);
         freeze.prepare (rate);
@@ -392,6 +437,7 @@ public:
     void reset() override
     {
         conv.reset();
+        loop.reset(); roomMoves = false;
         freeze.reset();
         for (auto& d : pre) d.clear();
         for (auto& d : dry) d.clear();
@@ -434,8 +480,38 @@ public:
             pre[0].push (m);
             mono[(size_t) i] = preS > 1.0f ? pre[0].read (preS) : m;
         }
-        if (! heard) for (int i = 0; i < n && ! heard; ++i) heard = mono[(size_t) i] != 0.0f;
-        conv.process (mono.data(), wl, wr, n);
+        // (Mini-J) a module's room put in while SPACE was another reverb: until its own response is in, nothing goes through
+        // (it is a matter of milliseconds, and the built-in room, or the last module's, is not heard in its place)
+        bool notYet = false;
+        if (awaited.load (std::memory_order_acquire))
+        {
+            const auto* f = conv.current(); const auto want = k.code();
+            if (f != nullptr && f->from[0] == want[0] && f->from[1] == want[1] && f->from[9] == want[9]) awaited.store (false, std::memory_order_release);
+            else { if (heard) reset();       // (what it held when it last ran)
+                   notYet = true; std::fill_n (mono.begin(), n, 0.0f); }
+        }
+        if (! heard && ! notYet) for (int i = 0; i < n && ! heard; ++i) heard = mono[(size_t) i] != 0.0f;
+        // (Mini-J) REGEN and DAMPING. The room's own sound, before FREEZE, WIDTH and DUCK have had it, goes back in after a
+        // delay of its own; and what is heard of it closes. FREEZE shuts it, and so does another room coming in: the old
+        // one's sound is not sung on by the new. At nought there is none of it, to the bit.
+        if (roomMoves && ! conv.busy()) roomMoves = false;
+        {
+            RoomLoop::Cal cal {};
+            if (const auto* f = conv.current()) std::copy_n (f->own.begin(), cal.size(), cal.begin());
+            loop.ask (c.v (REGEN), c.v (DAMPING), cal, frozen || roomMoves);
+        }
+        if (! loop.on()) conv.process (mono.data(), wl, wr, n);
+        else
+        {
+            for (int at = 0; at < n; at += RoomLoop::kChunk)
+            {
+                const int m = std::min (RoomLoop::kChunk, n - at);
+                loop.feed (mono.data() + at, m);
+                conv.process (mono.data() + at, wl + at, wr + at, m);
+                loop.take (wl + at, wr + at, m);
+            }
+            if (loop.wasHurt()) { conv.reset(); loop.reset(); juce::FloatVectorOperations::clear (wl, n); juce::FloatVectorOperations::clear (wr, n); }
+        }
         freeze.process (wl, wr, n, frozen);
         dispFreeze = freeze.amount();
         const float w0 = c.v0 (WIDTH), w1 = c.v (WIDTH);
@@ -713,6 +789,7 @@ private:
     void install (IrFilter* f)          // the caller has checked: ! heard, or the engine free; holdRetired empty
     {
         shownTag.store (f->tag, std::memory_order_release);
+        if (const auto* was = conv.current(); was == nullptr || was->from[0] != f->from[0] || was->from[1] != f->from[1] || was->own[kOwnPlaces] != f->own[kOwnPlaces]) roomMoves = heard;
         if (heard) { conv.offer (f); return; }
         IrFilter* out[4];
         for (int i = 0, n = conv.replaceNow (f, out); i < n; ++i) retire (out[i]);
@@ -1022,6 +1099,14 @@ private:
             f->uncutGain = level;
         }
         for (int x = 0; x < 2; ++x) ch[x] = std::move (out[x]);
+        // (Mini-J) what the loop has to know of it, measured here
+        {
+            const auto cal = RoomLoop::calibrate (ch[0].data(), ch[1].data(), len, hostSr, [this] (float* w, int) { calFft.performRealOnlyForwardTransform (w, true); });
+            std::copy (cal.begin(), cal.end(), f->own.begin());
+            // (and which places its bands are: another of those is another room, and a band turned up or down is not)
+            float places = 0.0f; if (k.bands) for (int b = 0; b < kBands; ++b) places = places * 10.0f + (float) (k.bslot[(size_t) b] + 2);
+            f->own[kOwnPlaces] = places;
+        }
         // For the display: the level of the IR as it plays, 160 points over its length.
         Disp nd;
         nd.seconds = (float) (len / hostSr);
@@ -1069,6 +1154,7 @@ private:
             while (auto* f = popRetired()) delete f;
             watchCapture();
             runImport();
+            runStage();
             Key k;
             uint32_t seq = 0, ep = 0;
             if (readRequest (k, seq, ep) && seq != builtSeq && juce::Time::getMillisecondCounterHiRes() - lastBuild >= 40.0)
@@ -1090,6 +1176,28 @@ private:
             job = jobs.front();
             jobs.pop_front();
         }
+        if (auto p = readPlace (job)) setSlot (job.slot, p);
+    }
+    // (Mini-J) the set asked for by stage(): one of its files a turn, so that a room asked for meanwhile is not kept waiting
+    void runStage()
+    {
+        Job job; uint32_t ask = 0; size_t left = 0;
+        {
+            const std::lock_guard<std::mutex> g (stageLock);
+            if (! stageWanted || stageState != 0) return;
+            if (stageJobs.empty()) { stageState = 1; return; }
+            job = stageJobs.back(); stageJobs.pop_back(); left = stageJobs.size(); ask = stageAsk;
+        }
+        juce::String was; int wasLevel; { const juce::SpinLock::ScopedLockType sl (dispLock); was = disp.status; wasLevel = disp.statusLevel; }
+        const auto p = readPlace (job);
+        const std::lock_guard<std::mutex> g (stageLock);
+        if (ask != stageAsk) return;                         // (another module's room was asked for: this one is nobody's)
+        if (p == nullptr) { { const juce::SpinLock::ScopedLockType sl (dispLock); stageWhy = disp.status; } setStatus (was, wasLevel); stageState = -1; stageJobs.clear(); return; }
+        stageMade[(size_t) job.slot] = p;
+        if (left == 0) stageState = 1;
+    }
+    PlacePtr readPlace (const Job& job)
+    {
         juce::AudioFormatManager fm;
         fm.registerBasicFormats();
         std::vector<juce::AudioBuffer<float>> takes;                     // one per file
@@ -1100,8 +1208,8 @@ private:
         {
             const juce::File file (job.files[k]);
             std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file));
-            if (r == nullptr || r->lengthInSamples <= 0 || r->numChannels < 1) { setStatus (job.name.toUpperCase() + ": CAN'T READ IT", 2); return; }
-            if (fileSr > 0.0 && std::abs (fileSr - r->sampleRate) > 1.0) { setStatus (job.name.toUpperCase() + ": THE TWO FILES' RATES DIFFER", 2); return; }
+            if (r == nullptr || r->lengthInSamples <= 0 || r->numChannels < 1) { setStatus (job.name.toUpperCase() + ": CAN'T READ IT", 2); return nullptr; }
+            if (fileSr > 0.0 && std::abs (fileSr - r->sampleRate) > 1.0) { setStatus (job.name.toUpperCase() + ": THE TWO FILES' RATES DIFFER", 2); return nullptr; }
             fileSr = r->sampleRate;
             const int len = (int) std::min<juce::int64> (r->lengthInSamples, (juce::int64) ((ir::kMaxRecording + 1.0) * r->sampleRate));
             // The microphones, not a recorder's mix; of a left or right take, its first one.
@@ -1136,7 +1244,7 @@ private:
             for (size_t k = 0; k < 2; ++k)
             {
                 side[k] = ir::analyse (takes[k], fileSr, job.source);
-                if (! side[k].ok) { setStatus (juce::File (job.files[(int) k]).getFileNameWithoutExtension().toUpperCase() + ": " + side[k].error, 2); return; }
+                if (! side[k].ok) { setStatus (juce::File (job.files[(int) k]).getFileNameWithoutExtension().toUpperCase() + ": " + side[k].error, 2); return nullptr; }
             }
             cap = ir::joinTakes (side[0], side[1]);
         }
@@ -1156,7 +1264,7 @@ private:
             cap = ir::analyse (rec, fileSr, job.source);
         }
         const auto name = job.name.toUpperCase().substring (0, 32);
-        if (! cap.ok) { setStatus (name + ": " + cap.error, 2); return; }
+        if (! cap.ok) { setStatus (name + ": " + cap.error, 2); return nullptr; }
         auto p = std::make_shared<Place>();
         p->name = name;
         p->kind = cap.kind;
@@ -1165,15 +1273,15 @@ private:
         p->snrDb = cap.snrDb;
         p->rt60 = cap.rt60;
         encode (*p);
-        setSlot (job.slot, p);
         juce::String s = "SLOT " + juce::String (job.slot + 1) + ": " + name + "  " + cap.kind + "  "
                        + juce::String (p->audio.getNumSamples() / p->sr, 2) + " S  RT " + juce::String (cap.rt60, 2) + " S  "
                        + juce::String ((int) std::lround (cap.snrDb)) + " DB OVER THE NOISE";
         if (cap.kind.startsWith ("SWEEP") && std::abs (cap.driftPpm) > 0.5) s << "  CLOCK " << juce::String (cap.driftPpm, 0) << " PPM";
         if (tracks.isNotEmpty()) s << "  FROM " << tracks;
         if (cap.note.isNotEmpty()) s << "  " << cap.note;
-        if (job.note.isNotEmpty()) { s << "  " << job.note; setStatus (s, 1); return; }
+        if (job.note.isNotEmpty()) { s << "  " << job.note; setStatus (s, 1); return p; }
         setStatus (s, cap.snrDb < 30.0f || cap.note.isNotEmpty() ? 1 : 0);
+        return p;
     }
     void setStatus (const juce::String& s, int level)
     {
@@ -1363,6 +1471,16 @@ private:
 
     double sr = 48000.0;
     Convolver conv;
+    // the set a module's room is made of, while it is read (stageLock)
+    mutable std::mutex stageLock;
+    std::vector<Job> stageJobs;
+    std::array<PlacePtr, kSlots> stageMade;
+    juce::String stageWhy;
+    int stageState = 0; uint32_t stageAsk = 0; bool stageWanted = false;
+    std::atomic<bool> awaited { false };                     // a room put in where nothing sounded: not a note through any other first
+    RoomLoop loop;                                           // (Mini-J) REGEN and DAMPING
+    bool roomMoves = false;                                  // another room is coming in: nothing of the old one goes round
+    const juce::dsp::FFT calFft { 16 };
     Freeze freeze;
     DryRamp dryRamp;
     DelayLine pre[1], dry[2];

@@ -1097,6 +1097,15 @@ public:
     int moduleCopy (const juce::String& name = {});         // the one in the chassis kept again under another name: the chassis holds the copy from then on. Its place
     bool moduleLoad (int index);                            // that module into the chassis, whole. False: no such one, or it is the one there
     void moduleTempo (double bpm); double moduleTempo() const; void takeModuleTempo();       // (Mini-J) its own (0: none)
+    // (Mini-J) A module's own room (SessionRoom.inc): SPACE's reverb, how it is set, and the files given to it
+    juce::var moduleRoom (int index) const;                 // as it is kept (void: it has none, and plays in the one it finds)
+    void roomBind();                                        // the module in the chassis is given the room it is heard in
+    bool roomSettle (int ms);                               // a room on its way: in, if it is ready within so long
+    bool roomComing() const                                 { return roomWait; }
+    juce::String roomSays() const                           { return roomWhy; }      // why its room is not in (empty: it is)
+    struct Need { juce::String file, what; juce::int64 bytes = 0; };                 // (bytes -1: it is not there)
+    std::vector<Need> moduleNeeds (int index) const;        // every audio file a module needs, and for what
+    juce::String moduleNeedsSay (int index) const;
     bool tempoIsModules = true;                                                                // (the box: a tempo set there is the player's, and changes no module)
     std::function<bool()> othersPlay;                                                          // whether anyone else on the network is playing
     void moduleRename (int index, const juce::String&);
@@ -1435,6 +1444,12 @@ private:
     TrimTimer trimTimer { *this };
     struct TravelTimer : juce::Timer { explicit TravelTimer (Session& x) : s (x) {} void timerCallback() override { s.travelTick(); } Session& s; };
     TravelTimer travelTimer { *this };
+    struct RoomTimer : juce::Timer { explicit RoomTimer (Session& x) : s (x) {} void timerCallback() override { s.roomSettle (0); } Session& s; };
+    RoomTimer roomTimer { *this };
+    bool roomWait = false; Engine::Room roomNext; juce::String roomWhy;
+    void moduleRoomPut (int index, const juce::var& room);
+    juce::var roomNow() const, roomPlain() const, roomSamples (int index) const;
+    void roomEdited (const juce::String& id, float v), roomKept(), roomLoad();
     void travelWatch();                                     // the timer on or off
     std::vector<float> learnBase;       // the scene under the knobs as it stood when LEARN was pressed
     struct CfgTouched { Engine::Target t; juce::String id; float from = 0.0f; };

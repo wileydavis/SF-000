@@ -139,6 +139,7 @@ part of its identity).
 | `module.motion.v1` | MOTION on a module's knobs. |
 | `arrangement.native.v1` | A native arrangement. |
 | `performance.descriptor.v1` | A performance descriptor. |
+| `module.room.v1` | A module with a room of its own (`room`): SPACE's reverb, its settings, its impulse responses. |
 
 A tool that builds a file should list exactly the capabilities its content
 uses. The validator warns (`UNDECLARED_CAPABILITY`) when the content uses one
@@ -178,7 +179,12 @@ snapshot its knobs, palettes, arrangement parts and performances refer to.
 Anything else is `MISSING_DEPENDENCY`, reported with the object's path and the
 snapshot's `uid`.
 
-Every audio file a new snapshot or arrangement names must be in the bundle or
+A module's `room` (`FORMAT.md`, "A module's room") names audio too: the impulse
+responses in `places`, and `samples`. They are in the file whether the module's
+snapshots are new to the destination or not. In `assets`, `for` says in words
+what each file is for, and an error about a file repeats it.
+
+Every audio file a new snapshot, module or arrangement names must be in the bundle or
 already in the destination library with the same content. Otherwise the import
 fails with `MISSING_ASSET`. A bundled file whose bytes do not match its
 `sha256`, or that is not in the `samples/<first 8 hex of its sha256>/` folder,

@@ -4,6 +4,8 @@
 //   Mini-J --stackmake file.sf000   a module with four stacks that travel by themselves, for a unit to be tried with
 #include "MiniPanel.h"
 #include "Engine.h"
+#include "core/Convolver.h"
+#include "modules/RoomLoop.h"
 #include <cstdio>
 #include <ctime>
 
@@ -102,8 +104,10 @@ static double threadMs()
 #include "TakeoverCheck.inc"
 #include "OffsetCheck.inc"
 #include "ElevenCheck.inc"
+#include "RoomCheck.inc"
 }
 
+int roomsCheck (const juce::StringArray& args) { return roomCommand (args); }
 int elevensCheck() { return elevenCheck(); }
 int offsetsCheck (const juce::File& f) { return f == juce::File() ? offsetCheck() : offsetPlay (f); }
 int stackCheck()

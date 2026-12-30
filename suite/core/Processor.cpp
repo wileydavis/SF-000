@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "../modules/RoomLoop.h"
 #include "BandLimited.h"
 #include "E16View.h"
 #include "Editor.h"
@@ -310,6 +311,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout SFProcessor::makeLayout()
                 auto toText = [unit, lo, hi] (float v, int)
                 {
                     if (unit == "%")   return juce::String (juce::roundToInt (v * 100.0f)) + " %";
+                    // (Mini-J) REGEN and DAMPING say what they come to, not only where they stand: each does nothing in the first part of its way
+                    if (unit == "REGEN") { const auto at = juce::String (juce::roundToInt (v * 100.0f)) + " %"; return v < 0.005f ? juce::String ("OFF") : v <= 0.75f ? at + ", NOT YET" : v < 0.90f ? at + ", ANSWERS" : v < 0.97f ? at + ", NEAR TO HOLDING" : at + ", HOLDS"; }
+                    if (unit == "DAMP")  { const auto at = juce::String (juce::roundToInt (v * 100.0f)) + " %"; return v < 0.005f ? juce::String ("OFF") : v <= 0.50f ? at + ", OPEN" : at + ", " + juce::String (sf::RoomLoop::wetHz (v) / 1000.0f, 1) + " KHZ"; }
                     if (unit == "SLOT") return std::abs (v - 0.5f) < 0.04f ? juce::String ("AUTO")
                                              : v < 0.5f ? "SHARE " + juce::String (juce::roundToInt (juce::jlimit (0.0f, 1.0f, (0.46f - v) / 0.46f) * 100.0f)) + " %"
                                                         : "HAND " + juce::String (juce::roundToInt (juce::jlimit (0.0f, 1.0f, (v - 0.54f) / 0.46f) * 100.0f)) + " %";

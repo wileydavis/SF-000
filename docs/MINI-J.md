@@ -51,6 +51,16 @@ All of its behaviour is one class with no screen and no wire in it. The box in t
 
 With a mouse, a click only takes hold of an encoder: drag it to turn it, or use the wheel over it (SHIFT: finely). **Double-click it** to press it, for the next mode; double-click and drag on the second click to take over a stack that travels, or to let it go; two double-clicks one after the other put a parameter back; double-click and hold to mute its lane, and double-click to bring it back. SHIFT and a click hold a key down, and the next key clicked is pressed with it.
 
+## A module's room, and REGEN (Source/SessionRoom.inc, suite/modules/RoomLoop.h)
+
+Each module keeps its own SPACE (`FORMAT.md`, "A module's room"). `Session::roomLoad` asks for it, TERROIR's worker reads every file to one side (`Module::stage`), and `Session::roomSettle` puts it in whole: files, CONFIG, knobs, reverb, then the macros' ties. Another module chosen meanwhile drops what was being read. RUN waits for a room that is on its way (4 s at most). A missing file leaves the room that plays, and `roomSays()` names the module's place and file.
+
+The room is changed by a hand on SPACE's CONFIG or knobs, a file put on it, or its MODEL. What snapshots, macros and a player's own offsets do is not written into it.
+
+**REGEN and DAMPING** are the last two in a convolution's CONFIG (TIME, fourth row). At nought the module is what it was, to the bit. The wet sound, before FREEZE, WIDTH and DUCK, goes back into the convolution in mono after a 30 ms delay that drifts by up to 4 ms, cut under 130 Hz and closed from 4.2 kHz to 1.6 kHz by DAMPING. Against whistles: each response is measured by quarter octaves when it is built and its strong bands evened; a band that stands over its neighbours for more than 140 ms is turned down in 0.12 s and let up in 4 s; the same for everything over 1.1 kHz against the body; each band has a level of its own it is held under, so a chord stays a chord; the whole is held under -14 dB, and peaks are rounded. A room that is itself one ringing note will hold that note.
+
+`--roomcheck` tests both. `--roomplay FILE.sf000 DIR rise|throw|slow|edge|kill|long [noregen]` plays the listening tests, the room alone beside the whole.
+
 ## The screen
 
 Jumbo-J's deck with the box in the PBF4's place, between the two EN16s and their panels (Source/MiniFront.inc). The three mixers' places above are covers. Each bank has the eleven in the same order, read as a page is, each with its colour over it; then LEVEL, one more of the instrument's own (ENV DECAY, SIZE or GROUND) and EQ LOW, MID and HIGH. A thin line in its colour and a turned-down corner mark the one that track's encoder is on. What there is no room for (ACCENT; SCAN, SPREAD, ATTACK and RELEASE; the kick's POSITION) is in the track's editor, in its place there. A real EN16 has the same order; its presses are where they were. Taking hold of an encoder brings its lane to its side: the kick and the hat on the left, lanes 3 and 4 on the right. What those places had and a module still needs is elsewhere: NOTES is in the top bar, and SEND A is the first of the four knobs at the foot of each panel.

@@ -37,7 +37,8 @@ const char* const kCapabilities[] =
     "pattern.rest.v1",              // dark steps that hold a note
     "module.motion.v1",             // MOTION on a module's knobs
     "arrangement.native.v1",        // an arrangement as the instrument keeps one
-    "performance.descriptor.v1"     // a performance descriptor (kept and carried; applied by no import)
+    "performance.descriptor.v1",    // a performance descriptor (kept and carried; applied by no import)
+    "module.room.v1"                // (Mini-J) a module with a room of its own: SPACE's reverb, its settings and its files
 };
 
 var newObject()                      { return var (new juce::DynamicObject()); }
@@ -129,6 +130,31 @@ void snapFiles (const var& snap, juce::StringArray& out)
                     else if (r.isString() && r.toString().isNotEmpty()) out.addIfNotAlreadyThere (r.toString());
                 }
 }
+// ... and a module: the files of its room, and its lanes' samples no snapshot names. (The one walk: what goes out with a module
+// and what is asked for when it comes in.) whose: what each is for, for whoever has to look for one that is missing.
+void moduleFiles (const var& module, juce::StringArray& out, std::map<String, String>& whose)
+{
+    const var room = module.getProperty ("room", var());
+    const String of = "module \"" + module.getProperty ("name", "").toString() + "\", ";
+    auto take = [&] (const String& f, const String& what) { if (f.isEmpty()) return; out.addIfNotAlreadyThere (f); if (whose.count (f) == 0) whose[f] = of + what; };
+    if (auto* ps = room.getProperty ("places", var()).getArray())
+        for (auto& p : *ps)
+            if (auto* fs = p.getProperty ("files", var()).getArray()) for (auto& f : *fs) take (f.toString(), "SPACE, place " + String ((int) p.getProperty ("place", 0) + 1));
+    if (auto* sm = room.getProperty ("samples", var()).getArray())
+        for (auto& x : *sm) take (x.getProperty ("file", "").toString(), "track " + String ((int) x.getProperty ("lane", 0) + 1));
+}
+void snapFilesOf (const var& snap, juce::StringArray& out, std::map<String, String>& whose)
+{
+    juce::StringArray mine; snapFiles (snap, mine);
+    const String of = "snapshot \"" + snap.getProperty ("name", "").toString() + "\"";
+    for (auto& f : mine)
+    {
+        out.addIfNotAlreadyThere (f); if (whose.count (f) != 0) continue;
+        String what = of;
+        if (auto* a = snap.getProperty ("laneFiles", var()).getArray()) for (int l = 0; l < a->size(); ++l) if ((*a)[l].toString() == f) { what << ", track " << (l + 1); break; }
+        whose[f] = what;
+    }
+}
 void arrFiles (const var& arrangement, juce::StringArray& out)
 {
     if (auto* parts = arrangement.getProperty ("parts", var()).getArray())
@@ -185,6 +211,7 @@ void capsOf (const var& native, const juce::Array<var>& performances, juce::Stri
         for (auto& m : *ms)
         {
             if (auto* ks = m.getProperty ("knobs", var()).getArray()) for (auto& k : *ks) knob (k);
+            if (m.getProperty ("room", var()).isObject()) caps.addIfNotAlreadyThere ("module.room.v1");
             if (auto* mo = m.getProperty ("motion", var()).getDynamicObject(); mo != nullptr && ! mo->getProperties().isEmpty()) caps.addIfNotAlreadyThere ("module.motion.v1");
         }
     if (auto* ks = native.getProperty ("keptKnobs", var()).getArray()) for (auto& k : *ks) knob (k.getProperty ("knob", var()));
@@ -363,10 +390,12 @@ var Session::exchangeExport (const var& roots, String& error)
 {
     error.clear();
     sign();
+    roomKept();
     auto* rootList = roots.getArray();
     if (rootList == nullptr || rootList->isEmpty()) { error = "NO ROOTS: SAY WHAT TO EXPORT, AS [ { \"kind\", \"id\" } ]"; return {}; }
     juce::Array<var> mods, kept, stks, arrsOut, perfs, rootsOut;
     std::vector<juce::int64> wanted;
+    std::map<String, String> whose;
     juce::StringArray files, doneMod, doneKept, doneStack, doneArr, donePerf;
 
     std::function<bool (const String&, String)> take = [&] (const String& kind, String id) -> bool
@@ -390,6 +419,7 @@ var Session::exchangeExport (const var& roots, String& error)
                     obj (o).setProperty ("knobs", copyOf (here ? moduleKnobsNow() : m.knobs));         // (the one in the chassis: as it stands, not as it was last kept)
                     obj (o).setProperty ("motion", copyOf (here ? moduleMotionNow() : m.motion));
                     if (auto* ks = o.getProperty ("knobs", var()).getArray()) for (auto& k : *ks) knobSnaps (k, wanted);
+                    moduleFiles (o, files, whose);
                     mods.add (o); doneMod.add (id);
                     return true;
                 }
@@ -491,7 +521,7 @@ var Session::exchangeExport (const var& roots, String& error)
         const var w = copyOf (written (*s));
         lib.add (w);
         obj (ids).setProperty (juce::Identifier (String (id)), s->uid);
-        snapFiles (w, files);
+        snapFilesOf (w, files, whose);
         madePrints (w, prints);
     }
     for (int i = 0; i < prints.size(); ++i)
@@ -516,6 +546,7 @@ var Session::exchangeExport (const var& roots, String& error)
         else obj (a).setProperty ("missing", true);
         obj (a).setProperty ("sha256", hash); obj (a).setProperty ("bytes", bytes);
         obj (a).setProperty ("required", true);
+        if (whose.count (ref) != 0) obj (a).setProperty ("for", whose[ref]);
         assets.add (a);
     }
 
@@ -558,7 +589,7 @@ bool Session::exchangeWriteZip (const var& bundle, const juce::File& to, String&
             const String ref = a.getProperty ("file", "").toString();
             if (! safeRelative (ref)) { error = "A FILE'S PLACE IS NOT ONE A BUNDLE CAN HOLD: " + ref; return false; }
             const juce::File f (pathOf (ref));
-            if (! f.existsAsFile()) { error = "AN AUDIO FILE IT NEEDS IS NOT IN THE LIBRARY: " + ref; return false; }
+            if (! f.existsAsFile()) { error = "AN AUDIO FILE IT NEEDS IS NOT IN THE LIBRARY: " + ref + (a.hasProperty ("for") ? " (" + a.getProperty ("for", "").toString().toUpperCase() + ")" : String()); return false; }
             zip.addFile (f, 0, ref);
         }
     to.deleteFile();
@@ -656,7 +687,7 @@ static void planInto (const Session& ses, const Engine& engine, const var& bundl
     auto* lib = native.getProperty ("library", var()).getArray();
     if (lib != nullptr && lib->size() > kMaxSnapshots) { d.error ("QUEUE_FULL", "The file holds more snapshots than one import takes (" + String (kMaxSnapshots) + ").", "native.library"); return; }
     std::set<String> uidsInFile;
-    juce::StringArray filesWanted;
+    juce::StringArray filesWanted; std::map<String, String> whose;
     if (lib != nullptr)
         for (int i = 0; i < lib->size(); ++i)
         {
@@ -685,7 +716,7 @@ static void planInto (const Session& ses, const Engine& engine, const var& bundl
             }
             obj (rep).setProperty ("action", action);
             plan.snapReport.add (rep);
-            if (action == "new" || action == "copy") { plan.snapNew.push_back ({ local, action }); snapFiles (s, filesWanted); }
+            if (action == "new" || action == "copy") { plan.snapNew.push_back ({ local, action }); snapFilesOf (s, filesWanted, whose); }
         }
 
     // a snapshot's number in the file, as something this library can keep: here already, coming in, or missing
@@ -768,8 +799,24 @@ static void planInto (const Session& ses, const Engine& engine, const var& bundl
             std::vector<juce::int64> ids; for (auto& k : *ks) knobSnaps (k, ids);
             needSnaps (ids, path + ".knobs");
             var a = copyOf (m); if (auto* ka = a.getProperty ("knobs", var()).getArray()) for (auto& k : *ka) knobMap (k, byUid);
+            // (Mini-J) its room: a build that does not have that reverb, or a file that is not a place in a library, is said now
+            const var room = m.getProperty ("room", var());
+            if (room.isObject())
+            {
+                if ((int) room.getProperty ("v", 0) != 1) d.error ("UNSUPPORTED_VERSION", "The module's room is version " + room.getProperty ("v", var()).toString() + "; this build reads 1.", path + ".room.v");
+                bool known = false; for (int k = 0; k < kSpaceModels; ++k) known = known || room.getProperty ("space", "").toString() == spaceModelName (k);
+                if (! known) d.error ("INVALID_TARGET", "The module's room names a SPACE this build does not have: \"" + room.getProperty ("space", "").toString() + "\".", path + ".room.space");
+                std::set<int> places;
+                if (auto* ps = room.getProperty ("places", var()).getArray())
+                    for (int k = 0; k < ps->size(); ++k)
+                    {
+                        const int at = (int) (*ps)[k].getProperty ("place", -1); const auto* fs = (*ps)[k].getProperty ("files", var()).getArray();
+                        if (at < 0 || at > 7 || fs == nullptr || fs->isEmpty() || ! places.insert (at).second) d.error ("INVALID_TARGET", "A place of a room is 0 to 7, once each, with its \"files\".", path + ".room.places[" + String (k) + "]");
+                    }
+                moduleFiles (m, filesWanted, whose);
+            }
             const var mine = ses.exchangeThing ("module", po.id);
-            decide (po, path, mine.isObject(), mine.isObject() && canon (a.getProperty ("knobs", var())) == canon (mine.getProperty ("knobs", var())) && canon (a.getProperty ("motion", var())) == canon (mine.getProperty ("motion", var())) && po.name == mine.getProperty ("name", "").toString(),
+            decide (po, path, mine.isObject(), mine.isObject() && canon (a.getProperty ("room", var())) == canon (mine.getProperty ("room", var())) && canon (a.getProperty ("knobs", var())) == canon (mine.getProperty ("knobs", var())) && canon (a.getProperty ("motion", var())) == canon (mine.getProperty ("motion", var())) && po.name == mine.getProperty ("name", "").toString(),
                     (bool) mine.getProperty ("inUse", false), (int) mine.getProperty ("rev", 0), expected);
             plan.objects.push_back (po);
         }
@@ -910,7 +957,7 @@ static void planInto (const Session& ses, const Engine& engine, const var& bundl
             else if (assetsRoot != juce::File() && src.existsAsFile() && src.isAChildOf (assetsRoot))
             {
                 const String got = juce::SHA256 (src).toHexString();
-                if (want.isNotEmpty() && got != want) { action = "corrupt"; d.error ("MISSING_ASSET", "The bundle's copy of " + ref + " is not the file it says it is (its SHA-256 differs).", "assets", ref); }
+                if (want.isNotEmpty() && got != want) { action = "corrupt"; d.error ("MISSING_ASSET", "The bundle's copy of " + ref + (whose.count (ref) != 0 ? " (" + whose[ref] + ")" : String()) + " is not the file it says it is (its SHA-256 differs).", "assets", ref); }
                 else if (! ref.startsWith ("samples/" + got.substring (0, 8) + "/")) { action = "corrupt"; d.error ("MISSING_ASSET", "The file " + ref + " is not in the folder its content names (samples/" + got.substring (0, 8) + "/).", "assets", ref); }
                 else { action = "copy"; plan.assetCopies.push_back ({ src.getFullPathName(), ref }); }
             }
@@ -918,7 +965,7 @@ static void planInto (const Session& ses, const Engine& engine, const var& bundl
             {
                 action = "missing";
                 const bool optional = it != listed.end() && ! (bool) it->second.getProperty ("required", true);
-                if (! optional) d.error ("MISSING_ASSET", "The audio file " + ref + " is neither in the bundle nor in this library.", "assets", ref);
+                if (! optional) d.error ("MISSING_ASSET", "The audio file " + ref + (whose.count (ref) != 0 ? " (" + whose[ref] + ")" : String()) + " is neither in the bundle nor in this library.", "assets", ref);
                 else d.warn ("MISSING_ASSET", "The optional file " + ref + " is not here.", "assets", ref);
             }
         }
@@ -1119,7 +1166,7 @@ var Session::exchangeThing (const String& kind, const String& id) const
                 const bool here = m.id == moduleAt;
                 var knobs = copyOf (here ? moduleKnobsNow() : m.knobs);
                 if (auto* ks = knobs.getArray()) for (auto& k : *ks) knobMap (k, byUid);
-                obj (out).setProperty ("name", m.name); obj (out).setProperty ("knobs", knobs); obj (out).setProperty ("motion", copyOf (here ? moduleMotionNow() : m.motion));
+                obj (out).setProperty ("name", m.name); obj (out).setProperty ("knobs", knobs); if (const var room = m.more.getProperty ("room", var()); room.isObject()) obj (out).setProperty ("room", copyOf (room)); obj (out).setProperty ("motion", copyOf (here ? moduleMotionNow() : m.motion));
                 obj (out).setProperty ("rev", revOf (m.more)); obj (out).setProperty ("inUse", here);
                 return out;
             }

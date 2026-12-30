@@ -35,13 +35,14 @@ Session::Session (Engine& e, bool disk) : engine (e), useDisk (disk)
     arrsReady();
     findLibraryId (idInFile);
     sign();
+    engine.beforeRun = [this] { if (roomWait && juce::MessageManager::existsAndIsCurrentThread()) roomSettle (4000); };       // (the first note is in the module's own room)
     if (useDisk) startTimer (3000);
 }
 
 Session::~Session()
 {
-    stopTimer(); travelTimer.stopTimer();
-    engine.handSet = nullptr;
+    stopTimer(); travelTimer.stopTimer(); roomTimer.stopTimer();
+    engine.handSet = nullptr; engine.beforeRun = nullptr;
     // (a print still going when the app shuts: its rig and its part-made files go, and the bus has its clock back)
     if (print != nullptr) { onChange = nullptr; audioResume = nullptr; printCancel(); }
     finishTakes (true);
@@ -595,6 +596,7 @@ void Session::setConfig (int index, int v7)
 // is left alone.) A recall does not come here: a snapshot's table is the snapshot's.
 void Session::loadedByHand (Engine::Target t)
 {
+    if (t.kind == 2 && t.slot == 1) roomBind();          // (Mini-J: a file put on SPACE is this module's room)
     if (t.kind != 0) return;
     juce::String model, layerModel, table; float layer = 0.0f; juce::StringArray tables;
     for (auto& sp : engine.setupParams (t))
@@ -633,6 +635,7 @@ void Session::setupByHand (Engine::Target t, const juce::String& id, float v)
     std::array<float, kSoundKnobs> stood {}; std::array<const char*, kSoundKnobs> were {};
     if (t.kind == 0 && trims > 0) for (int k = 0; k < kSoundKnobs; ++k) { stood[(size_t) k] = engine.target (cx::lane (t.lane, k)); were[(size_t) k] = trimNow[(size_t) cx::lane (t.lane, k)] != 0.0f ? engine.laneKnob (t.lane, k).param : nullptr; }
     engine.setSetup (t, id, v);
+    if (t.kind == 2 && t.slot == 1 && learning < 0) { if (id == "__model") roomBind(); else roomEdited (id, v); }       // (Mini-J)
     // (a compressor's START FROM: one of its three places to start from)
     if (id == "start" && (t.kind == 1 || t.kind == 4)) if (engine.isCompressor (t)) compStart (t, (int) std::lround (v * 3.0f));
     // (LOOP turned on: DECAY goes right up, so that the loop plays through; turned down from there, the steps chop it)
@@ -769,6 +772,7 @@ void Session::userSet (int i, float v, bool sounding)
     base[(size_t) i] = c.morph && i < kMorphEnd ? v - offset[(size_t) i] - trimNow[(size_t) i] : v;
     // a sound knob under the hand travels over the GLIDE time, as a recalled one does (OFF: at once)
     if (! sounding) engine.set (i, v, c.glides ? glideBeats() : 0.0);
+    if (learning < 0 && i >= cx::space (engine.spaceModel(), 0) && i <= cx::space (engine.spaceModel(), 3)) roomEdited (c.id, base[(size_t) i]);       // (Mini-J)
     if (cx::isMot (i)) motionLaws();        // (MOTION put on a knob, or taken off: that knob's law is wanted, or no longer)
     if (i < cx::kRet)
     {
@@ -3946,6 +3950,7 @@ juce::String Session::cameFrom (const juce::String& full) const
     return full;
 }
 
+static std::vector<Engine::FileRef> refsFromVar (const var& v);
 int Session::sweepSamples()
 {
     if (! useDisk || samples.empty()) return 0;
@@ -3958,7 +3963,13 @@ int Session::sweepSamples()
         use (engine.laneFile (l));
         for (int k = 0; k < kSlots; ++k) useRefs (engine.heldFiles ({ 1, l, k }));
     }
-    useRefs (engine.heldFiles ({ 2, 0, 1 }));
+    useRefs (engine.heldFiles ({ 2, 0, 1 })); useRefs (roomNext.files);
+    for (auto& m : modules)                                           // (Mini-J: and those of every module's room, whichever is in)
+        if (const var room = m.more.getProperty ("room", var()); room.isObject())
+        {
+            for (auto& r : refsFromVar (room.getProperty ("places", var()))) for (auto& f : r.files) use (pathOf (f));
+            if (auto* sm = room.getProperty ("samples", var()).getArray()) for (auto& x : *sm) use (pathOf (x.getProperty ("file", "").toString()));
+        }
     use (engine.transFile (0)); use (engine.transFile (1));        // (TRANSITION's two)
     for (auto& p : arrangement) { use (p.inFile); use (p.hitFile); }  // (and each part's own)
     for (auto& a : arrs)                                              // (and those of the arrangements kept that are not on the page)
@@ -4096,6 +4107,7 @@ static var setupToVar (const Engine::SetupState& st, const juce::String& module 
     return var (o);
 }
 
+static const char* const kImportNames[] = { "AUTO", "IR FILE", "CLAP", "SWEEP" };
 static var refsToVar (const std::vector<Engine::FileRef>& refs)
 {
     juce::Array<var> a;
@@ -4104,6 +4116,7 @@ static var refsToVar (const std::vector<Engine::FileRef>& refs)
         auto* o = new juce::DynamicObject();
         o->setProperty ("place", r.place);
         o->setProperty ("type", r.type);
+        if (r.how >= 0 && r.how < 4) o->setProperty ("import", kImportNames[r.how]);        // (Mini-J: what it was read as)
         juce::Array<var> fl;
         for (auto& f : r.files) fl.add (Session::refOf (f));    // (a copy in the library: from its folder down)
         o->setProperty ("files", fl);
@@ -4121,6 +4134,7 @@ static std::vector<Engine::FileRef> refsFromVar (const var& v)
             Engine::FileRef r;
             r.place = (int) e.getProperty ("place", 0);
             r.type = (int) e.getProperty ("type", -1);
+            { const auto how = e.getProperty ("import", "").toString(); for (int k = 0; k < 4; ++k) if (how == kImportNames[k]) r.how = k; }
             if (auto* fl = e.getProperty ("files", var()).getArray()) for (auto& f : *fl) r.files.add (f.toString());
             if (! r.files.isEmpty()) refs.push_back (r);
         }
@@ -5166,6 +5180,8 @@ juce::String Session::keptSays (int index) const
     return t;
 }
 
+#include "SessionRoom.inc"
+
 static juce::String moduleNamed (juce::String want, const std::vector<Module>& all, int but = -1)
 {
     want = want.trim().toUpperCase().substring (0, 24);
@@ -5230,6 +5246,7 @@ int Session::moduleCopy (const juce::String& name)
 {
     modulesReady();
     const int was = moduleIndex();
+    roomKept();
     modules[(size_t) was].knobs = moduleKnobsNow(); modules[(size_t) was].motion = moduleMotionNow();       // (the one it is a copy of, kept as it stands)
     Module m;
     m.id = moduleId();
@@ -5254,6 +5271,7 @@ int Session::moduleNew (const juce::String& name)
     for (int k = 0; k < 16; ++k) kn.add (knobVar (MacroKnob()));
     m.knobs = var (kn);
     modules.push_back (m);
+    if (mini::on) moduleRoomPut ((int) modules.size() - 1, roomPlain());        // (a room of its own from the first, not the last module's)
     moduleLoad ((int) modules.size() - 1);
     return (int) modules.size() - 1;
 }
@@ -5263,6 +5281,7 @@ bool Session::moduleLoad (int index)
     modulesReady();
     const int was = moduleIndex();
     if (index < 0 || index >= (int) modules.size() || index == was) return false;
+    roomKept();
     modules[(size_t) was].knobs = moduleKnobsNow(); modules[(size_t) was].motion = moduleMotionNow();       // (the one in the chassis, kept as it stands)
     if (learning >= 0) learnDrop();
     cue (0);
@@ -5294,6 +5313,7 @@ bool Session::moduleLoad (int index)
     prepareCueStackNext (false);
     applyMorph (0.0);
     lawsSig = 0; motionLaws();
+    roomLoad();                                 // (Mini-J: its own room, as soon as it is read)
     touch();
     if (onChange) onChange();
     logAction ("module", 0, { { "module", m.id }, { "name", m.name } });
@@ -5615,6 +5635,7 @@ int Session::moduleSaveCopy (int index)
     modulesReady();
     if (index < 0 || index >= (int) modules.size()) return -1;
     const bool here = index == moduleIndex();
+    if (here) roomKept();
     Module m;
     m.id = moduleId();
     m.name = moduleNamed (modules[(size_t) index].name, modules);
@@ -7428,6 +7449,7 @@ void Session::takeState (const var& root)
             kk.more = wrapperMore (v, { "id", "kind", "knob" });
             if (kk.id.isNotEmpty() && kk.knob.isObject()) keptKnobs.push_back (kk);
         }
+    roomWait = false; roomNext = {}; roomWhy.clear(); roomTimer.stopTimer();      // (Mini-J)
     modules.clear(); moduleAt = root.getProperty ("moduleAt", "").toString();
     if (auto* mv = root.getProperty ("modules", var()).getArray())
         for (auto& v : *mv)

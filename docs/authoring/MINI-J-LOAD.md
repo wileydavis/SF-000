@@ -45,6 +45,23 @@ Costs multiply more than they add: a dear sound times many notes ringing at once
 9. **Set every track the module uses.** Track sounds stay loaded when another module is chosen. The first snapshots of the module must bring the instrument for all four tracks, or it plays with whatever was there before: a different sound, and perhaps a much dearer one.
 10. **Check the dear corner.** Every macro up, longest DECAY and GATE, busiest pattern, with the stacks at the snapshots that ring longest. That is where a set drops out.
 
+11. **Give the module its room.** A module with no `room` plays in whatever SPACE the last one left. Put the impulse response in the file: see below.
+12. **REGEN is cheap.** A convolution's REGEN and DAMPING cost about half a point of load. A long impulse response costs what it costs whether they are on or not.
+
+### A module with its own room
+
+The smallest whole one is `authoring/examples/room-and-sample.sf000`: a room, a sample on track 2, a macro on SPACE. In a module of your own:
+
+1. Put the file at `samples/<first 8 hex of its SHA-256>/<name>.wav` in the zip, and list it in `assets` with its whole `sha256` and `bytes`.
+2. Give the module a `room` (`FORMAT.md`, "A module's room") that names it in `places`.
+3. Add `module.room.v1` to `requires.capabilities`.
+4. To bring in the room's own resonance with a macro, tie it to both with a full amount:
+   `{ "k": 2, "s": 1, "fx": "CONVOLUTION", "id": "regen", "d": 1.0 }` and the same with `"id": "damping"`.
+
+Both do nothing in the first part of their way, so one macro brings in one after the other: DAMPING opens at 50 % (18 kHz, down to 3 kHz), REGEN at 75 %. At 75 to 90 % each phrase is answered, darker every time; at 90 to 97 % notes run together into a chord; past 97 % the chord goes on after the notes have stopped. Snapshots of the module need `"__model": 1` in `setup.returns[1]` for their own SPACE settings to be used.
+
+Or let the app do it: `Mini-J --roombind IN.sf000 OUT.sf000 ROOM.wav` does all four to a module that is finished.
+
 Knobs in a file are 0 to 1. VOICES is (voices - 1) / 15, so 4 is 0.2. UNISON is (copies - 1) / 6. RELEASE 0.3 is about 40 ms, 0.6 about 0.9 s, 0.75 about 2.3 s, 0.9 about 5 s.
 
 ## Measure it

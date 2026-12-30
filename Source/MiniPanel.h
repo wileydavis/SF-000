@@ -32,6 +32,7 @@
 namespace sf0
 {
 int miniCheck();        // the checks of all this (MiniCheck.cpp): --mini --minicheck
+int roomsCheck (const juce::StringArray&);    // a module's own room, and a convolution's REGEN (RoomCheck.inc): --roomcheck, --roombind, --roomplay
 int offsetsCheck (const juce::File&);     // what a hand adds to a parameter, kept whatever moves (OffsetCheck.inc): --offsetcheck [a module to play it on], and in --stackcheck
 int elevensCheck();     // PARAMETER's eleven (ElevenCheck.inc): --elevencheck, and in --stackcheck
 int stackCheck();       // the stacks' fine travel and their travels by themselves (StackCheck.cpp): --stackcheck

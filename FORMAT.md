@@ -63,7 +63,7 @@ The uid comes back the same (see below); `made` does not.
   "arrangement": { "parts": [ { "snap": id, "bars": 8, "morph": 0, "lanes": n } ] },   snapshots in a line (absent: none). "lanes": the parts of the rig the part takes from its snapshot, one bit each as on a stack knob (fifty-fifth build on; absent: all of them)
   "arrangements": [ { "id", "name", "arrangement": { "parts": [...] } } ], "arrangementAt": id   the arrangements kept (sixty-ninth build), each as "arrangement" is written, and which of them is on the page. "arrangement" is still the one on the page, and is what is read for it: a build from before these plays it and carries these two keys. Absent: one, ARRANGEMENT 1, which is "arrangement" (it is not written while it is the only one and has that name).
   "stacks":    [ { "id", "name", "kind", "snaps": [ids], "lanes"?: [n], "here"?: true, "mark"?: "..." } ],   the rack: the stacks the web library has lit for the instrument, and those kept on the instrument ("here": true: made here). "lanes": one number for each of "snaps", as on a stack knob; absent: every snapshot takes everything. "mark": the stack in a line, as the web library and this one last agreed it was (absent: they never have). One made here may hold no snapshots (fifty-third build on: it is filled by hand); one of the web library's whose snapshots have all gone is not read (absent: none)
-  "modules":   [ { "id", "name", "knobs": [16, each as in "knobs"], "motion": { "<control id>": value } } ],   the modules kept (fifty-first build on). The one in the chassis is written as its knobs stand ("knobs", above, is the same sixteen); absent: one, the session's knobs
+  "modules":   [ { "id", "name", "knobs": [16, each as in "knobs"], "motion": { "<control id>": value }, "room" } ],   the modules kept ("room": A module's room, below) (fifty-first build on). The one in the chassis is written as its knobs stand ("knobs", above, is the same sixteen); absent: one, the session's knobs
   "moduleAt":  "<id>",                                           which of them is in the chassis
   "keptKnobs": [ { "id", "kind": "macro" | "stack", "knob": { as one of "knobs" } } ],   the knobs kept by themselves, to put on a place of any module (fifty-second build on; absent: none)
   "stacksGone": [ { "id", "mark", "here" } ],   stacks put out of the rack here that the web library is still to be told of (absent: none)
@@ -143,6 +143,39 @@ played. A build from before reads `k` 5 as a tie it cannot place, and keeps it.
 
 `libraryId` is sixteen hex digits made once for this library. It is also kept in
 `library-id.txt` beside the session, so it outlives a build that drops it from the file.
+
+## A module's room (`"room"`)
+
+A module can hold a room of its own, beside its `knobs` and `motion`: which reverb SPACE is, how that is set, and the
+impulse responses given to it. It is put in when the module is, and goes wherever the module goes.
+
+```
+"room": {
+  "v": 1,
+  "space": "CONVOLUTION",                      REVERB, CONVOLUTION or GALAXY
+  "setup": { "place": "1", "width": 0.57, "bands": 0, "regen": 0, "damping": 0, ... },
+                                               SPACE's CONFIG, as a snapshot's `setup.returns[1]` writes it: places 0 to 1,
+                                               menus by name. What is not named is as that reverb opens. FREEZE and THROW
+                                               are played, and are not written.
+  "knobs": { "ret.conv_size": 0.5, "ret.conv_decay": 1, "ret.conv_dark": 0.31, "ret.conv_duck": 0.51 },
+                                               its four knobs, without what a macro or a hand was adding
+  "places": [ { "place": 0, "import": "AUTO", "files": [ "samples/39bb3687/Silica.wav" ] } ],
+                                               0 to 7, once each. Two files: a left and a right. `import`: what they were
+                                               read as (AUTO, IR FILE, CLAP, SWEEP). A place not named is empty, and plays
+                                               the built-in room.
+  "samples": [ { "lane": 1, "file": "samples/..." } ]
+                                               only where a snapshot of the module's plays a lane's sample and does not say
+                                               which: the one the lane had
+}
+```
+
+**No `room`** and a `room` with nothing in `places` are two things. Without one the module is from before there were any
+(or has not been given one): it plays in whatever SPACE it finds, and no build makes one up for it. It is given one when a
+file is put on SPACE, SPACE's MODEL is chosen, or EXPORT is told to send the room it is in. A new module starts with the
+plain REVERB as its room.
+
+A snapshot's `setup.returns[1]` still says how it wants SPACE set; it is put on the module's room, if it was made on the
+same reverb. `regen` and `damping` that a snapshot does not name are off.
 
 ## A snapshot
 

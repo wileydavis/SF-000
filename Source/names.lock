@@ -16421,6 +16421,7 @@ TERROIR	b3_size
 TERROIR	bands
 TERROIR	bx_high
 TERROIR	bx_low
+TERROIR	damping
 TERROIR	dark
 TERROIR	decay
 TERROIR	dry
@@ -16723,6 +16724,7 @@ TERROIR	predelay	1/32
 TERROIR	predelay	1/4
 TERROIR	predelay	1/64
 TERROIR	predelay	1/8
+TERROIR	regen
 TERROIR	reverse
 TERROIR	size
 TERROIR	slow

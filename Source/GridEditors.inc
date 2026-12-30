@@ -314,11 +314,24 @@ void Screen::gridEditAction(int a,int b)
             }break;
         case sExportSaved:{
             // (Mini-J) the module that is loaded, as a file: for a USB stick, for the unit, for someone else
-            exportPicker=std::make_unique<juce::FileChooser>("Export module",juce::File::getSpecialLocation(juce::File::userDesktopDirectory).getChildFile(juce::File::createLegalFileName(ses.moduleName().isEmpty()?String("MODULE"):ses.moduleName())+".sf000"),"*.sf000");
+            // (what goes with it is said first: which room, which files, how long. One with no room of its own can be given the one it is heard in)
             juce::Component::SafePointer<Screen> safe(this);
-            exportPicker->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[safe](const juce::FileChooser& c){
-                if(safe==nullptr||c.getResult()==juce::File())return;
-                String why;if(mini::on&&safe->ses.moduleTempo()<=0)safe->ses.moduleTempo(safe->eng.tempo());safe->gridNotice(safe->ses.moduleExport(c.getResult().withFileExtension("sf000"),why)?"EXPORTED "+c.getResult().getFileNameWithoutExtension().toUpperCase():"NOT EXPORTED: "+why);
+            auto go=[safe]{
+                if(safe==nullptr)return;
+                safe->exportPicker=std::make_unique<juce::FileChooser>("Export module",juce::File::getSpecialLocation(juce::File::userDesktopDirectory).getChildFile(juce::File::createLegalFileName(safe->ses.moduleName().isEmpty()?String("MODULE"):safe->ses.moduleName())+".sf000"),"*.sf000");
+                safe->exportPicker->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[safe](const juce::FileChooser& c){
+                    if(safe==nullptr||c.getResult()==juce::File())return;
+                    String why;if(mini::on&&safe->ses.moduleTempo()<=0)safe->ses.moduleTempo(safe->eng.tempo());safe->gridNotice(safe->ses.moduleExport(c.getResult().withFileExtension("sf000"),why)?"EXPORTED "+c.getResult().getFileNameWithoutExtension().toUpperCase():"NOT EXPORTED: "+why);
+                });
+            };
+            const int at=ses.moduleIndex();const bool roomless=!ses.moduleRoom(at).isObject();
+            auto box=juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::QuestionIcon).withTitle("EXPORT "+ses.moduleName()).withMessage(ses.moduleNeedsSay(at)).withAssociatedComponent(this);
+            box=roomless?box.withButton("EXPORT WITH THE ROOM IT IS IN NOW").withButton("EXPORT WITHOUT ONE").withButton("CANCEL"):box.withButton("EXPORT").withButton("CANCEL");
+            juce::AlertWindow::showAsync(box,[safe,go,roomless](int r){
+                // (the buttons' numbers, as JUCE gives them: the first 1, the last 0)
+                if(safe==nullptr||r==0)return;
+                if(roomless&&r==1)safe->ses.roomBind();
+                go();
             });
             break;
         }
