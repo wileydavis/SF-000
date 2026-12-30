@@ -2,7 +2,7 @@
 # Double-click, once. Makes the two keys that Mini-J's updates are signed with. (docs/UPDATES.md)
 # They are made here, on your Mac, and shown to nobody: what is private goes from your clipboard into GitHub's own page.
 cd "$(dirname "$0")" || exit 1
-D="$HOME/Documents/Mini-J keys"; REPO="https://github.com/wileydavis/sf-000/settings"
+D="$HOME/Documents/Mini-J keys"; REPO="https://github.com/wileydavis/SF-000/settings"
 clear
 if [ -e "$D/stable" ]; then echo "The keys are there already, in Documents / Mini-J keys. They are used again."; else
   mkdir -p "$D" && chmod 700 "$D" || exit 1

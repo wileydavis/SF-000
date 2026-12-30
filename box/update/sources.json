@@ -1,4 +1,4 @@
 {
- "stable": ["https://github.com/wileydavis/sf-000/releases/download/minij-channel-stable/stable.json"],
- "test": ["https://github.com/wileydavis/sf-000/releases/download/minij-channel-test/test.json"]
+ "stable": ["https://github.com/wileydavis/SF-000/releases/download/minij-channel-stable/stable.json"],
+ "test": ["https://github.com/wileydavis/SF-000/releases/download/minij-channel-test/test.json"]
 }
