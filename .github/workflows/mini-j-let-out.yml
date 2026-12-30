@@ -1,0 +1,66 @@
+# Lets a finished test build out of the workshop: what box/update/let-out.json says, when that is changed on mini-j.
+#   { "build": 131, "customers": false }     a card image with test build 131 in it, to try (kept with the run)
+#   { "build": 131, "customers": true }      the same, and to every customer, once Wiley has said yes on GitHub (environment minij-customers)
+# docs/UPDATES.md has the whole of it.
+name: Mini-J let out
+on:
+  push:
+    branches: [mini-j]
+    paths: ["box/update/let-out.json"]
+permissions:
+  contents: read
+concurrency: { group: mini-j-let-out }
+env:
+  GH_REPO: ${{ github.repository }}
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    permissions: { contents: read, actions: read }
+    timeout-minutes: 60
+    outputs: { build: "${{ steps.n.outputs.build }}", customers: "${{ steps.n.outputs.customers }}" }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The build
+        id: n
+        run: |
+          N=$(jq -r .build box/update/let-out.json); [[ "$N" =~ ^[0-9]+$ ]]; echo "build=$N" >> "$GITHUB_OUTPUT"; echo "customers=$(jq -r .customers box/update/let-out.json)" >> "$GITHUB_OUTPUT"
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mini-j-pi.yml/runs?branch=mini-j&status=success&per_page=100" --jq ".workflow_runs[] | select(.run_number == $((N - 100))) | .id"); [ -n "$RUN" ] || { echo "There is no finished build $N"; exit 1; }
+          gh run download "$RUN" -n MiniJ_Pi && tar -xf MiniJ_Pi.tar && cat MiniJ_Pi/VERSION.json
+      - name: Raspberry Pi OS Lite
+        run: |
+          sudo apt-get install -y -qq parted xz-utils >/dev/null
+          URL=$(curl -sfL -o /dev/null -w '%{url_effective}' -r 0-0 https://downloads.raspberrypi.com/raspios_lite_arm64_latest); echo "$URL"
+          curl -sfLO "$URL"; curl -sfLO "$URL.sha256"; F=$(basename "$URL"); echo "$(awk '{print $1}' "$F.sha256")  $F" | sha256sum -c
+          case "$F" in *trixie*) ;; *) echo "::warning::This is another Raspberry Pi OS than Mini-J has been tried on: $F";; esac
+          xz -dc "$F" > base.img; rm "$F"
+      - name: The image
+        run: |
+          sudo box/pi/make-image.sh base.img MiniJ_Pi MiniJ_card.img; rm base.img; sudo chown "$USER" MiniJ_card.img
+          xz -T0 -6 MiniJ_card.img; ls -l MiniJ_card.img.xz
+      - uses: actions/upload-artifact@v4
+        with: { name: MiniJ_card, path: MiniJ_card.img.xz, compression-level: 0, retention-days: 30 }
+
+  customers:
+    if: needs.image.outputs.customers == 'true'
+    needs: image
+    runs-on: ubuntu-24.04
+    environment: minij-customers
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: MiniJ_card }
+      - name: Sign
+        env: { MINIJ_KEY: "${{ secrets.MINIJ_STABLE_KEY }}" }
+        run: |
+          python3 -c "import cryptography" || pip install -q cryptography
+          gh release download minij-channel-test --pattern "MiniJ_*.${{ needs.image.outputs.build }}.minij" --dir from
+          python3 box/update/pack.py promote from/*.minij out
+      - name: Let out
+        run: |
+          T=minij-channel-stable
+          gh release view $T >/dev/null 2>&1 || gh release create $T --target "$GITHUB_SHA" --title "Mini-J" --notes "A Mini-J finds its updates here by itself. MiniJ_card.img.xz makes a new card, with Raspberry Pi Imager."
+          gh release upload $T out/*.minij MiniJ_card.img.xz --clobber
+          gh release upload $T out/stable.json out/stable.json.sig --clobber

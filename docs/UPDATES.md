@@ -45,12 +45,12 @@ What updates cover: Mini-J's own program, its updater and its Wi-Fi part. Not Ra
 **To customers.** When a test build has been played and is good:
 
 1. Say what is new in `box/update/release.json` (`notes`; the first part of the version is there too), and push it.
-2. Push a tag with the test build's number, for example `minij-stable-131`. GitHub makes a card image with it, then waits.
+2. Put the test build's number in `box/update/let-out.json`, with `"customers": true`, and push that. GitHub makes a card image with it, then waits. (Claude does 1 and 2 when asked to release a build.)
 3. GitHub asks Wiley: **Review deployments, Approve**. Only then is the customers' key used. The same bytes that were tested are signed again and offered.
 
-`rollout` in `release.json` lets it out to a part of the units first (10: one in ten). Anyone who presses **Look for a new version** gets it at once. To stop one that turns out bad, tag an earlier build again: nobody new is offered the bad one. A unit never goes to an older version by itself, so those that have it need a newer build.
+`rollout` in `release.json` lets it out to a part of the units first (10: one in ten). Anyone who presses **Look for a new version** gets it at once. To stop one that turns out bad, let an earlier build out again: nobody new is offered the bad one. A unit never goes to an older version by itself, so those that have it need a newer build.
 
-**A new unit.** Take `MiniJ_card.img.xz` from the release (or from the run of a tag `minij-image-N`, to try one), write it with Raspberry Pi Imager (**Use custom**; no settings), and put it in. At its first start each unit makes up its own network name and password. Join it by cable: the page's Wi-Fi settings show them, with the code, for the label. A unit that gets a new card later can keep its label: write the label's name and password into **Mini-J Wi-Fi.txt** on the card before its first start.
+**A new unit.** Take `MiniJ_card.img.xz` from the release (to try one before it is released: `"customers": false`, and it is kept with the run on GitHub's Actions page), write it with Raspberry Pi Imager (**Use custom**; no settings), and put it in. At its first start each unit makes up its own network name and password. Join it by cable: the page's Wi-Fi settings show them, with the code, for the label. A unit that gets a new card later can keep its label: write the label's name and password into **Mini-J Wi-Fi.txt** on the card before its first start.
 
 The image has no user that can sign in, and SSH is off.
 
@@ -71,6 +71,6 @@ The image has no user that can sign in, and SSH is off.
 | Wi-Fi, on the unit | `box/update/minij-net` |
 | Making and signing packages | `box/update/pack.py` |
 | Their checks | `python3 box/update/test.py` |
-| The release workflow | `.github/workflows/mini-j-pi.yml` |
+| The workflows | `.github/workflows/mini-j-pi.yml` (build, test units), `mini-j-let-out.yml` (card image, customers) |
 | The card image | `box/pi/make-image.sh` |
 | On the unit | `/opt/mini-j/versions/N`, `current`, `previous`; `/etc/mini-j`; `/var/lib/mini-j/update/log.txt` |

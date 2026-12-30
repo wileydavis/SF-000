@@ -1,22 +1,18 @@
 # Mini-J for the box (Raspberry Pi 5): built and checked at every push to mini-j, and let out to the maker's own units.
 #   push to mini-j                a test build: the units that take test builds have it within the hour
-#   push a tag minij-stable-N     test build N to every customer, once Wiley has said yes on GitHub (environment minij-customers)
-#   push a tag minij-image-N      a card image with test build N in it, to try (kept with the run)
-# docs/UPDATES.md has the whole of it.
+# To customers, and card images: mini-j-let-out.yml. docs/UPDATES.md has the whole of it.
 name: Mini-J for the box
 on:
   push:
     branches: [mini-j]
-    tags: ["minij-stable-*", "minij-image-*"]
-    paths: ["Source/**", "suite/**", "remote/web/**", "box/**", "assets/**", "CMakeLists.txt", "third_party/**", ".github/workflows/mini-j-pi.yml"]
+    paths: ["Source/**", "suite/**", "remote/web/**", "box/**", "!box/update/let-out.json", "assets/**", "CMakeLists.txt", "third_party/**", ".github/workflows/mini-j-pi.yml"]
 permissions:
   contents: read
-concurrency: { group: "mini-j-pi-${{ github.ref }}", cancel-in-progress: "${{ github.ref_type == 'branch' }}" }
+concurrency: { group: "mini-j-pi-${{ github.ref }}", cancel-in-progress: true }
 env:
   GH_REPO: ${{ github.repository }}
 jobs:
   build:
-    if: github.ref_type == 'branch'
     runs-on: ubuntu-24.04-arm
     container: debian:trixie
     timeout-minutes: 90
@@ -80,54 +76,3 @@ jobs:
           gh release upload $T out/test.json out/test.json.sig --clobber
           # (the newest twenty stay: one of them is what a release to customers is made from)
           gh release view $T --json assets --jq '.assets | map(select(.name | endswith(".minij"))) | sort_by(.createdAt) | reverse | .[20:] | .[].name' | while read -r n; do gh release delete-asset $T "$n" -y; done
-
-  image:
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-24.04-arm
-    permissions: { contents: read, actions: read }
-    timeout-minutes: 60
-    env: { GH_TOKEN: "${{ github.token }}" }
-    steps:
-      - uses: actions/checkout@v4
-      - name: The build
-        run: |
-          N=${GITHUB_REF_NAME##*-}; [[ "$N" =~ ^[0-9]+$ ]]; echo "N=$N" >> "$GITHUB_ENV"
-          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mini-j-pi.yml/runs?branch=mini-j&status=success&per_page=100" --jq ".workflow_runs[] | select(.run_number == $((N - 100))) | .id"); [ -n "$RUN" ] || { echo "There is no finished build $N"; exit 1; }
-          gh run download "$RUN" -n MiniJ_Pi && tar -xf MiniJ_Pi.tar && cat MiniJ_Pi/VERSION.json
-      - name: Raspberry Pi OS Lite
-        run: |
-          sudo apt-get install -y -qq parted xz-utils >/dev/null
-          URL=$(curl -sfL -o /dev/null -w '%{url_effective}' -r 0-0 https://downloads.raspberrypi.com/raspios_lite_arm64_latest); echo "$URL"
-          curl -sfLO "$URL"; curl -sfLO "$URL.sha256"; F=$(basename "$URL"); echo "$(awk '{print $1}' "$F.sha256")  $F" | sha256sum -c
-          case "$F" in *trixie*) ;; *) echo "::warning::This is another Raspberry Pi OS than Mini-J has been tried on: $F";; esac
-          xz -dc "$F" > base.img; rm "$F"
-      - name: The image
-        run: |
-          sudo box/pi/make-image.sh base.img MiniJ_Pi MiniJ_card.img; rm base.img; sudo chown "$USER" MiniJ_card.img
-          xz -T0 -6 MiniJ_card.img; ls -l MiniJ_card.img.xz
-      - uses: actions/upload-artifact@v4
-        with: { name: MiniJ_card, path: MiniJ_card.img.xz, compression-level: 0, retention-days: 30 }
-
-  customers:
-    if: startsWith(github.ref_name, 'minij-stable-')
-    needs: image
-    runs-on: ubuntu-24.04
-    environment: minij-customers
-    permissions: { contents: write }
-    env: { GH_TOKEN: "${{ github.token }}" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: MiniJ_card }
-      - name: Sign
-        env: { MINIJ_KEY: "${{ secrets.MINIJ_STABLE_KEY }}" }
-        run: |
-          python3 -c "import cryptography" || pip install -q cryptography
-          gh release download minij-channel-test --pattern "MiniJ_*.${GITHUB_REF_NAME##*-}.minij" --dir from
-          python3 box/update/pack.py promote from/*.minij out
-      - name: Let out
-        run: |
-          T=minij-channel-stable
-          gh release view $T >/dev/null 2>&1 || gh release create $T --target "$GITHUB_SHA" --title "Mini-J" --notes "A Mini-J finds its updates here by itself. MiniJ_card.img.xz makes a new card, with Raspberry Pi Imager."
-          gh release upload $T out/*.minij MiniJ_card.img.xz --clobber
-          gh release upload $T out/stable.json out/stable.json.sig --clobber
