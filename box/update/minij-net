@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Mini-J's Wi-Fi, on the box: what the phone page's Wi-Fi settings are done by. (docs/UPDATES.md, "Wi-Fi")
+
+A Mini-J has no screen, so it can always be reached: with no network it knows it puts up one of its own, called "Mini-J" and
+four letters, and whatever address a phone asks for there is the setup page. A network chosen on that page is tried; if it is
+not to be had, Mini-J's own comes back and says why. Runs as root, by NetworkManager (nmcli).
+"""
+import fcntl, hashlib, json, os, re, secrets, subprocess, sys, tempfile, time
+
+ROOT = os.environ.get("MINIJ_ROOT", "")
+NM = os.environ.get("MINIJ_NMCLI", "nmcli").split()
+def at(p): return ROOT + p
+RUN, SAYS, CONF, FILES = at("/run/minij"), at("/run/minij-update"), at("/etc/mini-j/net.json"), at("/etc/NetworkManager/system-connections")
+OWN, HERE = "minij-own", "10.42.0.1"
+WAIT = float(os.environ.get("MINIJ_NETWAIT", 30))        # with no network this long, its own goes up
+AGAIN = 300                                             # its own up by itself and nobody on it: what it knows is looked for again
+
+
+def read(path, other=None):
+    try:
+        with open(path, encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError): return other
+
+
+def write(path, what, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".new-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f: json.dump(what, f); f.flush(); os.fsync(f.fileno())
+    os.chmod(tmp, mode); os.replace(tmp, path)
+
+
+def nm(*a, wait=20):
+    try: r = subprocess.run([*NM, *a], capture_output=True, text=True, timeout=wait + 10, env={**os.environ, "LC_ALL": "C"}); return r.returncode, r.stdout, r.stderr
+    except (OSError, subprocess.TimeoutExpired): return 1, "", "no answer"
+
+
+def rows(s):
+    """nmcli -t: fields by colons, a colon inside one as \\: """
+    for line in s.splitlines():
+        if line: yield [re.sub(r"\\(.)", r"\1", x).replace("\0", "\\") for x in re.split(r"(?<!\\):", line.replace("\\\\", "\0"))]
+
+
+def conf(): return read(CONF, {}) or {}
+def keep(**k): c = conf(); c.update(k); write(CONF, c, 0o600)
+
+
+def own_name(): return conf().get("name") or "Mini-J"
+def own_word(): return conf().get("word") or "playminij"
+
+
+LABEL = at("/boot/firmware/Mini-J Wi-Fi.txt")
+def label():
+    """Its own network's name and password: made up once, at the first start, no two units alike. They are also in a file on
+    the card's small partition, which any computer can open: to read when the label is lost, or to write the label's into on a new card"""
+    c, name, word = conf(), "", ""
+    try:
+        with open(LABEL, encoding="utf-8", errors="replace") as f: s = f.read(4000)
+        for k, v in re.findall(r"(?m)^\s*(Name|Password):[ \t]*(.*?)\s*$", s):
+            if k == "Name" and 0 < len(v.encode()) <= 32: name = v
+            if k == "Password" and re.fullmatch(r"[ -~]{8,63}", v): word = v
+    except OSError: pass
+    few = "abcdefghjkmnpqrstuvwxyz23456789"                                # (none that look like another on a small label)
+    name = name or c.get("name") or "Mini-J " + "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(4))
+    word = word or c.get("word") or "".join(secrets.choice(few) for _ in range(10))
+    if (name, word) != (c.get("name"), c.get("word")): keep(name=name, word=word)
+    want = f"This Mini-J's own Wi-Fi\r\n\r\nName: {name}\r\nPassword: {word}\r\n\r\nJoin it with a phone and the setup page opens. To use the ones on your label, write them here.\r\n"
+    try:
+        if os.path.isdir(os.path.dirname(LABEL)) and (not os.path.exists(LABEL) or open(LABEL, encoding="utf-8", errors="replace", newline="").read(4000) != want):
+            with open(LABEL + ".new", "w", encoding="utf-8", newline="") as f: f.write(want); f.flush(); os.fsync(f.fileno())
+            os.replace(LABEL + ".new", LABEL); os.sync()
+    except OSError: pass
+
+
+class Net:
+    def __init__(self):
+        self.list, self.state, self.says, self.told, self.lost, self.up, self.by_hand = [], "idle", "", None, time.time(), 0, False
+        self.dev = self.wifi()
+
+    def wifi(self):
+        for r in rows(nm("-t", "-f", "DEVICE,TYPE", "device")[1]):
+            if len(r) == 2 and r[1] == "wifi": return r[0]
+        return ""
+
+    def now(self):
+        """what the Wi-Fi is on, and whether the cable is"""
+        on, wire = "", False
+        for r in rows(nm("-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device")[1]):
+            if len(r) < 4: continue
+            if r[0] == self.dev and r[2].startswith("connected"): on = r[3]
+            # (a cable to a router: one straight to another Mini-J has nobody on it to show a page to)
+            if r[1] == "ethernet" and r[2].startswith("connected") and nm("-g", "IP4.GATEWAY", "device", "show", r[0])[1].strip("- \n"): wire = True
+        return on, wire
+
+    def known(self):
+        """the networks it has been on: their names, and what they are kept as"""
+        k = {}
+        for r in rows(nm("-t", "-f", "NAME,TYPE,UUID", "connection", "show")[1]):
+            if len(r) >= 3 and r[1] == "802-11-wireless" and r[0] != OWN:
+                s = nm("-g", "802-11-wireless.ssid", "connection", "show", "uuid", r[2])[1].strip("\n")
+                if s: k[re.sub(r"\\(.)", r"\1", s)] = r[2]
+        return k
+
+    def look(self):
+        best = {}
+        rc, out, _ = nm("-t", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list", "ifname", self.dev, "--rescan", "yes", wait=25)
+        for r in rows(out):
+            if len(r) < 3 or not r[2] or len(r[2].encode()) > 32 or r[2] == own_name(): continue
+            n = {"ssid": r[2], "signal": int(r[0] or 0), "security": r[1]}
+            if r[2] not in best or best[r[2]]["signal"] < n["signal"]: best[r[2]] = n
+        if best or not self.list: self.list = sorted(best.values(), key=lambda n: -n["signal"])[:24]
+
+    def tell(self, state=None, says=None):
+        if state is not None: self.state = state
+        if says is not None: self.says = says
+        on, wire = self.now(); own = on == OWN
+        ssid = "" if own or not on else next((s for s, u in self.saved.items() if u == self.uuid(on)), on)
+        w = {"there": bool(self.dev), "own": own, "wire": wire, "ssid": own_name() if own else ssid, "state": self.state, "says": self.says, "country": conf().get("country", ""),
+             "setup": not conf().get("done", False), "name": own_name(), "word": own_word(), "only": bool(conf().get("only")),
+             "list": [{"ssid": n["ssid"], "signal": n["signal"], "locked": bool(n["security"].strip("- ")), "can": self.can(n["security"]), "known": n["ssid"] in self.saved, "on": n["ssid"] == ssid} for n in self.list]
+                     + [{"ssid": s, "signal": 0, "locked": True, "can": True, "known": True, "on": s == ssid} for s in self.saved if s not in [n["ssid"] for n in self.list]][:8]}
+        if w != self.told: write(SAYS + "/net.json", w, 0o644); self.told = w
+    saved = {}
+
+    @staticmethod
+    def can(security): return "802.1X" not in security and "WEP" not in security
+
+    def uuid(self, name): return nm("-g", "connection.uuid", "connection", "show", name)[1].strip()
+
+    # ---- its own
+    def own(self, by_hand):
+        subprocess.run(["rfkill", "unblock", "wifi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if not ROOT else None
+        nm("connection", "delete", OWN)
+        rc, _, e = nm("connection", "add", "type", "wifi", "ifname", self.dev, "con-name", OWN, "autoconnect", "no", "ssid", own_name(), "mode", "ap", "802-11-wireless.band", "bg", "802-11-wireless.channel", "6",
+                      "ipv4.method", "shared", "ipv4.addresses", HERE + "/24", "ipv6.method", "disabled", "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp", "wifi-sec.psk", own_word())
+        ok = rc == 0 and nm("-w", "20", "connection", "up", OWN)[0] == 0
+        self.up, self.by_hand = time.time(), by_hand; self.lost = time.time()
+        print("its own network is up" if ok else "its own network could not be put up: " + e.strip(), flush=True); return ok
+
+    def someone(self):
+        """whether anyone is on its own network"""
+        if ROOT: return os.path.exists(ROOT + "/someone")
+        try: return "Station" in subprocess.run(["iw", "dev", self.dev, "station", "dump"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired): return True
+
+    # ---- another's
+    def file(self, ssid, word, security, hidden):
+        """kept as NetworkManager keeps them, readable by nobody else, and never on a command line"""
+        name = "minij-" + hashlib.sha256(ssid.encode() + os.urandom(8)).hexdigest()[:12]
+        esc = lambda s: re.sub(r"^ | $", r"\\s", s.replace("\\", "\\\\"))
+        w = f"[connection]\nid={name}\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid={''.join(f'{b};' for b in ssid.encode())}\n" + ("hidden=true\n" if hidden else "")
+        if word: w += f"\n[wifi-security]\nkey-mgmt={'sae' if 'WPA3' in security and 'WPA2' not in security else 'wpa-psk'}\npsk={esc(word)}\n"
+        w += "\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n"
+        os.makedirs(FILES, exist_ok=True); path = f"{FILES}/{name}.nmconnection"
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f: f.write(w); f.flush(); os.fsync(f.fileno())
+        nm("connection", "load", path); return name, path
+
+    def join(self, ssid, word, hidden):
+        n = next((x for x in self.list if x["ssid"] == ssid), None); sec = n["security"] if n else ("WPA2" if word else "")
+        was = self.saved.get(ssid)
+        if not ssid or len(ssid.encode()) > 32: return self.tell("idle", "Choose a network.")
+        if not self.can(sec): return self.tell("idle", f"{ssid} asks for a sign-in Mini-J cannot do. Use another network, or Mini-J's own.")
+        if word and not 8 <= len(word.encode()) <= 63: return self.tell("idle", "A Wi-Fi password is 8 to 63 letters long.")
+        if sec.strip("- ") and not word and not was: return self.tell("idle", f"{ssid} needs its password.")
+        self.tell("joining", f"Joining {ssid}"); before, _ = self.now(); time.sleep(0 if ROOT else 2.5)      # (so the phone on its own network has been told)
+        if word or not was: name, path = self.file(ssid, word, sec, hidden or n is None); rc, _, e = nm("-w", "45", "connection", "up", "id", name, wait=50)
+        else: name, path = "", ""; rc, _, e = nm("-w", "45", "connection", "up", "uuid", was, wait=50)
+        if rc == 0:
+            if name and was: nm("connection", "delete", "uuid", was)
+            keep(only=False); self.lost = time.time(); self.saved = self.known(); print("on another network", flush=True); return self.tell("idle", f"On {ssid}.")
+        if name:
+            nm("connection", "delete", "id", name)
+            try: os.unlink(path)
+            except OSError: pass
+        why = f"The password for {ssid} was not right." if re.search("[Ss]ecrets", e) else f"{ssid} could not be joined. Is it in reach?"
+        print("a network could not be joined", flush=True)
+        if before and before != OWN: nm("-w", "30", "connection", "up", "id", before, wait=35)
+        if not self.now()[0] or before == OWN: self.own(self.by_hand)
+        self.saved = self.known(); self.tell("idle", why)
+
+    def country(self, c):
+        if not re.fullmatch("[A-Z]{2}", c): return
+        keep(country=c)
+        if ROOT: return
+        subprocess.run(["iw", "reg", "set", c]); subprocess.run(["rfkill", "unblock", "wifi"])
+        p = "/boot/firmware/cmdline.txt"                                    # (so it is right from the first moment of the next start)
+        try:
+            with open(p, encoding="utf-8") as f: s = f.read()
+            t = re.sub(r" ?cfg80211\.ieee80211_regdom=\S*", "", s).strip() + f" cfg80211.ieee80211_regdom={c}\n"
+            if t != s:
+                with open(p + ".new", "w", encoding="utf-8") as f: f.write(t); f.flush(); os.fsync(f.fileno())
+                os.replace(p + ".new", p); os.sync()
+        except OSError: pass
+
+    def wish(self):
+        w = read(RUN + "/net-wish.json")
+        if not w: return
+        try: os.unlink(RUN + "/net-wish.json")
+        except OSError: return
+        do, ssid, run = w.get("do"), str(w.get("ssid", "")), (read(RUN + "/box.json", {}) or {}).get("run")
+        if do == "done": keep(done=True); return self.tell()
+        if do == "country": self.country(ssid); return self.tell()
+        if run: return self.tell("idle", "Stop the music first.")          # (nobody on the network takes it away in the middle of a set)
+        if do == "look":
+            on, _ = self.now(); own = on == OWN; self.tell("looking", "")
+            # (its aerial cannot look about while it holds a network of its own: that goes away for as long as it takes)
+            if own: time.sleep(0 if ROOT else 2.5); nm("connection", "down", OWN)
+            self.look()
+            if own: self.own(self.by_hand)
+            self.saved = self.known(); self.tell("idle", "" if self.list else "No networks were found.")
+        elif do == "join": self.join(ssid, str(w.get("word", "")), bool(w.get("hidden")))
+        elif do == "own": keep(only=True); self.tell("joining", "Putting up Mini-J's own network"); time.sleep(0 if ROOT else 2.5); ok = self.own(True); self.tell("idle", "" if ok else "Mini-J's own network could not be put up.")
+        elif do == "forget" and ssid in self.saved: nm("connection", "delete", "uuid", self.saved[ssid]); self.saved = self.known(); self.tell("idle", f"{ssid} is forgotten.")
+
+    def turn(self):
+        if not self.dev:
+            self.dev = self.wifi(); return self.tell()
+        on, wire = self.now(); t = time.time()
+        if on: self.lost = t
+        if on == OWN and not self.by_hand and not conf().get("only") and self.saved and t - self.up > AGAIN and not self.someone() and not (read(RUN + "/box.json", {}) or {}).get("run"):
+            nm("connection", "down", OWN); nm("-w", "30", "device", "connect", self.dev, wait=35)
+            if not self.now()[0]: self.own(False)
+        elif not on and (not wire or conf().get("only") or not conf().get("done")) and (conf().get("only") or t - self.lost > (WAIT if self.saved else min(WAIT, 8))):
+            self.look(); self.own(bool(conf().get("only")))
+        self.tell()
+
+    def serve(self):
+        os.makedirs(SAYS, exist_ok=True); lock = open(SAYS + "/net.lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        label()
+        if not ROOT: subprocess.run(["rfkill", "unblock", "wifi"], stderr=subprocess.DEVNULL); nm("radio", "wifi", "on")
+        if c := conf().get("country"): self.country(c)
+        self.saved = self.known()
+        if self.dev and self.now()[0] != OWN: self.look()
+        n = 0
+        while True:
+            try:
+                n += 1; self.wish()
+                if n % 60 == 0: self.saved = self.known()
+                if n % 5 == 0 or ROOT: self.turn()
+            except Exception as e: print(f"unexpected: {type(e).__name__}: {e}", flush=True)
+            time.sleep(float(os.environ.get("MINIJ_TURN", 1)))
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["serve"]: Net().serve()
+    elif a[:1] == ["self-test"]: sys.exit(0)
+    elif a[:1] == ["label"]: print(f"{own_name()}\n{own_word()}\nWIFI:T:WPA;S:{own_name()};P:{own_word()};;")
+    else: print(__doc__); sys.exit(2)

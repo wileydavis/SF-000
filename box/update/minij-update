@@ -1,0 +1,473 @@
+#!/usr/bin/env python3
+"""Mini-J's updates, on the box. (docs/UPDATES.md)
+
+Runs as root beside the instrument, which has no right to change itself. It only ever installs a package signed with a key
+that is already here, newer than what is here, made for this machine; only while the music is stopped; and it puts the last
+version back by itself if the new one does not come up.
+
+  minij-update serve            what the system runs: looks, fetches, installs
+  minij-update guard            before each start of Mini-J: a new version that keeps falling over is taken back
+  minij-update status           what it has and what there is
+  minij-update check | install | back
+  minij-update channel stable|test        which builds this box takes (test: the builder's own boxes)
+  minij-update auto on|off      installs by itself, or waits to be asked
+  minij-update verify FILE      whether this box would take a package, and why not
+"""
+import fcntl, glob, hashlib, json, os, random, re, shutil, stat, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
+
+SPEAKS = 1                                  # the package format this one reads
+MACHINE = "pi5"
+MOST = 400 * 1024 * 1024                    # no package is larger
+IDLE = 600                                  # by itself: the music has been stopped this long
+WELL_WITHIN = 90                            # a new version says it is well within this
+TRIES = 3                                   # starts a new version is given before it is taken back
+ROOT = os.environ.get("MINIJ_ROOT", "")     # (tests: another place for all of it)
+CALL = os.environ.get("MINIJ_CALL", "systemctl").split()
+
+
+class No(Exception):
+    """why not, in words for whoever holds the box"""
+
+
+def at(p): return ROOT + p
+
+
+OPT, VAR, RUN, SAYS = at("/opt/mini-j"), at("/var/lib/mini-j/update"), at("/run/minij"), at("/run/minij-update")
+VERSIONS, KEYS, STICKS, CONF = OPT + "/versions", OPT + "/updater/keys", at("/media/minij"), at("/etc/mini-j/update.json")
+
+
+def read(path, other=None):
+    try:
+        with open(path, encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError): return other
+
+
+def write(path, what, mode=0o644):
+    """whole or not at all, and on the card before it is relied on (the power can go at any moment)"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".new-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(what, f, indent=1); f.flush(); os.fsync(f.fileno())
+    os.chmod(tmp, mode); os.replace(tmp, path); settle(os.path.dirname(path))
+
+
+def settle(folder):
+    fd = os.open(folder, os.O_RDONLY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+
+
+def gone(path):
+    try: os.unlink(path)
+    except OSError: pass
+
+
+def point(name, to):
+    """the link NAME now goes to versions/TO: at one stroke"""
+    tmp = f"{OPT}/.{name}-new"; gone(tmp); os.symlink(f"versions/{to}", tmp); os.replace(tmp, f"{OPT}/{name}"); settle(OPT)
+
+
+def pointed(name):
+    try: return int(os.path.basename(os.readlink(f"{OPT}/{name}")))
+    except (OSError, ValueError): return 0
+
+
+def about(build): return read(f"{VERSIONS}/{build}/VERSION.json", {}) if build else {}
+def conf(): return {"channel": "stable", "auto": False, "sources": {}, **(read(CONF, {}) or {})}
+
+
+def set_conf(**k): c = read(CONF, {}) or {}; c.update(k); write(CONF, c)
+def memory(): return read(VAR + "/memory.json", {}) or {}
+def remember(**k): m = memory(); m.update(k); write(VAR + "/memory.json", m)
+def system(*a): return subprocess.run([*CALL, *a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+# ------------------------------------------------------------------------------------ whose it is
+def signed(data, sig, channels):
+    """which of those channels' keys signed it (openssl: Ed25519, the whole of the bytes)"""
+    if len(sig) != 64: return None
+    with tempfile.TemporaryDirectory() as d:
+        for n, b in (("m", data), ("s", sig)):
+            with open(f"{d}/{n}", "wb") as f: f.write(b)
+        for ch in channels:
+            for key in sorted(glob.glob(f"{KEYS}/{ch}*.pem")):
+                r = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", d + "/m", "-sigfile", d + "/s"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if r.returncode == 0: return ch
+    return None
+
+
+def takes(): return ("stable", "test") if conf()["channel"] == "test" else ("stable",)
+
+
+def told(data, sig, what):
+    """a signed list or package's words, checked for everything but whether it is wanted"""
+    ch = signed(data, sig, takes())
+    if ch is None:
+        if signed(data, sig, ("test",)): raise No("it is a test build, and this Mini-J takes released ones")
+        raise No("it is not signed by Mini-J's maker")
+    try: m = json.loads(data)
+    except ValueError: raise No("it cannot be read")
+    if not isinstance(m, dict) or m.get("what") != what or m.get("product") != "mini-j": raise No("it is not a Mini-J update")
+    if m.get("channel") != ch: raise No("it says it is from another channel than its key")
+    if m.get("speaks") != SPEAKS: raise No("it needs a newer Mini-J first")
+    if m.get("machine") != MACHINE: raise No("it is for another kind of Mini-J")
+    if type(m.get("build")) is not int or not 0 < m["build"] < 2 ** 31: raise No("it cannot be read")
+    if not re.fullmatch(r"[0-9A-Za-z.\-]{1,24}", str(m.get("version", ""))): raise No("it cannot be read")
+    return m
+
+
+def newer(m):
+    have = pointed("current")
+    if m["build"] <= have: raise No("this Mini-J has it already" if m["build"] == have else "this Mini-J has a newer one")
+    if int(m.get("from", 0)) > have: raise No(f"build {m['from']} has to go in before it")
+
+
+# ------------------------------------------------------------------------------------ a package: a zip of manifest.json, manifest.sig, payload.tar.gz
+def opened(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = {i.filename: i for i in z.infolist()}
+            if set(names) != {"manifest.json", "manifest.sig", "payload.tar.gz"} or len(z.infolist()) != 3: raise No("it is not a Mini-J update")
+            if names["manifest.json"].file_size > 65536 or names["manifest.sig"].file_size != 64: raise No("it is not a Mini-J update")
+            return told(z.read("manifest.json"), z.read("manifest.sig"), "minij.package")
+    except (OSError, zipfile.BadZipFile, KeyError, RuntimeError): raise No("it did not arrive whole")
+
+
+def unpacked(path, m):
+    """the package's files in versions/BUILD, only once every byte is known to be the maker's"""
+    size, want = int(m["size"]), m["sha256"]
+    if size > MOST: raise No("it is too large")
+    if shutil.disk_usage(OPT).free < size * 5 + 50_000_000: raise No("there is no room for it on the card")
+    os.makedirs(VAR, exist_ok=True); os.makedirs(VERSIONS, exist_ok=True)
+    payload, new, to = f"{VAR}/payload.tar.gz", f"{VERSIONS}/.new", f"{VERSIONS}/{m['build']}"
+    h, n = hashlib.sha256(), 0
+    try:
+        with zipfile.ZipFile(path) as z, z.open("payload.tar.gz") as src, open(payload, "wb") as out:
+            while b := src.read(1 << 20):
+                n += len(b)
+                if n > size: break
+                h.update(b); out.write(b)
+    except (OSError, zipfile.BadZipFile, RuntimeError): raise No("it did not arrive whole")
+    if n != size or h.hexdigest() != want: gone(payload); raise No("it did not arrive whole")
+    shutil.rmtree(new, ignore_errors=True); os.makedirs(new)
+    try:
+        with tarfile.open(payload) as t:
+            total = 0
+            for i in t:
+                total += i.size
+                if not (i.isreg() or i.isdir()) or i.name.startswith("/") or ".." in i.name.split("/") or total > MOST * 3: raise No("it holds something it should not")
+                i.uid = i.gid = 0; i.uname = i.gname = "root"; i.mode = 0o755 if i.isdir() or i.mode & 0o100 else 0o644
+                t.extract(i, new, filter="data")
+    except (tarfile.TarError, OSError): raise No("it did not arrive whole")
+    finally: gone(payload)
+    said = read(new + "/VERSION.json", {})
+    if said.get("build") != m["build"] or not os.path.isfile(new + "/Mini-J"): raise No("it is not what it says it is")
+    if not ROOT:
+        r = subprocess.run(["ldd", new + "/Mini-J"], capture_output=True, text=True)
+        if "not found" in r.stdout: raise No("it needs a newer system than this card has")
+    write(new + "/MANIFEST.json", m); os.sync()
+    shutil.rmtree(to, ignore_errors=True); os.rename(new, to); settle(VERSIONS)
+
+
+# ------------------------------------------------------------------------------------ in, and out again
+def owner(): return (read(CONF, {}) or {}).get("home", "")
+
+
+def session(): return f"{at(owner())}/.config/Mini-J/session.json"
+
+
+def as_user(a, b, theirs):
+    """a file from one side to the other, with no more right on the player's side than the player has"""
+    who = {} if ROOT else {"user": conf().get("user"), "group": conf().get("user"), "extra_groups": []}
+    try:
+        if theirs: return subprocess.run(["sh", "-c", 'cat > "$1.back" && sync && mv "$1.back" "$1"', "sh", b], stdin=open(a, "rb"), stderr=subprocess.DEVNULL, **who).returncode == 0
+        with open(b + ".new", "wb") as f: ok = subprocess.run(["cat", a], stdout=f, stderr=subprocess.DEVNULL, **who).returncode == 0
+        if ok: os.replace(b + ".new", b); settle(os.path.dirname(b))
+        return ok
+    except (OSError, KeyError, ValueError): return False
+
+
+def keep_session(to):
+    if owner(): as_user(session(), f"{VAR}/session-before-{to}.json", False)
+
+
+def fitted(build):
+    """the parts of a version that live outside its folder"""
+    d, c = f"{VERSIONS}/{build}", read(CONF, {}) or {}
+    for name in ("minij.service", "minij-net.service"):
+        unit = at("/etc/systemd/system/" + name)
+        if not os.path.isfile(f"{d}/{name}") or not c.get("user"): continue
+        with open(f"{d}/{name}", encoding="utf-8") as f: s = f.read().replace("@USER@", c["user"]).replace("@HOME@", c["home"])
+        try:
+            with open(unit, encoding="utf-8") as f: was = f.read()
+        except OSError: was = ""
+        if s != was:
+            with open(unit + ".new", "w", encoding="utf-8") as f: f.write(s); f.flush(); os.fsync(f.fileno())
+            os.replace(unit + ".new", unit); system("daemon-reload")
+
+
+def board(build):
+    """the control board's firmware: only when the maker says this one goes in by itself (the box then writes it over the wire)"""
+    m, src = read(f"{VERSIONS}/{build}/MANIFEST.json", {}) or {}, f"{VERSIONS}/{build}/minij_board.bin"
+    if m.get("board") == "install" and os.path.isfile(src):
+        os.makedirs(OPT + "/board", exist_ok=True); shutil.copyfile(src, OPT + "/board/.new"); os.sync(); os.replace(OPT + "/board/.new", OPT + "/board/minij_board.bin")
+
+
+def back(pending, why):
+    """the version before, as it was"""
+    to, was = pending["to"], pending["from"]
+    kept = f"{VAR}/session-before-{to}.json"
+    point("current", was); fitted(was)
+    if owner() and os.path.isfile(kept): as_user(kept, session(), True)
+    remember(skip=to, last=f"Version {about(to).get('version', to)} did not start as it should. This is {about(was).get('version', was)} again, as it was.", lastBad=True)
+    gone(VAR + "/pending.json"); note(why)
+
+
+def note(s):
+    print(s, flush=True)
+    try:
+        os.makedirs(VAR, exist_ok=True)
+        with open(VAR + "/log.txt", "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + s + "\n")
+        if os.path.getsize(VAR + "/log.txt") > 200_000: os.replace(VAR + "/log.txt", VAR + "/log-before.txt")
+    except OSError: pass
+
+
+def guard():
+    p = read(VAR + "/pending.json")
+    if not p or p["to"] != pointed("current"): return
+    p["tries"] = p.get("tries", 0) + 1; write(VAR + "/pending.json", p)
+    if p["tries"] > TRIES: back(p, f"build {p['to']} fell over {TRIES} times: build {p['from']} put back")
+
+
+def box(): return read(RUN + "/box.json", {}) or {}
+
+
+def alive(b): return b and time.time() - b.get("at", 0) < 10          # (the box writes it every second)
+
+
+class Server:
+    def __init__(self):
+        self.state, self.says, self.part, self.offer, self.ready = "idle", "", 0, None, 0
+        self.next, self.fails, self.seen, self.wish_at, self.told = time.time() + (0 if ROOT else random.uniform(40, 100)), 0, set(), 0, None
+
+    # ---- what the phone page is told
+    def tell(self, state=None, says=None, part=None):
+        if state is not None: self.state = state
+        if says is not None: self.says = says
+        if part is not None: self.part = part
+        have, mem, o, c = pointed("current"), memory(), self.offer, conf()
+        prev = pointed("previous")
+        w = {"build": have, "version": about(have).get("version", ""), "channel": c["channel"], "auto": bool(c["auto"]), "state": self.state, "says": self.says, "part": self.part,
+             "offer": o["version"] if o else "", "offerBuild": o["build"] if o else 0, "notes": (o or {}).get("notes", "")[:600], "ready": bool(o and self.ready == o["build"]),
+             "back": about(prev).get("version", "") if prev and prev != have else "", "last": mem.get("last", ""), "lastBad": bool(mem.get("lastBad"))}
+        if w != self.told: write(SAYS + "/status.json", w); self.told = w
+
+    # ---- the network: only while the music is stopped (the Wi-Fi's aerial is the headphones' too, and a set comes first)
+    def fetch(self, url, most, to=None):
+        if not (url.startswith("https://") or ROOT): raise OSError("not a safe address")
+        q = urllib.request.Request(url, headers={"User-Agent": "Mini-J"})
+        with urllib.request.urlopen(q, timeout=20) as r:
+            if not (r.geturl().startswith("https://") or ROOT): raise OSError("not a safe address")
+            if to is None:
+                b = r.read(most + 1)
+                if len(b) > most: raise OSError("too long")
+                return b
+            n, was = 0, 0
+            with open(to, "wb") as f:
+                while b := r.read(1 << 16):
+                    n += len(b)
+                    if n > most: raise OSError("too long")
+                    f.write(b)
+                    if n - was > 1 << 19:
+                        was = n; self.tell(part=int(100 * n / most))
+                        if box().get("run"): raise InterruptedError
+                f.flush(); os.fsync(f.fileno())
+
+    def look(self, asked=False):
+        c = conf(); self.tell("looking" if asked else None)
+        found, answered = None, False
+        for ch in takes():
+            for url in c["sources"].get(ch, []):
+                try: data, sig = self.fetch(url, 65536), self.fetch(url + ".sig", 64)
+                except OSError: continue
+                answered = True
+                try:
+                    m = told(data, sig, "minij.channel"); newer(m)
+                    if m["build"] != memory().get("skip") and self.mine(m, asked) and (found is None or m["build"] > found["build"]): found = m
+                except No as e:
+                    if "already" not in str(e) and "newer one" not in str(e): note(f"{ch}: {e}"); continue     # (an address gone bad: the next one)
+                break
+        self.fails = 0 if answered else self.fails + 1
+        self.next = time.time() + (min(21600, 120 * 2 ** min(self.fails, 7)) if not answered else (1800 if c["channel"] == "test" else 21600) * random.uniform(0.9, 1.1))
+        if answered: self.offer = found
+        if not found: self.ready = 0
+        self.tell("idle", "" if answered or not asked else "The Mini-J could not reach its updates. Is it on a network with the internet?")
+        if asked and answered and not found: self.tell(says="This is the newest version.")
+
+    def mine(self, m, asked):
+        """let out a part at a time: which part this box is in is its own, and nobody is told"""
+        share = int(m.get("rollout", 100))
+        if asked or share >= 100: return True
+        try:
+            with open(at("/etc/machine-id"), encoding="ascii") as f: who = f.read().strip()
+        except OSError: who = ""
+        return int(hashlib.sha256(f"{who}:{m['build']}".encode()).hexdigest(), 16) % 100 < share
+
+    def get(self):
+        o = self.offer
+        if os.path.isdir(f"{VERSIONS}/{o['build']}"): self.ready = o["build"]; return self.tell("idle")
+        part = VAR + "/download"; os.makedirs(VAR, exist_ok=True); self.tell("fetching", "", 0)
+        try:
+            for url in o.get("urls", []):
+                try: self.fetch(url, int(o["bytes"]), part); break
+                except InterruptedError: raise
+                except OSError: continue
+            else: raise No("The update could not be fetched. It is tried again later.")
+            m = opened(part)
+            if m["build"] != o["build"]: raise No("it is not what it says it is")
+            newer(m); unpacked(part, m); self.ready = m["build"]; note(f"build {m['build']} fetched"); self.tell("idle")
+        except InterruptedError: self.next = time.time() + 60; self.offer = None; self.tell("idle")
+        except (No, OSError) as e: self.next = time.time() + 3600; self.offer = None; self.tell("idle", str(e) if isinstance(e, No) else "The update could not be fetched. It is tried again later."); note(f"not fetched: {e}")
+        finally: gone(part)
+
+    def put(self, build):
+        """a version that is here and whole, in; and out again if it is not well"""
+        was = pointed("current")
+        self.tell("installing", "Installing. Leave the power on.", 0); keep_session(build)
+        write(VAR + "/pending.json", {"from": was, "to": build, "tries": 0})
+        system("stop", "minij"); gone(RUN + "/box.json")
+        point("current", build); fitted(build); board(build); system("start", "minij")
+        t0 = time.time()
+        while time.time() - t0 < float(os.environ.get("MINIJ_WELL", WELL_WITHIN)):
+            time.sleep(0.2 if ROOT else 1)
+            if pointed("current") != build: break                          # (the guard has taken it back)
+            b = box()
+            if alive(b) and b.get("build") == build and b.get("well"): break
+            self.tell(part=int(100 * (time.time() - t0) / WELL_WITHIN))
+        else: b = {}
+        if pointed("current") == build and alive(b) and b.get("build") == build and b.get("well"): self.done(was, build); return True
+        p = read(VAR + "/pending.json")
+        if p: system("stop", "minij"); back(p, f"build {build} was not well: build {was} put back"); system("start", "minij")
+        self.offer, self.ready = None, 0; self.tell("idle", ""); return False
+
+    def done(self, was, build):
+        point("previous", was); gone(VAR + "/pending.json"); system("try-restart", "minij-net")
+        remember(skip=0, last=f"Updated to {about(build).get('version', build)}.", lastBad=False); note(f"build {build} is in and well (it was {was})")
+        for d in os.listdir(VERSIONS):
+            if d not in (str(was), str(build)): shutil.rmtree(f"{VERSIONS}/{d}", ignore_errors=True)
+        for f in glob.glob(VAR + "/session-before-*.json"):
+            if not f.endswith(f"-{build}.json"): gone(f)
+        self.offer, self.ready = None, 0
+        if build > was: self.itself(build)                                  # (gone back by hand: the newer updater stays)
+        self.tell("idle", "")
+
+    def itself(self, build):
+        """the updater that came with it: only one that runs, and its keys and addresses with it"""
+        d = f"{VERSIONS}/{build}/updater"
+        if not os.path.isfile(d + "/minij-update"): return
+        if subprocess.run([sys.executable, d + "/minij-update", "self-test"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0: return note("the updater that came with it does not run: this one stays")
+        if glob.glob(d + "/keys/stable*.pem"):
+            new = OPT + "/updater/.keys"; shutil.rmtree(new, ignore_errors=True); shutil.copytree(d + "/keys", new); old = OPT + "/updater/.keys-old"; shutil.rmtree(old, ignore_errors=True)
+            os.rename(KEYS, old); os.rename(new, KEYS); shutil.rmtree(old, ignore_errors=True)
+        s = read(d + "/sources.json")
+        if s: set_conf(sources=s)
+        with open(d + "/minij-update", "rb") as a, open(OPT + "/updater/minij-update", "rb") as b: same = a.read() == b.read()
+        if not same:
+            shutil.copyfile(d + "/minij-update", OPT + "/updater/.new"); os.chmod(OPT + "/updater/.new", 0o755); os.sync(); os.replace(OPT + "/updater/.new", OPT + "/updater/minij-update")
+            self.again = True
+
+    again = False
+
+    def from_file(self, path, whose):
+        """a package from a stick or a phone: someone is standing there, and that is asking"""
+        part = VAR + "/brought"; os.makedirs(VAR, exist_ok=True)
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)                # (what is looked at is what is installed: a copy, out of anyone's reach)
+            with os.fdopen(fd, "rb") as a, open(part, "wb") as b:
+                if not stat.S_ISREG(os.fstat(a.fileno()).st_mode) or os.fstat(a.fileno()).st_size > MOST: raise No("it is too large")
+                shutil.copyfileobj(a, b, 1 << 20)
+            m = opened(part); newer(m); self.tell("installing", "Installing. Leave the power on.", 0); unpacked(part, m); note(f"build {m['build']} from {whose}"); self.put(m["build"])
+        except (No, OSError) as e:
+            words = str(e) if isinstance(e, No) else "it could not be read"; note(f"{os.path.basename(path)} from {whose}: {words}")
+            if "has it already" not in words: remember(last=f"The update from {whose} was not installed: {words}.", lastBad=True)
+            else: remember(last="This Mini-J has that update already.", lastBad=False)
+            self.tell("idle", "")
+        finally: gone(part)
+
+    def wish(self):
+        w = read(RUN + "/wish.json")
+        if not w: return
+        gone(RUN + "/wish.json"); do = w.get("do")
+        if do == "check": self.look(True)
+        elif do == "auto": set_conf(auto=bool(w.get("on"))); self.tell()
+        elif do == "seen": remember(last="", lastBad=False); self.tell(says="")
+        elif box().get("run"): self.tell(says="Stop the music first.")
+        elif do == "install":
+            if self.offer and self.ready != self.offer["build"]: self.get()
+            if self.offer and self.ready == self.offer["build"]: self.put(self.ready)
+        elif do == "back":
+            to = pointed("previous")
+            if to and to != pointed("current") and os.path.isdir(f"{VERSIONS}/{to}"):
+                was = pointed("current"); ok = self.put(to)
+                if ok: remember(skip=was, last=f"This is {about(to).get('version', to)} again.", lastBad=False); self.tell()
+        elif do == "file" and re.fullmatch(r"[0-9a-z\-]{1,40}\.minij", str(w.get("file", ""))):
+            f = f"{RUN}/{w['file']}"; self.from_file(f, "a phone"); gone(f)
+
+    def turn(self):
+        b, now = box(), time.time()
+        self.wish()
+        if b.get("run"): return self.tell()
+        for f in sorted(glob.glob(STICKS + "/*/*.minij")):
+            if os.path.basename(f).startswith("."): continue
+            try: s = os.stat(f); k = (f, s.st_size, s.st_mtime)
+            except OSError: continue
+            if k not in self.seen: self.seen.add(k); return self.from_file(f, "a USB stick")
+        if now >= self.next: self.look()
+        if self.offer and self.ready != self.offer["build"]: self.get()
+        # by itself: asked to, the music stopped a good while, and the box there to say so
+        if conf()["auto"] and self.offer and self.ready == self.offer["build"] and alive(b) and b.get("stopped", 0) >= float(os.environ.get("MINIJ_IDLE", IDLE)): self.put(self.ready)
+        self.tell()
+
+    def serve(self):
+        os.makedirs(SAYS, exist_ok=True); os.makedirs(VAR, exist_ok=True)
+        lock = open(VAR + "/lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # the power went in the middle of one: the guard counts its starts, and here it is waited for as if it had just gone in
+        p = read(VAR + "/pending.json")
+        if p and p["to"] == pointed("current"):
+            t0 = time.time(); self.tell("installing", "Finishing an update. Leave the power on.")
+            while time.time() - t0 < float(os.environ.get("MINIJ_WELL", WELL_WITHIN)) and pointed("current") == p["to"] and not (alive(box()) and box().get("build") == p["to"] and box().get("well")): time.sleep(0.2 if ROOT else 1)
+            if pointed("current") == p["to"]:
+                if box().get("build") == p["to"] and box().get("well"): self.done(p["from"], p["to"])
+                else: system("stop", "minij"); back(p, f"build {p['to']} was not well after the power went"); system("start", "minij")
+        elif p: gone(VAR + "/pending.json")                                 # (it had not been put in yet, or is out again)
+        shutil.rmtree(VERSIONS + "/.new", ignore_errors=True); self.tell("idle", "")
+        while not self.again:
+            try: self.turn()
+            except Exception as e: note(f"unexpected: {type(e).__name__}: {e}"); self.tell("idle", ""); self.next = max(self.next, time.time() + 600)
+            time.sleep(float(os.environ.get("MINIJ_TURN", 2)))
+
+
+def ask(**k): os.makedirs(RUN, exist_ok=True); write(RUN + "/wish.json", k)
+
+
+def main(a):
+    do = a[0] if a else "status"
+    if do == "serve": Server().serve()
+    elif do == "guard": guard()
+    elif do == "self-test": sys.exit(0)
+    elif do == "status":
+        s = read(SAYS + "/status.json", {}) or {}; have = pointed("current")
+        print(f"Mini-J {about(have).get('version', '?')} (build {have}), takes {conf()['channel']} builds, {'by itself' if conf()['auto'] else 'when asked'}")
+        if s.get("offer"): print(f"There is {s['offer']} (build {s['offerBuild']}): {s.get('notes', '')}")
+        for w in (s.get("says"), s.get("last")):
+            if w: print(w)
+    elif do in ("check", "install", "back"): ask(do=do); print("Asked. See:  minij-update status")
+    elif do == "channel" and a[1:] and a[1] in ("stable", "test"): set_conf(channel=a[1]); ask(do="check"); print(f"This box takes {a[1]} builds.")
+    elif do == "auto" and a[1:] and a[1] in ("on", "off"): ask(do="auto", on=a[1] == "on"); print("By itself, when the music has been stopped for ten minutes." if a[1] == "on" else "Only when asked.")
+    elif do == "verify" and a[1:]:
+        try: m = opened(a[1]); newer(m); print(f"Yes: {m['version']} (build {m['build']}, {m['channel']})")
+        except No as e: print(f"No: {e}"); sys.exit(1)
+    else: print(__doc__); sys.exit(2)
+
+
+if __name__ == "__main__": main(sys.argv[1:])

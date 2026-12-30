@@ -30,6 +30,7 @@ public:
         int remote = 0;                                 // where Mini-J Remote is listened for (0: it is not; -1: any port, for the checks)
         int web = 0;                                    // and where the page of it is served (RemoteHost)
         juce::File soundFile;                           // where it is kept which way the sound goes (none: any interface, and nothing kept)
+        juce::File hereFor, updates;                    // its updates (box/update/minij-update): the folder where it says how it is and what is wanted, and the file that says how they are (none: there are none)
         juce::File sticks;                              // where USB sticks are mounted, each in a folder of its own (none: not looked for)
     };
     explicit Unit (Setup);

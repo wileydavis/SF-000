@@ -1,0 +1,133 @@
+# Mini-J for the box (Raspberry Pi 5): built and checked at every push to mini-j, and let out to the maker's own units.
+#   push to mini-j                a test build: the units that take test builds have it within the hour
+#   push a tag minij-stable-N     test build N to every customer, once Wiley has said yes on GitHub (environment minij-customers)
+#   push a tag minij-image-N      a card image with test build N in it, to try (kept with the run)
+# docs/UPDATES.md has the whole of it.
+name: Mini-J for the box
+on:
+  push:
+    branches: [mini-j]
+    tags: ["minij-stable-*", "minij-image-*"]
+    paths: ["Source/**", "suite/**", "remote/web/**", "box/**", "assets/**", "CMakeLists.txt", "third_party/**", ".github/workflows/mini-j-pi.yml"]
+permissions:
+  contents: read
+concurrency: { group: "mini-j-pi-${{ github.ref }}", cancel-in-progress: "${{ github.ref_type == 'branch' }}" }
+env:
+  GH_REPO: ${{ github.repository }}
+jobs:
+  build:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    timeout-minutes: 90
+    outputs: { build: "${{ steps.n.outputs.build }}" }
+    steps:
+      - name: What it is built with
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git cmake g++ make pkg-config python3 python3-cryptography openssl zip procps binutils \
+            libasound2-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxcomposite-dev libxrender-dev >/dev/null
+      - uses: actions/checkout@v4
+      - id: n
+        run: echo "build=$(( ${{ github.run_number }} + 100 ))" >> "$GITHUB_OUTPUT"
+      - name: The updater and the Wi-Fi
+        run: python3 box/update/test.py
+      - name: JUCE
+        run: |
+          TAG=$(sed -n 's/^JUCE_TAG="\(.*\)"/\1/p' build.sh)
+          git clone -q --depth 1 --branch "$TAG" https://github.com/juce-framework/JUCE.git JUCE
+          git -C JUCE apply "$PWD/patches/juce-8.0.4-coreaudio-buffer-length.patch"
+      - name: Build
+        run: |
+          cmake -B build-mini -DCMAKE_BUILD_TYPE=Release -DSF000_MINI=ON
+          cmake --build build-mini --target SF000 -j 4 2>&1 | grep -E "error|\*\*\*|Built target" || true
+          test -x build-mini/SF000_artefacts/Release/Mini-J
+      - name: Check
+        shell: bash
+        run: |
+          set -o pipefail
+          for c in minicheck roomcheck remotecheck; do HOME=$(mktemp -d) build-mini/SF000_artefacts/Release/Mini-J --$c | tail -40; done
+      - name: Put together
+        run: |
+          strip -o Mini-J build-mini/SF000_artefacts/Release/Mini-J
+          python3 box/update/pack.py folder MiniJ_Pi --binary Mini-J --build ${{ steps.n.outputs.build }} --commit "$GITHUB_SHA"
+          tar -cf MiniJ_Pi.tar MiniJ_Pi
+      - uses: actions/upload-artifact@v4
+        with: { name: MiniJ_Pi, path: MiniJ_Pi.tar, retention-days: 60 }
+
+  test-units:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: MiniJ_Pi }
+      - name: Sign
+        id: sign
+        env: { MINIJ_KEY: "${{ secrets.MINIJ_TEST_KEY }}" }
+        run: |
+          if [ -z "$MINIJ_KEY" ]; then echo "::notice::No MINIJ_TEST_KEY yet: this build is kept with the run, and no unit is offered it."; exit 0; fi
+          tar -xf MiniJ_Pi.tar; python3 -c "import cryptography" || pip install -q cryptography
+          python3 box/update/pack.py package MiniJ_Pi out --channel test --notes "$(git log -1 --format=%s)"; echo "yes=1" >> "$GITHUB_OUTPUT"
+      - name: Let out
+        if: steps.sign.outputs.yes
+        run: |
+          T=minij-channel-test
+          gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --target "$GITHUB_SHA" --title "Mini-J test builds" --notes "What the maker's own units take. A Mini-J that was bought does not install these."
+          gh release upload $T out/*.minij --clobber
+          gh release upload $T out/test.json out/test.json.sig --clobber
+          # (the newest twenty stay: one of them is what a release to customers is made from)
+          gh release view $T --json assets --jq '.assets | map(select(.name | endswith(".minij"))) | sort_by(.createdAt) | reverse | .[20:] | .[].name' | while read -r n; do gh release delete-asset $T "$n" -y; done
+
+  image:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04-arm
+    permissions: { contents: read, actions: read }
+    timeout-minutes: 60
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The build
+        run: |
+          N=${GITHUB_REF_NAME##*-}; [[ "$N" =~ ^[0-9]+$ ]]; echo "N=$N" >> "$GITHUB_ENV"
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mini-j-pi.yml/runs?branch=mini-j&status=success&per_page=100" --jq ".workflow_runs[] | select(.run_number == $((N - 100))) | .id"); [ -n "$RUN" ] || { echo "There is no finished build $N"; exit 1; }
+          gh run download "$RUN" -n MiniJ_Pi && tar -xf MiniJ_Pi.tar && cat MiniJ_Pi/VERSION.json
+      - name: Raspberry Pi OS Lite
+        run: |
+          sudo apt-get install -y -qq parted xz-utils >/dev/null
+          URL=$(curl -sfL -o /dev/null -w '%{url_effective}' -r 0-0 https://downloads.raspberrypi.com/raspios_lite_arm64_latest); echo "$URL"
+          curl -sfLO "$URL"; curl -sfLO "$URL.sha256"; F=$(basename "$URL"); echo "$(awk '{print $1}' "$F.sha256")  $F" | sha256sum -c
+          case "$F" in *trixie*) ;; *) echo "::warning::This is another Raspberry Pi OS than Mini-J has been tried on: $F";; esac
+          xz -dc "$F" > base.img; rm "$F"
+      - name: The image
+        run: |
+          sudo box/pi/make-image.sh base.img MiniJ_Pi MiniJ_card.img; rm base.img; sudo chown "$USER" MiniJ_card.img
+          xz -T0 -6 MiniJ_card.img; ls -l MiniJ_card.img.xz
+      - uses: actions/upload-artifact@v4
+        with: { name: MiniJ_card, path: MiniJ_card.img.xz, compression-level: 0, retention-days: 30 }
+
+  customers:
+    if: startsWith(github.ref_name, 'minij-stable-')
+    needs: image
+    runs-on: ubuntu-24.04
+    environment: minij-customers
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: MiniJ_card }
+      - name: Sign
+        env: { MINIJ_KEY: "${{ secrets.MINIJ_STABLE_KEY }}" }
+        run: |
+          python3 -c "import cryptography" || pip install -q cryptography
+          gh release download minij-channel-test --pattern "MiniJ_*.${GITHUB_REF_NAME##*-}.minij" --dir from
+          python3 box/update/pack.py promote from/*.minij out
+      - name: Let out
+        run: |
+          T=minij-channel-stable
+          gh release view $T >/dev/null 2>&1 || gh release create $T --target "$GITHUB_SHA" --title "Mini-J" --notes "A Mini-J finds its updates here by itself. MiniJ_card.img.xz makes a new card, with Raspberry Pi Imager."
+          gh release upload $T out/*.minij MiniJ_card.img.xz --clobber
+          gh release upload $T out/stable.json out/stable.json.sig --clobber

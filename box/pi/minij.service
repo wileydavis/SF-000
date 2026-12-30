@@ -10,9 +10,13 @@ Environment=HOME=@HOME@
 Environment=MINIJ_PORT=/dev/ttyAMA0
 Environment=MINIJ_BUFFER=128
 Environment=MINIJ_STICKS=/media/minij
-Environment=MINIJ_FIRMWARE=/opt/mini-j/minij_board.bin
+Environment=MINIJ_FIRMWARE=/opt/mini-j/board/minij_board.bin
+Environment=MINIJ_HERE=/run/minij
+Environment=MINIJ_UPDATES=/run/minij-update/status.json
+RuntimeDirectory=minij
 UnsetEnvironment=DISPLAY
-ExecStart=/opt/mini-j/Mini-J --box
+ExecStartPre=-+/opt/mini-j/updater/minij-update guard
+ExecStart=/opt/mini-j/current/Mini-J --box
 Restart=always
 RestartSec=2
 TimeoutStopSec=15

@@ -27341,6 +27341,7 @@ public:
         su.midi = midi.get();
         su.remote = env ("MINIJ_REMOTE", juce::String (sf0::rl::kPort).toRawUTF8()).getIntValue();      // (0: not played from the network)
         su.web = env ("MINIJ_WEB", juce::String (sf0::rl::kWebPort).toRawUTF8()).getIntValue();           // (the page of it: 0 for none)
+        if (const auto f = env ("MINIJ_HERE", ""); juce::File::isAbsolutePath (f)) { su.hereFor = juce::File (f); su.updates = juce::File (env ("MINIJ_UPDATES", "/run/minij-update/status.json")); }
         if (const auto f = env ("MINIJ_STICKS", ""); juce::File::isAbsolutePath (f)) su.sticks = juce::File (f);
         if (env ("MINIJ_LINK", "1") != "0") { link = std::make_unique<sf0::LinkSync> (*engine, true, "Mini-J (" + juce::SystemStats::getComputerName() + ")"); link->setOn (true); su.link = link.get(); }
         box = std::make_unique<sf0::Box> (*engine, *session, su);

@@ -73,6 +73,17 @@ void RemoteHost::everything (Player& p)
     send (p, mjl::tLights, rgb.data(), (int) rgb.size()); send (p, rFace, w, put (w, faceNow));
     for (int c = 0; c < 4; ++c) send (p, rCol, w, put (w, c, cols[(size_t) c]));
     for (int i = 0; i < names.size(); ++i) { mjl::Put o { w }; o.u8 ((uint8_t) names.size()); o.u8 ((uint8_t) i); putText (o, names[i], 100); send (p, rModule, w, o.n); }
+    sendUpdate (p); sendNet (p);
+}
+void RemoteHost::sendNet (Player& p) { if (! netNow.there) return; uint8_t w[mjl::kMaxPayload]; send (p, rNet, w, put (w, netNow)); for (size_t i = 0; i < netNow.list.size(); ++i) send (p, rNetOne, w, put (w, (int) i, netNow.list[i])); }
+void RemoteHost::sendUpdate (Player& p)
+{
+    if (! updateNow.there) return;
+    uint8_t w[mjl::kMaxPayload]; send (p, rUpdate, w, put (w, updateNow));
+    // (what is new may be longer than one frame: cut between two letters)
+    juce::String a = updateNow.notes, b; while (a.getNumBytesAsUTF8() > 250) { b = a.getLastCharacters (1) + b; a = a.dropLastCharacters (1); }
+    const juce::String s[4] { updateNow.says, updateNow.last, a, b };
+    for (int i = 0; i < 4; ++i) { mjl::Put o { w }; o.u8 ((uint8_t) i); putText (o, s[i], 250); send (p, rUpdateSays, w, o.n); }
 }
 void RemoteHost::refuse (Player& p, const juce::String& why)
 {
@@ -104,17 +115,20 @@ void RemoteHost::take (Player& p, juce::uint32 now)
         uint8_t w[mjl::kMaxPayload]; mjl::Put o { w }; o.u8 ((uint8_t) kSpeaks); putText (o, juce::SystemStats::getComputerName(), 60);
         send (p, rWelcome, w, o.n);
         if (speaks != kSpeaks) return;                                      // (it is told which this one speaks, and says so)
+        if (p.way == Player::ws) if (const auto who = addressOf (p); who != 0) { shown.erase (std::remove_if (shown.begin(), shown.end(), [who] (auto& s) { return s.first == who; }), shown.end()); if (shown.size() > 60) shown.erase (shown.begin()); shown.push_back ({ who, juce::Time::getMillisecondCounter() }); }
         p.met = true; ++joined; everything (p); event ({ rHello, 0, 0.0f, p.id, p.name });
         return;
     }
     if (p.in.type == rRun || p.in.type == rNext) { event ({ p.in.type, 0, 0.0f, p.id, {} }); return; }
     if (p.in.type == rSoundDo) { const int what = r.u8(), figure = r.u8(); const auto s = getText (r); if (r.ok) event ({ rSoundDo, what, (float) figure, p.id, s }); return; }
+    if (p.in.type == rNetDo) { const int what = r.u8(), hid = r.u8(); const auto s = getText (r), k = getText (r); if (r.ok) event ({ rNetDo, what, (float) hid, p.id, s, k }); return; }
+    if (p.in.type == rUpdateDo) { const int what = r.u8(); if (r.ok) event ({ rUpdateDo, what, 0.0f, p.id, {} }); return; }
     if (p.in.type == rPick) { const int i = r.u8(); const auto s = getText (r); if (r.ok) event ({ rPick, i, 0.0f, p.id, s }); return; }
     if (p.in.type == rFile)
     {
         const auto size = r.u32(), crc = r.u32(); const auto name = juce::File::createLegalFileName (getText (r));
         if (! r.ok || p.busy) { if (p.busy) return; refuse (p, "it did not arrive whole"); return; }
-        juce::String end; for (auto* e : { ".sf000", ".sf000.zip", ".sf000.json" }) if (name.endsWithIgnoreCase (e)) end = e;
+        juce::String end; for (auto* e : { ".sf000", ".sf000.zip", ".sf000.json", ".minij" }) if (name.endsWithIgnoreCase (e)) end = e;
         if (end.isEmpty()) { refuse (p, "it is not a module"); return; }
         const auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory);
         if (size == 0 || size > kMostFile || tmp.getBytesFreeOnVolume() < (juce::int64) size * 3) { refuse (p, size > kMostFile ? "it is too large" : "there is no room for it"); return; }
@@ -191,7 +205,9 @@ void RemoteHost::run()
             answers.clear();
             if (namesNew) for (auto& p : players_) if (p->met) for (int i = 0; i < names.size(); ++i) { mjl::Put o { w }; o.u8 ((uint8_t) names.size()); o.u8 ((uint8_t) i); putText (o, names[i], 100); send (*p, rModule, w, o.n); }
             if (soundNew) for (auto& p : players_) if (p->met && p->out.size() < 60000) { send (*p, rSound, w, put (w, soundNow)); for (size_t i = 0; i < soundNow.outs.size(); ++i) send (*p, rOut, w, put (w, (int) i, soundNow.outs[i])); }
-            namesNew = soundNew = false;
+            if (updateNew) for (auto& p : players_) if (p->met && p->out.size() < 60000) sendUpdate (*p);
+            if (netNew) for (auto& p : players_) if (p->met && p->out.size() < 60000) sendNet (*p);
+            namesNew = soundNew = updateNew = netNew = false;
             rgbNew = faceNew = false; colNew.fill (false);
         }
         for (auto& p : players_)
@@ -231,6 +247,7 @@ static bool ownName (juce::String host)
     if (host.containsOnly ("0123456789.")) return true;
     return host.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-.") && (host.endsWith (".local") || ! host.containsChar ('.'));
 }
+juce::uint32 RemoteHost::addressOf (const Player& p) const { sockaddr_in a {}; socklen_t k = sizeof (a); return ::getpeername (p.fd, (sockaddr*) &a, &k) == 0 && a.sin_family == AF_INET ? (juce::uint32) a.sin_addr.s_addr : 0; }
 void RemoteHost::answer (Player& p)
 {
     const auto lines = juce::StringArray::fromLines (juce::String::fromUTF8 (p.asked.data(), juce::CharPointer_UTF8::isValidString (p.asked.data(), (int) p.asked.size()) ? (int) p.asked.size() : 0));
@@ -244,7 +261,26 @@ void RemoteHost::answer (Player& p)
     auto no = [&] (const char* s) { say (s, "text/plain", s, strlen (s)); };
     if (first.size() < 3 || first[0] != "GET") { no ("405 Not here"); return; }
     const auto host = head ("Host"), path = first[1].upToFirstOccurrenceOf ("?", false, false);
-    if (! ownName (host)) { no ("403 By another name"); return; }
+    if (! ownName (host))
+    {
+        // (a phone tries its maker's address to see whether a network is any good. One that has been on the page is told it is,
+        // or it would leave Mini-J's own for having no internet)
+        const auto now = juce::Time::getMillisecondCounter(), who = addressOf (p); bool been = false;
+        for (auto& s : shown) if (who != 0 && s.first == who && now - s.second < 1800000) { s.second = now; been = true; }
+        if (been)
+        {
+            static const char* const apple = "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>", *const windows = "Microsoft Connect Test";
+            if (path == "/hotspot-detect.html" || path == "/library/test/success.html") { say ("200 OK", "text/html", apple, strlen (apple), "Cache-Control: no-store\r\n"); return; }
+            if (path == "/generate_204" || path == "/gen_204") { say ("204 No Content", "text/plain", "", 0); return; }
+            if (path == "/connecttest.txt") { say ("200 OK", "text/plain", windows, strlen (windows)); return; }
+        }
+        // (another name that leads here: on Mini-J's own network every name does, and a phone that asks for its maker's is shown
+        // the page that way. To the address it came in by, and to nothing it has asked for)
+        sockaddr_in a {}; socklen_t k = sizeof (a);
+        if (path == "/ws" || ::getsockname (p.fd, (sockaddr*) &a, &k) != 0) { no ("403 By another name"); return; }
+        char ip[INET_ADDRSTRLEN] {}; ::inet_ntop (AF_INET, &a.sin_addr, ip, sizeof (ip)); const int port = ntohs (a.sin_port);
+        say ("302 Found", "text/plain", "", 0, ("Cache-Control: no-store\r\nLocation: http://" + juce::String (ip) + (port == 80 ? juce::String() : ":" + juce::String (port)) + "/\r\n").toRawUTF8()); return;
+    }
     if (path == "/ws")
     {
         const auto key = head ("Sec-WebSocket-Key"), from = head ("Origin");
@@ -317,6 +353,8 @@ void RemoteHost::modules (const juce::StringArray& n)
     wake();
 }
 void RemoteHost::sound (const Sound& s) { { const juce::ScopedLock g (showLock); soundNow = s; if (soundNow.outs.size() > 60) soundNow.outs.resize (60); soundNew = true; } wake(); }
+void RemoteHost::update (const Update& u) { { const juce::ScopedLock g (showLock); if (u == updateNow) return; updateNow = u; updateNew = true; } wake(); }
+void RemoteHost::net (const Net& n) { { const juce::ScopedLock g (showLock); if (n == netNow) return; netNow = n; if (netNow.list.size() > 40) netNow.list.resize (40); netNew = true; } wake(); }
 void RemoteHost::fileIs (int who, FileIs how, const juce::String& words) { { const juce::ScopedLock g (showLock); answers.push_back ({ who, how, words }); } wake(); }
 
 void RemoteHost::letGo (int who)
@@ -337,6 +375,8 @@ void RemoteHost::handleAsyncUpdate()
         switch (e.type)
         {
             case rSoundDo: if (onSound) onSound (e.c, (int) e.v, e.text); break;
+            case rNetDo:  if (onNet) onNet (e.c, e.v > 0.5f, e.text, e.more); break;
+            case rUpdateDo: if (onUpdate) onUpdate (e.c); break;
             case rPick:   if (onPick) onPick (e.c, e.text); break;
             case rFile:   if (onFile) onFile (juce::File (e.text), e.who); else juce::File (e.text).getParentDirectory().deleteRecursively(); break;
             case 0:       letGo (e.who); if (onSay) onSay ("remote gone: " + e.text); break;

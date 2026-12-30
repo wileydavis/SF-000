@@ -41,6 +41,9 @@ private:
     std::vector<std::pair<juce::File, int>> sent;       // (files from a remote, waiting for the music to stop; and whose)
 
     void remoteTick (const juce::uint8* rgb);
+    // its updates: another program does them (docs/UPDATES.md). This one says how it is, passes on what is asked, and shows how it goes
+    void updateTick (juce::uint32 now); void updateDo (int what); void wish (const juce::var&, const char* name = "wish"); void netDo (int what, bool hidden, const juce::String& ssid, const juce::String& word);
+    juce::uint32 updateAt = 0, upSince = 0, stoppedAt = 0; juce::int64 callsThen = 0; int callsMoved = 0, build = 0; juce::Time updatesRead, netRead; rl::Update up; rl::Net net;
     std::array<float, 4> parked {};                 // where a remote left a fader that has no macro: there it stays, as a real one would
     void soundDo (int what, int figure, const juce::String&); void soundTell(); juce::uint32 soundAskedAt = 0, soundToldAt = 0, litAt = 0;
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=Mini-J's Wi-Fi
+After=NetworkManager.service
+Wants=NetworkManager.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/mini-j/current/updater/minij-net serve
+RuntimeDirectory=minij-update
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=5
+CPUAffinity=0-2
+
+[Install]
+WantedBy=multi-user.target

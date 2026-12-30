@@ -33,6 +33,8 @@ public:
     std::function<void (const juce::File&, int who)> onFile;
     void fileIs (int who, rl::FileIs, const juce::String& words);
     std::function<void (int what, int figure, const juce::String&)> onSound;           // rl::SoundDo
+    std::function<void (int what, bool hidden, const juce::String& ssid, const juce::String& word)> onNet;      // rl::NetDo
+    std::function<void (int what)> onUpdate;            // rl::UpdateDo
     std::function<void (const juce::String&)> onSay;
 
     // ---- what it shows (message thread, as often as it likes: only what has changed goes out)
@@ -41,9 +43,11 @@ public:
     void col (int c, const rl::Col&);
     void modules (const juce::StringArray&);
     void sound (const rl::Sound&);
+    void update (const rl::Update&);
+    void net (const rl::Net&);
 
 private:
-    struct Ev { uint8_t type; int c; float v; int who; juce::String text; };
+    struct Ev { uint8_t type; int c; float v; int who; juce::String text, more {}; };
     struct Player
     {
         int fd = -1, id = 0; mjl::Reader in; std::vector<uint8_t> out; juce::uint32 heard = 0, spoke = 0; bool met = false; uint8_t seq = 0; juce::String name;
@@ -55,6 +59,7 @@ private:
         ~Player() { if (file != nullptr) { const auto d = file->getFile().getParentDirectory(); file = nullptr; d.deleteRecursively(); } }
     };
     void run() override;
+    juce::uint32 addressOf (const Player&) const; std::vector<std::pair<juce::uint32, juce::uint32>> shown;      // (who has been on the page, and when last)
     void browser (Player&, const char*, int n, juce::uint32 now);
     void answer (Player&);
     void handleAsyncUpdate() override;
@@ -63,6 +68,7 @@ private:
     void everything (Player&);
     void letGo (int who);
     void event (Ev);
+    void sendUpdate (Player&); void sendNet (Player&);
     void refuse (Player&, const juce::String& why);
     void wake();
 
@@ -72,7 +78,7 @@ private:
     std::vector<std::unique_ptr<Player>> players_;
     juce::CriticalSection showLock; std::array<uint8_t, mjl::kLights * 3> rgb {}; rl::Face faceNow; std::array<rl::Col, 4> cols; juce::StringArray names;
     struct Answer { int who; rl::FileIs how; juce::String words; }; std::vector<Answer> answers;
-    bool rgbNew = false, faceNew = false, namesNew = false, soundNew = false; rl::Sound soundNow; std::array<bool, 4> colNew {};
+    bool rgbNew = false, faceNew = false, namesNew = false, soundNew = false; bool updateNew = false, netNew = false; rl::Net netNow; rl::Update updateNow; rl::Sound soundNow; std::array<bool, 4> colNew {};
     juce::CriticalSection evLock; std::deque<Ev> evs;
     std::vector<std::array<int, 3>> held;       // (message thread) who, 0 a knob or 1 a key, which
 };

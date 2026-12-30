@@ -8,7 +8,8 @@ The four-track instrument with no screen: a Raspberry Pi 5 plays it, and the con
 | The board | `box/board/core.h`, `main.cpp` | Firmware for the RP2350B. `core.h` has no chip in it; `main.cpp` is the pins |
 | The Pi | `Source/Box.h`, `Box.cpp` | `Mini-J --box`: the link to `MiniPanel`, the lights, the sound device, the log, the board's updates |
 | The checks | `Source/BoxCheck.cpp` | `Mini-J --boxcheck`: the board's own `core.h` against the real engine over a pretended wire |
-| Putting it in | `box/pi/` | Installer, service, and the report on a test |
+| Putting it in | `box/pi/` | Installer, service, card image, and the report on a test |
+| Setup, Wi-Fi, updates | `box/update/` | docs/UPDATES.md |
 
 ## Wires
 
@@ -24,12 +25,12 @@ CHAIN IN's two middle wires go nowhere: insulate them. Never have a computer on 
 ## First time, for each unit
 
 1. **Board alone, over USB-C, before any wire is on it.** Hold BOOT, tap RESET, let go of BOOT: a drive appears on the computer. Copy `minij_board.uf2` onto it. A dim amber light goes round each knob: it is running and waiting for the Pi.
-2. **Card.** Raspberry Pi Imager: Raspberry Pi OS Lite (64-bit), with a user, Wi-Fi and SSH set. Start the Pi with it.
-3. **Program.** From the Mac, in the Pi folder: `./put-on-pi.sh you@minij.local`, then restart the Pi once.
+2. **Card.** Raspberry Pi Imager, **Use custom**, `MiniJ_card.img.xz` (docs/UPDATES.md). Everything is on it.
+3. **For a unit to work on, with a user and SSH,** instead: Raspberry Pi OS Lite (64-bit) with a user, Wi-Fi and SSH set; then from the Mac, in the Pi folder, `./put-on-pi.sh you@minij.local --builder`, and restart the Pi once.
 4. **Wires.** Everything unplugged. Solder the four, then check with a meter: no short between 5 V and ground, and 5 V on the right one.
 5. **Close it and turn it on.** The knobs light and it waits, stopped, with its macros where the faders stand. The two outer keys together start it, and stop it.
 
-After that the board never needs its USB-C again: when the Pi has another version of the firmware, it writes it over the wire as it starts (about ten seconds). **Do not cut the power during that.** If it happens in the last two seconds of it, the board has to be loaded over USB-C again.
+After that the board should not need its USB-C again: when the Pi has another version of the firmware (`/opt/mini-j/board`, which an update changes only when its release says so), it writes it over the wire as it starts (about ten seconds). **Do not cut the power during that.** If it happens in the last two seconds of it, the board has to be loaded over USB-C again.
 
 ## What the lights say
 
@@ -89,11 +90,11 @@ Stopped, a travel stands and waits. A change of tempo changes how fast the bars 
 
 It is worked out afresh from the song's position (or the samples played) a hundred times a second and never added up, and the set is brought there by the same code a hand's turn uses. None of it is on the sound's thread. A macro held up over a travel does what it does over a turn by hand. Checks: `Mini-J --stackcheck`.
 
-**A unit under load.** `stress.sf000` has four stacks travelling at once, in ways that never line up. Load it from a stick and do the closed-box test with it. `/opt/mini-j/Mini-J --stackbench 5` renders five minutes of the same as fast as it can and says what it cost (stop the service first: `sudo systemctl stop minij`).
+**A unit under load.** `stress.sf000` has four stacks travelling at once, in ways that never line up. Load it from a stick and do the closed-box test with it. `/opt/mini-j/current/Mini-J --stackbench 5` renders five minutes of the same as fast as it can and says what it cost (stop the service first: `sudo systemctl stop minij`).
 
 ## Played from a phone, or another computer
 
-The unit serves its own remote. On the same Wi-Fi, open **http://minij.local** on a phone, a tablet or a computer: the Mini-J itself, in 3D, with its lights as they are. Nothing is installed. (If the name is not found, as on some Android phones, use the unit's address: `hostname -I` on the Pi says it.)
+The unit serves its own remote. On the same Wi-Fi, open **http://minij.local** on a phone, a tablet or a computer: the Mini-J itself, in 3D, with its lights as they are. Nothing is installed. (The first time, and where there is no Wi-Fi it knows, it has a network of its own: docs/UPDATES.md. If the name is not found, as on some Android phones, use the unit's address: `hostname -I` on the Pi says it.)
 
 | | Fingers | Mouse | Keyboard |
 |---|---|---|---|
@@ -106,7 +107,7 @@ The unit serves its own remote. On the same Wi-Fi, open **http://minij.local** o
 
 The module's name at the top opens the list of modules: pick one, or add one from a file on that device. It is taken in as one from a USB stick is, once the music is stopped. **Mini-J Remote** is the same as a Mac app, built beside Mini-J by `Build Mini-J.command`; module files can be dropped on its window.
 
-Several can play at once, with the unit's own controls too. If a phone goes away with a key held, the key is let go. Anyone on the same network can play it, as with Link: `MINIJ_WEB=0` in `minij.service` takes the page away, `MINIJ_REMOTE=0` both. Nothing that comes this way can read a file, remove a module or change the firmware. Checks: `Mini-J --remotecheck`.
+Several can play at once, with the unit's own controls too. If a phone goes away with a key held, the key is let go. Anyone on the same network can play it, as with Link: `MINIJ_WEB=0` in `minij.service` takes the page away, `MINIJ_REMOTE=0` both. Nothing that comes this way can read a file or remove a module. An update sent this way goes in only if Mini-J's maker signed it. Anyone on the page can change its Wi-Fi settings while the music is stopped. Checks: `Mini-J --remotecheck`.
 
 ## Tracks
 

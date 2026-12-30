@@ -33,11 +33,26 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
         remote->onRun = [this] { panel.onRun(); };
         remote->onNext = [this] { panel.onNextModule(); };
         remote->onPick = [this] (int i, const juce::String& name) { if (i >= 0 && i < (int) ses.modules.size() && ses.modules[(size_t) i].name.startsWith (name) && i != ses.moduleIndex() && ses.moduleLoad (i)) say ("MODULE " + ses.moduleName()); };
-        remote->onFile = [this] (const juce::File& f, int who) { sent.push_back ({ f, who }); if (eng.isRunning()) remote->fileIs (who, rl::fWaits, "it is here: it is taken in when the music stops"); };
+        remote->onFile = [this] (const juce::File& f, int who)
+        {
+            if (f.hasFileExtension ("minij"))      // (an update brought by a phone: it is looked at, and refused, by the one who does them)
+            {
+                const auto to = set.hereFor.getChildFile ("phone-" + juce::String (who) + "-" + juce::String (juce::Time::getMillisecondCounter()) + ".minij");
+                const bool can = set.hereFor != juce::File() && ! eng.isRunning() && f.copyFileTo (to);
+                f.getParentDirectory().deleteRecursively();
+                if (can) { auto* o = new juce::DynamicObject(); o->setProperty ("do", "file"); o->setProperty ("file", to.getFileName()); wish (juce::var (o)); }
+                remote->fileIs (who, can ? rl::fTaken : rl::fRefused, can ? "" : eng.isRunning() ? "Stop the music first" : "this Mini-J cannot take updates this way");
+                return;
+            }
+            sent.push_back ({ f, who }); if (eng.isRunning()) remote->fileIs (who, rl::fWaits, "it is here: it is taken in when the music stops");
+        };
+        remote->onNet = [this] (int what, bool hidden, const juce::String& ssid, const juce::String& word) { netDo (what, hidden, ssid, word); };
+        remote->onUpdate = [this] (int what) { updateDo (what); };
         remote->onSound = [this] (int what, int figure, const juce::String& s) { soundDo (what, figure, s); };
         if (remote->port() == 0) say ("no remote: its port is taken");
         if (const int w = remote->webPort(); w > 0) say ("played from a browser at http://" + juce::SystemStats::getComputerName() + ".local" + (w == 80 ? juce::String() : ":" + juce::String (w)));
     }
+    build = (int) juce::JSON::parse (juce::File::getSpecialLocation (juce::File::currentExecutableFile).getLinkedTarget().getSiblingFile ("VERSION.json")).getProperty ("build", 0);
     begin();
 }
 Box::~Box() { remote = nullptr; for (auto& f : sent) f.first.getParentDirectory().deleteRecursively(); panel.letGo(); stop(); ses.othersPlay = nullptr; }
@@ -78,6 +93,7 @@ void Box::tick (juce::uint32 now)
         if (remote != nullptr) remote->fileIs (one.second, tookWhy.isEmpty() ? rl::fTaken : rl::fRefused, tookWhy.isEmpty() ? ses.moduleName() : tookWhy);
     }
     clockTick (now);
+    if (now - updateAt >= 1000) { updateAt = now; updateTick (now); }
     if (now - stickAt >= 1000) { stickAt = now; stickTick(); }
 }
 void Box::lights (juce::uint8* w, juce::uint32 now)
@@ -162,6 +178,68 @@ void Box::soundTell()
     for (auto& n : interfaces (false)) { rl::Out o; o.id = n; o.name = n.upToFirstOccurrenceOf (",", false, false); o.chosen = w.how == SoundWish::interface_ && w.name == n; if (n.getNumBytesAsUTF8() <= 120) t.outs.push_back (o); }
     for (auto& d : b->devices()) if (d.sound) { rl::Out o; o.blue = true; o.id = d.mac; o.name = d.name; o.paired = d.paired; o.connected = d.connected; o.chosen = w.how == SoundWish::bluetooth && w.mac == d.mac; t.outs.push_back (o); }
     remote->sound (t);
+}
+
+// ---- its updates
+void Box::wish (const juce::var& w, const char* name) { const auto f = set.hereFor.getChildFile (juce::String (name) + ".new"); if (set.hereFor != juce::File() && f.replaceWithText (juce::JSON::toString (w))) f.moveFileTo (set.hereFor.getChildFile (juce::String (name) + ".json")); }
+void Box::netDo (int what, bool hidden, const juce::String& ssid, const juce::String& word)
+{
+    static const char* const names[] = { "", "look", "join", "own", "forget", "country", "done" };
+    if (what < rl::nLook || what > rl::nDone) return;
+    auto* o = new juce::DynamicObject(); const juce::var w (o); o->setProperty ("do", names[what]);
+    if (ssid.isNotEmpty()) o->setProperty ("ssid", ssid);
+    if (what == rl::nJoin) { o->setProperty ("word", word); o->setProperty ("hidden", hidden); }
+    wish (w, "net-wish");
+}
+void Box::updateDo (int what)
+{
+    auto* o = new juce::DynamicObject(); const juce::var w (o);
+    switch (what)
+    {
+        case rl::uCheck:   o->setProperty ("do", "check"); break;
+        case rl::uInstall: if (eng.isRunning()) return; o->setProperty ("do", "install"); break;
+        case rl::uBack:    if (eng.isRunning()) return; o->setProperty ("do", "back"); break;
+        case rl::uAutoOn: case rl::uAutoOff: o->setProperty ("do", "auto"); o->setProperty ("on", what == rl::uAutoOn); break;
+        case rl::uSeen:    o->setProperty ("do", "seen"); break;
+        default: return;
+    }
+    wish (w);
+}
+void Box::updateTick (juce::uint32 now)
+{
+    if (set.hereFor == juce::File()) return;
+    if (upSince == 0) { upSince = now; stoppedAt = now; }
+    if (eng.isRunning()) stoppedAt = now;
+    // (well: it has been up a while, its modules are here, and whoever makes the sound is being asked for it, second after second)
+    const auto calls = eng.cbCalls.load(); callsMoved = calls != callsThen ? callsMoved + 1 : 0; callsThen = calls;
+    auto* o = new juce::DynamicObject(); const juce::var w (o);
+    o->setProperty ("build", build); o->setProperty ("at", (double) juce::Time::currentTimeMillis() / 1000.0); o->setProperty ("run", eng.isRunning());
+    o->setProperty ("stopped", (int) ((now - stoppedAt) / 1000)); o->setProperty ("well", now - upSince > 10000 && callsMoved >= 5 && ! ses.modules.empty());
+    const auto f = set.hereFor.getChildFile ("box.new"); if (f.replaceWithText (juce::JSON::toString (w))) f.moveFileTo (set.hereFor.getChildFile ("box.json"));
+    if (const auto file = set.updates.getSiblingFile ("net.json"); file.getLastModificationTime() != netRead)
+    {
+        netRead = file.getLastModificationTime(); const auto v = juce::JSON::parse (file);
+        if (v.isObject())
+        {
+            auto text = [&v] (const char* k) { return v.getProperty (k, "").toString(); }; const auto s = text ("state");
+            net.there = v.getProperty ("there", false); net.own = v.getProperty ("own", false); net.wire = v.getProperty ("wire", false); net.setup = v.getProperty ("setup", false); net.only = v.getProperty ("only", false);
+            net.state = s == "looking" ? rl::Net::looking : s == "joining" ? rl::Net::joining : rl::Net::idle; net.ssid = text ("ssid"); net.says = text ("says"); net.country = text ("country"); net.name = text ("name"); net.word = text ("word"); net.list.clear();
+            if (auto* a = v.getProperty ("list", juce::var()).getArray()) for (auto& x : *a)
+            { rl::NetOne n; n.ssid = x.getProperty ("ssid", "").toString(); n.signal = x.getProperty ("signal", 0); n.locked = x.getProperty ("locked", false); n.can = x.getProperty ("can", true); n.known = x.getProperty ("known", false); n.on = x.getProperty ("on", false); net.list.push_back (n); }
+            if (remote != nullptr) remote->net (net);
+        }
+    }
+    if (const auto t = set.updates.getLastModificationTime(); t != updatesRead)
+    {
+        updatesRead = t; const auto v = juce::JSON::parse (set.updates); if (! v.isObject()) return;
+        auto text = [&v] (const char* k) { return v.getProperty (k, "").toString(); };
+        const auto s = text ("state"); const auto had = up.offer;
+        up.there = true; up.automatic = v.getProperty ("auto", false); up.ready = v.getProperty ("ready", false); up.bad = v.getProperty ("lastBad", false); up.test = text ("channel") == "test";
+        up.state = s == "looking" ? rl::Update::looking : s == "fetching" ? rl::Update::fetching : s == "installing" ? rl::Update::installing : rl::Update::idle; up.part = v.getProperty ("part", 0);
+        up.version = text ("version"); up.offer = text ("offer"); up.back = text ("back"); up.says = text ("says"); up.last = text ("last"); up.notes = text ("notes");
+        if (up.offer != had && up.offer.isNotEmpty()) say ("there is a newer version: " + up.offer);
+        if (remote != nullptr) remote->update (up);
+    }
 }
 
 // Whose clock. Its own, sent to every MIDI port while it runs; until another's arrives while it stands still: then it follows

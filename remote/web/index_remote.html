@@ -49,6 +49,11 @@ footer p{position:absolute;inset:0;display:flex;align-items:center;justify-conte
 #list .row{display:flex;flex-wrap:wrap;gap:8px;max-width:520px;margin:0 auto 8px}
 #list .row button{width:auto;flex:1 0 21%;margin:0;text-align:center;padding:0 4px;font-size:16px}
 #list input{display:block;width:100%;max-width:520px;height:44px;margin:0 auto;accent-color:#e2672a}
+#list h2.big{font-size:22px;color:#e9e1cd;margin-top:4px}
+#list canvas.qr{display:block;position:static;inset:auto;width:200px;height:200px;margin:4px auto 10px;touch-action:auto}
+#list p.warn{color:#ff9a5e}
+#list input.text,#list select{display:block;width:100%;max-width:520px;height:50px;margin:0 auto 8px;padding:0 12px;font:inherit;font-size:18px;color:#e9e1cd;background:#24231d;border:1px solid #5a564a;border-radius:7px;-webkit-user-select:text;user-select:text}
+#list input.text::placeholder{color:#a39d88}
 #list .shut{text-align:center;background:none}
 @media (max-width:430px){#next{padding:0 10px}header{gap:6px;padding:7px 8px}}
 </style>
@@ -66,7 +71,7 @@ footer p{position:absolute;inset:0;display:flex;align-items:center;justify-conte
 'use strict';
 const $=i=>document.getElementById(i),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),now=()=>performance.now();
 // ------------------------------------------------------------------ the box's words (Source/RemoteLink.h, box/link/minij_link.h)
-const SPEAKS=1,T={hello:64,knob:65,key:66,turn:67,fader:68,run:69,next:70,alive:71,pick:72,file:73,part:74,welcome:80,face:81,col:82,module:83,fileIs:84,sound:85,out:86,soundDo:75,lights:16};
+const SPEAKS=1,T={hello:64,knob:65,key:66,turn:67,fader:68,run:69,next:70,alive:71,pick:72,file:73,part:74,welcome:80,face:81,col:82,module:83,fileIs:84,sound:85,out:86,soundDo:75,updateDo:76,update:87,updateSays:88,netDo:77,net:89,netOne:90,lights:16};
 const CRC16=new Uint16Array(256),CRC32=new Uint32Array(256);
 for(let i=0;i<256;i++){let c=i<<8;for(let k=0;k<8;k++)c=c&0x8000?(c<<1)^0x1021:c<<1;CRC16[i]=c;let d=i;for(let k=0;k<8;k++)d=d&1?(d>>>1)^0xedb88320:d>>>1;CRC32[i]=d>>>0}
 const crc16=(b,n)=>{let c=0xffff;for(let i=0;i<n;i++)c=((c<<8)^CRC16[(c>>8)^b[i]])&0xffff;return c};
@@ -109,19 +114,23 @@ function take(t,p){
   else if(t===T.module){i=2;const s=text();st.modules.length=p[0];st.modules[p[1]]=s;if(page==='list')list()}
   else if(t===T.sound){const b=p[4];i=6;snd={how:p[0],pair:p[1],pairs:p[2],level:p[3],blue:!!(b&1),looking:!!(b&2),heard:!!(b&4),outs:snd.outs.slice(0,p[5]),n:p[5],says:text()};if(page==='sound')sounds()}
   else if(t===T.out){i=2;const o={blue:!!(p[1]&1),chosen:!!(p[1]&2),paired:!!(p[1]&4),connected:!!(p[1]&8)};o.id=text();o.name=text();if(p[0]<snd.n)snd.outs[p[0]]=o;if(page==='sound')sounds()}
-  else if(t===T.fileIs){i=1;const s=text();if(p[0]===0)pump();else if(p[0]===1){if(job)job.waits=true;tell(name_(job)+' is there. Stop the music to take it in')}else{const w=name_(job);job=null;tell(p[0]===2?w+' is on the Mini-J':w+' was not taken: '+s.toLowerCase(),p[0]!==2);nextFile()}}
+  else if(t===T.update){const f=p[0];i=3;Object.assign(upd,{there:true,auto:!!(f&2),ready:!!(f&4),bad:!!(f&8),test:!!(f&16),state:p[1],part:p[2],version:text(),offer:text(),back:text()});seenPage()}
+  else if(t===T.updateSays){i=1;upd.words[p[0]&3]=text();seenPage()}
+  else if(t===T.net){const f=p[0];i=3;const was=net.there;net={there:true,own:!!(f&1),wire:!!(f&2),setup:!!(f&8),only:!!(f&16),state:p[1],n:p[2],list:net.list.slice(0,p[2]),ssid:text(),says:text(),country:text(),name:text(),word:text()};if(!was&&net.setup&&!page)nets();seenPage()}
+  else if(t===T.netOne){i=3;const o={locked:!!(p[1]&1),can:!!(p[1]&2),known:!!(p[1]&4),on:!!(p[1]&8),signal:p[2]};o.ssid=text();if(p[0]<net.n)net.list[p[0]]=o;seenPage()}
+  else if(t===T.fileIs){i=1;const s=text();if(p[0]===0)pump();else if(p[0]===1){if(job)job.waits=true;tell(name_(job)+' is there. Stop the music to take it in')}else{const w=name_(job),upd_=job&&/\.minij$/i.test(job.name);job=null;tell(p[0]===2?w+(upd_?': the Mini-J is looking at it':' is on the Mini-J'):w+' was not taken: '+s.toLowerCase(),p[0]!==2);nextFile()}}
   words_()
 }
 // ------------------------------------------------------------------ a module's file, on its way there
-const name_=j=>j?j.name.replace(/\.sf000.*$/i,''):'It';
+const name_=j=>j?j.name.replace(/\.(sf000.*|minij)$/i,''):'It';
 function tell(s,bad){said={s,bad,at:now()};words_();setTimeout(words_,6100)}
 async function nextFile(){
   if(job||!queue.length||!st.on)return;const f=queue.shift();job={name:f.name,at:0};
-  if(!/\.sf000(\.zip|\.json)?$/i.test(f.name)){job=null;tell(f.name+' is not a module',true);nextFile();return}
+  if(!/\.(sf000(\.zip|\.json)?|minij)$/i.test(f.name)){job=null;tell(f.name+' is not a module',true);nextFile();return}
   if(f.size>268435456){job=null;tell(name_({name:f.name})+' is too large',true);nextFile();return}
   try{job.data=new Uint8Array(await f.arrayBuffer())}catch(e){job=null;tell('It cannot be read',true);nextFile();return}
   if(!st.on||!job)return;
-  const m=f.name.match(/^(.*?)(\.sf000.*)$/i);let stem=m[1];while(enc.encode(stem).length>150)stem=stem.slice(0,-1);
+  const m=f.name.match(/^(.*?)(\.sf000.*|\.minij)$/i);let stem=m[1];while(enc.encode(stem).length>150)stem=stem.slice(0,-1);
   send(T.file,[...u32(job.data.length),...u32(crc32(job.data)),...words(stem+m[2],200)]);words_()
 }
 function pump(){
@@ -174,6 +183,8 @@ let page='',snd={how:0,pair:0,pairs:0,level:60,blue:false,looking:false,outs:[],
 const shut=()=>{page='';$('list').className=''},put=(l,t,c,f)=>{const e=document.createElement('button');e.textContent=t;e.className=c;e.onclick=f;l.append(e);return e};
 function list(){
   page='list';const l=$('list');l.className='open';l.innerHTML='';const b=(t,c,f)=>put(l,t,c,f);
+  if(net.there)b('Wi-Fi'+(net.ssid?': '+net.ssid:''),'',()=>{page='net';drawn='';l.scrollTop=0;nets()});
+  if(upd.there)b(upd.offer&&upd.state!==3?'New version: '+upd.offer:'Updates',upd.offer?'on':'',()=>{page='upd';drawn='';l.scrollTop=0;updates()});
   b('Sound output','',()=>{page='sound';drawn='';l.scrollTop=0;soundDo(0);sounds()});
   b('Add a module from this device','do',()=>{$('file').click()});
   st.modules.forEach((m,i)=>b(m||'','' +(i===st.module?'on':''),()=>{send(T.pick,[i,...words(m,100)]);shut()}));b('Close','shut',shut)
@@ -197,6 +208,78 @@ function sounds(){
     const c=outs.find(o=>o.blue&&o.chosen);if(c)put(l,'Forget '+c.name,'',()=>soundDo(5,0,c.id));
     say('Put the headphones in pairing mode before you look for them. Bluetooth is heard late, often by a fifth of a second: good for listening, not for playing in time.','q')
   }
+  if(net.setup){put(l,'Done','do',()=>{netDo(6);net.setup=false;shut()});say('All of this is under the module\u2019s name, at the top, whenever you want it.','q');put(l,'Back','shut',()=>{drawn='';nets()})}else put(l,'Close','shut',shut);l.scrollTop=top
+}
+// ------------------------------------------------------------------ its Wi-Fi, and setting it up the first time
+let net={there:false,list:[],n:0,ssid:'',says:'',country:''},asking=null,joinTo='',upd={there:false,words:['','','',''],version:'',offer:'',back:''};
+const seenPage=()=>{if(page==='net')nets();else if(page==='upd')updates();else if(page==='list')list()};
+const netDo=(what,ssid='',word='',hid=0)=>{if(what===2||what===3)joinTo=what===2?ssid:'';return send(T.netDo,[what,hid,...words(ssid,128),...words(word,63)])};
+const LANDS='AT AU BE BG BR CA CH CL CN CO CR CY CZ DE DK EE ES FI FR GB GR HK HR HU ID IE IL IN IS IT JP KR LT LU LV MT MX MY NL NO NZ PE PH PL PT RO RS SE SG SI SK TH TR TW UA US VN ZA'.split(' ');
+const saying=l=>(t,c,tag='p')=>{const e=document.createElement(tag);e.textContent=t;if(c)e.className=c;l.append(e);return e};
+function nets(){
+  page='net';if(!net.country&&st.on&&net.there){const m=(navigator.language||'').match(/-([A-Z]{2})$/);net.country=m&&LANDS.includes(m[1])?m[1]:'US';netDo(5,net.country)}
+  const key=JSON.stringify([asking?[asking.ssid,net.says,net.state]:net,asking]);if(key===drawn)return;
+  const l=$('list'),top=l.scrollTop,say=saying(l);if(drawn.includes('"typing"')&&asking&&document.activeElement&&document.activeElement.id==='word'&&net.state===0&&!net.says)return;
+  drawn=key;l.className='open';l.innerHTML='';
+  if(net.setup)say('Set up your Mini-J','big','h2');
+  if(net.state===2){
+    say(net.says||'Joining');const to=joinTo;
+    say(to?'It leaves this network to do that. Put this phone on '+to+' too, then open '+st.unit.toLowerCase()+'.local. If it does not work, Mini-J\u2019s own network is back within a minute and says why.':'Then join \u201c'+net.name+'\u201d in this phone\u2019s Wi-Fi settings to carry on.','q');asking=null;return}
+  if(asking){
+    say(asking.other?'Another network':asking.ssid,'','h2');if(net.says)say(net.says,'warn');let name=null;
+    const field=(id,label,type)=>{const e=document.createElement('input');e.id=id;e.type=type;e.className='text';e.placeholder=label;e.setAttribute('aria-label',label);e.autocapitalize='off';e.autocomplete='off';e.spellcheck=false;l.append(e);return e};
+    if(asking.other)name=field('ssid','Its name','text');
+    const word=field('word',asking.other?'Password, if it has one':'Password','text');
+    const go=()=>{const n=name?name.value.trim():asking.ssid;if(!n)return;asking={ssid:n};word.blur();netDo(2,n,word.value,name?1:0)};
+    word.onkeydown=e=>{if(e.key==='Enter')go()};put(l,'Join','do',go);put(l,'Back','shut',()=>{asking=null;drawn='';net.says='';nets()});(name||word).focus();return}
+  say(net.own?'Mini-J is on its own network, \u201c'+net.ssid+'\u201d. Choose yours, or stay on this one.':net.ssid?'On '+net.ssid+'.':net.wire?'On the network by cable.':'Not on a network yet.');
+  if(net.says&&!net.says.startsWith('On '))say(net.says,'warn');
+  const next=()=>put(l,'Next: sound','do',()=>{page='sound';drawn='';l.scrollTop=0;soundDo(0);sounds()});if(net.setup&&!net.own&&net.ssid)next();
+  say(net.state===1?'Looking for networks':'Wi-Fi networks','','h2');
+  net.list.filter(n=>n).forEach(n=>{const e=put(l,n.ssid+(n.on?'  (joined)':n.known?'  (known)':'')+(n.can?'':'  (needs a sign-in)'),n.on?'on':'',()=>{if(n.on)return;if(n.known||!n.locked){asking={ssid:n.ssid};netDo(2,n.ssid)}else{asking={ssid:n.ssid};net.says='';drawn='';nets()}});e.disabled=!n.can||st.run});
+  const q=put(l,'Another network','',()=>{asking={ssid:'',other:true};net.says='';drawn='';nets()});q.disabled=st.run;
+  const k=put(l,net.state===1?'Looking':'Look again','',()=>netDo(1));k.disabled=net.state!==0||st.run;
+  if(net.own)say('Looking again takes its own network away for some seconds.','q');
+  if(st.run)say('Stop the music to change the Wi-Fi.','q');
+  if(!net.own){const o=put(l,'Use Mini-J\u2019s own network','',()=>{asking=null;netDo(3)});o.disabled=st.run;say('For playing where there is no Wi-Fi: phones join the Mini-J itself.','q')}
+  const on=net.list.find(n=>n&&n.on);if(on&&!net.own){const f=put(l,'Forget '+on.ssid,'',()=>netDo(4,on.ssid));f.disabled=st.run}
+  say('Country','','h2');const c=document.createElement('select');c.setAttribute('aria-label','Country');let nm=null;try{nm=new Intl.DisplayNames([navigator.language||'en'],{type:'region'})}catch(e){}
+  LANDS.map(x=>[nm?nm.of(x):x,x]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([n,x])=>{const o=document.createElement('option');o.value=x;o.textContent=n;o.selected=x===net.country;c.append(o)});c.onchange=()=>{net.country=c.value;netDo(5,c.value)};l.append(c);say('Which Wi-Fi channels may be used is a matter of the country.','q');
+  if(net.name){say('Mini-J\u2019s own network','','h2');say('Name: '+net.name);say('Password: '+net.word);const c=document.createElement('canvas');c.className='qr';if(qr(c,'WIFI:T:WPA;S:'+net.name.replace(/([\\;,:"])/g,'\\$1')+';P:'+net.word.replace(/([\\;,:"])/g,'\\$1')+';;')){l.append(c);say('A phone\u2019s camera joins it by this. It is there whenever Mini-J knows no other network.','q')}}
+  if(net.setup&&(net.own||!net.ssid))next();
+  put(l,'Close','shut',()=>{asking=null;shut()});l.scrollTop=top
+}
+// A QR code of up to 78 letters: always the fourth size, the first mask, the lightest correction.
+function qr(c,s){
+  const b=[...new TextEncoder().encode(s)],N=33,D=80,E=20;if(b.length>D-2)return false;
+  const bits=[];const put=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push(v>>i&1)};put(4,4);put(b.length,8);b.forEach(v=>put(v,8));put(0,Math.min(4,D*8-bits.length));while(bits.length&7)bits.push(0);
+  const d=[];for(let i=0;i<bits.length;i+=8)d.push(parseInt(bits.slice(i,i+8).join(''),2));for(let i=0;d.length<D;i++)d.push(i&1?17:236);
+  const mul=(a,b)=>{let r=0;for(;b;b>>=1){if(b&1)r^=a;a=a<<1^(a&128?285:0)}return r};let g=[1],x=1;
+  for(let i=0;i<E;i++){const n=new Array(g.length+1).fill(0);g.forEach((v,j)=>{n[j]^=v;n[j+1]^=mul(v,x)});g=n;x=mul(x,2)}
+  const r=d.concat(new Array(E).fill(0));for(let i=0;i<D;i++){const f=r[i];if(f)g.forEach((v,j)=>{r[i+j]^=mul(v,f)})}
+  const all=d.concat(r.slice(D)),m=Array.from({length:N},()=>new Array(N).fill(-1)),set=(x,y,v)=>{if(x>=0&&y>=0&&x<N&&y<N)m[y][x]=v?1:0};
+  for(const[a,o]of[[3,3],[N-4,3],[3,N-4]])for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const k=Math.max(Math.abs(x),Math.abs(y));set(a+x,o+y,k!==2&&k!==4)}
+  for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)set(26+x,26+y,Math.max(Math.abs(x),Math.abs(y))!==1);
+  for(let i=8;i<N-8;i++){set(i,6,!(i&1));set(6,i,!(i&1))}
+  const f=0x77c4;                                              // (lightest correction, first mask)
+  const at=i=>f>>i&1;for(let i=0;i<6;i++)set(8,i,at(i));set(8,7,at(6));set(8,8,at(7));set(7,8,at(8));for(let i=9;i<15;i++)set(14-i,8,at(i));
+  for(let i=0;i<8;i++)set(N-1-i,8,at(i));for(let i=8;i<15;i++)set(8,N-15+i,at(i));set(8,N-8,1);
+  let n=0;for(let x=N-1;x>0;x-=2){if(x===6)x=5;for(let v=0;v<N;v++)for(let j=0;j<2;j++){const X=x-j,up=((x+1)&2)===0,y=up?N-1-v:v;if(m[y][X]<0){const t=n<800?all[n>>3]>>(7-(n&7))&1:0;n++;m[y][X]=t^((X+y)%2===0?1:0)}}}
+  const Z=6;c.width=c.height=(N+8)*Z;const q=c.getContext('2d');q.fillStyle='#fff';q.fillRect(0,0,c.width,c.width);q.fillStyle='#000';m.forEach((w,y)=>w.forEach((v,x)=>{if(v===1)q.fillRect((x+4)*Z,(y+4)*Z,Z,Z)}));return true
+}
+// ------------------------------------------------------------------ its updates
+function updates(){
+  page='upd';const key=JSON.stringify([upd,st.run]);if(key===drawn)return;drawn=key;const l=$('list'),top=l.scrollTop,say=saying(l),[says,last,a,b]=upd.words,go=n=>()=>send(T.updateDo,[n]);l.className='open';l.innerHTML='';
+  say('Version '+(upd.version||'unknown')+(upd.test?', test builds':''));
+  if(upd.state===3){say(says||'Installing. Leave the power on.','warn');say('This page comes back by itself, usually within a minute.','q');return}
+  if(last)say(last,upd.bad?'warn':'q');if(says)say(says,'warn');
+  if(upd.offer){say('New version: '+upd.offer,'','h2');if(a||b)say(a+b);
+    const e=put(l,upd.state===2?'Fetching, '+upd.part+'%':st.run?'Stop the music to install':'Install '+upd.offer,'do',go(2));e.disabled=st.run||upd.state!==0;say('It takes about a minute. Your modules and settings stay as they are. If it does not start properly, Mini-J goes back to this version by itself.','q')}
+  else{const e=put(l,upd.state===1?'Looking':'Look for a new version','do',go(1));e.disabled=upd.state!==0}
+  say('Install by itself','','h2');const r=document.createElement('div');r.className='row';put(r,'When asked',upd.auto?'':'on',go(4));put(r,'By itself',upd.auto?'on':'',go(3));l.append(r);
+  say(upd.auto?'Once the music has been stopped for ten minutes. Never while it plays.':'It tells you here when there is a new version.','q');
+  if(upd.back){const e=put(l,'Go back to '+upd.back,'',go(5));e.disabled=st.run||upd.state!==0}
+  say('Without the internet: put the update file on a USB stick and plug it into the Mini-J, or send it from this phone.','q');put(l,'Send an update file','',()=>$('file').click());
   put(l,'Close','shut',shut);l.scrollTop=top
 }
 $('who').onclick=()=>{if(page)shut();else if(st.on)list()};

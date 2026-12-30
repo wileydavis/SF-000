@@ -1,0 +1,17 @@
+[Unit]
+Description=Mini-J's updates
+After=local-fs.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/mini-j/updater/minij-update serve
+RuntimeDirectory=minij-update
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=5
+Nice=10
+IOSchedulingClass=idle
+CPUAffinity=0-2
+
+[Install]
+WantedBy=multi-user.target

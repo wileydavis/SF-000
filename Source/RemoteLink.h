@@ -7,8 +7,8 @@
 // the same words in the same frames, over a WebSocket at /ws.
 //
 // What can come this way: a hand (a knob, a key, a fader, RUN, a module chosen), and a module's file, which is taken in as one
-// from a USB stick is, by the same code, when the music is stopped. Nothing that comes this way can read a file, change the
-// firmware or take a module away.
+// from a USB stick is, by the same code, when the music is stopped; and an update, which is only ever one its maker has signed.
+// Nothing that comes this way can read a file, put anything else in the box, or take a module away.
 #include "../box/link/minij_link.h"
 #include "HandTable.h"
 #include <juce_core/juce_core.h>
@@ -36,6 +36,8 @@ enum Type : uint8_t
     rFile = 73,         // a module's file: how long u32, crc32 u32, its name
     rPart = 74,         // the next 256 bytes of it, or what is left
     rSoundDo = 75,      // where its sound goes: SoundDo u8, a figure u8, words (an interface's name, or headphones' address)
+    rUpdateDo = 76,     // its updates: UpdateDo u8
+    rNetDo = 77,        // its Wi-Fi: NetDo u8, hidden u8, a network's name (or a country's two letters), its password
     // from the box
     rWelcome = 80,      // speaks u8, its name
     rFace = 81,         // Face
@@ -43,6 +45,10 @@ enum Type : uint8_t
     rModule = 83,       // one of its modules: how many u8, which u8, its name
     rSound = 85,        // Sound
     rOut = 86,          // one place it can go: which u8, Out (how many: in rSound, before them)
+    rUpdate = 87,       // Update, but for its words
+    rUpdateSays = 88,   // which u8 (0 says, 1 last, 2 and 3 what is new), the words
+    rNet = 89,          // Net
+    rNetOne = 90,       // a network it can see or knows: which u8, NetOne (how many: in rNet, before them)
     rFileIs = 84        // the file: FileIs, and words to go with it
 };
 
@@ -50,6 +56,24 @@ enum FileIs : uint8_t { fSend = 0, fWaits = 1, fTaken = 2, fRefused = 3 };      
 
 // (dTell: what there is, said for some seconds from now; dPair: which two of its outputs; dLevel: 0 to 100, for headphones)
 enum SoundDo : uint8_t { dTell = 0, dAny, dInterface, dHeadphones, dLook, dForget, dPair, dLevel };
+// Its updates (box/update/minij-update does them; docs/UPDATES.md). A remote can ask for what the maker has signed to go in, and
+// for nothing else: which builds the box takes, and what it trusts, is not said here.
+enum UpdateDo : uint8_t { uTell = 0, uCheck, uInstall, uAutoOn, uAutoOff, uBack, uSeen };
+struct Update
+{
+    enum { idle = 0, looking, fetching, installing };
+    bool there = false, automatic = false, ready = false, bad = false, test = false; int state = 0, part = 0; juce::String version, offer, back, says, last, notes;
+    bool operator== (const Update& o) const { return there == o.there && automatic == o.automatic && ready == o.ready && bad == o.bad && test == o.test && state == o.state && part == o.part && version == o.version && offer == o.offer && back == o.back && says == o.says && last == o.last && notes == o.notes; }
+};
+// Its Wi-Fi (box/update/minij-net does it). A password goes one way only: it is never said back.
+enum NetDo : uint8_t { nTell = 0, nLook, nJoin, nOwn, nForget, nCountry, nDone };
+struct NetOne { bool locked = false, can = true, known = false, on = false; int signal = 0; juce::String ssid; bool operator== (const NetOne& o) const { return locked == o.locked && can == o.can && known == o.known && on == o.on && signal == o.signal && ssid == o.ssid; } };
+struct Net      // (own: it is its own network that is up; wire: the cable has one; setup: it has not been set up yet; only: its own is what was chosen)
+{
+    enum { idle = 0, looking, joining };
+    bool there = false, own = false, wire = false, setup = false, only = false; int state = 0; juce::String ssid, says, country, name, word; std::vector<NetOne> list;      // (name, word: its own network's, for its label and for letting a friend in)
+    bool operator== (const Net& o) const { return there == o.there && own == o.own && wire == o.wire && setup == o.setup && only == o.only && state == o.state && ssid == o.ssid && says == o.says && country == o.country && name == o.name && word == o.word && list == o.list; }
+};
 struct Out { bool blue = false, chosen = false, paired = false, connected = false; juce::String id, name; bool operator== (const Out& o) const { return blue == o.blue && chosen == o.chosen && paired == o.paired && connected == o.connected && id == o.id && name == o.name; } };
 struct Sound        // (how: SoundWish::How)
 {
@@ -88,6 +112,9 @@ inline juce::String getText (mjl::Get& r)
 }
 inline int put (uint8_t* to, const Sound& s) { mjl::Put w { to }; w.u8 ((uint8_t) s.how); w.u8 ((uint8_t) s.pair); w.u8 ((uint8_t) s.pairs); w.u8 ((uint8_t) s.level); w.u8 ((uint8_t) (s.bluetooth | s.looking << 1 | s.heard << 2)); w.u8 ((uint8_t) s.outs.size()); putText (w, s.says, 200); return w.n; }
 inline bool get (const uint8_t* p, int n, Sound& s) { mjl::Get r { p, n }; s.how = r.u8(); s.pair = r.u8(); s.pairs = r.u8(); s.level = r.u8(); const int b = r.u8(); s.bluetooth = b & 1; s.looking = b & 2; s.heard = b & 4; const int k = r.u8(); s.says = getText (r); if (r.ok) s.outs.resize ((size_t) k); return r.ok; }
+inline int put (uint8_t* to, const Update& u) { mjl::Put w { to }; w.u8 ((uint8_t) (u.there | u.automatic << 1 | u.ready << 2 | u.bad << 3 | u.test << 4)); w.u8 ((uint8_t) u.state); w.u8 ((uint8_t) juce::jlimit (0, 100, u.part)); putText (w, u.version, 40); putText (w, u.offer, 40); putText (w, u.back, 40); return w.n; }
+inline int put (uint8_t* to, const Net& n) { mjl::Put w { to }; w.u8 ((uint8_t) (n.there | n.own << 1 | n.wire << 2 | n.setup << 3 | n.only << 4)); w.u8 ((uint8_t) n.state); w.u8 ((uint8_t) n.list.size()); putText (w, n.ssid, 34); putText (w, n.says, 110); putText (w, n.country, 2); putText (w, n.name, 32); putText (w, n.word, 63); return w.n; }
+inline int put (uint8_t* to, int i, const NetOne& n) { mjl::Put w { to }; w.u8 ((uint8_t) i); w.u8 ((uint8_t) (n.locked | n.can << 1 | n.known << 2 | n.on << 3)); w.u8 ((uint8_t) juce::jlimit (0, 100, n.signal)); putText (w, n.ssid, 128); return w.n; }
 inline int put (uint8_t* to, int i, const Out& o) { mjl::Put w { to }; w.u8 ((uint8_t) i); w.u8 ((uint8_t) (o.blue | o.chosen << 1 | o.paired << 2 | o.connected << 3)); putText (w, o.id, 120); putText (w, o.name, 100); return w.n; }
 inline bool get (const uint8_t* p, int n, int& i, Out& o) { mjl::Get r { p, n }; i = r.u8(); const int b = r.u8(); o.blue = b & 1; o.chosen = b & 2; o.paired = b & 4; o.connected = b & 8; o.id = getText (r); o.name = getText (r); return r.ok; }
 inline int put (uint8_t* to, const Face& f)
