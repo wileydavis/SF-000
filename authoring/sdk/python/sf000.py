@@ -39,8 +39,36 @@ CAPABILITIES = (
     "macro.panel-links.v1", "macro.config-links.v1", "macro.step-velocity.v2", "macro.banks.v1",
     "stack.scopes.v1", "stack.velocity-morph.v1", "stack.instrument-blend.v1", "pattern.rest.v1",
     "module.motion.v1", "arrangement.native.v1", "performance.descriptor.v1",
+    "macro.shapes.v1", "module.room.v1",
 )
 _ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _shaped(tie: Dict[str, Any], shape: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The tie with its shape, checked as the instrument checks it."""
+    if not shape:
+        return tie
+    def no(why: str) -> SF000Error:
+        return SF000Error("INVALID_TARGET", f"The shape cannot be used: {why}.", "shape")
+    def num(v: Any, lo: float, hi: float) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+    if set(shape) - {"in", "from", "curve", "points"}:
+        raise no("it has only in, from, curve and points")
+    span, curve, pts = shape.get("in", [0, 1]), shape.get("curve", "linear"), shape.get("points")
+    if len(span) != 2 or not all(num(v, 0, 1) for v in span) or span[1] - span[0] < 0.001:
+        raise no("in is two numbers from 0 to 1, going up")
+    if not num(shape.get("from", 0), -1, 1):
+        raise no("from is a number from -1 to 1")
+    if curve not in ("linear", "slow-start", "slow-end", "smooth", "points"):
+        raise no("curve is linear, slow-start, slow-end, smooth or points")
+    if (curve == "points") != (pts is not None):
+        raise no("points goes with the curve points, and only with it")
+    if pts is not None:
+        if not 2 <= len(pts) <= 12 or not all(len(p) == 2 and num(p[0], 0, 1) and num(p[1], 0, 1) for p in pts):
+            raise no("points is 2 to 12 pairs of numbers from 0 to 1")
+        if pts[0][0] != 0 or pts[-1][0] != 1 or any(b[0] - a[0] < 0.0005 for a, b in zip(pts, pts[1:])):
+            raise no("points go from 0 to 1, left to right")
+    return {**tie, "shape": dict(shape)}
 
 
 def new_id(prefix: str) -> str:
@@ -182,33 +210,35 @@ class Macro:
         self.links: List[Dict[str, Any]] = []
         self.cfg: List[Dict[str, Any]] = []
 
-    def tie(self, target: str, amount: float) -> "Macro":
-        """Tie to a ctl: or cfg: target. amount: -1..1 of the target's travel at the fader's full turn."""
+    def tie(self, target: str, amount: float, shape: Optional[Dict[str, Any]] = None) -> "Macro":
+        """Tie to a ctl: or cfg: target. amount: -1..1 of the target's travel at the fader's full turn.
+
+        shape: how it goes there, {"in", "from", "curve", "points"} (FORMAT.md, A shape). None: a straight line from nothing."""
         _check_amount(amount)
         if target.startswith("step:"):
             _, lane, step, what = target.split(":")
-            return self.tie_step(lane, int(step), amount)
+            return self.tie_step(lane, int(step), amount, shape)
         p = self.catalog.param(target)
         if not p["can"]["macroLearn"]:
             raise SF000Error("NOT_LEARNABLE", p.get("notLearnableReason", f"A macro cannot be tied to {target}."), "target")
         if target.startswith("ctl:"):
-            self.links.append({"c": p["native"]["control"], "d": float(amount)})
+            self.links.append(_shaped({"c": p["native"]["control"], "d": float(amount)}, shape))
         else:
             n = p["native"]
             link = {"k": n["k"], "l": n.get("l", ""), "s": n.get("s", 0), "id": n["id"], "d": float(amount)}
             if n.get("fx"):
                 link["fx"] = n["fx"]
-            self.cfg.append(link)
+            self.cfg.append(_shaped(link, shape))
         return self
 
-    def tie_step(self, lane: str, step: int, amount: float) -> "Macro":
+    def tie_step(self, lane: str, step: int, amount: float, shape: Optional[Dict[str, Any]] = None) -> "Macro":
         """Tie to a step's velocity. step counts from 0. A positive amount raises a dark step from nothing."""
         _check_amount(amount)
         if lane not in self.catalog.lanes:
             raise SF000Error("INVALID_TARGET", f"No lane is called {lane}.", "lane")
         if not 0 <= step < int(self.catalog.data["stepVelocity"]["steps"]):
             raise SF000Error("INVALID_TARGET", "A step is from 0 to 127.", "step")
-        self.cfg.append({"k": 5, "l": lane, "s": int(step), "id": "vel", "d": float(amount)})
+        self.cfg.append(_shaped({"k": 5, "l": lane, "s": int(step), "id": "vel", "d": float(amount)}, shape))
         return self
 
     def native(self) -> Dict[str, Any]:
@@ -606,6 +636,8 @@ def capabilities_used(bundle: Dict[str, Any], catalog: Optional[Catalog] = None)
     for k in _knobs_of(bundle):
         if k.get("links"):
             caps.add("macro.panel-links.v1")
+        if any("shape" in t for key in ("links", "cfg") for t in k.get(key) or []):
+            caps.add("macro.shapes.v1")
         for c in k.get("cfg") or []:
             caps.add("macro.step-velocity.v2" if c.get("k") == 5 else "macro.config-links.v1")
         if isinstance(k.get("bank"), dict):

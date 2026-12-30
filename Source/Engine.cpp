@@ -436,6 +436,7 @@ Engine::Engine()
         playsMoved (l);
         named (cx::lane (l, cx::kSendA), slug + ".send_a", "SEND A", Kind::Knob, kSendDefaults[l][0], true, true);
         named (cx::lane (l, cx::kSendB), slug + ".send_b", "SEND B", Kind::Knob, kSendDefaults[l][1], true, true);
+        named (cx::lane (l, cx::kDry), slug + ".dry", "DRY", Kind::Knob, 1.0f, true, true);
         named (cx::lane (l, cx::kEqLow), slug + ".eq_low", "LOW", Kind::Bipolar, 0.5f, true, true);
         named (cx::lane (l, cx::kEqMid), slug + ".eq_mid", "MID", Kind::Bipolar, 0.5f, true, true);
         named (cx::lane (l, cx::kEqHigh), slug + ".eq_high", "HIGH", Kind::Bipolar, 0.5f, true, true);
@@ -617,7 +618,7 @@ void Engine::set (int i, float v, double glideBeats)
     if (i < 0 || i >= cx::kCount) return;
     v = juce::jlimit (0.0f, 1.0f, v);
     // what a snapshot holds, and the mutes and solos (they are not held, but they change what is heard)
-    const bool muteLike = i < cx::kRet ? (i % cx::kPerLane) >= cx::kMute : (i >= cx::kRetMS && i < cx::kRetMS + 4);
+    const bool muteLike = i < cx::kRet ? (i % cx::kPerLane) >= cx::kMute && (i % cx::kPerLane) != cx::kDry : (i >= cx::kRetMS && i < cx::kRetMS + 4);
     if (targetV[(size_t) i].load() != v && (controls[(size_t) i].snapshot || muteLike)) stateMoved();
     targetV[(size_t) i] = v;
     glideV[(size_t) i] = (float) glideBeats;
@@ -704,7 +705,7 @@ void Engine::cfgApply()
             if (l < 0 || l >= kLanes || r.param < 0 || r.param >= kMaxSteps) continue;
             const float v = r.knob >= 0 ? juce::jlimit (0.0f, 1.0f, cur[(size_t) (cx::kSnap + r.knob)] + mOff[(size_t) (cx::kSnap + r.knob)]) : r.fixed;
             auto& pl = lane[(size_t) l].player;
-            pl.velPush[(size_t) r.param] += r.amt * v;
+            pl.velPush[(size_t) r.param] += r.shape.push (r.amt, v);
             pl.velPushed = true; velPushedAny = true;
             continue;
         }
@@ -719,7 +720,7 @@ void Engine::cfgApply()
             else if (r.place == kLanes * (1 + kSlots) + 1 && spaceWant.load() != r.expect) continue;
         }
         const float v = r.knob >= 0 ? juce::jlimit (0.0f, 1.0f, cur[(size_t) (cx::kSnap + r.knob)] + mOff[(size_t) (cx::kSnap + r.knob)]) : r.fixed;
-        extArr[(size_t) r.place * (size_t) kExtMax + (size_t) r.param] += r.amt * v;
+        extArr[(size_t) r.place * (size_t) kExtMax + (size_t) r.param] += r.shape.push (r.amt, v);
     }
 }
 
@@ -5251,12 +5252,18 @@ void Engine::render (juce::AudioBuffer<float>& out)
         }
         for (int ch = 0; ch < 2; ++ch) { const float* x = b2.getReadPointer (ch); double q = 0.0; for (int i = 0; i < n; ++i) q += (double) x[i] * x[i]; laneSq[(size_t) l] += q; }
 
+        // DRY: the direct path only. What the sends take is taken before it. It goes to where it is asked over 12 ms, whatever
+        // the buffer's length, and is there exactly at the end; at 1 it is not in the way at all.
+        const float dryAsked = juce::jlimit (0.0f, 1.0f, snd[(size_t) cx::lane (l, cx::kDry)]);
+        const float dryLane = ln.dryIs < 0.0f ? dryAsked : ln.dryIs; ln.dryIs = dryLane;
+        if (ln.dryIs != dryAsked) { ln.dryIs = dryAsked + (ln.dryIs - dryAsked) * std::exp (-(float) n / (0.012f * (float) sr)); if (std::abs (ln.dryIs - dryAsked) < 1.0e-4f) ln.dryIs = dryAsked; }
+        const float dWas = dryMixWas * dryLane, dNow = dryNow * ln.dryIs;
         {
             // the lane as it goes into the mix (a soloed return silences it there, and so here)
-            if (dryMixWas == 1.0f && dryNow == 1.0f) stemOut (rec, 1 + l, b2.getReadPointer (0), b2.getReadPointer (1), n);
+            if (dWas == 1.0f && dNow == 1.0f) stemOut (rec, 1 + l, b2.getReadPointer (0), b2.getReadPointer (1), n);
             else
             {
-                for (int ch = 0; ch < 2; ++ch) recBuf.copyFromWithRamp (ch, 0, b2.getReadPointer (ch), n, dryMixWas, dryNow);
+                for (int ch = 0; ch < 2; ++ch) recBuf.copyFromWithRamp (ch, 0, b2.getReadPointer (ch), n, dWas, dNow);
                 stemOut (rec, 1 + l, recBuf.getReadPointer (0), recBuf.getReadPointer (1), n);
             }
         }
@@ -5266,11 +5273,11 @@ void Engine::render (juce::AudioBuffer<float>& out)
         // names. (A switch thrown crosses the lane over in one buffer.) The sends leave before it.
         const float onNow = laneOnBus (l) ? 1.0f : 0.0f, onWas = busWas[(size_t) l];
         busWas[(size_t) l] = onNow;
-        if (recMore) rec->lanePaths (l, b2.getReadPointer (0), b2.getReadPointer (1), n, dryMixWas * (1.0f - onWas), dryNow * (1.0f - onNow), dryMixWas * onWas, dryNow * onNow);
+        if (recMore) rec->lanePaths (l, b2.getReadPointer (0), b2.getReadPointer (1), n, dWas * (1.0f - onWas), dNow * (1.0f - onNow), dWas * onWas, dNow * onNow);
         for (int ch = 0; ch < 2; ++ch)
         {
-            if (onWas < 1.0f || onNow < 1.0f) mix.addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, dryMixWas * (1.0f - onWas), dryNow * (1.0f - onNow));
-            if (onWas > 0.0f || onNow > 0.0f) busBuf.addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, dryMixWas * onWas, dryNow * onNow);
+            if (onWas < 1.0f || onNow < 1.0f) mix.addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, dWas * (1.0f - onWas), dNow * (1.0f - onNow));
+            if (onWas > 0.0f || onNow > 0.0f) busBuf.addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, dWas * onWas, dNow * onNow);
             sendA.addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, ln.sendWas[0], ga);
             sendB.addFromWithRamp (ch, 0, b2.getReadPointer (ch), n, ln.sendWas[1], gb);
         }

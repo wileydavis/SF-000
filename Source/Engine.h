@@ -19,6 +19,7 @@
 #include "Transition.h"
 #include "Punch.h"
 #include "CueShared.h"
+#include "MacroShape.h"
 
 class SFProcessor;
 namespace sf { struct FinishSays; }
@@ -53,7 +54,8 @@ namespace cx
     constexpr int kGr = kPk + kPkLane;                       // (the hundred and thirty-third build) GROOVE, AMOUNT, LIFE, FEEL
     constexpr int kGrLane = 4;
     constexpr int kFl = kGr + kGrLane;                      // (the hundred and thirty-sixth build) FILL: what the lane does in a fill
-    constexpr int kPerLane = kFl + 1;
+    constexpr int kDry = kFl + 1;                           // (Mini-J) DRY: how much of the lane goes straight to the mix, after its sends
+    constexpr int kPerLane = kDry + 1;
     constexpr int kRet = kLanes * kPerLane;                 // 4 knobs for A, 4 for B as REVERB, 4 for B as CONVOLUTION
     constexpr int kRetKnobs = 4 + 4 * kSpaceModels;
     constexpr int kBus = kRet + kRetKnobs;                  // the drum bus's four knobs: DRIVE, CRUNCH, PUNCH, BOOM
@@ -879,14 +881,14 @@ public:
     {
         static constexpr int kNodes = 16;
         static constexpr float kNone = 1.0e9f;          // (that snapshot says nothing of this control)
-        struct Row { int ctl = -1; float link = 0.0f; std::array<float, kNodes> node {}; };
+        struct Row { int ctl = -1; float link = 0.0f; MacroShape shape; std::array<float, kNodes> node {}; };      // (a macro's assignments: a row each, with its own shape)
         int nodes = 0;                                  // how many snapshots it sweeps (0: it is only tied to knobs)
         float centre = -1.0f;                           // where its swing is about, if not where the knob stands (a stack knob while CUE is lit: where it was left)
         std::vector<Row> rows;                          // every control it moves
         // how far the snapshot knob at v has that control from where the base scene has it
         float at (const Row& r, float v) const
         {
-            float f = r.link * v;
+            float f = r.shape.push (r.link, v);
             if (nodes >= 2)
             {
                 const float p = v * (float) (nodes - 1);
@@ -903,7 +905,7 @@ public:
     // a macro knob's turn (knob 0..15: where it stands now, MOTION's swing on it included) or by a fixed amount (a macro
     // parked in a bank, where it was left). expect: what must be at the place for it to reach (an insert's effect, SPACE's
     // model; -1: anything). The audio thread adds them up each block and hands each place's to its processor.
-    struct CfgRow { int place = -1, param = -1, knob = -1, expect = -1; float amt = 0.0f, fixed = 0.0f; };
+    struct CfgRow { int place = -1, param = -1, knob = -1, expect = -1; float amt = 0.0f, fixed = 0.0f; MacroShape shape; };
     // (the hundred and seventieth build) a row for a step's velocity: its place is kVelPlace and the lane, its param the step
     static constexpr int kVelPlace = 100000;
     struct CfgLaws { std::vector<CfgRow> rows; };
@@ -1060,7 +1062,7 @@ private:
         LanePlayer player;
         juce::MidiBuffer midi;
         // (the lane EQ: EqStrip, which a lane is)
-        float sendWas[2] = { 0, 0 }, gainWas = 1.0f, hold = -100.0f;
+        float sendWas[2] = { 0, 0 }, dryIs = -1.0f, gainWas = 1.0f, hold = -100.0f;
         bool seqOff = false;                    // audio thread: its sequencer was muted last block
         std::vector<float> dl[2];
         int dlPos = 0;

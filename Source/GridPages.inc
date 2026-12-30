@@ -282,6 +282,7 @@ void Screen::gridRack(G& g,R r)
         gridKey(g,actions.removeFromRight(w).reduced(3,3),"SAVED",sTab,rackTab==1||rackTab==2?0:(stack?2:1),rackTab==1||rackTab==2,ice);
     }
     r.removeFromTop(12);
+    if(rackTab==4){if(!stack&&shapeAt>=0&&shapeAt<kn.ties()&&shapeOf==shapeName(shapeAt)){gridShape(g,r);return;}rackTab=0;shapeAt=-1;}
     if(rackTab==3){if(stack){gridTravel(g,r);return;}rackTab=0;}
     if(rackTab){
         // what is kept apart from any module: knobs to load into an empty place, stacks to put on the end of the chosen one
@@ -349,7 +350,8 @@ void Screen::gridRack(G& g,R r)
             loc=!ses.cfgTarget(link,t)?"WAITING":t.kind==0?gs::title(t.lane):"CONFIG";
         }
         gridKey(g,line.removeFromRight(57).reduced(2,2),"X",i,1,false,red,hTieEd);
-        auto control=line.removeFromRight(374).reduced(4,2);auto num=control.removeFromRight(104);
+        gridKey(g,line.removeFromRight(88).reduced(2,2),"SHAPE",i,2,!ses.ties({3,ses.moduleIndex(),selKnob})[(size_t)i].shape.plain(),yellow,hTieEd);
+        auto control=line.removeFromRight(300).reduced(4,2);auto num=control.removeFromRight(104);
         gridKey(g,num,(amount>0?"+":"")+String(juce::roundToInt(amount*100))+" %",i,0,false,amount>=0?ice:fire,hTieEd);
         hit(control,hTieEd,i,0);control.reduce(12,17);
         if(!recording&&vis(g,control)){
@@ -360,6 +362,140 @@ void Screen::gridRack(G& g,R r)
         }
         gridText(g,line.removeFromLeft(196),loc,18,dim,-1);gridText(g,line,label,22,paper,-1);
     }
+}
+// A macro's assignment opened: which stretch of the macro's travel it answers to, what it adds at either end, and the way between.
+String Screen::shapeName(int i) const
+{
+    const auto& kn=ses.knobs[(size_t)selKnob];const int n=(int)kn.links.size();if(i<0||i>=kn.ties()||!Session::isMacro(selKnob))return {};
+    return String(selKnob)+"/"+String(ses.bankUp[(size_t)selKnob])+"/"+String(ses.moduleIndex())+"/"+String(i)+"/"+(i<n?eng.control(kn.links[(size_t)i].ctl).id:ses.cfgName(kn.cfg[(size_t)(i-n)]));
+}
+// where a handle is: the macro's place across, what is added there up. (Points: each of them; else the start and the end.)
+std::pair<float,float> Screen::shapeHandle(const MacroKnob::Link& t,int i) const
+{
+    const auto& s=t.shape;
+    if(s.curve!=MacroShape::points)return i?std::pair<float,float>{s.in1,t.amount}:std::pair<float,float>{s.in0,s.from};
+    return {s.in0+(s.in1-s.in0)*s.px[(size_t)i],s.from+(t.amount-s.from)*s.py[(size_t)i]};
+}
+void Screen::gridShape(G& g,R r)
+{
+    using namespace gs;
+    const auto& kn=ses.knobs[(size_t)selKnob];
+    const auto t=ses.ties({3,ses.moduleIndex(),selKnob})[(size_t)shapeAt];const auto& s=t.shape;
+    if(collect)shapeArea=r;
+    const auto pct=[](float v,bool sign){return (sign&&v>=.0005f?String("+"):String())+String(v*100,std::abs(v*1000-std::round(v*100)*10)<.5f?0:1)+" %";};
+    const int nl=(int)kn.links.size();const bool panel=shapeAt<nl;
+    String loc,label;const char* whatIs=nullptr;
+    if(panel)describe(kn.links[(size_t)shapeAt].ctl,loc,label,whatIs);else label=ses.cfgName(kn.cfg[(size_t)(shapeAt-nl)]);
+    auto top=r.removeFromTop(50);gridKey(g,top.removeFromLeft(104).reduced(3,3),"BACK",0,3,false,paper,hTieEd);top.removeFromLeft(10);
+    static const char* const ops[]={"RESET","COPY","PASTE","UNDO","REDO"};
+    for(int i=4;i>=0;--i){const bool can=i==0?!s.plain():i==1||(i==2?shapeHas:i==3?!shapeUndo.empty():!shapeRedo.empty());gridKey(g,top.removeFromRight(84).reduced(3,3),ops[i],i,8,false,can?i==0?red:paper:line,hTieEd);}
+    gridText(g,top,loc.isEmpty()?label:loc+"   "+label,20,paper,-1);
+    r.removeFromTop(8);
+    auto curves=r.removeFromTop(48);static const char* const cn[]={"LINEAR","SLOW START","SLOW END","SMOOTH","POINTS"};
+    for(int i=0;i<MacroShape::kCurves;++i)gridKey(g,curves.withWidth(curves.getWidth()/5).translated(i*curves.getWidth()/5,0).reduced(3,3),cn[i],i,4,s.curve==i,yellow,hTieEd);
+    r.removeFromTop(8);
+    auto low=r.removeFromBottom(54);r.removeFromBottom(8);auto nums=r.removeFromBottom(84);r.removeFromBottom(8);
+    // the numbers: each is dragged up or down
+    const bool pts=s.curve==MacroShape::points;const int count=pts?s.count:0;if(shapePoint>=count)shapePoint=-1;
+    const bool picked=shapePoint>=0;const int n=pts?6:4;
+    const char* const names[]={"FADER FROM","FADER TO","ADDS AT START","ADDS AT END","POINT ACROSS","POINT UP"};
+    const float nv[]={s.in0,s.in1,s.from,t.amount,picked?s.px[(size_t)shapePoint]:0,picked?s.py[(size_t)shapePoint]:0};
+    for(int i=0;i<n;++i){
+        auto q=nums.withWidth(nums.getWidth()/n).translated(i*nums.getWidth()/n,0).reduced(3,0);gridText(g,q.removeFromTop(26),names[i],16,dim);
+        gridKey(g,q.reduced(0,3),i>3&&!picked?String("-"):pct(nv[i],i==2||i==3),i,5,false,i>3?picked?yellow:line:i<2?paper:nv[i]<0?fire:ice,i>3&&!picked?0:hTieEd);
+    }
+    // the picture of it: the fader's travel across, what is added up and down
+    if(collect)shapeGraph=r;
+    gridPad(g,r,black);hit(r,hTieEd,0,7);
+    const auto in=r.reduced(16,14);
+    const auto at=[&](float v,float y){return juce::Point<float>(in.getX()+in.getWidth()*v,in.getCentreY()-in.getHeight()*.5f*y);};
+    if(!recording&&vis(g,r)){
+        g.setColour(mid);for(int i=0;i<=4;++i)g.fillRect(R(at(i*.25f,0).x-.5f,in.getY(),1,in.getHeight()));
+        for(int i=-2;i<=2;++i)g.fillRect(R(in.getX(),at(0,i*.5f).y-.5f,in.getWidth(),i?1.f:2.f));
+        juce::Path p;for(int i=0;i<=200;++i){const auto q=at(i/200.f,s.push(t.amount,i/200.f));if(i)p.lineTo(q);else p.startNewSubPath(q);}
+        g.setColour(slots[ses.bankUp[(size_t)selKnob]]);g.strokePath(p,juce::PathStrokeType(3.f,juce::PathStrokeType::curved));
+        const float v=eng.target(cx::kSnap+selKnob);const auto now=at(v,s.push(t.amount,v));
+        g.setColour(paper.withAlpha(.35f));g.fillRect(R(now.x-.75f,in.getY(),1.5f,in.getHeight()));g.setColour(paper);g.fillEllipse(now.x-5,now.y-5,10,10);
+    }
+    for(int i=0;i<(pts?count:2);++i){
+        const auto h=shapeHandle(t,i);const auto c=at(h.first,h.second);const R q(c.x-9,c.y-9,18,18);
+        if(!recording&&vis(g,q)){g.setColour(black);g.fillEllipse(q);g.setColour(pts&&i==shapePoint?yellow:paper);g.drawEllipse(q.reduced(3),3);}
+        hit(q.expanded(7),hTieEd,i,6);
+    }
+    if(pts&&picked&&shapePoint>0&&shapePoint<count-1)gridKey(g,R(r.getRight()-150,r.getY()+8,142,38),"TAKE POINT OUT",5,8,false,red,hTieEd);
+    // what it is doing now
+    if(!recording){
+        const float v=eng.target(cx::kSnap+selKnob),adds=kn.depth*s.push(t.amount,v);if(collect)shapeShown=v;
+        String is;
+        if(panel){const int c=kn.links[(size_t)shapeAt].ctl;is=eng.valueText(c);is=is.containsOnly("0123456789")?pct(eng.target(c),false):is+"   ("+pct(eng.target(c),false)+")";}
+        else{const auto& c=kn.cfg[(size_t)(shapeAt-nl)];Engine::Target at2;if(!ses.cfgTarget(c,at2))is="WAITING";else is=pct(c.kind==MacroKnob::kStepVel?ses.stepVelPlayed(at2.lane,c.slot):juce::jlimit(0.f,1.f,eng.cfgGet(at2,c.id)+eng.cfgPush(at2,c.id)),false);}
+        const float w=low.getWidth()/3;
+        gridText(g,low.removeFromLeft(w),"FADER   "+pct(v,false),20,dim,-1);gridText(g,low.removeFromLeft(w),"ADDS   "+pct(adds,true),20,adds<0?fire:ice,0);gridText(g,low,"NOW   "+is,20,paper,1);
+    }
+}
+void Screen::shapeWatch()
+{
+    if(desk!=dRack||rackTab!=4||!Session::isMacro(selKnob))return;
+    if(const float v=eng.target(cx::kSnap+selKnob);v!=shapeShown){shapeShown=v;dirty(shapeArea);}
+}
+void Screen::shapeAction(int a,int b)
+{
+    const Session::PileAt pile{3,ses.moduleIndex(),selKnob};
+    if(b==2){shapeAt=a;shapePoint=-1;shapeOf=shapeName(a);shapeUndo.clear();shapeRedo.clear();rackTab=4;pageStale=true;repaint();return;}
+    if(b==3){rackTab=0;shapeAt=-1;pageStale=true;repaint();return;}
+    const auto ties=ses.ties(pile);if(shapeAt<0||shapeAt>=(int)ties.size()||shapeOf!=shapeName(shapeAt))return;
+    const auto was=ties[(size_t)shapeAt];auto t=was;auto& s=t.shape;
+    const auto put=[&](const MacroKnob::Link& to){if(!ses.tieShape(pile,shapeAt,to.shape,to.amount)){if(ses.learning==selKnob)gridNotice("KEEP OR DROP WHAT IS BEING TAUGHT FIRST");return false;}return true;};
+    const auto points=[&]{       // (as it is, in five points)
+        if(s.curve==MacroShape::points)return;
+        MacroShape way=s;way.in0=0;way.in1=1;s.count=5;for(int i=0;i<5;++i){s.px[(size_t)i]=i*.25f;s.py[(size_t)i]=way.way(i*.25f);}s.curve=MacroShape::points;
+    };
+    if(b==4){if(a==MacroShape::points)points();else{s.curve=(juce::uint8)a;s.count=0;}shapePoint=-1;}
+    else if(b==5||b==6){       // (a number, or a handle, taken hold of: it is dragged)
+        if(b==6&&s.curve==MacroShape::points)shapePoint=a;
+        shapeUndo.push_back(was);shapeRedo.clear();if(shapeUndo.size()>64)shapeUndo.erase(shapeUndo.begin());repaint();return;
+    }
+    else if(b==7){
+        // a press on the picture: a point there, if it is made of points
+        if(s.curve!=MacroShape::points||s.count>=MacroShape::kPointsMost)return;
+        const auto in=shapeGraph.reduced(16,14);const float x=juce::jlimit(0.f,1.f,((drag.start.x-in.getX())/in.getWidth()-s.in0)/std::max(.001f,s.in1-s.in0)),y=(in.getCentreY()-drag.start.y)/(in.getHeight()*.5f),span=t.amount-s.from;
+        int at=1;while(at<s.count-1&&s.px[(size_t)at]<x)++at;
+        if(x-s.px[(size_t)at-1]<.01f||s.px[(size_t)at]-x<.01f)return;
+        for(int i=s.count;i>at;--i){s.px[(size_t)i]=s.px[(size_t)i-1];s.py[(size_t)i]=s.py[(size_t)i-1];}
+        s.px[(size_t)at]=x;s.py[(size_t)at]=std::abs(span)<1e-4f?.5f:juce::jlimit(0.f,1.f,(y-s.from)/span);++s.count;shapePoint=at;
+    }
+    else if(b==8)switch(a){
+        case 0:s={};if(std::abs(t.amount)<.01f)t.amount=was.shape.from<0?-.01f:.01f;shapePoint=-1;break;
+        case 1:shapeCopied=was;shapeHas=true;gridNotice("SHAPE COPIED");repaint();return;
+        case 2:if(!shapeHas)return;t.shape=shapeCopied.shape;t.amount=shapeCopied.amount;shapePoint=-1;break;
+        case 3:case 4:{auto& from=a==3?shapeUndo:shapeRedo;auto& to=a==3?shapeRedo:shapeUndo;if(from.empty())return;const auto back=from.back();if(put(back)){from.pop_back();to.push_back(was);}shapePoint=-1;repaint();return;}
+        case 5:if(shapePoint<1||shapePoint>=s.count-1)return;for(int i=shapePoint;i<s.count-1;++i){s.px[(size_t)i]=s.px[(size_t)i+1];s.py[(size_t)i]=s.py[(size_t)i+1];}--s.count;shapePoint=-1;break;
+        default:return;
+    }
+    if(put(t)){shapeUndo.push_back(was);shapeRedo.clear();}
+    repaint();
+}
+void Screen::shapeDrag(float dx,float dy,bool fine)
+{
+    if((drag.b!=5&&drag.b!=6)||shapeUndo.empty()||shapeOf!=shapeName(shapeAt))return;
+    auto t=shapeUndo.back();auto& s=t.shape;const auto in=shapeGraph.reduced(16,14);const float k=fine?.2f:1.f;
+    const auto hold=[](float v,float lo,float hi){return juce::jlimit(lo,std::max(lo,hi),std::round(v*1000)/1000);};
+    const auto point=[&](int i,float x,float y){
+        if(i<0||i>=s.count)return;
+        s.px[(size_t)i]=i==0?0.f:i==s.count-1?1.f:hold(x,s.px[(size_t)i-1]+.01f,s.px[(size_t)i+1]-.01f);s.py[(size_t)i]=hold(y,0,1);
+    };
+    const int a=drag.a;
+    if(drag.b==5){
+        const float d=k*dy/300;
+        if(a==0)s.in0=hold(s.in0+d,0,s.in1-.01f);else if(a==1)s.in1=hold(s.in1+d,s.in0+.01f,1);else if(a==2)s.from=hold(s.from+2*d,-1,1);else if(a==3)t.amount=hold(t.amount+2*d,-1,1);
+        else if(shapePoint>=0&&shapePoint<s.count)point(shapePoint,s.px[(size_t)shapePoint]+(a==4?d:0),s.py[(size_t)shapePoint]+(a==5?d:0));
+    }else{
+        const float x=k*dx/std::max(1.f,in.getWidth()),y=k*dy/std::max(1.f,in.getHeight()*.5f);
+        if(s.curve==MacroShape::points){const float span=t.amount-s.from;if(a<s.count)point(a,s.px[(size_t)a]+x/std::max(.001f,s.in1-s.in0),s.py[(size_t)a]+(std::abs(span)<1e-4f?0:y/span));}
+        else if(a==0){s.in0=hold(s.in0+x,0,s.in1-.01f);s.from=hold(s.from+y,-1,1);}
+        else{s.in1=hold(s.in1+x,s.in0+.01f,1);t.amount=hold(t.amount+y,-1,1);}
+    }
+    drag.moved=true;if(ses.tieShape({3,ses.moduleIndex(),selKnob},shapeAt,t.shape,t.amount))repaint();
 }
 // A stack knob's turn: OFF at the left end, its stops evenly along it (the last at the right end), and where it stands.
 // While it travels, the part it goes between and what is left of it.

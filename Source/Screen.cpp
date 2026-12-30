@@ -771,6 +771,7 @@ bool Screen::describe (int ctl, String& where, String& label, const char*& what)
         what = (j - cx::kInsMS) % 2 == 0 ? "PASSES THE EFFECT BY." : "PLAYS ONLY WHAT THE EFFECT ADDS.";
     }
     else if (j == cx::kSeqMute) { label = "SEQUENCER MUTE"; what = help::param ("LANE", "seq_mute"); }
+    else if (j == cx::kDry) what = help::param ("LANE", "dry");
     else if (j == cx::kFl)
     {
         where << ", ITS FILL"; what = help::param ("LANE", "fill");
@@ -1027,6 +1028,14 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             body = "PRESSED: HEARD IN THE HEADPHONES WITH THE PARTS IT TAKES HERE; PRESSED AGAIN, IT STOPS. TWICE, QUICKLY (OR RECALL): TO THE SET.";
             break;
         case hTieEd:
+            if (h.b >= 2)
+            {
+                static const char* const titles[] = { "ITS SHAPE", "BACK", "THE WAY BETWEEN", "DRAG IT", "A HANDLE", "THE PICTURE OF IT", "THIS SHAPE" };
+                static const char* const says[] = { "WHICH STRETCH OF THE FADER THIS ANSWERS TO, WHAT IT ADDS AT EITHER END, AND THE WAY BETWEEN. LIT: IT IS NOT A PLAIN LINE FROM NOTHING.", "BACK TO EVERYTHING THIS MACRO MOVES.",
+                    "LINEAR: EVEN. SLOW START: LITTLE AT FIRST. SLOW END: LITTLE AT LAST. SMOOTH: BOTH. POINTS: AS YOU DRAW IT.", "UP OR DOWN; WITH SHIFT, FINELY. BEFORE THE FADER GETS TO THE FIRST PLACE IT ADDS WHAT IT DOES AT THE START; PAST THE SECOND, WHAT IT DOES AT THE END.",
+                    "DRAG IT ANYWHERE BETWEEN ITS NEIGHBOURS. WITH SHIFT, FINELY.", "THE FADER'S TRAVEL ACROSS, WHAT IS ADDED UP AND DOWN. THE WHITE LINE IS WHERE THE FADER IS. MADE OF POINTS, A PRESS PUTS ONE THERE.", "RESET: A PLAIN LINE AGAIN. COPY AND PASTE: TO ANOTHER OF ITS TARGETS, OR ANOTHER MACRO'S. UNDO AND REDO: WHILE THIS IS OPEN." };
+                t.title = titles[juce::jlimit (0, 6, h.b - 2)]; body = says[juce::jlimit (0, 6, h.b - 2)]; break;
+            }
             t.title = h.b == 1 ? "TAKE THIS TIE OUT" : "HOW FAR";
             body = h.b == 1 ? "THE KNOB NO LONGER MOVES THIS. NOTHING ELSE IT IS TIED TO CHANGES. LEARN TIES IT AGAIN."
                             : "HOW FAR THE KNOB'S FULL TURN TAKES THIS, IN HUNDREDTHS OF ITS TRAVEL, UP (+) OR DOWN (-). DRAG UP OR DOWN TO CHANGE IT (DEPTH SCALES THEM ALL). A STEP'S VELOCITY: WHAT IS ADDED TO THE STEP'S OWN; AT -100 A STEP AT FULL IS SILENT.";
@@ -8507,6 +8516,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         case hModKnob:  openModKnob = openModKnob == h->a ? -1 : h->a; benchScroll = 0; rowSel = -1; rowScroll = 0; tieSel = -1; break;
         case hTieEd:
         {
+            if (h->b >= 2) { shapeAction (h->a, h->b); if (h->b != 5 && h->b != 6) drag.kind = 0; break; }        // (its shape: GridPages.inc)
             // (MODULE's editor) a tie of the chosen macro knob: its figure waits to be dragged; its X takes the tie out
             const Session::PileAt at { 3, ses.moduleIndex(), selKnob };
             const auto ties = ses.ties (at);
@@ -8820,6 +8830,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
             repaint();
             break;
         case hTieEd:        // (MODULE's editor: three points of the hand to a hundredth)
+            if (drag.b >= 2) { shapeDrag (dx, dy, e.mods.isShiftDown()); break; }
             if (drag.b == 0 && ses.tieSet ({ 3, ses.moduleIndex(), selKnob }, drag.a, (int) std::lround (drag.v0 + dy / 3.0f))) repaint();
             break;
         case hTie:          // (three points of the hand to a hundredth)

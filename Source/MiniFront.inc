@@ -340,6 +340,14 @@ void Screen::testMiniPose()
     press(3);press(3);
     m.fader(0,.7f);m.fader(1,.35f);m.key(1,true,5);m.key(1,false,6);m.key(1,true,7);m.key(1,false,8);m.fader(3,.5f);
 }
+// (a picture of a macro's target with a shape: a plain fixture, the same as authoring/examples/groove-to-room.json)
+void Screen::testShape()
+{
+    selKnob=0;auto& kn=ses.knobs[0];kn.name="GROOVE TO ROOM";kn.cfg.clear();const int l=mini::laneAt(0);
+    const auto shape=[](const char* points){MacroShape s;MacroShape::read(juce::JSON::parse(String("{\"curve\":\"points\",\"points\":")+points+"}"),s);return s;};
+    kn.links={{cx::lane(l,cx::kDry),-1.f,shape("[[0,0],[0.25,0.05],[0.5,0.25],[0.75,0.65],[1,1]]")},{cx::lane(l,cx::kSendB),1.f,shape("[[0,0],[0.25,0.35],[0.5,0.7],[0.75,0.95],[1,1]]")},{cx::lane(l,kSoundKnobs+2),-.3f}};
+    ses.userSet(cx::lane(l,cx::kDry),1);ses.userSet(cx::lane(l,cx::kSendB),0);ses.turnSnapKnob(0,.6f);gridOpen(dRack);selKnob=0;shapeAction(0,2);shapePoint=2;
+}
 // The box played with a mouse, through the same places and events as on the stage (--minicheck, after MiniCheck.cpp's own).
 int Screen::miniScreenCheck()
 {
@@ -392,6 +400,26 @@ int Screen::miniScreenCheck()
         press(sTravel,0);check(ses.travels(k),"START sets it off");press(sTravel,0);check(!ses.travels(k),"And STOP stops it");
         press(sTravel,3);check(!t.set&&kn.between==0&&kn.reach==MacroKnob::rAll&&!ses.stacksTogether,"NO TRAVEL takes it away");
         rackTab=0;press(sModules,0);
+    }
+    {
+        // a macro's target, its SHAPE opened: every key, number and handle pressed or dragged with the mouse
+        auto at=[&](R r,float dx=0,float dy=0){if(r.isEmpty()){check(false,"a place on the SHAPE page is missing");return;}const auto p=r.getCentre(),q=p.translated(dx,-dy);mouseDown(ev(p,p,false,false));if(dx!=0||dy!=0){mouseDrag(ev(p.translated(dx*.1f,-dy*.1f),p,true,false));mouseDrag(ev(q,p,true,false));}mouseUp(ev(q,p,dx!=0||dy!=0,false));draw();};
+        const auto was=ses.knobs[0];const float f=eng.target(cx::kSnap);const int l=mini::laneAt(0),cut=cx::lane(l,kSoundKnobs+2),dry=cx::lane(l,cx::kDry);const float c0=eng.target(cut);
+        auto& kn=ses.knobs[0];kn.cfg.clear();kn.depth=1;kn.links={{cut,.4f},{dry,-.5f}};ses.userSet(cut,.5f);ses.turnSnapKnob(0,.5f);
+        press(sModules,0);selKnob=0;rackTab=0;hits.clear();draw();
+        at(find(hTieEd,0,2));check(rackTab==4&&!find(hTieEd,0,5).isEmpty()&&!find(hTieEd,1,6).isEmpty(),"SHAPE opens a target's: its numbers and its two handles");
+        at(find(hTieEd,0,5),0,60);const float in0=kn.links[0].shape.in0;at(find(hTieEd,2,5),0,-30);const float from=kn.links[0].shape.from;at(find(hTieEd,3,5),0,30);
+        check(in0>.05f&&in0<.4f&&from<-.05f&&kn.links[0].amount>.45f&&std::abs(eng.target(cut)-juce::jlimit(0.f,1.f,.5f+kn.links[0].shape.push(kn.links[0].amount,.5f)))<1e-4f,"Its numbers are dragged, and the sound is there with them");
+        at(find(hTieEd,MacroShape::smooth,4));const bool smooth=kn.links[0].shape.curve==MacroShape::smooth;at(find(hTieEd,1,6),-20,-10);const auto handle=kn.links[0].shape.in1;
+        at(find(hTieEd,MacroShape::points,4));const auto five=kn.links[0].shape;at(find(hTieEd,2,6),12,14);const auto moved=kn.links[0].shape;
+        check(smooth&&handle<1.f&&five.count==5&&moved.count==5&&moved.px[2]>five.px[2]&&moved.py[2]>five.py[2]&&moved.px[1]==five.px[1],"The way between, an end's handle and a point's are where the mouse put them");
+        const auto g=toCase(shapeGraph);at(R(g.getX()+g.getWidth()*.70f,g.getY()+4,2,2));const int six=kn.links[0].shape.count;at(find(hTieEd,5,8));if(six!=6)std::printf("    (%d points; graph %s)\n",six,g.toString().toRawUTF8());check(six==6&&kn.links[0].shape.count==5,"A press on the picture puts a point there; TAKE POINT OUT takes it away");
+        at(find(hTieEd,3,8));const bool back6=kn.links[0].shape.count==6;at(find(hTieEd,3,8));at(find(hTieEd,3,8));const bool back5=kn.links[0].shape==five;at(find(hTieEd,4,8));check(back6&&back5&&kn.links[0].shape==moved,"UNDO goes back a step at a time, a drag being one, and REDO forward");
+        at(find(hTieEd,1,8));at(find(hTieEd,0,3));at(find(hTieEd,1,2));at(find(hTieEd,2,8));check(kn.links[1].shape==moved&&kn.links[1].amount==kn.links[0].amount,"COPY, and PASTE on another target");
+        at(find(hTieEd,0,8));check(kn.links[1].shape.plain()&&!kn.links[0].shape.plain(),"RESET makes that one a plain line again, and no other");
+        at(find(hTieEd,0,3));check(rackTab==0&&!find(hTieEd,0,0).isEmpty(),"BACK is the list of targets, with the quick amounts");
+        press(sModules,0);kn=was;ses.turnSnapKnob(0,f);ses.userSet(dry,1);ses.userSet(cut,c0);ses.turnSnapKnob(0,f);draw();
+        check(!find(hKnob,cx::lane(ses.banks[0].target,cx::kDry),0).isEmpty(),"DRY is beside the send on the main page");
     }
     const float f0=eng.target(cx::kSnap+1);
     press(sMiniFader,1,40);

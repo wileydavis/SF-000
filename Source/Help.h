@@ -532,6 +532,7 @@ inline const char* param (const char* module, const char* id)
         { nullptr, "m1_rR_amt", "HOW FAR THE WAVE MOVES THIS TARGET, EITHER WAY: LEFT OF THE MIDDLE MOVES IT THE OTHER WAY. DEPTH SCALES IT WITH THE REST." },
         // ---- the lane strip, the master
         { "LANE", "send_a", "HOW MUCH OF THE LANE GOES TO RETURN A, THE DUB DELAY." },
+        { "LANE", "dry", "HOW MUCH OF THE LANE GOES STRAIGHT TO THE MIX. ITS SENDS ARE TAKEN BEFORE THIS: AT 0 THE RETURNS ARE FED AS EVER AND ONLY THEY ARE HEARD. ANOTHER MODULE STARTS WITH IT AT FULL." },
         { "LANE", "send_b", "HOW MUCH OF THE LANE GOES TO RETURN B, THE SPACE." },
         { "LANE", "eq_low", "THE LANE'S LOWS, CUT OR LIFTED. MIDDLE: FLAT." },
         { "LANE", "eq_mid", "THE LANE'S MIDS, CUT OR LIFTED. MIDDLE: FLAT." },

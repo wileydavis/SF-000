@@ -130,7 +130,8 @@ export class Draft {
   learnCancel(): Promise<CommandAnswer>;
   activateMacroSlot(fader: number, slot: number): Promise<CommandAnswer<Macro>>;
   setMacro(fader: number, change: { name?: string; depth?: number }): Promise<CommandAnswer<Macro>>;
-  setMacroTie(fader: number, target: TargetId, amount: number): Promise<CommandAnswer<Macro>>;
+  /** shape: how it goes there (FORMAT.md, A shape). Left out, a tie keeps the one it has; null: a straight line. */
+  setMacroTie(fader: number, target: TargetId, amount: number, shape?: { in?: [number, number]; from?: number; curve?: 'linear' | 'slow-start' | 'slow-end' | 'smooth' | 'points'; points?: [number, number][] } | null): Promise<CommandAnswer<Macro>>;
   removeMacroTie(fader: number, target: TargetId): Promise<CommandAnswer<Macro>>;
   clearMacro(fader: number): Promise<CommandAnswer<Macro>>;
   addSnapshots(uids: string[]): Promise<CommandAnswer>;

@@ -125,7 +125,33 @@ order (up to 128), no `links`, `depth` not used.
 A knob's `links` are the knobs it is tied to (LEARN): `c` is the knob's id as `values` has it
 (`bass.cutoff`), `d` how far the full turn takes it, as a share of that knob's whole travel from
 -1 to 1 (the knob's `depth` multiplies it). Absent on a knob tied to nothing. A link to an id
-this build does not have is written back as it was read.
+this build does not have is written back as it was read. Two links to one id are both added.
+
+**A shape** (Mini-J; `macro.shapes.v1`). A link, and a `cfg` entry of any `k`, may say how it goes from
+nothing to `d`: `"shape": { "in"?, "from"?, "curve"?, "points"? }`. Absent, or with nothing in it: in a
+straight line from 0 at the knob's bottom to `d` at its top, as every link was before there were shapes.
+
+- `in`: [start, end], where on the knob's travel it begins and is done, 0 to 1, end above start (absent:
+  [0, 1]). Below start it adds what it adds at the start; above end, what it adds at the end.
+- `from`: what it adds at the start, -1 to 1 (absent: 0). `d` is what it adds at the end. Either may be
+  the larger. With a `from`, something is added while the knob is at rest too, by the macro that is up and
+  by one parked in a bank. It is the module's own: loading another takes it away, and it is never put
+  into the sound for good.
+- `curve`: `"linear"` (absent: this), `"slow-start"` (x squared), `"slow-end"` (1 - (1 - x) squared),
+  `"smooth"` (3x² - 2x³), or `"points"`.
+- `points`, with that curve and only with it: 2 to 12 of [x, y], each 0 to 1, x going up from exactly 0
+  to exactly 1. x is how far through `in`; y how far from `from` (0) to `d` (1). Straight lines between
+  them; they may go up and down.
+
+What is added is `depth` times that, on top of the base, with what the other macros and links add, and the
+sum is held to the control's travel at the end. A shape that breaks one of these rules is refused at import
+(`INVALID_TARGET`, with the place). In a session its link does nothing and is written back as it was read.
+A direct sound that fades late while a send comes in early:
+
+    "links": [ { "c": "kick.dry",    "d": -1, "shape": { "curve": "points", "points": [[0,0],[0.25,0.05],[0.5,0.25],[0.75,0.65],[1,1]] } },
+               { "c": "kick.send_b", "d":  1, "shape": { "curve": "points", "points": [[0,0],[0.25,0.35],[0.5,0.7],[0.75,0.95],[1,1]] } } ]
+
+`authoring/examples/groove-to-room.json` is a whole macro with them.
 
 (The hundred and sixty-first build) A macro knob's `cfg`: the CONFIG values it is tied to, each
 `{ "k": kind, "l"?: lane, "s": slot, "fx"?: what is there, "id": value's id, "d": amount }`. `k` is
@@ -402,7 +428,8 @@ same reverb. `regen` and `damping` that a snapshot does not name are off.
   700 Hz (Q 0.6), band 7 a high shelf at 2.5 kHz, the rest off.
 - **`values`**: every stored control by id. A lane's knob is `<slot>.<param>`; an insert's cell
   is `<slot>.i<insert>.c<cell>` (by place: what the place is depends on the effect in `inserts`);
-  the lane strip's own are `<slot>.send_a`, `.eq_low`, `.gen_hits` and so on (`.gen_seed` has 128
+  the lane strip's own are `<slot>.dry` (how much of the lane goes straight to the mix, 0 to 1 as a gain,
+  after its sends are taken; absent: a snapshot leaves it alone. Another module starts with it at 1), `<slot>.send_a`, `.eq_low`, `.gen_hits` and so on (`.gen_seed` has 128
   places from the thirty-seventh build on; the sixteen it had, at fifteenths, write what they wrote); the returns are
   `ret.dub_*`, `ret.space_*`, `ret.conv_*`, and from the ninety-first build `ret.galaxy_*` (SPACE as GALAXY: `detune`, `decay`, `dark`, `duck`); the drum bus's four are `bus.drive`, `bus.crunch`,
   `bus.punch`, `bus.boom`; POCKETS' are `<slot>.pk_home`, `.pk_width`, `.pk_hold`, `.pk_yield`

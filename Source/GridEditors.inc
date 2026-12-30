@@ -21,6 +21,7 @@ void Screen::gridFaderChange(R track,float was,float now)
 }
 void Screen::gridWatchFaders()
 {
+    if(studioOn())shapeWatch();
     if(!studioOn()||desk!=dClosed||hits.empty())return;
     for(int i=0;i<=Engine::kMixFaders;i++){
         auto& prev=gridMixWas[(size_t)i];auto next=gridMixValue(i);

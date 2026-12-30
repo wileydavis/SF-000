@@ -77,21 +77,21 @@ constexpr juce::int64 kInitId = 1000;         // INIT, the rig as it first came 
 // takes it, in that knob's own travel (-1 to 1). The two add up on a knob that has both.
 struct MacroKnob
 {
-    struct Link { int ctl = -1; float amount = 0.0f; };
+    struct Link { int ctl = -1; float amount = 0.0f; MacroShape shape {}; bool gone() const { return std::abs (amount) < 0.004f && std::abs (shape.from) < 0.004f; } };      // (shape: MacroShape.h. amount: what it adds at its end)
     // (the hundred and sixty-first build) a tie to a CONFIG value: a lane's instrument, one of its inserts, a return, the drum
     // bus or the master's compressor (kind as Engine::Target's), by the lane's name and the value's id, with what has to be
     // there for it to reach (fx: an insert's effect, SPACE's model). Kept as it is told even where nothing here matches it:
     // it waits, and reaches when that is there again.
     // (the hundred and seventieth build) kind kStepVel: a step's velocity, by the lane's name and the step (slot, from 0; id
     // "vel"). Added to the step's own, which the pattern keeps; a step whose velocity comes to nothing is not played.
-    struct CfgLink { int kind = 0; juce::String lane; int slot = 0; juce::String fx, id; float amount = 0.0f; };
+    struct CfgLink { int kind = 0; juce::String lane; int slot = 0; juce::String fx, id; float amount = 0.0f; MacroShape shape {}; bool gone() const { return std::abs (amount) < 0.004f && std::abs (shape.from) < 0.004f; } };
     static constexpr int kStepVel = 5;
     juce::String name;
     std::vector<juce::int64> snaps;
     std::vector<Link> links;
     std::vector<CfgLink> cfg;
     int ties() const                            { return (int) links.size() + (int) cfg.size(); }     // (the panel's knobs, then CONFIG's)
-    bool tied() const                           { return ties() > 0 || linksKept.size() > 0; }
+    bool tied() const                           { return ties() > 0 || linksKept.size() > 0 || cfgKept.size() > 0; }
     float depth = 1.0f;
     // A stack knob's snapshots each say which of the rig's parts they take (a bit each: the lanes
     // in order, then the returns, the drum bus, the master; all of them where this says nothing).
@@ -132,6 +132,7 @@ struct MacroKnob
     double at = 0.0; float atSaid = -1.0f;          // where it stands, in full, and the figure the engine was given for that
     juce::uint32 originAt = 0;                      // (Session::changes as it was when OFF was kept and it last moved)
     juce::NamedValueSet more;           // what the file says of it that this build does not know: carried
+    juce::Array<juce::var> cfgKept;     // (the same of its CONFIG ties: one whose shape this build cannot read)
     juce::Array<juce::var> linksKept;   // links to knobs this build does not have, as the file had them: carried
 };
 
@@ -649,6 +650,7 @@ public:
     static bool moduleFits (int k, const juce::var& module);    // a module of the chassis is of the kind that knob takes
     bool knobLive (int k) const;        // it does something: two snapshots or more, or a knob it is tied to
     // MOTION (the engine's three: cx::mot): which of them are on that knob, as a bit each (a wave chosen and an amount set)
+    std::vector<float> macrosAtRest() const;
     int motionOn (int k) const;
     static bool reaches (const Engine&, int ctl);      // a snapshot knob can move it: a lane's sound knobs, sends and EQ, the returns' knobs
 
@@ -1197,6 +1199,7 @@ public:
     bool tieIs (const PileAt&) const;                       // there is such a macro knob
     std::vector<MacroKnob::Link> ties (const PileAt&) const;
     bool tieSet (const PileAt&, int i, int hundredths);     // False: no such tie, the knob is being taught, or it is that already
+    bool tieShape (const PileAt&, int i, const MacroShape&, float amount);      // (its shape and its end, together. False: no such tie, nothing left of it, or as it is)
     bool tieDrop (const PileAt&, int i);
     juce::var moduleMotionNow() const;
     bool rackDone (const RackStep&);                        // the step's part here. False: the stack changed meanwhile (next time)

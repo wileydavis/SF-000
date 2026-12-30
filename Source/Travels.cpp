@@ -12,7 +12,7 @@ juce::uint32 Session::reachOf (int ctl)
     if (c == kSoundKnobs + 1) return MacroKnob::rSteps;             // DENSITY
     if (c == kSoundKnobs + 2) return MacroKnob::rFilter;
     if (c == kSoundKnobs + 3) return MacroKnob::rLevel;
-    if (c < cx::kEqLow) return MacroKnob::rSends;
+    if (c < cx::kEqLow || c == cx::kDry) return MacroKnob::rSends;
     if (c < cx::kIns) return MacroKnob::rEq;
     if (c < cx::kGen) return MacroKnob::rEffects;
     return MacroKnob::rSteps;
@@ -280,7 +280,7 @@ double Session::handUnder (int d) const
     if (! isHandCfg (d)) return 0.0;
     const auto t = handCfgOf (d); int expect = -1; const int param = engine.cfgParam (t, handCfgId (d), expect), place = Engine::cfgPlace (t);
     double v = std::max (0.0f, engine.cfgGet (t, handCfgId (d)));
-    for (const auto& r : cfgRowsSent) if (r.place == place && r.param == param && r.expect != kHandRow) v += (double) r.amt * (r.knob >= 0 ? engine.target (cx::kSnap + r.knob) : r.fixed);
+    for (const auto& r : cfgRowsSent) if (r.place == place && r.param == param && r.expect != kHandRow) v += (double) r.shape.push (r.amt, r.knob >= 0 ? engine.target (cx::kSnap + r.knob) : r.fixed);
     return v;
 }
 

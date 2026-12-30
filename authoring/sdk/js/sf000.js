@@ -287,7 +287,7 @@ export class Draft {
   // ---- macros
   activateMacroSlot(fader, slot) { return this.command('activateMacroSlot', { fader, slot }); }
   setMacro(fader, { name, depth } = {}) { const a = { fader }; if (name !== undefined) a.name = name; if (depth !== undefined) a.depth = depth; return this.command('setMacro', a); }
-  setMacroTie(fader, target, amount) { return this.command('setMacroTie', { fader, target, amount }); }
+  setMacroTie(fader, target, amount, shape) { return this.command('setMacroTie', shape === undefined ? { fader, target, amount } : { fader, target, amount, shape }); }
   removeMacroTie(fader, target) { return this.command('removeMacroTie', { fader, target }); }
   clearMacro(fader) { return this.command('clearMacro', { fader }); }
 

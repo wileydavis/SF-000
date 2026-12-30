@@ -104,11 +104,13 @@ static double threadMs()
 #include "TakeoverCheck.inc"
 #include "OffsetCheck.inc"
 #include "ElevenCheck.inc"
+#include "DryCheck.inc"
 #include "RoomCheck.inc"
 }
 
 int roomsCheck (const juce::StringArray& args) { return roomCommand (args); }
 int elevensCheck() { return elevenCheck(); }
+int dryShapeCheck() { return dryCheck(); }
 int offsetsCheck (const juce::File& f) { return f == juce::File() ? offsetCheck() : offsetPlay (f); }
 int stackCheck()
 {
