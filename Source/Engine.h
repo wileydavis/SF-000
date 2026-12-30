@@ -904,6 +904,7 @@ public:
     // switch, not a panel knob's own, not a model, a file or a pattern). expect: what must be there for it to reach. -1: none.
     int cfgParam (Target, const juce::String& id, int& expect) const;
     float cfgGet (Target, const juce::String& id) const;            // where it stands (normalised), -1 if it is not there
+    float cfgHome (Target, const juce::String& id) const;           // where it starts
     float cfgPush (Target, const juce::String& id) const;           // what the macro knobs add to it now (the checks, the screen)
     static juce::StringArray motionWaves();             // WAVE's choices
     static juce::StringArray motionSpeeds();            // SPEED's: the suite's own rates

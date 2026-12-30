@@ -721,6 +721,15 @@ void Grid::bankTurn (int r, int e, int delta)
             if (ctl < 0) refused (r, e); else nudge (ctl, delta, r, e, fine);
             return;
         }
+        // (Mini-J: its bank's sixteen are its own, in the order its encoders step through; the presses stay where they are)
+        if (mini::on)
+        {
+            const int d = ses.handCell (target, e);
+            if (! Session::isHandCfg (d)) { nudge (d, delta, r, e, fine); return; }
+            const float cur = ses.handAt (d), v = juce::jlimit (0.0f, 1.0f, fine ? cur + (float) delta * kStep * 0.1f : cur + (float) stepAcc (c, delta) * kStep);
+            if (v != cur) ses.handSet (d, v);
+            return;
+        }
         static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
         nudge (cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]), delta, r, e, fine);
         return;
@@ -1119,6 +1128,12 @@ std::pair<int, int> Grid::want (int r, int e) const
         {
             const int ctl = insMixCtl (target, e - kInsMixEnc);
             return ctl < 0 ? std::pair<int, int> { stUnavailable, 0 } : std::pair<int, int> { stLevel, level (engine.target (ctl), 4, 40) };
+        }
+        if (mini::on)
+        {
+            const int d = ses.handCell (target, e);
+            if (d < 0) return { stUnavailable, 0 };
+            return { d < cx::kCount && engine.isGliding (d) ? stGlide : stLevel, level (ses.handAt (d), 4, 40) };
         }
         static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
         const int ctl = cx::lane (target, e < kLaneKnobs ? e : row4[e - kLaneKnobs]);

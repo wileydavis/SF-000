@@ -18,10 +18,11 @@ int remoteCheck()
 
     // ---- the words, there and back; and none of them longer than a frame
     {
-        uint8_t w[mjl::kMaxPayload * 2]; rl::Col k; k.mode = 2; k.param = 3; k.knobLive = k.muted = true; k.knob = 0.25f; k.fader = 1.0f; k.knobSays = juce::String::repeatedString (juce::String::fromUTF8 ("\xc3\xa9"), 90); k.faderSays = "FALL";
+        uint8_t w[mjl::kMaxPayload * 2]; rl::Col k; k.mode = 2; k.param = 3; k.knobLive = k.muted = true; k.knob = 0.25f; k.fader = 1.0f; k.knobSays = juce::String::repeatedString (juce::String::fromUTF8 ("\xc3\xa9"), 90); k.faderSays = "FALL"; k.shows = k.added = true; k.mark = 200; k.left = 350;
         const int n = rl::put (w, 2, k); int c = -1; rl::Col o; const bool ok = rl::get (w, n, c, o);
         rl::Face f; f.run = true; f.tempo = 132.4f; f.module = 3; f.modules = 9; f.name = juce::String::repeatedString ("M", 300); uint8_t v[mjl::kMaxPayload * 2]; const int m = rl::put (v, f); rl::Face q; const bool ok2 = rl::get (v, m, q);
-        bool safe = true; for (int cut = 0; cut < n; ++cut) { rl::Col x; int y; safe = safe && ! rl::get (w, cut, y, x); }
+        bool safe = true; for (int cut = 0; cut < n; ++cut) { rl::Col x; int y; safe = safe && (rl::get (w, cut, y, x) == (cut == n - 4)) && ! x.shows; }        // (four short is one from before the eleven, and is taken as that)
+        safe = safe && o.shows && o.added && ! o.both && ! o.held && o.mark == 200 && o.left == 350;
         check (ok && ok2 && c == 2 && o.mode == 2 && o.muted && ! o.travels && std::abs (o.knob - 0.25f) < 1.0e-4f && o.fader == 1.0f && o.knobSays.length() == 30 && o.faderSays == "FALL" && n <= mjl::kMaxPayload && m <= mjl::kMaxPayload && std::abs (q.tempo - 132.4f) < 0.01f && q.name.length() == 100 && safe, "What the box says comes out as it went in; cut short, it is refused");
     }
     Engine e; e.prepare (48000.0, 256); Session ses (e, false); ses.userSet (cx::kGlide, 0.0f);
@@ -40,6 +41,21 @@ int remoteCheck()
             const bool added = until ([&] { return ses.handTrim (ctl) != 0.0 && a.col (2).knobSays.endsWith ("15"); }, 1500); a.knob (2, true); a.knob (2, false); wait (150); a.knob (2, true); a.knob (2, false);
             const bool back = until ([&] { return ses.handTrim (ctl) == 0.0 && a.col (2).mode == MiniPanel::parameter; }, 1500); a.knob (2, true); a.knob (2, false); wait (600);
             check (added && back, "What a hand adds to a parameter is said there, and two presses there put it back");
+        }
+        {
+            // PARAMETER on a remote: the key's tap, its light and its fade, drawn there as the box draws them; and one called off stays off
+            for (int i = 0; i < 4 && box->panel.mode (2) != MiniPanel::parameter; ++i) { a.knob (2, true); a.knob (2, false); wait (600); }
+            const int from = box->panel.param (2); a.key (2, true); wait (30); a.key (2, false); const int to = (from + 1) % hand::kParams;
+            auto near_ = [&] (int column, int most) { const auto& x = a.lights(); for (int i = 0; i < hand::kArc; ++i) { const float v = box->panel.ringAt (column, i, juce::Time::getMillisecondCounter()) * 0.7f * box->panel.ringLevel (column); for (int k = 0; k < 3; ++k) if (std::abs ((float) hand::colour (box->panel.param (column))[k] * v - (float) x[(size_t) (mjl::ringLight (column, i) * 3 + k)]) > (float) most) return false; } return true; };
+            const bool came = until ([&] { return a.col (2).param == to; }, 1000); const bool dot = came && near_ (2, 3) && box->panel.marked (2, juce::Time::getMillisecondCounter()) < 400; wait (700); const bool live = near_ (2, 6);
+            a.key (2, true); wait (30); a.key (2, false); until ([&] { return a.col (2).param == (to + 1) % hand::kParams; }, 1000); a.turn (2, 0.05); const bool cut = until ([&] { return box->panel.marked (2, juce::Time::getMillisecondCounter()) == hand::kShownMs; }, 500); wait (60); const bool off = near_ (2, 6);
+            box->panel.key (2, true, juce::Time::getMillisecondCounter()); box->panel.key (2, false, juce::Time::getMillisecondCounter()); const bool other = until ([&] { return a.col (2).param == box->panel.param (2) && near_ (2, 3); }, 500);
+            rl::Mark m; rl::Col k; k.shows = true; k.mark = 7; k.left = 600; m.hears (k, 1000); const bool on = m.ago (1000) == 0 && m.ago (1550) == 550; k.left = 100; m.hears (k, 1100); const bool same = m.ago (1100) == 100; m.on = false; k.left = 400; m.hears (k, 1200); const bool stale = m.ago (1200) == 600; k.mark = 8; k.left = 0; m.hears (k, 1300); const bool none = m.ago (1300) == 600; k.mark = 9; k.left = 250; m.hears (k, 0xffffff80u); const bool late = m.ago (0xffffff80u) == 350 && m.ago (100) == 578 && m.ago (400) == 600 && m.ago (0xffffff80u) == 600;
+            check (dot && live && cut && off && other, "PARAMETER's light, its fade and its value are drawn there as on the box, and a turn there puts the light out");
+            check (on && same && stale && none && late, "A light is begun once for each tap: the same said again, or late, does not begin it again, and one called off stays off");
+            const auto page = juce::File (__FILE__).getSiblingFile ("../remote/web/index_remote.html").loadFileAsString(); juce::String want ("const HAND=["); for (int i = 0; i < hand::kParams; ++i) want << (i ? "," : "") << "'#" << juce::String::toHexString (hand::colour (i), 3, 0).toUpperCase() << "'";
+            check (page.isEmpty() || page.contains (want + "];"), "The page's eleven colours are the box's");
+            while (box->panel.mode (2) != MiniPanel::stack) { a.knob (2, true); a.knob (2, false); wait (600); }
         }
         wait (100); const auto lit = a.lights(); int on = 0; for (auto v : lit) on += v > 0; check (on > 20, "Its lights come");
         a.turn (0, 0.3); check (until ([&] { return std::abs (ses.stackAt (MiniPanel::stackOf (0)) - 0.3) < 1.0e-5; }, 1000), "An encoder turned there turns the stack here");

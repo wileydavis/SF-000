@@ -180,6 +180,12 @@ private:
     void gridText (G&, R, const juce::String&, float, juce::Colour, int = 0);
     void gridKey (G&, R, const juce::String&, int, int=0, bool=false, juce::Colour=juce::Colour(0xfff0eee6), int=hStudio);
     void gridDial (G&, R, int, const juce::String&, juce::Colour, int);
+    // (Mini-J: a track's sixteen, in the order its encoder steps through; which of them it is on, or -1; and what is drawn of a bank)
+    void miniBank (G&, R body, int side);
+    int miniChosen (int side) const;
+    std::array<int, 2> miniChose { -1, -1 };
+    std::array<std::array<float, Session::kHandCfgs>, 2> miniCfgWas {};
+    juce::Colour dialMark;                                  // (not clear: the lamp over a dial is this, whatever its light is)
     void gridTickUI();
     void gridChoose (int);
     void gridNotice (const juce::String&);

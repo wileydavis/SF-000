@@ -18,26 +18,42 @@ All of its behaviour is one class with no screen and no wire in it. The box in t
 | | |
 |---|---|
 | Fader | its macro, always |
-| Encoder, turned | STACK (white ring), LEVEL (blue), or one of four parameters (red, orange, yellow, green) |
+| Encoder, turned | STACK (white ring), LEVEL (blue), or one of eleven parameters, each its own colour |
 | Encoder, pressed | the next of those three |
 | Encoder, pressed and turned a click | in STACK, on a stack that travels by itself: it is yours, exactly where it is, until you do it again. Then it goes back to its travel (docs/BOX.md, Taking one over). The ring breathes slowly while a stack travels, is steady in your hand, and pulses while it returns |
-| Encoder, turned, in PARAMETER | what you add stays on that parameter, on top of whatever the stacks, their travels and the faders do. While something is added the key breathes, and a screen says how much (CUTOFF +15) |
+| Encoder, turned, in PARAMETER | what you add stays on that parameter, on top of whatever the stacks, their travels and the faders do. While something is added the key breathes, and a screen says how much (CUT +15) |
 | Encoder, pressed twice quickly, in PARAMETER | what was added to that parameter eases away in 80 ms; the encoder stays in PARAMETER. 280 ms at most between the two; 450 with a mouse, a phone or a remote |
 | Encoder, held | its lane is muted on the next beat, and stays muted. A press then brings it back on the next beat (several pressed inside one beat come back together); it turns as ever meanwhile |
-| Key, tapped | the fader's next macro; in PARAMETER, the next parameter |
+| Key, tapped | the fader's next macro; in PARAMETER, the next of the eleven |
 | Key, held | in STACK its live effect (riser, impact, tape stop, stutter); in LEVEL and PARAMETER the lane drops out |
 | Two outer keys | run or stop |
 | Two inner keys | the next module |
 
-The four parameters: GATE (DECAY on a drum), DENSITY, FILTER, and CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION on SAMPLE.
+**The eleven**, in the same places on every track. The short names and colours are written down once, in `Source/HandTable.h`; what each turns is `Session::handDest`.
 
-**What a hand adds** is kept apart from the set (`Session::handTurn`): where a parameter ends up is what the stacks make it, and the macros, and the hand, held between nothing and full. Carried past an end it is not lost, and turning further out at an end stores nothing up. It lasts through mutes, stops, modes, stacks and travels, until it is put back, another module is loaded or the Mini-J starts again. It is in no module, session or export. CUTOFF, POSITION and CHARACTER keep to their own instrument. A snapshot taken on the Mac holds what is heard, this with it. A knob turned on its lane's own page is simply at that place, and what was added to it is gone.
+| Light | Name | Colour | SYNTH | SAMPLE | KICK FORGE |
+|---:|---|---|---|---|---|
+| 1 | GATE | red | GATE, or DECAY on a track that plays hits | the same | the same |
+| 2 | DENS | orange | DENSITY | the same | the same |
+| 3 | FILT | yellow | the track's FILTER, from the middle | the same | the same |
+| 4 | CUT | green | CUTOFF | CUTOFF | TONE |
+| 5 | RES | mint | RES | RESONANCE | BODY |
+| 6 | ENV | cyan | ENV AMT | ENV AMOUNT, from the middle | IMPACT |
+| 7 | CHAR | sky blue | SHAPE | POSITION | CHARACTER |
+| 8 | DRIVE | blue | DRIVE | DRIVE | DRIVE |
+| 9 | TUNE | indigo | TUNE, from the middle | TUNE | TUNE |
+| 10 | SND A | violet | the track's own SEND A | the same | the same |
+| 11 | SND B | magenta | the track's own SEND B | the same | the same |
+
+**Two things the ring says.** Tap the key and one light shows which of the eleven you are on, for half a second. Then it becomes the value, and stays that, moving with the stacks, their travels and the faders. Turn the encoder and it is the value at once. A sampler's CUT, RES and ENV are in its CONFIG and on no knob of the deck in Jumbo-J; what a hand adds to them is a push, as a macro's is, so the values themselves stay as the set has them.
+
+**What a hand adds** is kept apart from the set (`Session::handTurn`): where a parameter ends up is what the stacks make it, and the macros, and the hand, held between nothing and full. Carried past an end it is not lost, and turning further out at an end stores nothing up. It lasts through mutes, stops, modes, stacks and travels, until it is put back, another module is loaded or the Mini-J starts again. It is in no module, session or export. CUT to TUNE keep to their own instrument: change it and they wait, and are there again when it is back. A snapshot taken on the Mac holds what is heard, this with it. A knob turned on its lane's own page is simply at that place, and what was added to it is gone.
 
 With a mouse, a click only takes hold of an encoder: drag it to turn it, or use the wheel over it (SHIFT: finely). **Double-click it** to press it, for the next mode; double-click and drag on the second click to take over a stack that travels, or to let it go; two double-clicks one after the other put a parameter back; double-click and hold to mute its lane, and double-click to bring it back. SHIFT and a click hold a key down, and the next key clicked is pressed with it.
 
 ## The screen
 
-Jumbo-J's deck with the box in the PBF4's place, between the two EN16s and their panels (Source/MiniFront.inc). The three mixers' places above are covers. Taking hold of an encoder brings its lane to its side: the kick and the hat on the left, lanes 3 and 4 on the right. What those places had and a module still needs is elsewhere: NOTES is in the top bar, and SEND A is the first of the four knobs at the foot of each panel.
+Jumbo-J's deck with the box in the PBF4's place, between the two EN16s and their panels (Source/MiniFront.inc). The three mixers' places above are covers. Each bank has the eleven in the same order, read as a page is, each with its colour over it; then LEVEL, one more of the instrument's own (ENV DECAY, SIZE or GROUND) and EQ LOW, MID and HIGH. A thin line in its colour and a turned-down corner mark the one that track's encoder is on. What there is no room for (ACCENT; SCAN, SPREAD, ATTACK and RELEASE; the kick's POSITION) is in the track's editor, in its place there. A real EN16 has the same order; its presses are where they were. Taking hold of an encoder brings its lane to its side: the kick and the hat on the left, lanes 3 and 4 on the right. What those places had and a module still needs is elsewhere: NOTES is in the top bar, and SEND A is the first of the four knobs at the foot of each panel.
 
 ## Not in it
 

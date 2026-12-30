@@ -14,8 +14,8 @@ struct Two
         }
     }
     template <typename F> void both (F f) { f (a); f (b); }
-    void mode (int c, int m)        { while ((int) a.panel->mode (c) != m) { a.panel->knob (c, true, a.now); a.now += 40; a.panel->knob (c, false, a.now); a.now += 900; } }
-    void param (int c, int p)       { mode (c, MiniPanel::parameter); while (a.panel->param (c) != p) { a.panel->key (c, true, a.now); a.now += 40; a.panel->key (c, false, a.now); a.now += 400; } }
+    void mode (int c, int m)        { for (int i = 0; i < 4 && (int) a.panel->mode (c) != m; ++i) { a.panel->knob (c, true, a.now); a.now += 40; a.panel->knob (c, false, a.now); a.now += 900; } }
+    void param (int c, int p)       { mode (c, MiniPanel::parameter); for (int i = 0; i < 12 && a.panel->param (c) != p; ++i) { a.panel->key (c, true, a.now); a.now += 40; a.panel->key (c, false, a.now); a.now += 400; } }
     void tap (int c, int ms = 40)   { a.panel->knob (c, true, a.now); a.now += (juce::uint32) ms; a.panel->knob (c, false, a.now); }
     void twice (int c, int gap = 120) { tap (c); a.now += (juce::uint32) gap; tap (c); }
     void ease (double ms)           { a.s->trimClockForTests += ms; a.s->trimTick(); }
@@ -42,7 +42,7 @@ int offsetCheck()
     // ---- the table: what is authored, what a macro adds, what the hand adds
     {
         Two t (false); t.param (2, 3); const int c = t.a.panel->control (2); auto& s = *t.a.s;
-        const bool cutoff = t.a.panel->says (2) == "CUTOFF"; macro (t.a, 1, c, 0.10f); s.turnSnapKnob (1, 0.0f);
+        const bool cutoff = t.a.panel->detail (2) == "CUTOFF"; macro (t.a, 1, c, 0.10f); s.turnSnapKnob (1, 0.0f);
         s.userSet (c, 0.2f); t.a.panel->turn (2, 0.15f, t.a.now); const float r1 = t.a.e.target (c);
         // (the scene moved under it, as a stack does it: a snapshot with the knob at that place, travelled to)
         auto author = [&] (float v) { Two q (false); (void) q; Snapshot sn = s.capture (true); sn.values.assign (sn.values.size(), -1.0f); sn.values[(size_t) c] = v; sn.id = 9000000 + (juce::int64) (v * 1000.0f); sn.hasPlayed = false; if (s.findSnap (sn.id) == nullptr) s.library.push_back (sn);
@@ -59,7 +59,7 @@ int offsetCheck()
     for (const bool together : { false, true })
     {
         double most = 0.0; int n = 0; juce::Random rnd (7);
-        for (int p = 0; p < 4; ++p) for (const float by : { 0.15f, -0.12f })
+        for (int p = 0; p < 11; ++p) for (const float by : { 0.15f, -0.12f })
         {
             Two t (together); t.both ([&] (Play& r) { r.s->turnSnapKnob (kFirst, 0.4f); r.s->turnSnapKnob (k2, 0.3f); });
             t.param (2, p); const int c = t.a.panel->control (2); const double was = t.a.e.target (c);
@@ -69,7 +69,7 @@ int offsetCheck()
             for (int k = kFirst; k < kFirst + 4; ++k) t.both ([&] (Play& r) { r.s->turnSnapKnob (k, 0.0f); });
             most = std::max (most, t.off (c, goes));
         }
-        check (most < near_, juce::String (together ? "Stacks together: " : "Stacks one by one: ") + "GATE, DENSITY, FILTER and CUTOFF raised and lowered, " + juce::String (n) + " turns of four stacks, to nothing and back: always the same curve and what was added, once (off by " + num (most) + " at most)");
+        check (most < near_, juce::String (together ? "Stacks together: " : "Stacks one by one: ") + "the eleven raised and lowered, " + juce::String (n) + " turns of four stacks, to nothing and back: always the same curve and what was added, once (off by " + num (most) + " at most)");
     }
     // ---- travels by themselves, taken over and let go
     for (const bool together : { false, true })
@@ -119,7 +119,7 @@ int offsetCheck()
         t.twice (2); const bool stays = t.a.panel->mode (2) == MiniPanel::parameter && t.a.panel->param (2) == 3; double last = std::abs (bc), jump = 0.0; bool down = true;
         for (int i = 0; i < 9; ++i) { t.ease (10.0); t.b.now = t.a.now; t.both ([] (Play& r) { r.go (0.01, 0.01); }); const double now = std::abs (t.by (c3)); down = down && now <= last + 1.0e-6; jump = std::max (jump, last - now); last = now; }
         const bool gone = t.a.s->handTrim (c3) == 0.0 && t.a.s->handTrims() == 2; t.both ([] (Play& r) { r.go (2.0); });
-        check (both && three && lit == "CUTOFF " + juce::String (bc > 0 ? "+10" : "-10"), "Three of them on two tracks, a filter that goes both ways among them: each its own (" + lit + ")");
+        check (both && three && lit == "CUT " + juce::String (bc > 0 ? "+10" : "-10"), "Three of them on two tracks, a filter that goes both ways among them: each its own (" + lit + ")");
         check (stays && down && gone && jump < 0.03 && t.off (f3, bf, c4, b4) < near_, "Pressed twice in PARAMETER: that one eases back in 80 ms while the stacks travel, the largest step " + num (jump) + ", it is still in PARAMETER, and the others are as they were (" + num (t.off (f3, bf, c4, b4)) + ")");
     }
     // ---- the gesture, and what it is not
@@ -165,9 +165,9 @@ int offsetCheck()
     {
         Two t (false); const int l = mini::laneAt (2); t.param (2, 3); const int c = t.a.panel->control (2); t.param (2, 2); const int f = t.a.panel->control (2);
         t.both ([&] (Play& r) { r.s->userSet (c, 0.4f); r.s->userSet (f, 0.5f); });
-        t.a.panel->turn (2, 0.1f, t.a.now); t.param (2, 3); t.a.panel->turn (2, 0.2f, t.a.now); const juce::String was = t.a.panel->says (2);
+        t.a.panel->turn (2, 0.1f, t.a.now); t.param (2, 3); t.a.panel->turn (2, 0.2f, t.a.now); const juce::String was = t.a.panel->detail (2);
         float model = 0.0f, other = 0.0f; for (auto& sp : t.a.e.setupParams ({ 0, l, 0 })) if (sp.id == "model") model = sp.value;
-        juce::String is = was; for (int i = 0; i <= 40 && (is == was || is.isEmpty()); ++i) { other = (float) i / 40.0f; t.both ([&] (Play& r) { r.s->setupByHand ({ 0, l, 0 }, "model", other); }); is = t.a.panel->says (2); }
+        juce::String is = was; for (int i = 0; i <= 40 && (is == was || is.isEmpty()); ++i) { other = (float) i / 40.0f; t.both ([&] (Play& r) { r.s->setupByHand ({ 0, l, 0 }, "model", other); }); is = t.a.panel->detail (2); }
         const double there = t.off (f, 0.1); t.both ([&] (Play& r) { r.s->turnSnapKnob (kFirst, 0.5f); r.s->turnSnapKnob (kFirst, 0.0f); }); const double after = t.off (f, 0.1); const bool clean = t.a.panel->added (2) == 0.0;
         t.both ([&] (Play& r) { r.s->setupByHand ({ 0, l, 0 }, "model", model); }); const double home = t.off (f, 0.1, t.a.panel->control (2), 0.2);
         check (was == "CUTOFF" && is.isNotEmpty() && is != was && there < near_ && after < near_ && clean && home < near_, was + " raised, then an instrument with " + is + " there: that is not touched, FILTER keeps its own, and " + was + " has its again when it is back (" + num (std::max ({ there, after, home })) + ")");
@@ -236,8 +236,15 @@ int offsetPlay (const juce::File& f)
     for (int i = 0; i < 80; ++i) { play (0.25); most = std::max (most, off (lead, by)); }
     const double moved = field >= 0 ? std::abs (a.s->stackAt (field) - was) : 0.0; const auto e2 = back (3, lead, "FLUX"); play (0.5); const double after2 = off (-1, 0.0);
     std::printf ("  %s  Track 4 %s %+.2f while FIELD travels by itself (by %.4f): off by %.7f; back, the largest step %.4f, then off by %.7f\n", most < 1.0e-4 && after2 < 1.0e-4 ? "ok  " : "FAIL", a.p->says (3).toRawUTF8(), by, moved, most, e2.first, after2); bad += ! (most < 1.0e-4 && after2 < 1.0e-4);
-    // what it costs: eight of them on, too small to be heard, against none
-    for (int col = 0; col < 4; ++col) for (int par = 2; par < 4; ++par) { const int i = on (col, par); a.s->handTurn (i, a.e.target (i) > 0.5f ? -0.0005f : 0.0005f); }
+    if (knob ("SPACE") >= 0)
+    {
+        const int hats = on (1, 10), kick = a.s->handDest (mini::laneAt (0), 10); const float less = a.e.target (hats) > 0.3f ? -0.2f : 0.2f; a.p->turn (1, less, now); most = 0.0; const float dry = a.e.target (kick); double wet = 0.0;
+        for (int i = 0; i <= 40; ++i) { to ("SPACE", 1.0f - std::abs ((float) i - 20.0f) / 20.0f); play (0.05); most = std::max (most, off (hats, less)); wet = std::max (wet, (double) std::abs (a.e.target (kick) - c.e.target (kick))); }
+        const auto e3 = back (1, hats, "FLUX"); play (0.5); const double after3 = off (-1, 0.0); const bool ok = most < 1.0e-4 && wet < 1.0e-6 && after3 < 1.0e-4; bad += ! ok;
+        std::printf ("  %s  Track 2 SND B %+.2f while SPACE is swept: off by %.7f, the kick's send as it would be without (%.2f as it began); back, the largest step %.4f, then off by %.7f\n", ok ? "ok  " : "FAIL", less, most, dry, e3.first, after3);
+    }
+    // what it costs: every one of them on, too small to be heard, against none
+    for (int col = 0; col < 4; ++col) for (int par = 0; par < 11; ++par) { const int i = on (col, par); a.s->handTurn (i, a.s->handAt (i) > 0.5f ? -0.0005f : 0.0005f); }
     both ([] (Side& r) { r.ms = r.sound = 0.0; r.ticks = 0; }); play (20.0);
     std::printf ("  %d on: sound %.2f %% against %.2f %% of the time there is; a look of the travels %.4f ms against %.4f\n", a.s->handTrims(), a.sound / 200.0, c.sound / 200.0, a.ms / std::max (1, a.ticks), c.ms / std::max (1, c.ticks));
     std::printf (bad == 0 ? "OFFSETS ON A MODULE: ALL CHECKS PASSED\n" : "OFFSETS ON A MODULE: %d FAILED\n", bad); return bad;

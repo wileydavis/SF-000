@@ -4,9 +4,10 @@
 // like the real thing while composing snapshots."
 namespace gs
 {
-    // PARAMETER's four and a fader's four macros: red, orange, yellow, green, the order colour counts in here. STACK is plain
-    // white, the way the instrument is played, and LEVEL is blue.
-    static Colour ringColour(const MiniPanel& m,int c){return m.mode(c)==MiniPanel::parameter?slots[m.param(c)]:m.mode(c)==MiniPanel::level?ice:paper;}
+    // A fader's four macros: red, orange, yellow, green, the order colour counts in here. PARAMETER's eleven go on from there round
+    // to magenta (HandTable.h). STACK is plain white, the way the instrument is played, and LEVEL is blue.
+    static Colour handColour(int p){const auto* c=hand::colour(p);return Colour(c[0],c[1],c[2]);}
+    static Colour ringColour(const MiniPanel& m,int c){return m.mode(c)==MiniPanel::parameter?handColour(m.param(c)):m.mode(c)==MiniPanel::level?ice:paper;}
     const Colour olive(0xff6a7046), tan(0xffb39c72), rust(0xffd9632a), bone(0xffe6dec8), slot(0xff12281c), etch(0xff1b1e10);
 }
 void Screen::gridMini(G& g,R r)
@@ -58,7 +59,7 @@ void Screen::gridMini(G& g,R r)
         const auto sw=[&](float px,Colour c){g.setColour(c);g.fillRect(R(px,ly-q*.5f,q,q));};
         sw(sx,bone);print(R(sx+14*k,ly-9*k,70,18*k),"STACK",13.5f*k,bone,-1);
         sw(sx+62*k,ice);print(R(sx+76*k,ly-9*k,70,18*k),"LEVEL",13.5f*k,bone,-1);
-        for(int i=0;i<4;i++)sw(sx+(122+12*i)*k,slots[i]);
+        for(int i=0;i<hand::kParams;i++){g.setColour(handColour(i));g.fillRect(R(sx+(122+4.2f*i)*k,ly-q*.5f,4.3f*k,q));}
         print(R(sx+172*k,ly-9*k,90,18*k),"PARAMETER",13.5f*k,bone,-1);
     }
     for(int c=0;c<4;c++){
@@ -84,7 +85,7 @@ void Screen::gridMini(G& g,R r)
         }
         const float breath=m.breath(c,gs::now());
         if(!recording&&vis(g,dial.expanded(4)))for(int i=0;i<=MiniPanel::kRing;i++){       // (the last is the foot's: on the box it beats, here it is lit while it plays)
-            const float t=(-150.f+30.f*i)*juce::MathConstants<float>::pi/180.f,v=i<MiniPanel::kRing?m.ringAt(c,i)*m.ringLevel(c)*breath:m.redFoot(c)?m.footAt(c,gs::now()):eng.isRunning()?.6f:0.f;
+            const float t=(-150.f+30.f*i)*juce::MathConstants<float>::pi/180.f,v=i<MiniPanel::kRing?m.ringAt(c,i,gs::now())*m.ringLevel(c)*breath:m.redFoot(c)?m.footAt(c,gs::now()):eng.isRunning()?.6f:0.f;
             const auto light=i==MiniPanel::kRing&&m.redFoot(c)?slots[0]:ringColour(m,c);
             const float px=x+std::sin(t)*ring,py=y-std::cos(t)*ring;
             g.setColour(etch);g.fillEllipse(px-5.5f,py-5.5f,11,11);
@@ -100,11 +101,12 @@ void Screen::gridMini(G& g,R r)
         const bool out=m.muted(c);
         const int own=mode==MiniPanel::stack&&!m.tempoUp()?ses.travelOwn(MiniPanel::stackOf(c)):TravelRun::itself;       // (taken from its journey, or on the way back to it: that, in place of its name)
         const auto says=out?String("MUTE"):own!=TravelRun::itself?m.travelWord(c):m.shows(c);
-        if(!recording)gridText(g,label,says.isEmpty()?String("STACK ")+String(c+1):gridName(says,label.getWidth(),18,true),18,says.isEmpty()?etch:out?slots[0].brighter(.25f):mode==MiniPanel::stack?bone:light.brighter(.1f));
+        if(!recording)gridText(g,label,says.isEmpty()?String("STACK ")+String(c+1):gridName(says,label.getWidth(),18,true),18,says.isEmpty()?etch:out?slots[0].brighter(.25f):mode!=MiniPanel::level?bone:light.brighter(.1f));
+        if(!recording&&!out&&mode==MiniPanel::parameter&&vis(g,label)){g.setColour(light);g.fillRoundedRectangle(R(x-17,label.getBottom()-2,34,3.5f),1.7f);}      // (its colour under its name, which stays as easy to read as any)
         // the key, at the foot
         const float side=std::min(cw-18.f,88.f*tall);
         auto foot=col.removeFromBottom(side+10).withSizeKeepingCentre(side,side);
-        const auto lit=mode==MiniPanel::parameter?slots[m.param(c)]:slots[m.slot(c)];
+        const auto lit=mode==MiniPanel::parameter?handColour(m.param(c)):slots[m.slot(c)];
         const int press=m.keyDown(c)||miniLatch==c?Parts::kHeld:Parts::kUp;
         const auto cap=m.holding(c)?lit:bone;
         if(!recording&&vis(g,foot.expanded(4))){g.setColour(etch);g.fillRoundedRectangle(foot.expanded(4),4);}
@@ -158,7 +160,8 @@ void Screen::gridMini(G& g,R r)
 juce::int64 Screen::miniSays(int c) const
 {
     const auto& m=*miniPanel;
-    juce::int64 h=(m.mode(c)*4+m.param(c))*2+(m.tempoUp()?1:0);
+    juce::int64 h=(m.mode(c)*16+m.param(c))*2+(m.tempoUp()?1:0);
+    h=h*64+(juce::int64)juce::roundToInt(hand::turned(m.marked(c,gs::now()))*20)+(m.marked(c,gs::now())<hand::kShownMs?32:0);      // (its tap's light, going)
     h=h*8+m.slot(c)*2+(m.live(c)?1:0);
     h=h*8+(m.muted(c)?1:0)+(m.waits(c)?(gs::now()/90%2?2:4):0);
     h=h*4+(m.keyDown(c)||miniLatch==c?2:0)+(m.holding(c)?1:0);
@@ -181,6 +184,59 @@ void Screen::miniTick()
     for(int c=0;c<4;c++)if(miniSays(c)!=miniWas[(size_t)c]){miniWas[(size_t)c]=miniSays(c);any=true;}
     // (the caps and keys are the stage's own shapes: what stands up is written down again with what is printed on it)
     if(any){dirty(miniBox.expanded(4));if(three)triggerAsyncUpdate();}
+    for(int sd=0;sd<2;sd++){
+        // the bank of a track says which of its cells the encoder has; and a sampler's three are no control of the engine's, whose dials are looked after
+        if(const int is=miniChosen(sd);is!=miniChose[(size_t)sd]){miniChose[(size_t)sd]=is;dirty(colRect[(size_t)sd]);if(three)triggerAsyncUpdate();}
+        const int l=ses.banks[(size_t)sd].target;
+        for(int k=0;k<Session::kHandCfgs&&juce::isPositiveAndBelow(l,kLanes);k++)
+            if(const int d=ses.handDest(l,3+k);Session::isHandCfg(d))
+                if(const float v=ses.handShown(d);std::abs(v-miniCfgWas[(size_t)sd][(size_t)k])>.002f){
+                    miniCfgWas[(size_t)sd][(size_t)k]=v;
+                    for(const auto& h:hits)if(h.kind==hHand&&h.a==d)dirty(h.r.expanded(12,6));
+                    if(three)triggerAsyncUpdate();
+                }
+    }
+}
+// Which cell of the bank on that side its track's encoder has, in PARAMETER (-1: none; the bank is on its steps or its GLIDE is shown
+// where that cell is).
+int Screen::miniChosen(int sd) const
+{
+    const int l=ses.banks[(size_t)sd].target,c=mini::columnOf(l);
+    if(miniPanel==nullptr||c<0||ses.seqLane(sd)>=0||miniPanel->tempoUp()||miniPanel->mode(c)!=MiniPanel::parameter)return -1;
+    return miniPanel->param(c);
+}
+// A track's sixteen, read as a page is: the eleven its encoder steps through, each with its colour, then LEVEL, one more of its
+// instrument's own, and its EQ. What a cell turns is what the encoder turns there (Session::handCell), whatever instrument is in.
+void Screen::miniBank(G& g,R body,int sd)
+{
+    using namespace gs;
+    const int l=ses.banks[(size_t)sd].target,chosen=miniChosen(sd);
+    const auto c=hue(sd);
+    const float cw=body.getWidth()/4,rh=body.getHeight()/4;const int size=rh<110?42:58;
+    for(int e=0;e<hand::kCells;e++){
+        const R a(body.getX()+cw*(float)(e%4),body.getY()+rh*(float)(e/4),cw,rh);
+        const int d=ses.handCell(l,e);
+        if(e==0&&gridGlideOn&&gridGlideOn(sd)){
+            if(!recording&&vis(g,a)){g.setColour(yellow.withAlpha(.16f));g.fillRoundedRectangle(a.reduced(5,3),8);g.setColour(yellow);g.drawRoundedRectangle(a.reduced(5,3),8,2);}
+            gridDial(g,a,cx::kGlide,"GLIDE",yellow,size);
+            continue;
+        }
+        if(e==chosen&&!recording&&vis(g,a)){
+            // the one the encoder has: a line round it in its colour, and a corner turned down, which needs no colour to be seen
+            const R box=a.reduced(5,2);
+            g.setColour(handColour(e).withAlpha(.10f));g.fillRoundedRectangle(box,8);
+            g.setColour(handColour(e));g.drawRoundedRectangle(box,8,1.8f);
+            juce::Path tip;tip.addTriangle(box.getX()+7,box.getY()+7,box.getX()+19,box.getY()+7,box.getX()+7,box.getY()+19);g.setColour(paper);g.fillPath(tip);
+        }
+        if(d<0)continue;
+        dialMark=e<hand::kParams?handColour(e):dim;
+        if(Session::isHandCfg(d)){
+            knobCtl=-1;knobLight=c;
+            jumboDial(g,a,ses.handShown(d),ses.handCellSays(l,e),c,true);
+            hit(a.reduced(3,2),hHand,d,0);
+        }else gridDial(g,a,d,ses.handCellSays(l,e),c,size);
+        dialMark=Colour();
+    }
 }
 // An encoder and a mouse: a finger can press a knob without turning it, and turn it without pressing. A mouse has to click to
 // take hold of it at all, so a click is only that: it never changes the mode, however short, still or long it is. Two clicks,
@@ -280,7 +336,7 @@ void Screen::testMiniPose()
     auto press=[&](int c){m.knob(c,true,1);m.knob(c,false,2);};
     m.turn(0,.55f);
     press(1);m.turn(1,-.1f);
-    press(2);press(2);m.key(2,true,1);m.key(2,false,2);m.key(2,true,3);m.key(2,false,4);m.turn(2,.3f);
+    press(2);press(2);for(int i=0;i<4;i++){m.key(2,true,10*i+1);m.key(2,false,10*i+2);}m.turn(2,.3f);
     press(3);press(3);
     m.fader(0,.7f);m.fader(1,.35f);m.key(1,true,5);m.key(1,false,6);m.key(1,true,7);m.key(1,false,8);m.fader(3,.5f);
 }
@@ -361,6 +417,52 @@ int Screen::miniScreenCheck()
         press(sTravel,151);check(ses.knobs[(size_t)k].travel.fromHere&&find(hStudio,sTravel,105).isEmpty(),"GOES ON FROM HERE is chosen there, and has no length to return over");
         press(sTravel,150);check(!ses.knobs[(size_t)k].travel.fromHere&&!find(hStudio,sTravel,105).isEmpty(),"REJOINS ITS TIME has one, whatever the hand does");
         press(sTravel,3);rackTab=0;press(sModules,0);
+    }
+    {
+        // both banks, every instrument: the sixteen where a page is read, each turning what the encoder turns there and nothing else
+        bool order=true,turns=true,lit=true,far=true,home=true;
+        auto cell=[&](int d)->const Hit*{for(const auto& h:hits)if(h.a==d&&(h.kind==hKnob||h.kind==hHand)&&(colRect[0].contains(h.r.getCentre())||colRect[1].contains(h.r.getCentre())))return &h;return nullptr;};
+        for(int c=0;c<4;c++){
+            const int l=mini::laneAt(c),sd=Session::bankOf(l);const float was=[&]{for(auto& q:eng.setupParams({0,l,0}))if(q.id=="model")return q.value;return 0.f;}();
+            ses.selectTarget(sd,l);
+            for(int m=0;m<3;m++){
+                ses.setupByHand({0,l,0},"model",(float)m*.5f);draw();
+                for(int i=0;i<4&&miniPanel->mode(c)!=MiniPanel::parameter;i++){miniPanel->knob(c,true,1000);miniPanel->knob(c,false,1040);}
+                for(int e=0;e<hand::kCells;e++){
+                    const int d=ses.handCell(l,e);const auto* h=cell(d);if(h==nullptr){order=false;continue;}
+                    const auto at=h->r.getCentre();const auto& bank=colRect[(size_t)sd];const auto body=bank.reduced(7,6).withTrimmedTop(44);
+                    order=order&&bank.contains(at)&&(int)((at.x-body.getX())/(body.getWidth()/4))==e%4&&(int)((at.y-body.getY())/(body.getHeight()/4))==e/4;
+                    if(e<hand::kParams){
+                        for(int i=0;i<12&&miniPanel->param(c)!=e;i++){miniPanel->key(c,true,2000);miniPanel->key(c,false,2040);}
+                        const float v=ses.handAt(d);miniTick();lit=lit&&miniPanel->control(c)==d&&miniChosen(sd)==e&&miniChosen(1-sd)<0&&ses.handAt(d)==v;
+                        // (with something added by the encoder: put to a place on the bank, it is at that place)
+                        miniPanel->turn(c,v>.5f?-.1f:.1f);
+                    }
+                    std::vector<float> all;for(int k=0;k<4;k++)for(int j=0;j<hand::kCells;j++)all.push_back(ses.handAt(ses.handCell(mini::laneAt(k),j)));
+                    const float v0=ses.handAt(d),dy=v0>.5f?-32.f:32.f;const auto p=toCase(h->r).getCentre();
+                    mouseDown(ev(p,p,false,false));mouseDrag(ev(p.translated(0,-dy),p,true,false));mouseUp(ev(p.translated(0,-dy),p,true,false));
+                    const float went=ses.handAt(d)-v0;int others=0;size_t n=0;for(int k=0;k<4;k++)for(int j=0;j<hand::kCells;j++,n++)if(ses.handCell(mini::laneAt(k),j)!=d&&std::abs(all[n]-ses.handAt(ses.handCell(mini::laneAt(k),j)))>1e-5f)++others;
+                    turns=turns&&std::abs(went)>.05f&&(went>0)==(dy>0)&&others==0&&ses.handTrim(d)==0.0;
+                    if(e==3||e==9){mouseDoubleClick(ev(p,p,false,false,2));home=home&&std::abs(ses.handAt(d)-ses.handHome(d))<1e-5f;}
+                    draw();
+                }
+                // its steps, and back; and what its bank has no room for is in its editor
+                ses.seqSet(sd,true);draw();lit=lit&&miniChosen(sd)<0;ses.seqSet(sd,false);draw();lit=lit&&miniChosen(sd)>=0;
+            }
+            ses.setupByHand({0,l,0},"model",was);
+            for(int i=0;i<4&&miniPanel->mode(c)!=MiniPanel::stack;i++){miniPanel->knob(c,true,3000);miniPanel->knob(c,false,3040);}
+            miniTick();lit=lit&&miniChosen(sd)<0;
+        }
+        for(int m=0;m<3;m++){
+            const int l=mini::laneAt(2);ses.selectTarget(1,l);ses.setupByHand({0,l,0},"model",(float)m*.5f);gridAction(sExpand,1);std::array<bool,kSoundKnobs> seenIt{};
+            for(int v=0;v<Engine::SetupPage::kPages;v++){cfgView=v;cfgStale=true;draw();draw();for(int k=0;k<kSoundKnobs;k++)for(const auto& h:hits)if(h.kind==hKnob&&h.a==cx::lane(l,k))seenIt[(size_t)k]=true;}
+            for(int k=0;k<kSoundKnobs;k++)if(!seenIt[(size_t)k]){far=false;std::printf("    (%s is nowhere to be turned)\n",eng.control(cx::lane(l,k)).label.toRawUTF8());}
+            gridAction(sHome,0);ses.setupByHand({0,l,0},"model",.5f);draw();
+        }
+        check(order,"Both banks have the eleven where a page is read, then LEVEL, the instrument's own and the EQ, for every instrument on every track");
+        check(turns&&home,"Each turns what the encoder turns there and nothing else, is at the place it was put to with whatever was added in it, and goes home");
+        check(lit,"The cell the encoder is on is the one marked, on its own track's bank only; not on its steps, nor in another mode; and marking it moves nothing");
+        check(far,"What a bank has no room for is in the track's editor, every one of every instrument's own");
     }
     twice(0);
     check(miniPanel->mode(0)==MiniPanel::level,"Two clicks press it");

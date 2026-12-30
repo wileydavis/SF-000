@@ -5,7 +5,7 @@
 //
 //   A fader        its macro, always.
 //   An encoder     what its column's mode says. Pressed, the next mode: STACK (the column's snapshot stack is morphed),
-//                  LEVEL (the lane's level in the mix), PARAMETER (one of four of the lane's own).
+//                  LEVEL (the lane's level in the mix), PARAMETER (one of the lane's eleven: HandTable.h).
 //                  Held, its lane is muted on the next beat, and stays so with the hand gone. Then a press, in any mode, is
 //                  what brings it back, on the next beat: as many as are pressed inside one beat come back together.
 //                  Turned while it is muted, it is turned as ever. (Stopped, both are at once.)
@@ -15,7 +15,8 @@
 //                  In PARAMETER, what a turn adds stays on that parameter, on top of whatever the stacks, their travels and the
 //                  faders do under it (Session::handTurn). Pressed twice, quickly, it goes back to nothing and the encoder stays in
 //                  PARAMETER; the first press is the next mode at once, as ever. While something is added, the key breathes.
-//   A key          tapped: the fader's next macro; in PARAMETER, the encoder's next parameter.
+//   A key          tapped: the fader's next macro; in PARAMETER, the encoder's next parameter of the eleven: for half a second its
+//                  ring is one light, at that one's place, and then what it stands at. Turned, it is that at once.
 //                  Held: in STACK, its live effect (riser, impact, tape stop, stutter) for as long as it is held; in LEVEL
 //                  and PARAMETER, the lane drops out for as long as it is held.
 //   Two keys       the outer two together: run or stop. The inner two together: the next module.
@@ -24,6 +25,7 @@
 //
 // Nothing here is saved: a mode is where the hand is, not part of the music. Called from one thread (the message thread).
 #include "Session.h"
+#include "HandTable.h"
 #include <array>
 #include <functional>
 
@@ -31,12 +33,13 @@ namespace sf0
 {
 int miniCheck();        // the checks of all this (MiniCheck.cpp): --mini --minicheck
 int offsetsCheck (const juce::File&);     // what a hand adds to a parameter, kept whatever moves (OffsetCheck.inc): --offsetcheck [a module to play it on], and in --stackcheck
+int elevensCheck();     // PARAMETER's eleven (ElevenCheck.inc): --elevencheck, and in --stackcheck
 int stackCheck();       // the stacks' fine travel and their travels by themselves (StackCheck.cpp): --stackcheck
 int stackBench (double minutes, const juce::String& how); int stackMake (const juce::File&); int moduleCost (const juce::File&, double minutes);
 class MiniPanel
 {
 public:
-    static constexpr int kCols = mini::kLanesUp, kRing = 11, kParams = 4;
+    static constexpr int kCols = mini::kLanesUp, kRing = hand::kArc, kParams = hand::kParams;
     static constexpr juce::uint32 kTwiceMs = 280, kTwiceFarMs = 450;           // (a press let go, and the next begun: on the box; by a mouse, whose press is two clicks, or over a network)
     static constexpr juce::uint32 kKeyHoldMs = 200, kPressHoldMs = 450;        // (the key's: Grid::kFxHoldMs, as on a PBF4)
     enum Mode { stack = 0, level, parameter, kModes };
@@ -98,7 +101,7 @@ public:
     void turn (int c, float by, juce::uint32 now)              // by: how much of the whole travel
     {
         if (! col (c) || pressTurn (c, now)) return;
-        cols[(size_t) c].twice = -1;
+        cols[(size_t) c].twice = -1; unmark (c);
         cols[(size_t) c].turned = true;                        // (turned while it was down: letting go is not a press)
         if (tempoUp())
         {
@@ -146,13 +149,13 @@ public:
             if (k.again && k.twice >= 0)
             {
                 // (the second of two: the parameter the first was on, and what was added to it goes back)
-                k.mode = parameter; say (juce::String (eng.control (k.twice).label) + " BACK"); ses.handTrimBack (k.twice); k.twice = -1;
+                k.mode = parameter; unmark (c); say (juce::String (hand::label (k.param)) + " BACK"); ses.handTrimBack (k.twice); k.twice = -1;
             }
             else
             {
                 const int ctl = k.mode == parameter ? control (c) : -1;
                 k.twice = ctl >= 0 && ses.handTrim (ctl) != 0.0 && ! ses.handTrimEases (ctl) ? ctl : -1; k.twiceAt = now; k.twiceModule = ses.moduleIndex();
-                k.mode = (Mode) (((int) k.mode + 1) % (int) kModes);
+                k.mode = (Mode) (((int) k.mode + 1) % (int) kModes); unmark (c);
             }
             changed();
         }
@@ -204,7 +207,7 @@ public:
         if (tapped)
         {
             auto& cl = cols[(size_t) c];
-            if (cl.mode == parameter) cl.param = (cl.param + 1) % kParams;
+            if (cl.mode == parameter) { cl.param = (cl.param + 1) % kParams; cl.dot = true; cl.dotAt = now; cl.dotModule = ses.moduleIndex(); ++cl.dotSeq; }
             else if (ses.macroNext (c) < 0) say ("NO OTHER MACRO ON FADER " + juce::String (c + 1));
         }
         changed();
@@ -215,6 +218,7 @@ public:
         {
             auto& cl = cols[(size_t) c];
             elsewhere (c);
+            if (cl.dot && marked (c, now) >= hand::kShownMs) unmark (c);
             if (cl.down && ! cl.turned && ! cl.spent && now - cl.downAt >= kPressHoldMs) { cl.spent = true; mute (c, true); }
             if (cl.wants >= 0)
             {
@@ -260,25 +264,22 @@ public:
     bool waits (int c) const         { return cols[(size_t) c].wants >= 0; }       // for its beat, to go or to come back
     static int muteOf (int c)        { return cx::lane (mini::laneAt (c), cx::kMute); }
     static int stackOf (int c)       { return Session::kMacroKnobs + c; }
-    // The engine's control its encoder has in PARAMETER: GATE (DECAY on a drum), DENSITY, FILTER, and the one that says
-    // most about the lane's own engine: CHARACTER on KICK FORGE, CUTOFF on SYNTH, POSITION (where it starts) on SAMPLE.
-    int control (int c) const
+    // What its encoder has in PARAMETER (Session's: a control of the engine's, or one of a sampler's CONFIG; -1, nothing), and what
+    // that is called in the editor. On the panel it has its short name, whatever instrument is in.
+    int control (int c) const        { return ses.handDest (mini::laneAt (c), cols[(size_t) c].param); }
+    juce::String detail (int c) const { return ! tempoIn && cols[(size_t) c].mode == parameter ? ses.handLabel (control (c)) : juce::String(); }
+    // How long ago its key chose the parameter it is on, up to kShownMs, where the ring is only its value (and with no tap, that)
+    juce::uint32 marked (int c, juce::uint32 now) const
     {
-        const int l = mini::laneAt (c), p = cols[(size_t) c].param;
-        if (l < 0) return -1;
-        if (p < 3) return cx::lane (l, kSoundKnobs + p);
-        for (int k = 0; k < kSoundKnobs; ++k)
-        {
-            const auto* id = eng.laneKnob (l, k).param;
-            if (id != nullptr && (std::strcmp (id, "fg_char") == 0 || std::strcmp (id, "sy_cutoff") == 0 || std::strcmp (id, "sp_pos") == 0)) return cx::lane (l, k);
-        }
-        return -1;
+        const auto& k = cols[(size_t) c];
+        return k.dot && ! tempoIn && k.mode == parameter && k.dotModule == ses.moduleIndex() ? std::min (now - k.dotAt, (juce::uint32) hand::kShownMs) : hand::kShownMs;
     }
+    int markSeq (int c) const        { return cols[(size_t) c].dotSeq; }           // (another with every tap, and with every tap called off)
     double added (int c) const       { const int ctl = ! tempoIn && cols[(size_t) c].mode == parameter ? control (c) : -1; return ctl >= 0 ? ses.handTrim (ctl) : 0.0; }     // what a hand has on the parameter it is on
     // Something added: the key, which has the parameter's own light, breathes. Not the ring (its place is the value's), nor its foot.
     float keyGlow (int c, juce::uint32 now) const
     {
-        return added (c) == 0.0 ? 1.0f : 0.65f + 0.35f * std::cos ((float) (now % 1600u) / 1600.0f * juce::MathConstants<float>::twoPi);
+        return added (c) == 0.0 ? 1.0f : hand::breath (now);
     }
     juce::String shows (int c) const                 // what it is on, and how much is added, where there is room for words
     {
@@ -294,24 +295,19 @@ public:
         {
             case stack:  return ses.knobLive (stackOf (c)) ? eng.shown (cx::kSnap + stackOf (c)) : 0.0f;
             case level:  return eng.mixFader (mini::laneAt (c));
-            default:     { const int ctl = control (c); return ctl >= 0 ? eng.shown (ctl) : 0.0f; }
+            default:     return ses.handShown (control (c));
         }
     }
-    bool bipolar (int c) const       { const int ctl = cols[(size_t) c].mode == parameter ? control (c) : -1; return ctl >= 0 && eng.control (ctl).kind == Kind::Bipolar; }
+    bool bipolar (int c) const       { return ! tempoIn && cols[(size_t) c].mode == parameter && ses.handBipolar (control (c)); }
     // How bright each of the eleven round its ring is, 0 to 1, from the lower left round to the lower right (thirty degrees apart,
     // as the board has them). The twelfth light, at the foot between the two ends, is the beat's.
-    float ringAt (int c, int i) const
+    float ringAt (int c, int i, juce::uint32 now) const
     {
         if (! live (c)) return 0.0f;
         if (tempoIn) return i < figure (c) ? 1.0f : 0.0f;
-        const float v = juce::jlimit (0.0f, 1.0f, value (c)) * (float) (kRing - 1), at = (float) i;
-        if (bipolar (c))
-        {
-            const float mid = (float) (kRing - 1) * 0.5f, lo = std::min (v, mid), hi = std::max (v, mid);
-            return juce::jlimit (0.0f, 1.0f, 1.0f - std::max (lo - at, at - hi));
-        }
-        return i == 0 ? 1.0f : juce::jlimit (0.0f, 1.0f, v - at + 1.0f);
+        return hand::light (value (c), bipolar (c), cols[(size_t) c].param, marked (c, now), i);
     }
+    float ringAt (int c, int i) const                { return ringAt (c, i, juce::Time::getMillisecondCounter()); }
     // The light at the foot of every ring: the beat, the bar's first the brightest; out while it is stopped.
     float beat() const
     {
@@ -349,12 +345,12 @@ public:
         {
             case stack:  return ses.knobLive (stackOf (c)) ? ses.knobs[(size_t) stackOf (c)].name : juce::String();
             case level:  return "LEVEL";
-            default:     { const int ctl = control (c); return ctl >= 0 ? juce::String (eng.control (ctl).label) : juce::String(); }
+            default:     return hand::label (cols[(size_t) c].param);
         }
     }
 
 private:
-    struct Col { Mode mode = stack; int param = 0; bool down = false, turned = false, spent = false, took = false, flash = false; juce::uint32 downAt = 0, flashAt = 0; int wants = -1, module = -1; int twice = -1, twiceModule = -1; juce::uint32 twiceAt = 0; bool again = false; };      // (wants: 1 muted, 0 back, on the beat to come; -1 nothing. twice: the control a second press would put back; again: this is that press)
+    struct Col { Mode mode = stack; int param = 0; bool dot = false; juce::uint32 dotAt = 0; int dotModule = -1; juce::uint8 dotSeq = 0; bool down = false, turned = false, spent = false, took = false, flash = false; juce::uint32 downAt = 0, flashAt = 0; int wants = -1, module = -1; int twice = -1, twiceModule = -1; juce::uint32 twiceAt = 0; bool again = false; };      // (wants: 1 muted, 0 back, on the beat to come; -1 nothing. twice: the control a second press would put back; again: this is that press)
     struct Pace { juce::uint32 at = 0; int way = 0; double rate = 0.0; };
     std::array<Pace, kCols> pace {};
     struct Key { bool down = false, fired = false, spent = false, effect = false, muted = false; juce::uint32 at = 0; };
@@ -377,6 +373,7 @@ private:
 
     // (another module came while it was down: that press is over, and does nothing more)
     void elsewhere (int c)                     { if (cols[(size_t) c].down && cols[(size_t) c].module != ses.moduleIndex()) leave (c); }
+    void unmark (int c)                        { auto& k = cols[(size_t) c]; if (k.dot) { k.dot = false; ++k.dotSeq; } }
     static bool col (int c)                    { return c >= 0 && c < kCols; }
     void changed()                             { if (onChange) onChange(); }
     void say (const juce::String& s)           { if (onSay) onSay (s); }

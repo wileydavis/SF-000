@@ -104,7 +104,8 @@ function take(t,p){
   if(t===T.welcome){i=1;st.unit=text();if(p[0]!==SPEAKS){location.reload();return}st.on=true;trouble=''}
   else if(t===T.lights){st.lights=p;dirty();return}
   else if(t===T.face){st.run=!!(p[0]&1);st.sound=!!(p[0]&4);st.tempo=v.getUint16(1,true)/10;st.load=p[3];st.module=p[4]-1;st.temp=p[6];i=7;st.name=text();if(i+2<=p.length){const g=v.getUint16(i,true);if(st.gaps!==undefined&&g>st.gaps)st.gapAt=now();st.gaps=g}}
-  else if(t===T.col){const c=st.cols[p[0]];if(!c)return;c.mode=p[1];c.param=p[2];c.live=!!(p[3]&1);c.macroLive=!!(p[3]&2);c.muted=!!(p[3]&4);c.travels=!!(p[3]&8);c.own=p[3]>>4&3;c.takes=!!(p[3]&64);c.knob=v.getUint16(4,true)/65535;c.fader=v.getUint16(6,true)/65535;i=8;c.says=text();c.macro=text();dirty()}
+  else if(t===T.col){const c=st.cols[p[0]];if(!c)return;c.mode=p[1];c.param=p[2];c.live=!!(p[3]&1);c.macroLive=!!(p[3]&2);c.muted=!!(p[3]&4);c.travels=!!(p[3]&8);c.own=p[3]>>4&3;c.takes=!!(p[3]&64);c.knob=v.getUint16(4,true)/65535;c.fader=v.getUint16(6,true)/65535;i=8;c.says=text();c.macro=text();
+    if(i+4<=p.length){const f=p[i],m=p[i+1],left=v.getUint16(i+2,true);c.shows=!!(f&1);c.both=!!(f&2);c.added=!!(f&4);c.held=!!(f&8);if(m!==c.mark){c.mark=m;c.ends=left?now()+left:0}if(!c.shows)c.ends=0}else c.shows=false;dirty()}
   else if(t===T.module){i=2;const s=text();st.modules.length=p[0];st.modules[p[1]]=s;if(page==='list')list()}
   else if(t===T.sound){const b=p[4];i=6;snd={how:p[0],pair:p[1],pairs:p[2],level:p[3],blue:!!(b&1),looking:!!(b&2),heard:!!(b&4),outs:snd.outs.slice(0,p[5]),n:p[5],says:text()};if(page==='sound')sounds()}
   else if(t===T.out){i=2;const o={blue:!!(p[1]&1),chosen:!!(p[1]&2),paired:!!(p[1]&4),connected:!!(p[1]&8)};o.id=text();o.name=text();if(p[0]<snd.n)snd.outs[p[0]]=o;if(page==='sound')sounds()}
@@ -130,6 +131,20 @@ function pump(){
 }
 // ------------------------------------------------------------------ the words round it
 const INK=['#e9e1cd','#4aa8ff'],SLOT=['#ff5040','#ff9a3a','#ffd84a','#4ade5e'];
+// PARAMETER's eleven (Source/HandTable.h has them; --remotecheck holds this against it): their colours, and a ring and a key as they
+// are at this moment. A tap's light is by this page's own clock, begun once for each mark and never by the same one again.
+const HAND=['#FF0000','#FF5F00','#FFC800','#00FF28','#00FF91','#00EBFF','#008CFF','#2841FF','#6E32FF','#B92DFF','#FF289B'];
+const handOf=c=>HAND[Math.min(HAND.length-1,c.param)],handRgb=c=>{const n=parseInt(handOf(c).slice(1),16);return[n>>16,n>>8&255,n&255]};
+const arcAt=(v,both,i)=>{v=clamp(v,0,1)*10;if(both)return clamp(1-Math.max(Math.min(v,5)-i,i-Math.max(v,5)),0,1);return i===0?1:clamp(v-i+1,0,1)};
+function rings(){
+  let going=false;const t=now();lit.set(st.lights);
+  if(st.on)st.cols.forEach((c,k)=>{if(!c.shows)return;const rgb=handRgb(c),left=c.ends?c.ends-t:0,put=(at,v)=>{for(let j=0;j<3;j++)lit[at*3+j]=Math.round(rgb[j]*clamp(v,0,1))};
+    if(c.ends&&left<=0)c.ends=0;const q=left>100?0:left<=0?1:(100-left)/100,w=q*q*(3-2*q);if(left>0||c.added)going=true;
+    for(let i=0;i<11;i++)put(k*12+(12-i)%12,((1-w)*(i===c.param?1:0)+w*arcAt(c.knob,c.both,i))*.7*(c.muted?.22:1));
+    put(51-k,c.held?1:.7*(c.added?.65+.35*Math.cos(t%1600/1600*2*Math.PI):1))});
+  return going
+}
+const lit=new Uint8Array(156);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let footWas='';
 // (the holes in the sound since this module came on)
@@ -148,8 +163,8 @@ function words_(){
   if(trouble)f='<p>'+esc(trouble)+'</p>';
   else if(!st.on)f='<p>Is the Mini-J on, and this on the same Wi-Fi?</p>';
   const canTake=c=>c.takes&&c.mode===0&&!c.muted,tall=!trouble&&st.on&&st.cols.some(canTake);if(tall!==$('foot').classList.contains('tall'))$('foot').classList.toggle('tall',tall);
-  if(!f){const x=columns(),w=Math.max(60,x[1]-x[0]-8);st.cols.forEach((c,i)=>{const ink=c.muted?SLOT[0]:c.mode===2?SLOT[c.param&3]:INK[c.mode]||INK[0];
-    f+='<div style="left:'+x[i].toFixed(1)+'px;width:'+w.toFixed(0)+'px"><b style="color:'+(c.live||c.muted?ink:'#a39d88')+'">'+esc(c.muted?'MUTED':c.says||(c.live?'STACK '+(i+1):'EMPTY'))+'</b><i>'+esc(c.macroLive?c.macro:'no macro')+'</i>'+(canTake(c)?'<button data-c="'+i+'" class="'+(c.own===1?'mine':'')+'">'+(c.own===1?'LET GO':c.own===2?'RETURNING':'TAKE OVER')+'</button>':'')+'</div>'+(c.travels&&!canTake(c)?'<u style="left:'+x[i].toFixed(1)+'px"></u>':'')})}
+  if(!f){const x=columns(),w=Math.max(60,x[1]-x[0]-8);st.cols.forEach((c,i)=>{const ink=c.muted?SLOT[0]:INK[c.mode]||INK[0];
+    f+='<div style="left:'+x[i].toFixed(1)+'px;width:'+w.toFixed(0)+'px'+(c.mode===2&&!c.muted?';box-shadow:inset 0 3px '+handOf(c):'')+'"><b style="color:'+(c.live||c.muted?ink:'#a39d88')+'">'+esc(c.muted?'MUTED':c.says||(c.live?'STACK '+(i+1):'EMPTY'))+'</b><i>'+esc(c.macroLive?c.macro:'no macro')+'</i>'+(canTake(c)?'<button data-c="'+i+'" class="'+(c.own===1?'mine':'')+'">'+(c.own===1?'LET GO':c.own===2?'RETURNING':'TAKE OVER')+'</button>':'')+'</div>'+(c.travels&&!canTake(c)?'<u style="left:'+x[i].toFixed(1)+'px"></u>':'')})}
   if(f!==footWas)$('foot').innerHTML=footWas=f
 }
 // (a stack taken from its journey, or let go of: its knob pressed and turned a hair)
@@ -272,13 +287,13 @@ function draw(){
   if(shape!==G.shape){G.shape=shape;gl.bindFramebuffer(gl.FRAMEBUFFER,G.fbo);gl.viewport(0,0,1024,1024);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(G.dark.p);gl.uniformMatrix4fv(G.dark.u('uVP'),false,sunVP);for(const d of all)if(d[5]){gl.uniformMatrix4fv(G.dark.u('uModel'),false,d[1]);gl.bindVertexArray(d[0].a);gl.drawElements(gl.TRIANGLES,d[0].n,gl.UNSIGNED_INT,0)}gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
   gl.viewport(0,0,w,h);gl.clearColor(.112,.108,.097,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   const m=G.main,u=m.u;gl.useProgram(m.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.tex);gl.uniform1i(u('uShade'),0);gl.uniformMatrix4fv(u('uVP'),false,s.vp);gl.uniformMatrix4fv(u('uSunVP'),false,sunVP);gl.uniform3fv(u('uEye'),s.eye);gl.uniform3fv(u('uSun'),sun);gl.uniform1f(u('uAwake'),.46*(.4+.6*seen.awake));
-  const lamp=Float32Array.from(st.lights,v=>Math.pow(v/255,2.2));gl.uniform3fv(u('uLampAt'),lampAt.flat());gl.uniform3fv(u('uLamp'),lamp);gl.uniform4fv(u('uThings'),things);
+  const lamp=Float32Array.from(lit,v=>Math.pow(v/255,2.2));gl.uniform3fv(u('uLampAt'),lampAt.flat());gl.uniform3fv(u('uLamp'),lamp);gl.uniform4fv(u('uThings'),things);
   const one=(d,e=[0,0,0])=>{gl.uniformMatrix4fv(u('uModel'),false,d[1]);gl.uniform3fv(u('uBase'),lin(d[2]));gl.uniform3fv(u('uEmit'),e);gl.uniform1f(u('uRough'),d[3]);gl.uniform1f(u('uKind'),d[4]);gl.bindVertexArray(d[0].a);gl.drawElements(gl.TRIANGLES,d[0].n,gl.UNSIGNED_INT,0)};
   for(const d of all)one(d);
   for(let i=0;i<52;i++){const r=i<48?.95:1.05,q=lampAt[i];one([G.pin,placed([q[0],q[1],6],0,[r,r,FACE-6.02]),0xaebbb9,.25,0],[lamp[i*3]*5,lamp[i*3+1]*5,lamp[i*3+2]*5])}
   one([G.sheet,placed([52,62,-21],0,[160,160,1]),0x34322b,.75,3]);for(const[x,y]of[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]])one([G.sheet,placed([52+320*x,62+320*y,-21],0,[160,160,1]),0x34322b,.75,3]);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);const g=G.glow;gl.useProgram(g.p);gl.uniformMatrix4fv(g.u('uVP'),false,s.vp);gl.uniform3fv(g.u('uRight'),s.right);gl.uniform3fv(g.u('uUp'),s.up);gl.bindVertexArray(G.sheet.a);
-  for(let i=0;i<52;i++){const r=st.lights[i*3],a=st.lights[i*3+1],b=st.lights[i*3+2];if(r+a+b<8)continue;gl.uniform3fv(g.u('uAt'),add(lampAt[i],unit(sub(s.eye,lampAt[i])),3));gl.uniform3f(g.u('uColour'),r/255,a/255,b/255);gl.drawElements(gl.TRIANGLES,G.sheet.n,gl.UNSIGNED_INT,0)}
+  for(let i=0;i<52;i++){const r=lit[i*3],a=lit[i*3+1],b=lit[i*3+2];if(r+a+b<8)continue;gl.uniform3fv(g.u('uAt'),add(lampAt[i],unit(sub(s.eye,lampAt[i])),3));gl.uniform3f(g.u('uColour'),r/255,a/255,b/255);gl.drawElements(gl.TRIANGLES,G.sheet.n,gl.UNSIGNED_INT,0)}
   gl.depthMask(true);gl.disable(gl.BLEND);gl.bindVertexArray(null)
 }
 let last=now(),slow=0,sharp=2;
@@ -290,7 +305,9 @@ function tick(){
   }
   const a=st.on?1:0;if(seen.awake!==a){seen.awake=Math.abs(a-seen.awake)<.01?a:seen.awake+(a-seen.awake)*.12;want=true}
   for(const h of hands.values())if(h.what==='knob'&&h.touch&&!h.moved&&!h.held&&(h.still=(h.still||0)+Math.min(40,dt))>500){h.held=true;send(T.knob,[h.c,1]);buzz()}
+  if(st.on&&st.cols.some(c=>c.shows&&(c.ends||c.added)))want=true;        // (fading, or breathing: every picture, by this page's clock)
   if(want&&G&&!document.hidden){
+    rings();
     // (a phone that cannot keep up is given fewer points to draw, until it can: a hand must never wait for the picture)
     slow=dt>34?slow+1:Math.max(0,slow-.25);if(slow>12&&sharp>.8){sharp*=.8;slow=0}
     want=false;draw()}
@@ -301,7 +318,7 @@ function tick(){
 const hands=new Map(),byKey=new Set();let lastClick=null;const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}};
 const press=(c,d)=>{const was=down[c];down[c]=Math.max(0,was+(d?1:-1));if(!was!==!down[c]){send(T.key,[c,d?1:0]);dirty();if(d)buzz()}};
 const turned=[0,0,0,0];
-function turn(c,by){turned[c]+=by;const n=Math.round(clamp(turned[c],-1,1)*16777216);if(!n)return;turned[c]-=n/16777216;send(T.turn,[c,...u32(n)]);seen.knob[c]=(seen.knob[c]+by*(st.cols[c].mode===0?720:300))%360;dirty()}
+function turn(c,by){turned[c]+=by;const n=Math.round(clamp(turned[c],-1,1)*16777216);if(!n)return;turned[c]-=n/16777216;send(T.turn,[c,...u32(n)]);st.cols[c].ends=0;seen.knob[c]=(seen.knob[c]+by*(st.cols[c].mode===0?720:300))%360;dirty()}
 const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 const along=(x,y)=>{const p=plane(stand(),x,y,18);return p?p[1]/30:0};
 cv.addEventListener('pointerdown',e=>{

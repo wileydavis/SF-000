@@ -97,11 +97,11 @@ void Box::lights (juce::uint8* w, juce::uint32 now)
             continue;
         }
         const auto mode = panel.mode (c);
-        const auto* ink = mode == MiniPanel::parameter ? slot[panel.param (c)] : mode == MiniPanel::level ? blue : warm;
-        for (int i = 0; i < kArc; ++i) put (ringLight (c, i), ink, moduleShown ? (i <= moduleShownN % kArc ? 0.8f : 0.0f) : panel.ringAt (c, i) * 0.7f * panel.ringLevel (c) * panel.breath (c, now));
+        const auto* ink = mode == MiniPanel::parameter ? hand::colour (panel.param (c)) : mode == MiniPanel::level ? blue : warm;
+        for (int i = 0; i < kArc; ++i) put (ringLight (c, i), ink, moduleShown ? (i <= moduleShownN % kArc ? 0.8f : 0.0f) : panel.ringAt (c, i, now) * 0.7f * panel.ringLevel (c) * panel.breath (c, now));
         if (panel.redFoot (c)) put (ringLight (c, kArc), slot[0], panel.footAt (c, now));
         else put (ringLight (c, kArc), ink, eng.isRunning() ? 0.12f + 0.88f * beat : led ? 0.6f : 0.12f);
-        const auto* mine = mode == MiniPanel::parameter ? slot[panel.param (c)] : slot[panel.slot (c)];
+        const auto* mine = mode == MiniPanel::parameter ? hand::colour (panel.param (c)) : slot[panel.slot (c)];
         const bool waits = mode != MiniPanel::parameter && ! faders[(size_t) c].picked && faders[(size_t) c].at >= 0.0f && ses.knobLive (c);
         put (keyLight (c), mine, panel.holding (c) ? 1.0f : waits ? (now / 160 % 2 ? 0.7f : 0.08f) : ses.knobLive (c) || mode == MiniPanel::parameter ? 0.7f * panel.keyGlow (c, now) : 0.0f);
     }
@@ -121,6 +121,8 @@ void Box::remoteTick (const juce::uint8* rgb)
         k.travels = ses.travels (MiniPanel::stackOf (c)); k.takes = ses.travelTakes (MiniPanel::stackOf (c)); k.own = ses.travelState (MiniPanel::stackOf (c)) == TravelRun::taken ? (int) TravelRun::manual : ses.travelOwn (MiniPanel::stackOf (c)); k.knob = juce::roundToInt (panel.value (c) * 1000.0f) / 1000.0f; k.knobSays = panel.shows (c);
         if (k.faderLive) { k.fader = juce::roundToInt (ses.value (cx::kSnap + c) * 4095.0f) / 4095.0f; k.faderSays = ses.knobs[(size_t) c].name; }
         else k.fader = parked[(size_t) c];
+        k.shows = k.mode == MiniPanel::parameter && ! panel.tempoUp() && ! moduleShown && shownAt == 0; k.both = panel.bipolar (c); k.added = panel.added (c) != 0.0; k.held = panel.holding (c);
+        k.mark = panel.markSeq (c); k.left = (int) (hand::kShownMs - panel.marked (c, now));
         remote->col (c, k);
     }
     if (ses.moduleIndex() != gapModule) { gapModule = ses.moduleIndex(); gapsThen = gaps; }        // (a remote is told of those since this module came on: which of them is too much is what is asked)

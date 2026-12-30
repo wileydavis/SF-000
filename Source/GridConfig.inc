@@ -122,6 +122,13 @@ void Screen::gridLanePage(G& g,R area,int total)
         if(gh.grid/2!=page)continue;
         const int row=gh.cell/4,c=(gh.grid%2)*4+gh.cell%4;
         const R er=cellR(row,c,1).withTrimmedTop(bh);
+        // (Mini-J: its bank has not room for every one of an instrument's own. Those it has not are here, as they were on the deck)
+        if(mini::on&&gh.onMain&&cfg.kind==0){
+            int ctl=-1;bool there=false;
+            for(int k=0;k<kSoundKnobs;k++)if(const auto* id=eng.laneKnob(cfg.lane,k).param;id!=nullptr&&gh.id==id)ctl=cx::lane(cfg.lane,k);
+            for(int e=0;e<hand::kCells;e++)there=there||ses.handCell(cfg.lane,e)==ctl;
+            if(ctl>=0&&!there){gridDial(g,R(er.getCentreX()-40,er.getY()-2,80,82),ctl,eng.control(ctl).label,hueNow,0);continue;}
+        }
         if(!vis(g,er)||recording)continue;
         gridText(g,R(er.getX()+3,er.getY()+18,er.getWidth()-6,20),gridName(gh.name,er.getWidth()-6,15,false),15,dim.withAlpha(.55f));
         gridText(g,R(er.getX()+3,er.getY()+38,er.getWidth()-6,18),"ON DECK",12,dim.withAlpha(.4f));

@@ -186,7 +186,13 @@ struct RemoteClient::Wire : juce::Thread
 RemoteClient::RemoteClient (juce::String where, int port) { wire = std::make_unique<Wire> (*this, std::move (where), port); }
 RemoteClient::~RemoteClient() { wire = nullptr; cancelPendingUpdate(); }
 void RemoteClient::choose (const juce::String& name) { { const juce::ScopedLock g (wire->outLock); wire->wanted = name; } if (name != now.name) { wire->again = true; wire->wake(); } }
-void RemoteClient::handleAsyncUpdate() { { const juce::ScopedLock g (lock); now = coming; } if (now.state != joined) owed.fill (0.0); if (onChange) onChange(); }
+void RemoteClient::handleAsyncUpdate() { { const juce::ScopedLock g (lock); now = coming; } if (now.state != joined) { owed.fill (0.0); marks.fill ({}); } else { const auto t = juce::Time::getMillisecondCounter(); for (size_t c = 0; c < 4; ++c) marks[c].hears (now.cols[c], t); } if (onChange) onChange(); }
+const std::array<uint8_t, mjl::kLights * 3>& RemoteClient::lights()
+{
+    lit = now.rgb; const auto t = juce::Time::getMillisecondCounter();
+    if (now.state == joined) for (int c = 0; c < 4; ++c) paint (lit.data(), c, now.cols[(size_t) c], marks[(size_t) c], t);
+    return lit;
+}
 void RemoteClient::say (uint8_t type, const uint8_t* p, int n)
 {
     if (now.state != joined) return;
@@ -216,7 +222,7 @@ void RemoteClient::pick (int i)
     uint8_t w[mjl::kMaxPayload]; mjl::Put p { w }; p.u8 ((uint8_t) i); putText (p, now.modules[i], 100); say (rPick, w, p.n);
 }
 void RemoteClient::turn (int c, double by)
-{
+{ if (c >= 0 && c < 4) marks[(size_t) c].on = false;
     auto& o = owed[(size_t) c]; o += by; const auto n = (int32_t) std::llround (juce::jlimit (-1.0, 1.0, o) * 16777216.0); if (n == 0) return;
     o -= n / 16777216.0;
     uint8_t w[8]; mjl::Put p { w }; p.u8 ((uint8_t) c); p.u32 ((uint32_t) n); say (rTurn, w, p.n);

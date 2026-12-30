@@ -10,6 +10,7 @@
 // from a USB stick is, by the same code, when the music is stopped. Nothing that comes this way can read a file, change the
 // firmware or take a module away.
 #include "../box/link/minij_link.h"
+#include "HandTable.h"
 #include <juce_core/juce_core.h>
 
 namespace sf0::rl
@@ -65,7 +66,11 @@ struct Col          // (takes: it has a journey it can be taken from; own: whose
 {
     int mode = 0, param = 0; bool knobLive = false, faderLive = false, muted = false, travels = false, takes = false; int own = 0; float knob = 0.0f, fader = 0.0f;
     juce::String knobSays, faderSays;
-    bool operator== (const Col& o) const { return mode == o.mode && param == o.param && knobLive == o.knobLive && faderLive == o.faderLive && muted == o.muted && travels == o.travels && takes == o.takes && own == o.own && knob == o.knob && fader == o.fader && knobSays == o.knobSays && faderSays == o.faderSays; }
+    // (in PARAMETER, enough to draw its ring and its key here: shows, that they are the parameter's own and nothing else has them;
+    // both, that it goes out from the middle; added, that a hand has added something; held, its key. mark: another number with every
+    // tap of the key, and with every one called off; left: how long that tap's light has still to go, as this was said)
+    bool shows = false, both = false, added = false, held = false; int mark = 0, left = 0;
+    bool operator== (const Col& o) const { return mode == o.mode && param == o.param && knobLive == o.knobLive && faderLive == o.faderLive && muted == o.muted && travels == o.travels && takes == o.takes && own == o.own && knob == o.knob && fader == o.fader && shows == o.shows && both == o.both && added == o.added && held == o.held && mark == o.mark && knobSays == o.knobSays && faderSays == o.faderSays; }
 };
 
 // a line of words: how long, and as much of it as there is room for (never half a letter)
@@ -98,11 +103,35 @@ inline int put (uint8_t* to, int c, const Col& k)
 {
     mjl::Put w { to }; w.u8 ((uint8_t) c); w.u8 ((uint8_t) k.mode); w.u8 ((uint8_t) k.param); w.u8 ((uint8_t) (k.knobLive | k.faderLive << 1 | k.muted << 2 | k.travels << 3 | (k.own & 3) << 4 | k.takes << 6));
     w.u16 ((uint16_t) juce::roundToInt (juce::jlimit (0.0f, 1.0f, k.knob) * 65535.0f)); w.u16 ((uint16_t) juce::roundToInt (juce::jlimit (0.0f, 1.0f, k.fader) * 65535.0f));
-    putText (w, k.knobSays, 60); putText (w, k.faderSays, 60); return w.n;
+    putText (w, k.knobSays, 60); putText (w, k.faderSays, 60);
+    w.u8 ((uint8_t) (k.shows | k.both << 1 | k.added << 2 | k.held << 3)); w.u8 ((uint8_t) k.mark); w.u16 ((uint16_t) juce::jlimit (0, (int) hand::kShownMs, k.left)); return w.n;
 }
 inline bool get (const uint8_t* p, int n, int& c, Col& k)
 {
     mjl::Get r { p, n }; c = r.u8(); k.mode = r.u8(); k.param = r.u8(); const int b = r.u8(); k.knobLive = b & 1; k.faderLive = b & 2; k.muted = b & 4; k.travels = b & 8; k.own = b >> 4 & 3; k.takes = b & 64;
-    k.knob = r.u16() / 65535.0f; k.fader = r.u16() / 65535.0f; k.knobSays = getText (r); k.faderSays = getText (r); return r.ok && c < 4;
+    k.knob = r.u16() / 65535.0f; k.fader = r.u16() / 65535.0f; k.knobSays = getText (r); k.faderSays = getText (r);
+    if (! r.ok || c >= 4) return false;
+    // (a box from before there were eleven says none of this: its lights are shown as they come)
+    if (r.left > 0 && r.left < 4) return false;
+    if (r.left >= 4) { const int f = r.u8(); k.shows = f & 1; k.both = f & 2; k.added = f & 4; k.held = f & 8; k.mark = r.u8(); k.left = r.u16(); }
+    return true;
+}
+// A tap's light, by the clock of whoever draws it. Begun once for each mark: the same said again does not begin it again, and once it
+// is over, or called off here, only another tap brings one back.
+struct Mark
+{
+    int seen = -1; bool on = false; juce::uint32 ends = 0;
+    void hears (const Col& k, juce::uint32 now) { if (k.mark != seen) { seen = k.mark; on = k.left > 0; ends = now + (juce::uint32) k.left; } if (! k.shows) on = false; }
+    juce::uint32 ago (juce::uint32 now) { if (on && (juce::int32) (ends - now) <= 0) on = false; return on ? hand::kShownMs - std::min (ends - now, hand::kShownMs) : hand::kShownMs; }
+};
+// That column's ring and key, put over what the box said its lights were: they fade and breathe as smoothly as the picture is drawn,
+// and not as the network brings them.
+inline void paint (uint8_t* rgb, int c, const Col& k, Mark& m, juce::uint32 now)
+{
+    if (! k.shows) return;
+    const auto* ink = hand::colour (k.param); const auto ms = m.ago (now);
+    auto put = [&] (int at, float v) { for (int i = 0; i < 3; ++i) rgb[at * 3 + i] = (uint8_t) ((float) ink[i] * hand::limit (v) + 0.5f); };
+    for (int i = 0; i < hand::kArc; ++i) put (mjl::ringLight (c, i), hand::light (k.knob, k.both, k.param, ms, i) * 0.7f * (k.muted ? 0.22f : 1.0f));
+    put (mjl::keyLight (c), k.held ? 1.0f : 0.7f * (k.added ? hand::breath (now) : 1.0f));
 }
 }

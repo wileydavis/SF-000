@@ -24,7 +24,9 @@ public:
     juce::String unit() const           { return now.name; }
     juce::StringArray units() const     { return now.units; }      // every one that has answered lately
     void choose (const juce::String& name);
-    const std::array<uint8_t, mjl::kLights * 3>& lights() const { return now.rgb; }
+    // (as they are at this moment: a parameter's ring and key are worked out here, RemoteLink.h: paint)
+    const std::array<uint8_t, mjl::kLights * 3>& lights();
+    const std::array<uint8_t, mjl::kLights * 3>& lightsSaid() const { return now.rgb; }
     const rl::Face& face() const        { return now.face; }
     const rl::Col& col (int c) const    { return now.cols[(size_t) c]; }
     const juce::StringArray& modules() const { return now.modules; }
@@ -53,6 +55,7 @@ private:
     void handleAsyncUpdate() override;
     void say (uint8_t type, const uint8_t*, int n);
 
+    std::array<rl::Mark, 4> marks; std::array<uint8_t, mjl::kLights * 3> lit {};
     Known now, coming; juce::CriticalSection lock;
     std::unique_ptr<Wire> wire;
     std::array<double, 4> owed {};              // (a turn smaller than the wire can say, kept)

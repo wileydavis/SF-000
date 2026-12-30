@@ -669,6 +669,13 @@ float Engine::cfgGet (Target t, const juce::String& id) const
     return i >= 0 ? p->param (i)->getValue() : -1.0f;
 }
 
+float Engine::cfgHome (Target t, const juce::String& id) const
+{
+    auto* p = processorFor (t);
+    const int i = p != nullptr ? p->paramIndex (id.toStdString()) : -1;
+    return i >= 0 ? p->param (i)->getDefaultValue() : 0.0f;
+}
+
 float Engine::cfgPush (Target t, const juce::String& id) const
 {
     auto* p = processorFor (t);

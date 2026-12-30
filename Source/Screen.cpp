@@ -692,6 +692,12 @@ juce::StringArray Screen::wrap (const String& s, const juce::Font& f, float widt
 bool Screen::describe (int ctl, String& where, String& label, const char*& what) const
 {
     what = nullptr;
+    if (Session::isHandCfg (ctl))
+    {
+        const int l = Session::handCfgOf (ctl).lane;
+        where = String (laneNumber (l)) + " " + lanes()[(size_t) l].name; label = ses.handLabel (ctl); what = help::param (lanes()[(size_t) l].module, Session::handCfgId (ctl));
+        return true;
+    }
     if (ctl < 0 || ctl >= cx::kCount) return false;
     label = eng.control (ctl).label;
     if (ctl >= cx::kSnap) return false;
@@ -821,7 +827,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
     const int l = ses.activeLane;
     switch (h.kind)
     {
-        case hKnob: case hToggle: case hHold: case hRead:
+        case hKnob: case hToggle: case hHold: case hRead: case hHand:
         {
             String where, label; const char* what = nullptr;
             if (! describe (h.a, where, label, what)) return t;
@@ -829,7 +835,7 @@ Screen::Tip Screen::tipFor (const Hit& h) const
             if (what != nullptr) body = what;
             if (h.a < kLanes * cx::kPerLane && h.a % cx::kPerLane < kLaneKnobs)
                 body << reachSays (h.a / cx::kPerLane, eng.laneKnob (h.a / cx::kPerLane, h.a % cx::kPerLane).param);
-            midi = midiOf (h.a);
+            if (h.kind == hHand) body << reachSays (Session::handCfgOf (h.a).lane, Session::handCfgId (h.a)); else midi = midiOf (h.a);
             below = h.kind != hRead && h.a != cx::kGlide;
             break;
         }
@@ -8189,6 +8195,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
     if (h->kind >= hMixSel && h->kind <= hInsSetup) { rigDown (*h, p, downShift); return; }
     switch (h->kind)
     {
+        case hHand: drag.v0 = ses.handAt (h->a); break;
         case hKnob: case hRead: drag.v0 = ses.handValue (h->a); break;        // (a step at LEARN: from where the step has the knob)
         case hLock: drag.v0 = h->r.getX(); drag.g0 = h->r.getWidth(); lockAt (drag.lane, h->a, p.x, h->r); break;      // (and dragged along it: mouseDrag)
         case hPocket:   drag.v0 = ses.value (cx::pk (h->a, 0)); drag.g0 = ses.value (cx::pk (h->a, 1)); break;
@@ -8597,7 +8604,7 @@ void Screen::downOn (Hit on, juce::Point<float> p)
         }
         default: break;
     }
-    if(studioOn() && desk==dClosed && (h->kind==hKnob || h->kind==hSnapKnob)){
+    if(studioOn() && desk==dClosed && (h->kind==hKnob || h->kind==hSnapKnob || h->kind==hHand)){
         if(three)showTags();else dirty(h->r);
         return;
     }
@@ -8635,6 +8642,7 @@ void Screen::mouseDrag (const juce::MouseEvent& e)
     switch (drag.kind)
     {
         case hLock: lockAt (drag.lane, drag.a, p.x, R (drag.v0, 0.0f, drag.g0, 1.0f)); break;
+        case hHand: ses.handSet (drag.a, drag.v0 + dy / (e.mods.isShiftDown() ? 800.0f : 160.0f)); for (const auto& h : hits) if (h.kind == hHand && h.a == drag.a) dirty (h.r); if (three) showTags(); break;
         case hKnob: case hRead: case hSnapKnob:
         {
             const int ctl = drag.kind == hSnapKnob ? cx::kSnap + drag.a : drag.a;
@@ -8989,7 +8997,7 @@ void Screen::release (const juce::MouseEvent* e)
             }
         }
     }
-    if(studioOn() && desk==dClosed && (drag.kind==hKnob||drag.kind==hSnapKnob)){
+    if(studioOn() && desk==dClosed && (drag.kind==hKnob||drag.kind==hSnapKnob||drag.kind==hHand)){
         for(const auto& h:hits)if(h.kind==drag.kind&&h.a==drag.a)dirty(h.r);
         drag.kind=0;
         if(three)showTags();
@@ -9030,6 +9038,7 @@ void Screen::mouseDoubleClick (const juce::MouseEvent& e)
         }
         if (h->kind == hLock) { ses.lockClear (ses.activeLane, h->a); repaint(); }      // (a step's LOCK double-clicked: it forgets all it learnt, and is OFF)
         else if (h->kind == hKnob && ses.lockTeaches (h->a)) { ses.lockForget (h->a); repaint(); }      // (a step at LEARN: it forgets that knob, which is the lane's again)
+        else if (h->kind == hHand) { ses.handSet (h->a, ses.handHome (h->a)); dirty (h->r); }
         else if (h->kind == hKnob) ses.userSet (h->a, eng.control (h->a).def);
         else if (h->kind == hPocket) for (int k = 0; k < 2; ++k) ses.userSet (cx::pk (h->a, k), eng.control (cx::pk (h->a, k)).def);
         else if (h->kind == hEq && cfgOpen && eqPage())
@@ -9170,6 +9179,7 @@ void Screen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDe
         miniTick();
         return;
     }
+    if (h != nullptr && h->kind == hHand) { ses.handSet (h->a, ses.handAt (h->a) + (w.deltaY > 0 ? 0.02f : w.deltaY < 0 ? -0.02f : 0.0f)); dirty (h->r); return; }
     if (three && ! eyeLocked && stage != nullptr && (h == nullptr || ! (h->kind == hKnob || h->kind == hSnapKnob || h->kind == hRead)))
     {
         // the view is unlocked and the wheel is off the knobs: nearer or further
@@ -9872,7 +9882,7 @@ juce::Point<float> Screen::where (const juce::MouseEvent& e) const
     if (! three || stage == nullptr) return logical (e.position);
     // A knob in the hand turns by how far the hand has moved, as on the flat screen, however near
     // the eye is. Anything else is wherever the pointer is on the instrument.
-    if (mouseIsDown && (drag.kind == hBankCell || drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie || drag.kind == hTieEd))
+    if (mouseIsDown && (drag.kind == hBankCell || drag.kind == hHand || drag.kind == hKnob || drag.kind == hRead || drag.kind == hSnapKnob || drag.kind == hDepth || drag.kind == hLen || drag.kind == hSetup || drag.kind == hCfgDisp || drag.kind == hArrBars || drag.kind == hArrMorph || drag.kind == hArrTrans || drag.kind == hTie || drag.kind == hTieEd))
         return drag.start + (e.position - pressAt) / std::max (0.05f, pointsPerUnit());
     return (stage->unitsAt (e.position) - pageAt()) / zoom();
 }
@@ -9954,17 +9964,18 @@ void Screen::say (const String& words) { sayText = words; sayAt = juce::Time::ge
 // full and green when it stands on one: the rig is then that snapshot, whole.
 juce::Image Screen::tagPicture (int ctl)
 {
-    const auto& c = eng.control (ctl);
+    const bool cfgs = Session::isHandCfg (ctl);              // (Mini-J: a sampler's, on its track's bank: no control of the engine's)
+    const auto kind = cfgs ? (ses.handBipolar (ctl) ? Kind::Bipolar : Kind::Knob) : eng.control (ctl).kind;
     String where, label; const char* what = nullptr;
     describe (ctl, where, label, what);
-    if (ctl >= cx::kSnap) { label = ses.knobs[(size_t) (ctl - cx::kSnap)].name; where = "SNAPSHOTS"; }
+    if (! cfgs && ctl >= cx::kSnap) { label = ses.knobs[(size_t) (ctl - cx::kSnap)].name; where = "SNAPSHOTS"; }
     int ch = 0, num = 0;
-    if (ccx::addressOf (ctl, ch, num)) where << (where.isEmpty() ? "" : "  ") << "CH " << ch << " CC " << num;
-    String value = ctl >= cx::kSnap ? String (juce::roundToInt (eng.shown (ctl) * 100.0f)) : eng.valueText (ctl);
-    float v = juce::jlimit (0.0f, 1.0f, eng.shown (ctl));
+    if (! cfgs && ccx::addressOf (ctl, ch, num)) where << (where.isEmpty() ? "" : "  ") << "CH " << ch << " CC " << num;
+    String value = cfgs || ctl >= cx::kSnap ? String (juce::roundToInt (ses.handShown (ctl) * 100.0f)) : eng.valueText (ctl);
+    float v = juce::jlimit (0.0f, 1.0f, ses.handShown (ctl));
     bool standing = false, way = false;
     int at = 0, count = 0, onPlace = -1; float whole = v;        // (a stack knob's: its own place, 0 to 127, and the whole turn)
-    if (const int k = ctl - cx::kSnap; k >= 0 && Session::isStack (k) && ! ses.stackCue)
+    if (const int k = ctl - cx::kSnap; ! cfgs && k >= 0 && Session::isStack (k) && ! ses.stackCue)
         if (const auto w = ses.stackWay (k, v); w.to >= 0)
         {
             standing = w.on >= 0; way = true;
@@ -9984,7 +9995,7 @@ juce::Image Screen::tagPicture (int ctl)
     // (light on dark whatever the instrument: it floats over it)
     Colour accent = col::lit;
     for (const auto& k : recorded.knobs) if (k.ctl == ctl) accent = Colour (k.light);
-    if (eng.isGliding (ctl) || standing) accent = col::green;
+    if ((! cfgs && eng.isGliding (ctl)) || standing) accent = col::green;
     if (accent != col::lit) accent = accent.withMultipliedSaturation (1.1f).withMultipliedBrightness (1.5f);
     const float s = stage != nullptr ? stage->tagScale() : 2.0f;
     // (a stack knob's: its second line names two snapshots and runs under the figure, so it is as wide as both; its bar is the point of it, and thicker)
@@ -10004,7 +10015,7 @@ juce::Image Screen::tagPicture (int ctl)
         const float th = way ? 6.0f : 3.0f;
         const R track (11, way ? 46.0f : tall - 12.0f, wide - 22, th);
         g.setColour (Colour (0x30D8D3C8)); g.fillRoundedRectangle (track, th * 0.5f);
-        const float lo = c.kind == Kind::Bipolar ? std::min (v, 0.5f) : 0.0f, hi = c.kind == Kind::Bipolar ? std::max (v, 0.5f) : v;
+        const float lo = kind == Kind::Bipolar ? std::min (v, 0.5f) : 0.0f, hi = kind == Kind::Bipolar ? std::max (v, 0.5f) : v;
         g.setColour (accent); g.fillRoundedRectangle (R (track.getX() + track.getWidth() * lo, track.getY(), std::max (2.0f, track.getWidth() * (hi - lo)), th), th * 0.5f);
         // (a stack knob's: a post at each end, the snapshot left and the one ahead; the one ahead is lit once the knob stands on it)
         if (way)
@@ -10062,6 +10073,7 @@ void Screen::showTags()
     std::vector<Moved> moved;
     for (const auto& h : hits)
     {
+        if (h.kind == hHand && mouseIsDown && drag.kind == hHand && drag.a == h.a && h.r.contains (drag.start)) { moved.push_back ({ h.a, h.r, now }); continue; }
         if (h.kind != hKnob && h.kind != hSnapKnob) continue;
         const int ctl = h.kind == hSnapKnob ? cx::kSnap + h.a : h.a;
         if (ctl < 0 || ctl >= cx::kCount) continue;
@@ -11092,7 +11104,8 @@ void Screen::drawBankPerform (G& g, int side, R r)
     static constexpr int row4[4] = { cx::kSendB, cx::kEqLow, cx::kEqMid, cx::kEqHigh };
     for (int e = 0; e < 16; ++e)
     {
-        const int ctl = cx::lane (l, e < kLaneKnobs ? e : row4[e - kLaneKnobs]);
+        const int ctl = mini::on ? ses.handCell (l, e) : cx::lane (l, e < kLaneKnobs ? e : row4[e - kLaneKnobs]);
+        if (ctl < 0 || ctl >= cx::kCount) continue;
         const auto light = e < 8 ? col::lit : e < 11 ? col::red : col::blue;
         control (g, ctl, r.getX() + (float) (e % 4) * cw, r.getY() + (float) (e / 4) * rp, cw, light, 40, 28.0f);
     }

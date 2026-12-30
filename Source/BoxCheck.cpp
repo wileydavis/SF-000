@@ -215,7 +215,7 @@ int boxCheck()
         for (int i = 0; i < 28; ++i) { hw.click (3, 1); wait (25); }
         for (int i = 0; i < 7; ++i) { hw.press (4 + 2, true); wait (35); hw.press (4 + 2, false); wait (35); }
         wait (200); hw.noise = 0.0f; wait (150);
-        check (std::abs (e.mixFader (l3) - 28 * MiniPanel::kClick) < 0.001f && p.param (2) == (slotWas + 7) % 4, "On a wire damaging bytes all the while, twenty-eight clicks are twenty-eight and seven taps are seven (" + juce::String (box->badFrames()) + " frames dropped here)");
+        check (std::abs (e.mixFader (l3) - 28 * MiniPanel::kClick) < 0.001f && p.param (2) == (slotWas + 7) % MiniPanel::kParams, "On a wire damaging bytes all the while, twenty-eight clicks are twenty-eight and seven taps are seven (" + juce::String (box->badFrames()) + " frames dropped here)");
         e.setMixFader (l3, l3was); while (p.mode (3) != MiniPanel::stack) tap (3);
     }
     // ---- the wire cut while a key is held

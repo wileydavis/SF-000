@@ -94,9 +94,10 @@ public:
         {
             const auto& k = client.col (c); const float w = fits ? gap : (float) getWidth() / 4.0f, x = fits ? view.columnX (c) : w * ((float) c + 0.5f);
             auto q = juce::Rectangle<float> (x - w * 0.5f, (float) foot.getY(), w, (float) foot.getHeight()).reduced (5, 0).toNearestInt();
-            const auto ink = k.muted ? slots[0] : k.mode == 2 ? slots[juce::jlimit (0, 3, k.param)] : k.mode == 1 ? ice : bone;
+            const auto ink = k.muted ? slots[0] : k.mode == 2 ? bone : k.mode == 1 ? ice : bone;
             text (q.removeFromTop (38).withTrimmedTop (12), k.muted ? "MUTED" : k.knobSays.isEmpty() ? (k.knobLive ? "STACK " + juce::String (c + 1) : juce::String ("EMPTY")) : k.knobSays, 18, k.knobLive || k.muted ? ink : dim, juce::Justification::centred, true);
             text (q.removeFromTop (22), k.faderLive ? k.faderSays : "NO MACRO", 15, dim.brighter (k.faderLive ? 0.25f : 0.0f), juce::Justification::centred);
+            if (k.mode == 2 && ! k.muted) { const auto* p = hand::colour (k.param); g.setColour (juce::Colour (p[0], p[1], p[2])); g.fillRoundedRectangle (juce::Rectangle<float> (x - 16, (float) foot.getY() + 4.0f, 32, 4), 2.0f); }       // (its colour beside its name, and the name as easy to read as any)
             takeAt[(size_t) c] = {};
             if (k.takes && k.mode == 0 && ! k.muted)
             {
@@ -267,7 +268,7 @@ private:
         addKey.setEnabled (in); if (! in) queue.clear(); sendNext();
         runKey.setEnabled (in); nextKey.setEnabled (in && client.face().modules > 1);
         runKey.setButtonText (in && client.face().run ? "STOP" : "RUN"); runKey.setToggleState (in && client.face().run, juce::dontSendNotification);
-        look.lights = client.lights(); draw();
+        draw();
         repaint (top); repaint (foot);
     }
     void draw()
@@ -282,7 +283,7 @@ private:
             const float k = down[i] ? 1.0f : 0.0f; look.key[i] = std::abs (k - look.key[i]) < 0.02f ? k : look.key[i] + (k - look.key[i]) * 0.45f;
         }
         look.awake += ((in ? 1.0f : 0.0f) - look.awake) * 0.12f; if (std::abs ((in ? 1.0f : 0.0f) - look.awake) < 0.01f) look.awake = in ? 1.0f : 0.0f;
-        view.set (look);
+        look.lights = client.lights(); view.set (look);
     }
     void timerCallback() override
     {

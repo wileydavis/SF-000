@@ -67,8 +67,8 @@ int miniCheck()
         check (p.mode (2) == MiniPanel::level && std::abs (e.mixFader (l3) - (m0 - 0.1f)) < 1.0e-4f, "Pressed, it is the lane's level");
         press (2, 80);
         bool params = p.mode (2) == MiniPanel::parameter;
-        const char* const want[] = { "GATE", "DENSITY", "FILTER", "CUTOFF" };
-        for (int i = 0; i < 4; ++i)
+        const char* const want[] = { "GATE", "DENS", "FILT", "CUT", "RES", "ENV", "CHAR", "DRIVE", "TUNE", "SND A", "SND B" };
+        for (int i = 0; i < MiniPanel::kParams; ++i)
         {
             const int ctl = p.control (2);
             const float v0 = ctl >= 0 ? e.target (ctl) : 0.0f, by = v0 > 0.5f ? -0.2f : 0.2f;
@@ -76,11 +76,11 @@ int miniCheck()
             params = params && ctl >= 0 && p.says (2) == want[i] && std::abs (e.target (ctl) - v0 - by) < 1.0e-4f;
             tap (2, 60);
         }
-        check (params && p.param (2) == 0, "Pressed again, its key steps it through GATE, DENSITY, FILTER and CUTOFF, and round");
-        for (int k = 0; k < 2; ++k) while (p.mode (0) != MiniPanel::parameter) press (0, 80);
-        check (p.says (0) == "DECAY", "On a drum the first of the four is DECAY");
-        for (int k = 0; k < 3; ++k) tap (0, 60);
-        check (p.says (0) == "CHARACTER", "On KICK FORGE the last is CHARACTER");
+        check (params && p.param (2) == 0, "Pressed again, its key steps it through the eleven, GATE to SND B, and round");
+        for (int k = 0; k < 4 && p.mode (0) != MiniPanel::parameter; ++k) press (0, 80);
+        check (p.says (0) == "GATE" && p.detail (0) == "DECAY", "On a drum the first is GATE as well, and is its DECAY");
+        for (int k = 0; k < 6; ++k) tap (0, 60);
+        check (p.says (0) == "CHAR" && p.detail (0) == "CHARACTER", "On KICK FORGE the seventh is its CHARACTER");
         press (2, 80);
         check (p.mode (2) == MiniPanel::stack, "A third press is the stack again");
         // ---- held: its lane out on the beat, and a press brings it back on one

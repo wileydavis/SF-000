@@ -238,26 +238,103 @@ void Session::travelTo (int k, double p)
 }
 
 // ------------------------------------------------------------------------------------ what the hands have added
+static const char* const kHandCfgIds[Session::kHandCfgs] = { "sp_cutoff", "sp_res", "sp_envamt" };
+const char* Session::handCfgId (int d) { return isHandCfg (d) ? kHandCfgIds[(d - kHandCfg) % kHandCfgs] : ""; }
+
+// The eleven, by what they are and never by where a knob happens to be: the lane's own three, then six that each instrument has
+// its own of, then its two sends.
+int Session::handDest (int l, int p) const
+{
+    if (l < 0 || l >= kLanes || p < 0 || p >= hand::kParams) return -1;
+    if (p < 3) return cx::lane (l, kSoundKnobs + p);
+    if (p >= 9) return cx::lane (l, p == 9 ? cx::kSendA : cx::kSendB);
+    static constexpr const char* ids[6][3] = { { "sy_cutoff", "sp_cutoff", "fg_tone" }, { "sy_res", "sp_res", "fg_body" }, { "sy_envamt", "sp_envamt", "fg_impact" },
+                                               { "sy_shape", "sp_pos", "fg_char" }, { "sy_drive", "sp_drive", "fg_drive" }, { "sy_tune", "sp_tune", "fg_tune" } };
+    const auto* first = engine.laneKnob (l, 0).param;
+    if (first == nullptr) return -1;
+    const int is = std::strncmp (first, "sy_", 3) == 0 ? 0 : std::strncmp (first, "sp_", 3) == 0 ? 1 : std::strncmp (first, "fg_", 3) == 0 ? 2 : -1;
+    if (is < 0) return -1;
+    for (int k = 0; k < kSoundKnobs; ++k) if (const auto* id = engine.laneKnob (l, k).param; id != nullptr && std::strcmp (id, ids[p - 3][is]) == 0) return cx::lane (l, k);
+    return is == 1 && p < 3 + kHandCfgs ? kHandCfg + l * kHandCfgs + p - 3 : -1;
+}
+
+int Session::handCell (int l, int e) const
+{
+    if (l < 0 || l >= kLanes || e < 0 || e >= hand::kCells) return -1;
+    if (e < hand::kParams) return handDest (l, e);
+    if (e == 11) return cx::lane (l, kLaneKnobs - 1);
+    if (e >= 13) return cx::lane (l, e == 13 ? cx::kEqLow : e == 14 ? cx::kEqMid : cx::kEqHigh);
+    for (int k = 0; k < kSoundKnobs; ++k)
+        if (const auto* id = engine.laneKnob (l, k).param; id != nullptr) for (const char* x : { "sy_decay", "sp_size", "fg_ground" }) if (std::strcmp (id, x) == 0) return cx::lane (l, k);
+    return -1;
+}
+
+juce::String Session::handCellSays (int l, int e) const
+{
+    return e < 0 || e >= hand::kCells ? juce::String() : e < hand::kParams ? juce::String (hand::label (e)) : e == 13 ? "EQ LOW" : e == 14 ? "EQ MID" : e == 15 ? "EQ HIGH" : handLabel (handCell (l, e));
+}
+
+double Session::handUnder (int d) const
+{
+    if (d >= 0 && d < cx::kCount) return fineOf (d) + (double) offset[(size_t) d];
+    if (! isHandCfg (d)) return 0.0;
+    const auto t = handCfgOf (d); int expect = -1; const int param = engine.cfgParam (t, handCfgId (d), expect), place = Engine::cfgPlace (t);
+    double v = std::max (0.0f, engine.cfgGet (t, handCfgId (d)));
+    for (const auto& r : cfgRowsSent) if (r.place == place && r.param == param && r.expect != kHandRow) v += (double) r.amt * (r.knob >= 0 ? engine.target (cx::kSnap + r.knob) : r.fixed);
+    return v;
+}
+
+float Session::handAt (int d) const         { return d >= 0 && d < cx::kCount ? engine.target (d) : isHandCfg (d) ? (float) juce::jlimit (0.0, 1.0, handUnder (d) + handTrim (d)) : 0.0f; }
+float Session::handShown (int d) const      { return d >= 0 && d < cx::kCount ? engine.shown (d) : handAt (d); }
+bool Session::handBipolar (int d) const     { return isHandCfg (d) ? (d - kHandCfg) % kHandCfgs == 2 : d >= 0 && d < cx::kCount && engine.control (d).kind == Kind::Bipolar; }
+juce::String Session::handLabel (int d) const
+{
+    static const char* const its[kHandCfgs] = { "CUTOFF", "RESONANCE", "ENV AMOUNT" };
+    return isHandCfg (d) ? juce::String (its[(d - kHandCfg) % kHandCfgs]) : d >= 0 && d < cx::kCount ? engine.control (d).label : juce::String();
+}
+float Session::handHome (int d) const
+{
+    if (d >= 0 && d < cx::kCount) return engine.control (d).def;
+    return isHandCfg (d) ? engine.cfgHome (handCfgOf (d), handCfgId (d)) : 0.0f;
+}
+void Session::handSet (int d, float v)
+{
+    v = juce::jlimit (0.0f, 1.0f, v);
+    if (d >= 0 && d < cx::kCount) { userSet (d, v); return; }
+    if (! isHandCfg (d)) return;
+    // (as userSet does it: less what the macros are adding, so that where it was put is where it is)
+    const auto t = handCfgOf (d);
+    const double macros = handUnder (d) - std::max (0.0f, engine.cfgGet (t, handCfgId (d))) + (learning >= 0 ? handTrim (d) : 0.0);       // (while a macro is taught, what was added stays apart: setupByHand)
+    setupByHand (t, handCfgId (d), (float) juce::jlimit (0.0, 1.0, (double) v - macros));
+    touch();
+}
+
+// (the name first where it was last, and the same words are nearly always the same place in memory: with a stack travelling this is
+// asked a hundred times a second)
 int Session::trimPlace (const Trim& t) const
 {
+    if (t.cfg >= 0) { const auto* id = engine.laneKnob (t.lane, 0).param; return id != nullptr && std::strncmp (id, "sp_", 3) == 0 ? kHandCfg + t.lane * kHandCfgs + t.cfg : -1; }
     if (t.id == nullptr) return cx::lane (t.lane, t.k);
+    if (engine.laneKnob (t.lane, t.k).param == t.id) return cx::lane (t.lane, t.k);
     for (int k = 0; k < kSoundKnobs; ++k) if (const auto* id = engine.laneKnob (t.lane, k).param; id != nullptr && std::strcmp (id, t.id) == 0) return cx::lane (t.lane, k);
     return -1;
 }
 
-int Session::trimOf (int ctl) const
+int Session::trimOf (int d) const
 {
-    if (ctl >= 0) for (int n = 0; n < trims; ++n) if (trimPlace (trim[(size_t) n]) == ctl) return n;
+    if (d >= 0) for (int n = 0; n < trims; ++n) if (trimPlace (trim[(size_t) n]) == d) return n;
     return -1;
 }
 
-double Session::handTrim (int ctl) const     { const int n = trimOf (ctl); return n >= 0 ? trim[(size_t) n].by : 0.0; }
-bool Session::handTrimEases (int ctl) const  { const int n = trimOf (ctl); return n >= 0 && trim[(size_t) n].eases; }
+double Session::handTrim (int d) const     { const int n = trimOf (d); return n >= 0 ? trim[(size_t) n].by : 0.0; }
+bool Session::handTrimEases (int d) const  { const int n = trimOf (d); return n >= 0 && trim[(size_t) n].eases; }
 
 void Session::trimDrop (int n)
 {
-    if (const int i = trim[(size_t) n].at; i >= 0) trimNow[(size_t) i] = 0.0f;
+    const bool pushed = trim[(size_t) n].cfg >= 0;
+    if (const int i = trim[(size_t) n].at; i >= 0 && i < cx::kCount) trimNow[(size_t) i] = 0.0f;
     trim[(size_t) n] = trim[(size_t) --trims]; trim[(size_t) trims] = Trim();
+    if (pushed) cfgLaws();
     trimWatch();
 }
 
@@ -265,11 +342,12 @@ void Session::handTrimsOff() { while (trims > 0) trimDrop (trims - 1); }
 
 void Session::trimsPlace()
 {
-    for (int n = 0; n < trims; ++n) if (const int i = trim[(size_t) n].at; i >= 0) trimNow[(size_t) i] = 0.0f;
+    for (int n = 0; n < trims; ++n) if (const int i = trim[(size_t) n].at; i >= 0 && i < cx::kCount) trimNow[(size_t) i] = 0.0f;
     for (int n = 0; n < trims; ++n)
     {
         auto& t = trim[(size_t) n];
         t.at = trimPlace (t);
+        if (t.at >= cx::kCount) continue;                   // (a push: cfgLaws)
         if (t.at >= 0 && ! reaches (engine, t.at)) t.at = -1;
         if (t.at >= 0) trimNow[(size_t) t.at] = (float) t.by;
     }
@@ -277,32 +355,39 @@ void Session::trimsPlace()
 
 // Turned from where it is to be (not from where a swing or a step has it this moment). At an end, further out is nothing: no turn is
 // stored up that would have to be turned back. Inward, it moves at once, however far past the end what is under it has gone.
-void Session::handTurn (int i, float by)
+void Session::handTurn (int d, float by)
 {
-    if (i < 0 || i >= cx::kCount || by == 0.0f) return;
-    const auto put = [&] { userSet (i, juce::jlimit (0.0f, 1.0f, engine.target (i) + by)); };
-    if (! reaches (engine, i) || i >= cx::kRet || learning >= 0 || lockTeaches (i)) { put(); return; }
-    int n = trimOf (i);
+    if (d < 0 || d >= kHandEnd || by == 0.0f) return;
+    const bool cfg = isHandCfg (d);
+    const auto put = [&] { handSet (d, handAt (d) + by); };
+    if (learning >= 0 || (! cfg && (! reaches (engine, d) || d >= cx::kRet || lockTeaches (d)))) { put(); return; }
+    int n = trimOf (d);
     if (n < 0)
     {
         if (trims >= kTrimsMost) { put(); return; }
-        Trim t; t.lane = i / cx::kPerLane; t.k = i % cx::kPerLane; t.at = i;
-        if (t.k < kSoundKnobs) { t.id = engine.laneKnob (t.lane, t.k).param; if (t.id == nullptr) { put(); return; } }
+        Trim t; t.at = d;
+        if (cfg) { t.lane = handCfgOf (d).lane; t.cfg = (d - kHandCfg) % kHandCfgs; t.id = handCfgId (d); if (trimPlace (t) != d) return; }
+        else
+        {
+            t.lane = d / cx::kPerLane; t.k = d % cx::kPerLane;
+            if (t.k < kSoundKnobs) { t.id = engine.laneKnob (t.lane, t.k).param; if (t.id == nullptr) { put(); return; } }
+        }
         n = trims++; trim[(size_t) n] = t;
     }
     auto& t = trim[(size_t) n];
     t.eases = false;
-    const double under = fineOf (i) + (double) offset[(size_t) i], at = juce::jlimit (0.0, 1.0, under + t.by), to = juce::jlimit (0.0, 1.0, at + (double) by);
+    const double under = handUnder (d), at = juce::jlimit (0.0, 1.0, under + t.by), to = juce::jlimit (0.0, 1.0, at + (double) by);
     if (to != at) t.by = to - under;
     if (std::abs (t.by) < 1.0e-6) trimDrop (n);
     else { trimsPlace(); trimWatch(); }
-    const float v = lands (i);
-    if (v != engine.target (i)) engine.set (i, v, engine.control (i).glides ? glideBeats() : 0.0);
+    if (cfg) { cfgLaws(); return; }
+    const float v = lands (d);
+    if (v != engine.target (d)) engine.set (d, v, engine.control (d).glides ? glideBeats() : 0.0);
 }
 
-void Session::handTrimBack (int ctl)
+void Session::handTrimBack (int d)
 {
-    const int n = trimOf (ctl);
+    const int n = trimOf (d);
     if (n < 0 || trim[(size_t) n].eases) return;
     auto& t = trim[(size_t) n];
     t.eases = true; t.from = t.by; t.since = trimClock();
@@ -313,19 +398,20 @@ void Session::handTrimBack (int ctl)
 void Session::trimTick()
 {
     const double now = trimClock();
-    bool moved = false;
+    bool moved = false, pushed = false;
     for (int n = trims; --n >= 0;)
     {
         auto& t = trim[(size_t) n];
         if (trimPlace (t) != t.at) moved = true;            // (another instrument came in, or this one back)
         if (! t.eases) continue;
         const double u = (now - t.since) / kTrimBackMs;
-        const int i = t.at;
+        const int i = t.at; const bool ctl = i >= 0 && i < cx::kCount;
         if (u >= 1.0) trimDrop (n);
-        else { t.by = t.from * (1.0 - Travel::shaped (Travel::smooth, std::max (0.0, u))); if (i >= 0) trimNow[(size_t) i] = (float) t.by; }
-        if (i >= 0 && ! moved) if (const float v = lands (i); v != engine.target (i)) engine.set (i, v, 0.0);
+        else { pushed = pushed || t.cfg >= 0; t.by = t.from * (1.0 - Travel::shaped (Travel::smooth, std::max (0.0, u))); if (ctl) trimNow[(size_t) i] = (float) t.by; }
+        if (ctl && ! moved) if (const float v = lands (i); v != engine.target (i)) engine.set (i, v, 0.0);
     }
     if (moved) applyMorph (0.0);
+    else if (pushed) cfgLaws();
     trimWatch();
 }
 

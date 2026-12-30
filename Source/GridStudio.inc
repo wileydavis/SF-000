@@ -366,6 +366,7 @@ void Screen::gridBank(G& g,R r,int sd)
         gridText(g,body.withTop(body.getBottom()-26),"PAGE  "+String(bk.seqPage+1)+"     /     LENGTH  "+String(pat.length),16,dim);
     }
     else if(master)drawBankPerform(g,sd,body);
+    else if(mini::on)miniBank(g,body,sd);
     else {
         static constexpr int row4[]={cx::kSendB,cx::kEqLow,cx::kEqMid,cx::kEqHigh};
         float cw=body.getWidth()/4,rh=body.getHeight()/4;

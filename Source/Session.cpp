@@ -625,6 +625,7 @@ void Session::setupByHand (Engine::Target t, const juce::String& id, float v)
     // (the gain of an EQ band that is the panel's LOW, MID or HIGH is that knob)
     if (int b = 0, w = 0; t.kind == 0 && Engine::eqId (id, b, w) && w == 2 && Engine::eqKnobOf (b) >= 0) { userSet (cx::lane (t.lane, cx::kEqLow + Engine::eqKnobOf (b)), v); return; }
     learnTouch (t, id);         // (the hundred and sixty-first build: a knob being taught is shown CONFIG too)
+    if (t.kind == 0 && trims > 0 && learning < 0) for (int n = trims; --n >= 0;) if (trim[(size_t) n].cfg >= 0 && trim[(size_t) n].lane == t.lane && id == trim[(size_t) n].id) trimDrop (n);      // (put to a place: it is there)
     const bool loopOn = t.kind == 0 && id == "smp_bars" && v > 0.0f;
     bool loopWas = false;
     if (loopOn) for (auto& sp : engine.setupParams (t)) if (sp.id == id) loopWas = sp.value > 0.0f;
@@ -1961,7 +1962,7 @@ Snapshot Session::capture (bool underHand) const
         if (c.snapshot && c.used) s.values[(size_t) i] = engine.target (i);
     }
     // (worked out from what is under it: taken off a knob that is at its end, what was added would not come off as it went on)
-    if (underHand) for (int n = 0; n < trims; ++n) if (const int i = trim[(size_t) n].at; i >= 0 && s.values[(size_t) i] >= 0.0f) s.values[(size_t) i] = juce::jlimit (0.0f, 1.0f, base[(size_t) i] + offset[(size_t) i]);
+    if (underHand) for (int n = 0; n < trims; ++n) if (const int i = trim[(size_t) n].at; i >= 0 && i < cx::kCount && s.values[(size_t) i] >= 0.0f) s.values[(size_t) i] = juce::jlimit (0.0f, 1.0f, base[(size_t) i] + offset[(size_t) i]);
     for (int l = 0; l < kLanes; ++l)
     {
         s.patterns[(size_t) l] = engine.pattern (l);
@@ -4820,6 +4821,13 @@ void Session::cfgLaws()
     for (int f = 0; f < kMacroKnobs; ++f)
         for (int s = 0; s < kBankSlots; ++s)
             if (s != bankUp[(size_t) f] && bank[(size_t) f][(size_t) s].at > 0.0f) add (bank[(size_t) f][(size_t) s].knob, -1, bank[(size_t) f][(size_t) s].at);
+    // (what the hands have added to a sampler's CONFIG: a push as a macro's is, so the value itself is as the set has it. expect -2 says whose)
+    for (int n = 0; n < trims; ++n)
+        if (const auto& t = trim[(size_t) n]; t.cfg >= 0 && t.at >= 0)
+        {
+            int expect = -1; const auto of = handCfgOf (t.at);
+            if (const int i = engine.cfgParam (of, t.id, expect); i >= 0) { Engine::CfgRow r; r.place = Engine::cfgPlace (of); r.param = i; r.expect = kHandRow; r.amt = (float) t.by; r.fixed = 1.0f; rows.push_back (r); }
+        }
     auto same = [] (const Engine::CfgRow& a, const Engine::CfgRow& b) { return a.place == b.place && a.param == b.param && a.knob == b.knob && a.expect == b.expect && a.amt == b.amt && a.fixed == b.fixed; };
     bool changed = ! cfgSent || rows.size() != cfgRowsSent.size();
     for (size_t i = 0; ! changed && i < rows.size(); ++i) changed = ! same (rows[i], cfgRowsSent[i]);

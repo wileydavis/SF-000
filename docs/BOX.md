@@ -35,7 +35,7 @@ After that the board never needs its USB-C again: when the Pi has another versio
 
 | | |
 |---|---|
-| Ring | the encoder's value; white a stack, blue a level, red, orange, yellow or green a parameter |
+| Ring | the encoder's value; white a stack, blue a level, one of eleven colours a parameter (docs/MINI-J.md, The eleven). Just after a tap of the key, one light: which of them it is |
 | Foot of the ring | the beat; faint and steady when stopped. **Red, the ring faint:** its track is muted. **Blinking red:** it goes out, or comes back, on the next beat |
 | Light over a key | which of its four macros the fader has. **Blinking:** the fader is not where its macro is, and takes hold when it is brought there. This is only after changing module. A tap to another macro brings it in at the fader and puts the one before it to nought, as on Jumbo-J; and as the box starts, the macros go to the faders |
 | A white ring breathing slowly (three seconds) | its stack is travelling by itself |

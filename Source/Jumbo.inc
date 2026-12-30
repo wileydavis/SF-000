@@ -79,7 +79,7 @@ void Screen::jumboDial(G& g,R r,float v,String name,Colour c,bool led){
     if(recording){
         skin.recordKnob(x,y,40,knobCtl,Parts::kPointer,0,c,0,v,-1);return;
     }
-    if(led)gs::lamp(g,x,y-38,c);
+    if(led)gs::lamp(g,x,y-38,dialMark.isTransparent()?c:dialMark);
     if(!three&&!printing){
         // (R8) A soft light from under the knob, as far round as the knob is turned, in its lane's colour (Wiley, Dec 21: "a
         // very subtle underglow that indicates the knob position... like a very soft light leaking out from underneath the

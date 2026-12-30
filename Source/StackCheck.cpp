@@ -87,7 +87,7 @@ Travel way (int mode, double to, double length, bool bars = true, double from = 
 {
     Travel t; t.set = true; t.on = true; t.mode = mode; t.to = to; t.length = length; t.bars = bars; t.from = from; t.curve = curve; t.hand = hand; return t;
 }
-void hand (Rig& r, int k, double from, double to, int clicks)      // a hand's turn, in so many even clicks
+void byHand (Rig& r, int k, double from, double to, int clicks)      // a hand's turn, in so many even clicks
 {
     for (int i = 1; i <= clicks; ++i) r.s->turnSnapKnob (k, (float) (from + (to - from) * i / clicks));
 }
@@ -101,8 +101,10 @@ static double threadMs()
 }
 #include "TakeoverCheck.inc"
 #include "OffsetCheck.inc"
+#include "ElevenCheck.inc"
 }
 
+int elevensCheck() { return elevenCheck(); }
 int offsetsCheck (const juce::File& f) { return f == juce::File() ? offsetCheck() : offsetPlay (f); }
 int stackCheck()
 {
@@ -120,11 +122,11 @@ int stackCheck()
         MiniPanel p (*a.s); juce::uint32 now = 1000;
         for (int i = 0; i < 1024; ++i) { p.turnClicks (0, 1, now); now += 400; if (i == 169) {
             // half way to the first snapshot: a step it has and the set has not is half way in
-            hand (b, kFirst, 0.0, 170.0 / 1024.0, 8);
+            byHand (b, kFirst, 0.0, 170.0 / 1024.0, 8);
             check (apart (state (a), state (b)) < 2.0e-5, "170 slow clicks and 8 big ones to the same place are the same sound, steps coming in and all (" + num (apart (state (a), state (b))) + ")"); } }
         check (apart (state (a), still) > 0.2, "(and it is another sound than the one it left)");
         check (a.s->stackAt (kFirst) == 1.0, "1024 slow clicks are the whole of it, to the last figure");
-        hand (b, kFirst, 170.0 / 1024.0, 1.0, 40);
+        byHand (b, kFirst, 170.0 / 1024.0, 1.0, 40);
         check (apart (state (a), state (b)) < 2.0e-5, "And there it is the last snapshot, as it is by forty (" + num (apart (state (a), state (b))) + ")");
         for (int i = 0; i < 1024; ++i) { p.turnClicks (0, -1, now); now += 400; }
         check (a.s->stackAt (kFirst) == 0.0 && apart (state (a), still) < 2.0e-5, "1024 back, and OFF is the sound it left (" + num (apart (state (a), still)) + ")");
@@ -138,7 +140,7 @@ int stackCheck()
         a.s->travelSet (kFirst, way (Travel::once, 0.9, 4.0));
         a.toBar (0.02); check (a.s->travels (kFirst), "A travel sets off with RUN");
         a.toBar (2.02); const double at = a.s->stackAt (kFirst);
-        b.toBar (0.02); hand (b, kFirst, 0.0, 0.2, 5); b.toBar (0.99); hand (b, kFirst, 0.2, 0.4, 5); b.toBar (2.02); hand (b, kFirst, 0.4, at, 3);
+        b.toBar (0.02); byHand (b, kFirst, 0.0, 0.2, 5); b.toBar (0.99); byHand (b, kFirst, 0.2, 0.4, 5); b.toBar (2.02); byHand (b, kFirst, 0.4, at, 3);
         a.toBar (2.02);
         const double d = apart (state (a), state (b));
         check (std::abs (at - 0.9 * a.e.songPos() * 0.25 / 4.0) < 1.0e-6, "Half way through its bars it is half way there");
@@ -158,7 +160,7 @@ int stackCheck()
             r.toBar (0.01); r.toBar (3.9); r.seconds (0.0);
             const double want = r.s->knobs[(size_t) kFirst].travel.place (0.0, r.e.songPos() * 0.25 / 1.5); most = std::max (most, std::abs (want - r.s->stackAt (kFirst)));
             sec = sec && r.s->travelState (kFirst + 1) == TravelRun::done && r.s->stackAt (kFirst + 1) == 0.8;
-            hand (r, kFirst, r.s->stackAt (kFirst), 0.5, 1);
+            byHand (r, kFirst, r.s->stackAt (kFirst), 0.5, 1);
             const auto v = state (r); if (first.empty()) first = v; else { same = same && apart (v, first) < 3.0e-4; most = std::max (most, apart (v, first)); }
         }
         check (same && sec, "At 44.1, 48 and 96 kHz, with buffers of 64 to 1024, looked at 100 times a second or 11, it is in the same place with the same sound (" + num (most) + ")");
@@ -227,7 +229,7 @@ int stackCheck()
         // four at once, a hand on one: the other three do not know
         Rig a, b; furnish (a, true, Session::kNotesKey); furnish (b, true, Session::kNotesKey);
         for (auto* r : { &a, &b }) { for (int c = 0; c < 4; ++c) r->s->travelSet (kFirst + c, way (Travel::once, 1.0, 6.0 + c)); r->e.setRunning (true); r->toBar (2.0); }
-        hand (a, kFirst + 1, a.s->stackAt (kFirst + 1), 0.9, 7);
+        byHand (a, kFirst + 1, a.s->stackAt (kFirst + 1), 0.9, 7);
         a.toBar (4.0); b.toBar (4.0);
         bool same = true; for (const int c : { 0, 2, 3 }) same = same && std::abs (a.s->stackAt (kFirst + c) - b.s->stackAt (kFirst + c)) < 1.0e-9;
         double d = 0.0; for (const int c : { 0, 2, 3 }) for (int k = 0; k < cx::kIns; ++k) d = std::max (d, (double) std::abs (a.e.target (cx::lane (mini::laneAt (c), k)) - b.e.target (cx::lane (mini::laneAt (c), k))));
@@ -238,11 +240,11 @@ int stackCheck()
         const int ctl = cx::lane (mini::laneAt (0), kSoundKnobs + 2);
         Rig a, b; furnish (a, true, 0); furnish (b, true, 0); a.s->travelSet (kFirst, way (Travel::once, 1.0, 6.0));
         for (auto* r : { &a, &b }) { r->s->knobs[0].links.clear(); r->s->knobs[0].links.push_back ({ ctl, 0.2f }); r->e.setRunning (true); }
-        a.toBar (1.5); hand (b, kFirst, 0.0, a.s->stackAt (kFirst), 20);
+        a.toBar (1.5); byHand (b, kFirst, 0.0, a.s->stackAt (kFirst), 20);
         const float w0 = a.e.target (ctl); for (auto* r : { &a, &b }) r->s->turnSnapKnob (0, 1.0f); const float w1 = a.e.target (ctl);
-        const double p0 = a.s->stackAt (kFirst); a.toBar (4.5); hand (b, kFirst, p0, a.s->stackAt (kFirst), 20); const double d1 = apart (state (a), state (b));
+        const double p0 = a.s->stackAt (kFirst); a.toBar (4.5); byHand (b, kFirst, p0, a.s->stackAt (kFirst), 20); const double d1 = apart (state (a), state (b));
         for (auto* r : { &a, &b }) r->s->turnSnapKnob (0, 0.0f); const double d2 = apart (state (a), state (b));
-        const double p1 = a.s->stackAt (kFirst); a.toBar (6.1); hand (b, kFirst, p1, 1.0, 20); const double d3 = apart (state (a), state (b));
+        const double p1 = a.s->stackAt (kFirst); a.toBar (6.1); byHand (b, kFirst, p1, 1.0, 20); const double d3 = apart (state (a), state (b));
         check (std::abs (w1 - w0) > 0.02f && d1 < 2.0e-4 && d2 < 2.0e-4 && d3 < 2.0e-4, "A macro moved over a travel does what it does over the same turn by hand, held and let go (" + num (d1) + ", " + num (d2) + ", " + num (d3) + ")");
     }
     // ---- gates and locks on the way
@@ -255,12 +257,12 @@ int stackCheck()
         {
             s.recall (home); r.seconds (0.1); 
             s.knobClear (kFirst, false); s.stackAdd (kFirst, id, 1u << l); s.stackLanes (kFirst, 0, 1u << l | Session::kNotesKey); s.stackBetween (kFirst, on ? 3u : 0u);
-            hand (r, kFirst, 0.0, 0.5, 37);
+            byHand (r, kFirst, 0.0, 0.5, 37);
             const auto q = s.pattern (l); const float g = q.steps[5].gate, k = q.steps[2].lock ? lockOff (q, 2, ctl) : 0.0f;
             check (on ? std::abs (g - 0.5f) < 1.0e-4f && std::abs (k - 0.2f) < 0.005f : g == 0.2f && k == 0.0f, on ? "With GATES and LOCKS blending, half way is half the gate and half the lock (" + num (g) + ", " + num (k) + ")" : juce::String ("Left out, as they start, a gate and a lock wait for the arrival, as they always did"));
-            hand (r, kFirst, 0.5, 1.0, 37); const auto z = s.pattern (l);
+            byHand (r, kFirst, 0.5, 1.0, 37); const auto z = s.pattern (l);
             check (std::abs (z.steps[5].gate - 0.8f) < 1.0e-4f && z.steps[2].lock && std::abs (lockOff (z, 2, ctl) - 0.4f) < 0.005f, "And there they are the snapshot's");
-            hand (r, kFirst, 1.0, 0.0, 53);
+            byHand (r, kFirst, 1.0, 0.0, 53);
             const auto o = s.pattern (l); check (std::abs (o.steps[5].gate - 0.2f) < 1.0e-4f && (! o.steps[2].lock || std::abs (lockOff (o, 2, ctl)) < 0.005f), "And OFF is as it was");
         }
     }
@@ -269,7 +271,7 @@ int stackCheck()
         Rig r; furnish (r, false, 0); auto& s = *r.s; const int l = mini::laneAt (0), cut = cx::lane (l, kSoundKnobs + 2), lev = cx::lane (l, kSoundKnobs + 3), snd = cx::lane (l, 1);
         s.stackReach (kFirst, MacroKnob::rFilter | MacroKnob::rLevel); s.knobs[(size_t) kFirst].spared = { lev };
         const float c0 = r.e.target (cut), l0 = r.e.target (lev), k0 = r.e.target (snd); const auto q0 = r.e.eqBand (l, 5);
-        hand (r, kFirst, 0.0, 1.0, 9);
+        byHand (r, kFirst, 0.0, 1.0, 9);
         check (std::abs (r.e.target (cut) - c0) > 0.01f && r.e.target (lev) == l0 && r.e.target (snd) == k0 && r.e.eqBand (l, 5).hz == q0.hz, "A stack that reaches the filters moves them and nothing else, and leaves alone a control it is told to");
     }
     // ---- together
@@ -321,12 +323,13 @@ int stackCheck()
         for (double sec = 0.0; sec < 28800.0; sec += 0.05) { const double bar = sec * bpm / 240.0; a.e.clockForTests (bar * 4.0, sec); a.tick(); most = std::max (most, std::abs (a.s->stackAt (kFirst) - bar / 16384.0)); }
         a.e.clockForTests (16384.0 * 4.0, 28800.0); a.tick();
         check (a.s->stackAt (kFirst) == 1.0 && a.s->stackAt (kFirst + 1) == 0.77 && a.s->stackAt (kFirst + 3) == 0.4 && a.s->stackAt (kFirst + 2) == 0.0 && most < 1.0e-5, "Eight hours and 16384 bars, four at once: every one ends where it should, to the last figure, and was never off its line by more than " + num (most));
-        for (const int c : { 0, 1, 3 }) hand (b, kFirst + c, 0.0, c == 0 ? 1.0 : c == 1 ? 0.77 : 0.4, 11);
+        for (const int c : { 0, 1, 3 }) byHand (b, kFirst + c, 0.0, c == 0 ? 1.0 : c == 1 ? 0.77 : 0.4, 11);
         const double d = apart (state (a), state (b)); check (d < 3.0e-4, "And the sound is what a hand brings in eleven turns (" + num (d) + ")");
         std::printf ("        (%d looks at four travels in %.1f s: %.3f ms each, the longest %.2f ms)\n", a.ticks, (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, a.tickSum / a.ticks, a.worstTick);
     }
     bad += takeoverCheck();
     bad += offsetCheck();
+    bad += elevenCheck();
     std::printf (bad == 0 ? "THE STACKS: ALL CHECKS PASSED\n" : "THE STACKS: %d FAILED\n", bad);
     return bad == 0 ? 0 : 1;
 }

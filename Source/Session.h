@@ -2,6 +2,7 @@
 // SF-000 session (message thread): what the screens edit. The base scene, the snapshot library,
 // the sixteen snapshot knobs and their morph, the armed generators, and the file it is all kept in.
 #include "Engine.h"
+#include "HandTable.h"
 #include "Travel.h"
 #include <set>
 #include <mutex>
@@ -383,6 +384,21 @@ public:
     void handTrimsOff();                                    // all of them, at once
     int handTrims() const               { return trims; }
     static constexpr double kTrimBackMs = 80.0;
+    // What a hand on Mini-J turns: a control of the engine's, or (from kHandCfg on) one of the SAMPLER's three that are in its CONFIG
+    // and on no knob of the panel: CUTOFF, RESONANCE and ENV AMOUNT. Every one of these takes either; -1 is nothing.
+    static constexpr int kHandCfgs = 3, kHandCfg = cx::kCount, kHandEnd = kHandCfg + kLanes * kHandCfgs;
+    static bool isHandCfg (int d)       { return d >= kHandCfg && d < kHandEnd; }
+    static const char* handCfgId (int d);                   // the parameter it is
+    static Engine::Target handCfgOf (int d) { return { 0, (d - kHandCfg) / kHandCfgs, 0 }; }
+    int handDest (int lane, int param) const;               // what one of the eleven (HandTable.h) is on a lane, with the instrument it has now
+    int handCell (int lane, int cell) const;                // and one of its bank's sixteen
+    juce::String handCellSays (int lane, int cell) const;   // that cell's name
+    float handAt (int d) const;                             // where it is to be, everything added
+    float handShown (int d) const;                          // where it is
+    bool handBipolar (int d) const;
+    float handHome (int d) const;                           // where it starts
+    juce::String handLabel (int d) const;                   // its own name, as the editor has it
+    void handSet (int d, float v);                          // put there, as a knob on the screen puts it (what was added is in it)
     void trimTick();                                        // (its timer's; and a check's)
     double trimClockForTests = -1.0;                        // (milliseconds; below 0: the machine's own)
 
@@ -1403,13 +1419,14 @@ private:
     std::vector<double> ground, groundSaid;
     // (a hand's: of a lane, and of one of its shared controls (k) or of an instrument's own parameter by its name, wherever the
     // instrument that is in has it; at: the control that is now, or -1 while that instrument is not in)
-    struct Trim { int lane = 0, k = 0; const char* id = nullptr; int at = -1; double by = 0.0; bool eases = false; double from = 0.0, since = 0.0; };
-    static constexpr int kTrimsMost = 48;
+    struct Trim { int lane = 0, k = 0, cfg = -1; const char* id = nullptr; int at = -1; double by = 0.0; bool eases = false; double from = 0.0, since = 0.0; };
+    static constexpr int kTrimsMost = 96;                   // (every one there can be: four tracks, five shared and six of each of three instruments, and those not in keep theirs)
     std::array<Trim, kTrimsMost> trim; int trims = 0;
     std::vector<float> trimNow;                             // by control, for applyMorph
     int trimPlace (const Trim&) const;
     int trimOf (int ctl) const;                             // which of them is on a control (-1: none)
     void trimDrop (int n);
+    double handUnder (int d) const;                         // where it would be with nothing added, as far past an end as that goes
     void trimsPlace();                                      // each to the control it is of now
     void trimWatch();
     double trimClock() const { return trimClockForTests >= 0.0 ? trimClockForTests : juce::Time::getMillisecondCounterHiRes(); }
@@ -1428,7 +1445,7 @@ public:
     void learnVelTouch (int lane, int step) { if (learning >= 0 && lane >= 0 && lane < (int) learnVelHit.size() && step >= 0 && step < kMaxSteps) learnVelHit[(size_t) lane][(size_t) step] = true; }
 private:
     std::vector<CfgTouched> learnCfg;   // (the hundred and sixty-first build) the CONFIG values set by hand since LEARN, where each stood
-    std::vector<Engine::CfgRow> cfgRowsSent;
+    std::vector<Engine::CfgRow> cfgRowsSent; static constexpr int kHandRow = -2;
     bool cfgSent = false;
     float learnWas = 0.0f;              // where the knob being taught stood
     bool dirty = false, useDisk = true;

@@ -21054,6 +21054,7 @@ static int shot (const juce::StringArray& args)
             for (int sl = 0; sl < 3; ++sl) for (int t = 0; t < (int) effects().size(); ++t) if (juce::String (effects()[(size_t) t].name) == want[sl]) ses.setInsert (lane, sl, t);
         }
         if (args.contains ("--studio")) sc.setStudio (true, arg ("--studio", "perform"));
+        if (args.contains ("--minipose")) { sc.testMiniPose(); juce::Thread::sleep (1450); }
         if (args.contains ("--inspage")) sc.testInsPage (0, arg ("--inspage", "0").getIntValue());
         if (args.contains ("--rack")) { juce::StringArray n; n.addTokens (arg ("--rack", "4,3"), ",", ""); sc.testStackPage (n[0].getIntValue(), n[1].getIntValue()); }      // (a picture of MODULES: a knob chosen, and which of its pages)
         if (const double secs = arg ("--play", "0").getDoubleValue(); secs > 0.0)
@@ -26916,6 +26917,7 @@ public:
         }
         if (args.contains ("--mixcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::mixCheck()); quit(); return; }
         if (args.contains ("--linkcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::linkCheck()); quit(); return; }
+        if (args.contains ("--elevencheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::elevensCheck()); quit(); return; }
         if (const int w = args.indexOf ("--offsetcheck"); w >= 0) { sf0::mini::on = true; setApplicationReturnValue (sf0::offsetsCheck (w + 1 < args.size() ? juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()) : juce::File())); quit(); return; }
         if (args.contains ("--stackcheck")) { sf0::mini::on = true; setApplicationReturnValue (sf0::stackCheck()); quit(); return; }
         if (const int w = args.indexOf ("--modulecost"); w >= 0 && w + 1 < args.size()) { sf0::mini::on = true; setApplicationReturnValue (sf0::moduleCost (juce::File::getCurrentWorkingDirectory().getChildFile (args[w + 1].unquoted()), w + 2 < args.size() ? args[w + 2].getDoubleValue() : 0.5)); quit(); return; }
