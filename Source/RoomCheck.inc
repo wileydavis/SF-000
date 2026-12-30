@@ -1,6 +1,7 @@
 // (StackCheck.cpp) A module's own room, and the room heard again by the room.
 //   Mini-J --roomcheck                                   every check, in libraries of its own
 //   Mini-J --roombind IN.sf000 OUT.sf000 ROOM.wav [NAME] gives a module a convolution of that file, and puts REGEN and DAMPING on its SPACE macro
+//                                                       (REVERB or GALAXY for the file: that reverb, and its macros as they are)
 //   Mini-J --roomplay IN.sf000 OUTDIR [SCORE]            plays a module as a listening test does, the room alone beside the whole
 struct Library      // a library of its own, on disk, with the instrument that has it open
 {
@@ -55,19 +56,22 @@ static double levelOf (const juce::AudioBuffer<float>& b, double from, double to
 static int roomBindTool (const juce::StringArray& a)
 {
     auto at = [] (const juce::String& p) { return juce::File::getCurrentWorkingDirectory().getChildFile (p.unquoted()); };
-    if (a.size() < 3) { std::printf ("--roombind IN.sf000 OUT.sf000 ROOM.wav [NAME]\n"); return 1; }
+    if (a.size() < 3) { std::printf ("--roombind IN.sf000 OUT.sf000 ROOM.wav|REVERB|GALAXY [NAME]\n"); return 1; }
     const auto tmp = juce::File::createTempFile ("room"); int bad = 0;
     {
         Library l (tmp); juce::String why; auto& s = *l.s;
         if (! l.take (at (a[0]), why)) { std::printf ("It cannot be read: %s\n", why.toRawUTF8()); return 2; }
         s.moduleLoad ((int) s.modules.size() - 1); l.settle();
         if (a.size() > 3) s.moduleCopy (a[3].unquoted());                 // (another module: the one it was made from is left as it is, wherever both are taken in)
-        if (! l.e.loadFiles ({ 2, 0, 1 }, juce::StringArray (at (a[2]).getFullPathName()))) { std::printf ("The room cannot be read.\n"); return 2; }
+        // (or one of the reverbs by its name, for a module that is played on that)
+        int model = 1; bool plain = false; for (int m = 0; m < kSpaceModels; ++m) if (a[2].unquoted() == spaceModelName (m)) { model = m; plain = true; }
+        if (plain) s.setupByHand ({ 2, 0, 1 }, "__model", (float) model / (float) (kSpaceModels - 1));
+        else if (! l.e.loadFiles ({ 2, 0, 1 }, juce::StringArray (at (a[2]).getFullPathName()))) { std::printf ("The room cannot be read.\n"); return 2; }
         // (a module's own settings for it, from the first of its snapshots that was made on a convolution)
-        for (auto& k : s.knobs) { bool done = false; for (auto id : k.snaps) if (const auto* sn = s.findSnap (id); sn != nullptr && sn->hasSetup && ! done) { l.e.applySetup ({ 2, 0, 1 }, sn->retSetup[1]); for (int q = 0; q < 4; ++q) s.userSet (cx::space (1, q), sn->values[(size_t) cx::space (1, q)]); done = true; } if (done) break; }
+        for (auto& k : s.knobs) { bool done = false; for (auto id : k.snaps) if (const auto* sn = s.findSnap (id); sn != nullptr && sn->hasSetup && ! done) { l.e.applySetup ({ 2, 0, 1 }, sn->retSetup[1]); for (int q = 0; q < 4; ++q) s.userSet (cx::space (model, q), sn->values[(size_t) cx::space (model, q)]); done = true; } if (done) break; }
         s.loadedByHand ({ 2, 0, 1 });
         for (int k = 0; k < Session::kMacroKnobs; ++k)
-            if (s.knobs[(size_t) k].name.containsIgnoreCase ("SPACE"))
+            if (! plain && s.knobs[(size_t) k].name.containsIgnoreCase ("SPACE"))
                 for (auto* id : { "regen", "damping" })
                 {
                     bool has = false; for (auto& c : s.knobs[(size_t) k].cfg) has = has || c.id == id;
@@ -219,6 +223,8 @@ int roomCheck()
     }
     {
         Library l (top.getChildFile ("taker")); check (l.e.spaceModel() == 1 && l.places().size() == 1 && l.s->moduleName() == "HALL", "Closed and opened: it is in its room");
+        // put away the moment a module was chosen, its room still being read
+        l.s->moduleNew ("BARE"); l.settle(); l.s->moduleLoad (l.named ("HALL")); const bool w = l.s->roomComing(); l.s->save(); l.s = nullptr; { Library again (l.dir); check (w && again.e.spaceModel() == 1 && again.places().size() == 1 && again.s->moduleName() == "HALL", "Closed while its room was still on the way: opened, it is in it"); } l.s = std::make_unique<Session> (l.e, true);
         // a file that has been cut short is refused whole
         juce::File assets; auto bundle = Session::exchangeReadFile (fileB, assets, why); Library m (top.getChildFile ("fourth")); const int had = (int) m.s->modules.size();
         for (auto& f : assets.findChildFiles (juce::File::findFiles, true, "*.wav")) f.replaceWithText ("no");

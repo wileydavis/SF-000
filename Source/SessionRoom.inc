@@ -223,6 +223,7 @@ bool Session::roomSettle (int ms)
     roomNext = {};
     lawsSig = 0; motionLaws(); cfgLaws();
     applyMorph (0.0);
+    touch();                                    // (a save made while it was on its way has the room before it)
     if (onChange) onChange();
     return true;
 }

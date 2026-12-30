@@ -7000,6 +7000,7 @@ var Session::stateVar (bool withChips)
     sp->setProperty ("model", engine.spaceModel());
     sp->setProperty ("files", refsToVar (engine.heldFiles ({ 2, 0, 1 })));
     root->setProperty ("space", var (sp));
+    if (roomWait) root->setProperty ("roomComing", true);      // (Mini-J: saved while the module's own was being read: asked for again when this is opened)
     juce::Array<var> insf;
     for (int l = 0; l < kLanes; ++l)
         for (int k = 0; k < kSlots; ++k)
@@ -7580,6 +7581,7 @@ void Session::takeState (const var& root)
             const int l = (int) e.getProperty ("lane", -1), k = (int) e.getProperty ("slot", -1);
             if (l >= 0 && l < kLanes && k >= 0 && k < kSlots) engine.setHeldFiles ({ 1, l, k }, foundRefs (refsFromVar (e.getProperty ("files", var()))));
         }
+    if ((bool) root.getProperty ("roomComing", false)) { roomLoad(); roomSettle (4000); }        // (Mini-J)
     baseId = (juce::int64) root.getProperty ("baseId", 0);
     selStep = -1;
     if (root.hasProperty ("base"))
