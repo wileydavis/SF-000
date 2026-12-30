@@ -948,6 +948,13 @@ public:
     // (in the box) the slowest buffer since it was last asked for: how long the engine itself worked on it, and on what (ms)
     struct Slowest { float own = 0.0f, wall = 0.0f; std::array<float, 14> at {}; int faults = 0, switches = 0; };
     juce::SpinLock slowLock; Slowest slowest;
+    // (in the box) every buffer that was late, for the log: when, where in the song, on what, and which tracks were crossing from one
+    // instrument to another. One thread writes, one reads; more than there is room for between two looks are counted and not kept
+    struct Late { double ms = 0.0, beat = 0.0; Slowest was; juce::uint32 crossing = 0; int notes = 0; };
+    static constexpr juce::uint32 kLates = 64;
+    std::array<Late, kLates> lates {}; std::atomic<juce::uint32> lateIn { 0 }, lateOut { 0 }; std::atomic<int> lateLost { 0 };
+    bool takeLate (Late& l)                     { const auto o = lateOut.load (std::memory_order_relaxed); if (o == lateIn.load (std::memory_order_acquire)) return false; l = lates[o % kLates]; lateOut.store (o + 1, std::memory_order_release); return true; }
+    juce::uint32 crossNow = 0; int notesNow = 0;             // (audio thread) this buffer's
     Slowest takeSlowest()                       { const juce::SpinLock::ScopedLockType g (slowLock); auto s = slowest; slowest = {}; return s; }
     std::array<double, 14> profNow() const;
     double profRet = 0.0, profMaster = 0.0, profAll = 0.0, profPockets = 0.0;

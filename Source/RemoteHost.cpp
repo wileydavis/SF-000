@@ -247,6 +247,21 @@ static bool ownName (juce::String host)
     if (host.containsOnly ("0123456789.")) return true;
     return host.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-.") && (host.endsWith (".local") || ! host.containsChar ('.'));
 }
+// What the box has noted down of its last starts, newest first: a line a second of its sound, its heat and its supply, for
+// whoever made it. As much of each as is worth sending. No password, no network's name and none of the music is in it.
+juce::MemoryBlock RemoteHost::report() const
+{
+    juce::MemoryOutputStream out; juce::File from; { const juce::ScopedLock g (showLock); from = logs; out << "Mini-J " << updateNow.version << "\n"; }
+    auto files = from == juce::File() ? juce::Array<juce::File>() : from.findChildFiles (juce::File::findFiles, false, "box-*.jsonl"); files.sort();
+    for (int i = files.size(), n = 0; --i >= 0 && n < 8 && out.getDataSize() < 3000000; ++n)
+    {
+        juce::FileInputStream in (files[i]); if (! in.openedOk()) continue;
+        const auto size = in.getTotalLength(), most = (juce::int64) (n == 0 ? 1800000 : 500000);
+        out << "== " << files[i].getFileName() << "\n"; if (size > most) { in.setPosition (size - most); in.readNextLine(); }
+        out.writeFromInputStream (in, most); out << "\n";
+    }
+    return out.getMemoryBlock();
+}
 juce::uint32 RemoteHost::addressOf (const Player& p) const { sockaddr_in a {}; socklen_t k = sizeof (a); return ::getpeername (p.fd, (sockaddr*) &a, &k) == 0 && a.sin_family == AF_INET ? (juce::uint32) a.sin_addr.s_addr : 0; }
 void RemoteHost::answer (Player& p)
 {
@@ -295,6 +310,7 @@ void RemoteHost::answer (Player& p)
     else if (path == "/letters") say ("200 OK", "font/ttf", BinaryData::BarlowSemiCondensedSemiBold_ttf, (size_t) BinaryData::BarlowSemiCondensedSemiBold_ttfSize, "Cache-Control: max-age=86400\r\n");
     else if (path == "/icon.png" || path == "/apple-touch-icon.png" || path == "/favicon.ico") say ("200 OK", "image/png", BinaryData::iconremote_png, (size_t) BinaryData::iconremote_pngSize, "Cache-Control: max-age=86400\r\n");
     else if (path == "/app.webmanifest") { static const char* const m = R"({"name":"Mini-J","short_name":"Mini-J","display":"fullscreen","orientation":"any","start_url":"/","background_color":"#1b1a16","theme_color":"#1b1a16","icons":[{"src":"/icon.png","sizes":"512x512","type":"image/png"}]})"; say ("200 OK", "application/manifest+json", m, strlen (m)); }
+    else if (path == "/report") { const auto r = report(); say ("200 OK", "text/plain; charset=utf-8", r.getData(), r.getSize(), "Cache-Control: no-store\r\nContent-Disposition: attachment; filename=\"Mini-J report.txt\"\r\n"); }
     else no ("404 Nothing here");
 }
 void RemoteHost::browser (Player& p, const char* b, int n, juce::uint32 now)

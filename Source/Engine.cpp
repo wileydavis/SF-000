@@ -5004,8 +5004,10 @@ void Engine::render (juce::AudioBuffer<float>& out)
             // crosses from the old to the new.
             float f0 = 1.0f, f1 = 1.0f;
             const bool fade = fadeStep (ln, kSlots, beats, f0, f1);
+            for (const auto m : ln.midi) if (m.getMessage().isNoteOn()) ++notesNow;
             if (fade && voiceOut != nullptr && voiceOut != voice)       // (the same one twice: a lane being given back, for a moment)
             {
+                crossNow |= 1u << l;
                 juce::AudioBuffer<float> old (ghost.getArrayOfWritePointers(), 2, n);
                 old.clear();
                 ghostMidi.clear();
@@ -5645,6 +5647,7 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
     const bool boxed = SoundThread::box.load (std::memory_order_relaxed);
     const double own0 = boxed ? SoundThread::own() : 0.0;
     std::array<double, 14> prof0; if (boxed) { profile = true; prof0 = profNow(); }
+    crossNow = 0; notesNow = 0;
     SoundThread::Seen seen0; if (boxed) seen0 = SoundThread::seen();
     // RECORD: the inputs (the first one alone is both sides), and how loud they are
     const float* inL = numIn > 0 ? inData[0] : nullptr;
@@ -5696,6 +5699,19 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inData, int n
     {
         const double own = SoundThread::own() - own0;
         if (used > avail && own > avail) overOwn.fetch_add (1);
+        if (used > avail)
+        {
+            const auto i = lateIn.load (std::memory_order_relaxed);
+            if (i - lateOut.load (std::memory_order_acquire) >= kLates) lateLost.fetch_add (1, std::memory_order_relaxed);
+            else
+            {
+                auto& l = lates[i % kLates]; l.ms = juce::Time::getMillisecondCounterHiRes(); l.beat = ppq; l.crossing = crossNow; l.notes = notesNow; l.was = {};
+                l.was.own = (float) (own * 1000.0); l.was.wall = (float) (used * 1000.0);
+                const auto now = profNow(); for (size_t k = 0; k < now.size(); ++k) l.was.at[k] = (float) ((now[k] - prof0[k]) * 1000.0);
+                const auto seen = SoundThread::seen(); l.was.faults = (int) (seen.faults - seen0.faults); l.was.switches = (int) (seen.switches - seen0.switches);
+                lateIn.store (i + 1, std::memory_order_release);
+            }
+        }
         if (used * 1000.0 > slowest.wall)
         {
             const juce::SpinLock::ScopedTryLockType g (slowLock);

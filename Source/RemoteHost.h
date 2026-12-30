@@ -34,6 +34,7 @@ public:
     void fileIs (int who, rl::FileIs, const juce::String& words);
     std::function<void (int what, int figure, const juce::String&)> onSound;           // rl::SoundDo
     std::function<void (int what, bool hidden, const juce::String& ssid, const juce::String& word)> onNet;      // rl::NetDo
+    void logsIn (const juce::File& f)     { const juce::ScopedLock g (showLock); logs = f; }        // what /report is made of
     std::function<void (int what)> onUpdate;            // rl::UpdateDo
     std::function<void (const juce::String&)> onSay;
 
@@ -59,6 +60,7 @@ private:
         ~Player() { if (file != nullptr) { const auto d = file->getFile().getParentDirectory(); file = nullptr; d.deleteRecursively(); } }
     };
     void run() override;
+    juce::File logs; juce::MemoryBlock report() const;
     juce::uint32 addressOf (const Player&) const; std::vector<std::pair<juce::uint32, juce::uint32>> shown;      // (who has been on the page, and when last)
     void browser (Player&, const char*, int n, juce::uint32 now);
     void answer (Player&);

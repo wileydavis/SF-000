@@ -24,6 +24,7 @@ Box::Box (Engine& e, Session& s, Setup su) : Unit (std::move (su)), panel (s), e
     if (set.remote != 0)
     {
         remote = std::make_unique<RemoteHost> (juce::jmax (0, set.remote), set.web);
+        remote->logsIn (set.logs);
         remote->onSay = [this] (const juce::String& w) { say (w); };
         remote->onKnob = [this] (int c, bool d) { panel.knob (c, d, juce::Time::getMillisecondCounter(), MiniPanel::kTwiceFarMs); };
         remote->onKnobGone = [this] (int c) { panel.leave (c); };
@@ -142,6 +143,7 @@ void Box::remoteTick (const juce::uint8* rgb)
         remote->col (c, k);
     }
     if (ses.moduleIndex() != gapModule) { gapModule = ses.moduleIndex(); gapsThen = gaps; }        // (a remote is told of those since this module came on: which of them is too much is what is asked)
+    { const juce::ScopedLock g (nameLock); logName = ses.moduleName(); }
     face.gaps = gaps - gapsThen;
     if (now - facedAt >= 1000) { facedAt = now; face.load = juce::roundToInt (eng.cpu.load() * 100.0f); face.temp = juce::roundToInt (boardTemp()); }
     face.run = eng.isRunning(); face.board = linked(); face.sound = heard(); face.tempo = (float) juce::roundToInt (eng.tempo() * 10.0) / 10.0f;
@@ -350,13 +352,30 @@ void Box::logMore (juce::DynamicObject& o)
     const int ov = eng.overCount.load(); o.setProperty ("late", ov - overs); overs = ov;
     { const int g = gaps.load(), y = dries.load(); o.setProperty ("gaps", g - gapsWrote); o.setProperty ("ran_dry", y - driesWrote); gapsWrote = g; driesWrote = y; }
     const int ow = eng.overOwn.load(); o.setProperty ("late_own", ow - oversOwn); oversOwn = ow;
-    if (const auto s = eng.takeSlowest(); s.wall > 0.0f)
+    auto spent = [] (const Engine::Slowest& s)
     {
         static const char* const names[12] = { "before", "knobs", "notes", "t1", "t2", "t3", "t4", "effects", "returns", "pockets", "master", "all" };
         juce::String w; w << "own " << juce::String (s.own, 2) << " wall " << juce::String (s.wall, 2);
         for (int i = 0; i < 12; ++i) w << " " << names[i] << " " << juce::String (s.at[(size_t) i], 2);
-        w << " faults " << s.faults << " aside " << s.switches; o.setProperty ("slowest", w);
+        return w << " faults " << s.faults << " aside " << s.switches;
+    };
+    if (const auto s = eng.takeSlowest(); s.wall > 0.0f) o.setProperty ("slowest", spent (s));
+    // each late buffer, on what: and where the song was, which tracks were between two instruments (1 the first, 2, 4, 8), how many notes began in it
+    juce::Array<juce::var> each; const double now = juce::Time::getMillisecondCounterHiRes();
+    for (Engine::Late l; eng.takeLate (l);)
+    {
+        int cross = 0; for (int c = 0; c < 4; ++c) if (const int lane = mini::laneAt (c); lane >= 0 && (l.crossing >> lane & 1u) != 0) cross |= 1 << c;
+        if (each.size() < 24) each.add ("ago " + juce::String (now - l.ms, 0) + " beat " + juce::String (l.beat, 2) + " cross " + juce::String (cross) + " notes " + juce::String (l.notes) + " " + spent (l.was));
     }
+    if (! each.isEmpty()) o.setProperty ("each_late", each);
+    if (const int x = eng.lateLost.exchange (0); x > 0) o.setProperty ("late_unkept", x);
+    if (eng.isRunning())
+    {
+        // where the four stacks and the four faders stand: a stack on its way between two snapshots is one that moves from line to line
+        juce::Array<juce::var> st, fa; for (int c = 0; c < 4; ++c) { st.add (std::round (eng.target (cx::kSnap + MiniPanel::stackOf (c)) * 1000.0f) / 1000.0f); fa.add (std::round (eng.target (cx::kSnap + c) * 1000.0f) / 1000.0f); }
+        o.setProperty ("stacks", st); o.setProperty ("faders", fa); o.setProperty ("space", eng.spaceModel()); num ("beat", eng.songPos());
+    }
+    { const juce::ScopedLock g (nameLock); o.setProperty ("module", logName); }
     o.setProperty ("rt", SoundThread::priority.load()); o.setProperty ("core", SoundThread::core.load());
     if (eng.second != nullptr) { o.setProperty ("shared", (int) eng.second->shared.exchange (0)); o.setProperty ("alone", (int) eng.second->alone.exchange (0)); }
     o.setProperty ("run", eng.isRunning()); num ("peak", juce::jmax (eng.peakL.load(), eng.peakR.load()), 10.0);

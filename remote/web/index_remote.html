@@ -281,6 +281,7 @@ function updates(){
   say('With the music stopped, it looks for a new version '+(upd.test?'about every half hour. This one takes test builds.':'a few times a day.'),'q');
   if(upd.back){const e=put(l,'Go back to '+upd.back,'',go(5));e.disabled=st.run||upd.state!==0}
   say('Without the internet: put the update file on a USB stick and plug it into the Mini-J, or send it from this phone.','q');put(l,'Send an update file','',()=>$('file').click());
+  say('If something sounds wrong','','h2');put(l,'Save a report','',()=>{location.href='/report'});say('What the Mini-J has noted down about its sound, second by second: send it to its maker. There are no passwords and none of your music in it.','q');
   put(l,'Close','shut',shut);l.scrollTop=top
 }
 $('who').onclick=()=>{if(page)shut();else if(st.on)list()};
