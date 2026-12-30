@@ -107,6 +107,7 @@ Session::AuthorCtl Session::authoringCtl (int i) const
         else if (k < cx::kPk) { a.domain = "mixer"; a.binding = lanes()[(size_t) a.lane].slug; }
         else if (k < cx::kGr) { a.domain = "pocket"; a.binding = lanes()[(size_t) a.lane].slug; }
         else if (k < cx::kFl) { a.domain = "groove"; a.binding = lanes()[(size_t) a.lane].slug; }
+        else if (k == cx::kDry) { a.domain = "mixer"; a.binding = lanes()[(size_t) a.lane].slug; }
         else { a.domain = "fill"; a.binding = lanes()[(size_t) a.lane].slug; }
     }
     else if (i < cx::kBus) { a.domain = "return"; a.ret = i < cx::kRet + 4 ? 0 : 1; a.binding = authoringBinding (2, 0, a.ret); }
@@ -653,14 +654,16 @@ var Session::authoringMacro (int f, int slot) const
         obj (t).setProperty ("label", is ? engine.control (l.ctl).label : String());
         if (is) { const auto n = authoringNameCtl (l.ctl); obj (t).setProperty ("label", n.label); obj (t).setProperty ("place", n.place); if (n.section.isNotEmpty()) obj (t).setProperty ("section", n.section); obj (t).setProperty ("fullName", n.full); }
         if (is) { const auto a = authoringCtl (l.ctl); if (a.lane >= 0) obj (t).setProperty ("lane", lanes()[(size_t) a.lane].slug); obj (t).setProperty ("binding", a.binding); }
-        obj (t).setProperty ("amount", l.amount);
+        obj (t).setProperty ("amount", l.amount); if (! l.shape.plain()) obj (t).setProperty ("shape", l.shape.toVar());
         if (is && slot == bankUp[(size_t) f])
         {
             // what the knob stands on, and where the full turn takes it (it stops at the end of the knob's travel)
             const float b = l.ctl < (int) base.size() ? base[(size_t) l.ctl] : engine.target (l.ctl);
             obj (t).setProperty ("base", b);
-            obj (t).setProperty ("atFull", juce::jlimit (0.0f, 1.0f, b + l.amount * kn.depth));
-            obj (t).setProperty ("clamped", b + l.amount * kn.depth < -1.0e-4f || b + l.amount * kn.depth > 1.0001f);
+            const float full = b + (l.shape.plain() ? l.amount : l.shape.push (l.amount, 1.0f)) * kn.depth;
+            obj (t).setProperty ("atFull", juce::jlimit (0.0f, 1.0f, full));
+            if (! l.shape.plain()) obj (t).setProperty ("atRest", juce::jlimit (0.0f, 1.0f, b + l.shape.push (l.amount, 0.0f) * kn.depth));
+            obj (t).setProperty ("clamped", full < -1.0e-4f || full > 1.0001f);
         }
         ties.add (t);
     }
@@ -680,7 +683,7 @@ var Session::authoringMacro (int f, int slot) const
                 const Step st = pattern (l).steps[(size_t) c.slot];
                 const float b = st.on ? st.vel : 0.0f;
                 obj (t).setProperty ("base", b);
-                obj (t).setProperty ("atFull", juce::jlimit (0.0f, 1.0f, b + c.amount * kn.depth));
+                obj (t).setProperty ("atFull", juce::jlimit (0.0f, 1.0f, b + (c.shape.plain() ? c.amount : c.shape.push (c.amount, 1.0f)) * kn.depth));
                 obj (t).setProperty ("holdsNote", l >= 0 && (st.on || st.note != 0 || st.octave != lanes()[(size_t) l].octave));
             }
         }
@@ -691,7 +694,7 @@ var Session::authoringMacro (int f, int slot) const
             if (c.fx.isNotEmpty()) obj (t).setProperty ("needs", c.fx);
         }
         { const auto n = authoringNameTie (c); obj (t).setProperty ("label", n.label); obj (t).setProperty ("place", n.place); obj (t).setProperty ("section", n.section); obj (t).setProperty ("fullName", n.full); }
-        obj (t).setProperty ("amount", c.amount);
+        obj (t).setProperty ("amount", c.amount); if (! c.shape.plain()) obj (t).setProperty ("shape", c.shape.toVar());
         obj (t).setProperty ("reaches", reach);
         if (! reach) obj (t).setProperty ("waitsBecause", "What it was taught on is not at that place now (another effect or model): it waits, and reaches when that is there again.");
         ties.add (t);
@@ -999,7 +1002,10 @@ var Session::authoringDo (const String& op, const var& args)
             return done (authoringMacro (f, s));
         }
         const double amt = (double) args.getProperty ("amount", 0.0);
-        if (! std::isfinite (amt) || amt < -1.0 || amt > 1.0 || std::abs (amt) < 0.005) return fail ("INVALID_TARGET", "A tie's amount is how far the full turn takes its target, from -1 to 1 of its travel, and never nothing (take the tie out instead).", "amount");
+        // its shape (FORMAT.md). Not said: a tie that is there keeps the one it has; null: a plain line again
+        MacroShape shape; const bool shaped = args.hasProperty ("shape");
+        if (shaped) if (const auto why = MacroShape::read (args["shape"], shape); why.isNotEmpty()) return fail ("INVALID_TARGET", "The shape cannot be used: " + why + ".", "shape");
+        if (! std::isfinite (amt) || amt < -1.0 || amt > 1.0 || (std::abs (amt) < 0.005 && std::abs (shape.from) < 0.005f)) return fail ("INVALID_TARGET", "A tie's amount is how far the full turn takes its target, from -1 to 1 of its travel, and never nothing (take the tie out instead).", "amount");
         if (at < 0)
         {
             // a new tie, written as LEARN would have written it
@@ -1009,25 +1015,26 @@ var Session::authoringDo (const String& op, const var& args)
             if (t.what == 1)
             {
                 if (! reaches (engine, t.ctl)) return fail ("NOT_LEARNABLE", authoringCtlVar (t.ctl, false).getProperty ("notLearnableReason", "A macro does not reach this.").toString(), "target");
-                kn.links.push_back ({ t.ctl, (float) amt });
+                kn.links.push_back ({ t.ctl, (float) amt, shape });
             }
             else if (t.what == 2)
             {
                 int expect = -1;
                 if (engine.cfgParam (t.place, t.cfgId, expect) < 0) return fail ("NOT_LEARNABLE", "This CONFIG value is not one a macro reaches (a menu, a switch, a panel knob's own, a model, a file or a pattern).", "target");
-                auto c = cfgLinkOf (t.place, t.cfgId); c.amount = (float) amt;
+                auto c = cfgLinkOf (t.place, t.cfgId); c.amount = (float) amt; c.shape = shape;
                 kn.cfg.push_back (c);
             }
             else
             {
-                MacroKnob::CfgLink c; c.kind = MacroKnob::kStepVel; c.lane = lanes()[(size_t) t.lane].slug; c.slot = t.step; c.id = "vel"; c.amount = (float) amt;
+                MacroKnob::CfgLink c; c.kind = MacroKnob::kStepVel; c.lane = lanes()[(size_t) t.lane].slug; c.slot = t.step; c.id = "vel"; c.amount = (float) amt; c.shape = shape;
                 kn.cfg.push_back (c);
             }
             applyMorph (0.0); touch();
             if (onChange) onChange();
             return done (authoringMacro (f, s));
         }
-        tieSet (pile, at, juce::roundToInt (amt * 100.0));       // (false where it is that already)
+        if (shaped) tieShape (pile, at, shape, (float) amt);
+        else tieSet (pile, at, juce::roundToInt (amt * 100.0));       // (false where it is that already)
         return done (authoringMacro (f, s));
     }
     if (op == "clearMacro")

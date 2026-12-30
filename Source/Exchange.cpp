@@ -38,6 +38,7 @@ const char* const kCapabilities[] =
     "module.motion.v1",             // MOTION on a module's knobs
     "arrangement.native.v1",        // an arrangement as the instrument keeps one
     "performance.descriptor.v1",    // a performance descriptor (kept and carried; applied by no import)
+    "macro.shapes.v1",              // a macro's ties each with a shape: its range, its curve, its points
     "module.room.v1"                // (Mini-J) a module with a room of its own: SPACE's reverb, its settings and its files
 };
 
@@ -189,6 +190,24 @@ bool safeRelative (const String& ref)
 // (a thing with no revision written on it is at its first)
 int revOf (const var& more) { return juce::jmax (1, (int) more.getProperty ("rev", 1)); }
 
+// what is wrong with the shapes of a macro's ties, and of the macros in its bank: where, and why
+void shapesWrong (const var& knob, const String& path, const std::function<void (const String& why, const String& at)>& say, bool top = true)
+{
+    for (auto* key : { "links", "cfg" })
+        if (auto* l = knob.getProperty (key, var()).getArray())
+            for (int i = 0; i < l->size(); ++i)
+                if (const var& t = l->getReference (i); t.hasProperty ("shape"))
+                {
+                    const String at = path + "." + key + "[" + String (i) + "]";
+                    MacroShape s; if (const auto why = MacroShape::read (t["shape"], s); why.isNotEmpty()) say (why, at + ".shape");
+                    // (its end, as the file has it: reading it would hold it to -1 to 1, and take what is no number for nothing)
+                    const var d = t["d"]; const double end = (double) d;
+                    if (! (d.isDouble() || d.isInt() || d.isInt64()) || ! std::isfinite (end) || end < -1.0 || end > 1.0) say ("its end, \"d\", is a number from -1 to 1", at + ".d");
+                }
+    if (top) if (auto* q = knob.getProperty ("bank", var()).getProperty ("slots", var()).getArray())
+        for (int i = 0; i < q->size(); ++i) if (const var& o = q->getReference (i); o.isObject()) shapesWrong (o.getProperty ("knob", var()), path + ".bank.slots[" + String (i) + "].knob", say, false);
+}
+
 // the capabilities a file's content calls for
 void capsOf (const var& native, const juce::Array<var>& performances, juce::StringArray& caps)
 {
@@ -197,6 +216,7 @@ void capsOf (const var& native, const juce::Array<var>& performances, juce::Stri
         if (auto* l = k.getProperty ("links", var()).getArray(); l != nullptr && l->size() > 0) caps.addIfNotAlreadyThere ("macro.panel-links.v1");
         if (auto* c = k.getProperty ("cfg", var()).getArray())
             for (auto& t : *c) caps.addIfNotAlreadyThere ((int) t.getProperty ("k", 0) == 5 ? "macro.step-velocity.v2" : "macro.config-links.v1");
+        for (auto* key : { "links", "cfg" }) if (auto* l = k.getProperty (key, var()).getArray()) for (auto& t : *l) if (t.hasProperty ("shape")) caps.addIfNotAlreadyThere ("macro.shapes.v1");
         if (k.getProperty ("bank", var()).isObject()) { caps.addIfNotAlreadyThere ("macro.banks.v1"); if (auto* s = k.getProperty ("bank", var()).getProperty ("slots", var()).getArray()) for (auto& q : *s) if (q.getProperty ("knob", var()).isObject()) knob (q.getProperty ("knob", var())); }
         if (auto* ln = k.getProperty ("lanes", var()).getArray())
             for (auto& m : *ln)
@@ -798,6 +818,7 @@ static void planInto (const Session& ses, const Engine& engine, const var& bundl
             if (++count > kMaxObjects) { d.error ("QUEUE_FULL", "The file holds too many things for one import.", path); break; }
             std::vector<juce::int64> ids; for (auto& k : *ks) knobSnaps (k, ids);
             needSnaps (ids, path + ".knobs");
+            for (int k = 0; k < ks->size(); ++k) shapesWrong ((*ks)[k], path + ".knobs[" + String (k) + "]", [&d] (const String& why, const String& at) { d.error ("INVALID_TARGET", "A macro's shape cannot be used: " + why + ".", at); });
             var a = copyOf (m); if (auto* ka = a.getProperty ("knobs", var()).getArray()) for (auto& k : *ka) knobMap (k, byUid);
             // (Mini-J) its room: a build that does not have that reverb, or a file that is not a place in a library, is said now
             const var room = m.getProperty ("room", var());
@@ -832,6 +853,7 @@ static void planInto (const Session& ses, const Engine& engine, const var& bundl
             if (po.id.isEmpty() || ! knob.isObject() || (kind != "stack" && kind != "macro")) { d.error ("INVALID_TARGET", "A knob kept needs an \"id\", a \"kind\" (macro or stack) and its \"knob\".", path); continue; }
             if (++count > kMaxObjects) { d.error ("QUEUE_FULL", "The file holds too many things for one import.", path); break; }
             std::vector<juce::int64> ids; knobSnaps (knob, ids);
+            shapesWrong (knob, path + ".knob", [&d] (const String& why, const String& at) { d.error ("INVALID_TARGET", "A macro's shape cannot be used: " + why + ".", at); });
             if (ids.size() > 128) d.error ("INVALID_TARGET", "A stack knob holds at most 128 stops.", path + ".knob.snaps");
             if (auto* ln = knob.getProperty ("lanes", var()).getArray(); ln != nullptr && knob.getProperty ("snaps", var()).isArray() && ln->size() != knob.getProperty ("snaps", var()).size())
                 d.error ("INVALID_TARGET", "A stack's \"lanes\" has one number for each of its \"snaps\".", path + ".knob.lanes");

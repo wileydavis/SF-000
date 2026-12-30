@@ -646,11 +646,11 @@ void Screen::gridDesign(G& g,R r,int sd)
             if(seen(g,top))lastShown[(size_t)id]=shownOf(id);
             gridKey(g,top.removeFromRight(76).reduced(3,0),i?"SOLO":"MUTE",id,0,eng.target(id)>.5f,i?yellow:red,hToggle);
         }
-        gridText(g,quick.removeFromTop(52),"EQ     /     BANDS  1, 4, 7                         SENDS",18,dim,-1);
-        const char* labels[]={"LOW","MID","HIGH","DUB","SPACE"};
-        for(int j=0;j<5;j++){
-            int id=cx::lane(bk.target,j<3?cx::kEqLow+j:cx::kSendA+j-3);
-            auto dial=quick.withWidth(quick.getWidth()/5).translated(j*quick.getWidth()/5,0);
+        gridText(g,quick.removeFromTop(52),"EQ     /     BANDS  1, 4, 7              SENDS              DIRECT",18,dim,-1);
+        const char* labels[]={"LOW","MID","HIGH","DUB","SPACE","DRY"};
+        for(int j=0;j<6;j++){
+            int id=cx::lane(bk.target,j<3?cx::kEqLow+j:j<5?cx::kSendA+j-3:cx::kDry);
+            auto dial=quick.withWidth(quick.getWidth()/6).translated(j*quick.getWidth()/6,0);
             gridDial(g,dial.withHeight(116),id,labels[j],hue(sd),55);
             gridText(g,dial.withTrimmedTop(116).withHeight(32),eng.valueText(id),18,paper);
         }

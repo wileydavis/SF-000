@@ -1,0 +1,13 @@
+{
+  "name": "GROOVE TO ROOM",
+  "depth": 1,
+  "snaps": [],
+  "links": [
+    { "c": "kick.dry", "d": -1, "shape": { "curve": "points", "points": [[0, 0], [0.25, 0.05], [0.5, 0.25], [0.75, 0.65], [1, 1]] } },
+    { "c": "kick.send_b", "d": 1, "shape": { "curve": "points", "points": [[0, 0], [0.25, 0.35], [0.5, 0.7], [0.75, 0.95], [1, 1]] } },
+    { "c": "kick.filter", "d": -0.3, "shape": { "in": [0.6, 1], "curve": "slow-start" } }
+  ],
+  "cfg": [
+    { "k": 5, "l": "kick", "s": 14, "id": "vel", "d": 0.4, "shape": { "in": [0.2, 0.7], "from": -0.2, "curve": "smooth" } }
+  ]
+}

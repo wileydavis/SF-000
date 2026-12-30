@@ -8,7 +8,8 @@ public:
     void setStudio (bool, juce::String workspace = {});
     MiniPanel* testMini() { return miniPanel.get(); }
     void testMiniPose();
-    void testStackPage(int k,int tab){selKnob=k;rackTab=tab;pageStale=true;}
+    void testStackPage(int k,int tab){selKnob=k;rackTab=tab;pageStale=true;if(tab==4)testShape();}
+    void testShape();
     int miniScreenCheck();
     juce::Rectangle<float> testMiniHit (int what, int c) const { for (auto& h : hits) if (h.kind == hStudio && h.a == (what == 0 ? sMiniKnob : what == 1 ? sMiniFader : sMiniKey) && h.b == c) return toCase (h.r); return {}; }
 private:
@@ -90,6 +91,9 @@ private:
     int orgSort=0,orgPage=0,orgPer=12,libTaken=0,libUsed=0,libCell=-1,savedRows=4;
     juce::int64 orgLike=0;
     R travelRect;float travelWas=-1;juce::String travelSaid;
+    // a macro's assignment, its shape (MacroShape.h)
+    int shapeAt=-1,shapePoint=-1;juce::String shapeOf;R shapeGraph,shapeArea;float shapeShown=-1;bool shapeHas=false;MacroKnob::Link shapeCopied;std::vector<MacroKnob::Link> shapeUndo,shapeRedo;
+    void gridShape(G&,R);void shapeAction(int a,int b);void shapeDrag(float dx,float dy,bool fine);void shapeWatch();juce::String shapeName(int i) const;std::pair<float,float> shapeHandle(const MacroKnob::Link&,int) const;
     void gridTravel(G&,R);void gridRibbon(G&,R);void travelAction(int);
     juce::String travelSays() const;static juce::String travelTime(double);
     // (Grid R9) the layout changed and the stage is to draw the way to it; where the controller block (mixer, banks, and the

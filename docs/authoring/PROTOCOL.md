@@ -314,7 +314,7 @@ or model); it waits.
 | `learnCancel` | | |
 | `activateMacroSlot` | `fader`, `slot` | Brings a bank slot up. The outgoing macro's contribution goes to zero; the incoming macro acts at the fader's unchanged position. Reading a slot with `getMacro` does not activate it. |
 | `setMacro` | `fader`, `name?`, `depth?` | The active macro's name and depth. |
-| `setMacroTie` | `fader`, `target`, `amount` (−1…1, not 0) | Changes a tie's amount, or adds the tie. `NOT_LEARNABLE` if a macro cannot reach the target. |
+| `setMacroTie` | `fader`, `target`, `amount` (−1…1, not 0), `shape`? | Changes a tie's amount, or adds the tie. `shape` (FORMAT.md, A shape) says how it goes there; left out, a tie keeps the one it has, and `null` makes it a plain line. `NOT_LEARNABLE` if a macro cannot reach the target. |
 | `removeMacroTie` | `fader`, `target` | |
 | `clearMacro` | `fader` | |
 

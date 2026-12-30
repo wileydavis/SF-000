@@ -139,6 +139,7 @@ part of its identity).
 | `module.motion.v1` | MOTION on a module's knobs. |
 | `arrangement.native.v1` | A native arrangement. |
 | `performance.descriptor.v1` | A performance descriptor. |
+| `macro.shapes.v1` | A tie, of any kind, with a `shape`: its range, its start, its curve or points (FORMAT.md, A shape). |
 | `module.room.v1` | A module with a room of its own (`room`): SPACE's reverb, its settings, its impulse responses. |
 
 A tool that builds a file should list exactly the capabilities its content

@@ -272,9 +272,10 @@ void Screen::jumboPins(G& g,R row,int l){
     auto id=pinKey(l);
     Engine::SetupPage params;
     bool loaded=false;
-    const auto w=row.getWidth()/4;
+    const auto w=row.getWidth()/(mini::on?5:4);
+    if(mini::on){const int dry=cx::lane(l,cx::kDry);gridDial(g,row.withWidth(w).translated(w,0),dry,eng.control(dry).label,gs::hue(Session::bankOf(l)),52);}      // (beside the send: what of the lane goes straight to the mix)
     for(int i=0;i<4;i++){
-        R rect=row.withWidth(w).translated(i*w,0);
+        R rect=row.withWidth(w).translated((mini::on&&i>0?i+1:i)*w,0);
         String name=gs::pinParam(ses.jumboPins,id,i);
         if(mini::on&&i==0){        // (SEND A is on the mixers, which Mini-J has not: here it is the first of these)
             const int ctl=cx::lane(l,cx::kSendA);

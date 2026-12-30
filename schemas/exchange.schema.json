@@ -57,7 +57,9 @@
               "pattern.rest.v1",
               "module.motion.v1",
               "arrangement.native.v1",
-              "performance.descriptor.v1"
+              "performance.descriptor.v1",
+              "macro.shapes.v1",
+              "module.room.v1"
             ]
           },
           "uniqueItems": true
@@ -258,6 +260,51 @@
                 "type": "number",
                 "minimum": -1,
                 "maximum": 1
+              },
+              "shape": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "in": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "from": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "curve": {
+                    "enum": [
+                      "linear",
+                      "slow-start",
+                      "slow-end",
+                      "smooth",
+                      "points"
+                    ]
+                  },
+                  "points": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 12,
+                    "items": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -293,6 +340,51 @@
                 "type": "number",
                 "minimum": -1,
                 "maximum": 1
+              },
+              "shape": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "in": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "from": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "curve": {
+                    "enum": [
+                      "linear",
+                      "slow-start",
+                      "slow-end",
+                      "smooth",
+                      "points"
+                    ]
+                  },
+                  "points": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 12,
+                    "items": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                }
               }
             }
           }
