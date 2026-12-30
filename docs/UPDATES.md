@@ -40,7 +40,7 @@ What updates cover: Mini-J's own program, its updater and its Wi-Fi part. Not Ra
 
 **Once.** On the Mac, double-click **Make Mini-J Keys.command** and do what it says. It makes two keys, helps put the private halves into GitHub, and leaves the public halves to be committed as `box/update/keys/test.pem` and `stable.pem`. Keep a copy of the folder it makes on a USB stick, somewhere safe: whoever has `stable` can make an update every Mini-J accepts, and if it is lost, units already sold can only be updated with a new card.
 
-**Every push to `mini-j`** that changes the program builds it, checks it, and offers it to the units that take test builds. They install it by themselves once the music has been stopped for ten minutes. Such a unit is made with `./put-on-pi.sh you@minij.local --builder`; or on any unit, `sudo /opt/mini-j/updater/minij-update channel test` and `auto on`.
+**Every push to `mini-j`** that changes the program builds it, checks it, and offers it to the units that take test builds. They install it by themselves once the music has been stopped for ten minutes. Such a unit is made by putting an empty file named **Mini-J builder.txt** on its card (any computer opens the card's small partition), or with `./put-on-pi.sh you@minij.local --builder`; or on any unit, `sudo /opt/mini-j/updater/minij-update channel test` and `auto on`.
 
 **To customers.** When a test build has been played and is good:
 

@@ -431,6 +431,9 @@ class Server:
     def serve(self):
         os.makedirs(SAYS, exist_ok=True); os.makedirs(VAR, exist_ok=True)
         lock = open(VAR + "/lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # the maker's own unit, said on the card rather than in a terminal: test builds, by themselves. Once: what is chosen later stays
+        mark = at("/boot/firmware/Mini-J builder.txt")
+        if os.path.exists(mark) and not memory().get("builder"): set_conf(channel="test", auto=True); remember(builder=True); note("a builder's unit: it takes test builds")
         # the power went in the middle of one: the guard counts its starts, and here it is waited for as if it had just gone in
         p = read(VAR + "/pending.json")
         if p and p["to"] == pointed("current"):

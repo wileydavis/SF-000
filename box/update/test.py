@@ -109,6 +109,7 @@ try:
     put(R + "/home/me/.config/Mini-J/session.json", "before 103"); offer(103, how="falls"); wish(do="check"); check(until(lambda: "did not start" in st().get("last", ""), 20) and now() == "102", "One that keeps falling over is taken back")
     check(open(R + "/home/me/.config/Mini-J/session.json").read() == "before 103" and open(R + "/etc/systemd/system/minij.service").read() == "User=me 102\n", "with the session and the service as they were"); time.sleep(1.5); check(now() == "102" and st().get("offer") == "", "and is not tried again by itself")
     offer(104, how="unwell"); wish(do="check"); check(until(lambda: "9.104 did not start" in st().get("last", ""), 20) and now() == "102", "One that starts but is not well is taken back too")
+    c = j(CONF); c.update(channel="stable", auto=False); put(CONF, json.dumps(c)); down(); put(R + "/boot/firmware/Mini-J builder.txt", ""); up(); check(until(lambda: j(CONF)["channel"] == "test" and j(CONF)["auto"]), "A card marked as the builder's makes it take test builds")
     # the power goes just after a new one has gone in
     offer(105); wish(do="check"); until(lambda: now() == "105", 15); down(); os.kill(int(open(T + "/pid").read()), 9); time.sleep(0.3); subprocess.run([T + "/systemctl", "start", "minij"], env=ENV); up()
     check(until(lambda: now() == "105" and not os.path.exists(R + "/var/lib/mini-j/update/pending.json") and st().get("state") == "idle"), "The power going in the middle of one: it is finished at the next start")
@@ -157,7 +158,7 @@ if "connection" in a and "up" in a:
 if a[:2] == ["connection", "down"]: s["on"] = ""; end()
 end()
 """, 0o755)
-NM = lambda: j(T + "/nm.json"); net = lambda: j(R + "/run/minij-update/net.json"); nw = lambda **k: put(R + "/run/minij/net-wish.json", json.dumps(k)); put(R + "/run/minij/box.json", "{}"); os.makedirs(R + "/boot/firmware")
+NM = lambda: j(T + "/nm.json"); net = lambda: j(R + "/run/minij-update/net.json"); nw = lambda **k: put(R + "/run/minij/net-wish.json", json.dumps(k)); put(R + "/run/minij/box.json", "{}"); os.makedirs(R + "/boot/firmware", exist_ok=True)
 def nup():
     return subprocess.Popen([sys.executable, HERE + "/minij-net", "serve"], env=ENV, stdout=open(T + "/netlog", "a"), stderr=subprocess.STDOUT)
 N = nup()
