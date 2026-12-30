@@ -33,6 +33,7 @@ in_ ldd /opt/mini-j/current/Mini-J | grep "not found" && { echo "something it ne
 for u in minij minij-net minij-update minij-speed NetworkManager avahi-daemon; do [ "$(in_ systemctl is-enabled $u)" = enabled ] || { echo "$u would not start"; exit 1; }; done
 in_ /opt/mini-j/updater/minij-update self-test; in_ /opt/mini-j/current/updater/minij-net self-test
 [ "$(stat -c %U "$R/opt/mini-j/current/")" = root ] && grep -q 'dtparam=uart0=on' "$R/boot/firmware/config.txt" && grep -q 'isolcpus=3' "$R/boot/firmware/cmdline.txt"
+grep -q "^\[ethernet\]\|type=ethernet" "$R/etc/NetworkManager/system-connections/minij-lan.nmconnection"; in_ sh -c "command -v dnsmasq && command -v wpa_supplicant && command -v iw && command -v rfkill"
 [ "$(wc -l < "$R/boot/firmware/cmdline.txt")" -le 1 ]
 echo "cmdline: $(cat "$R/boot/firmware/cmdline.txt")"; in_ systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' | xargs
 

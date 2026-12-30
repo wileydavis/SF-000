@@ -14,7 +14,7 @@ WHO="$(id -un)"; if [ "$IMAGE" = 1 ]; then WHO=minij; HOME=/home/minij; fi
 
 echo "1/4  What it needs from the system"
 sudo apt-get update -qq
-sudo apt-get install -y -qq --no-install-recommends libasound2t64 libfreetype6 libfontconfig1 libgl1 python3 openssl network-manager iw rfkill avahi-daemon
+sudo apt-get install -y -qq --no-install-recommends libasound2t64 libfreetype6 libfontconfig1 libgl1 python3 openssl network-manager dnsmasq-base wpasupplicant iw rfkill avahi-daemon libnss-mdns
 if ldd ./Mini-J | grep -E "not found"; then echo "This Raspberry Pi OS is too old for this build: use the current one (Trixie, 64-bit)."; exit 1; fi
 
 # Bluetooth headphones: the system's own, and what lets a program play to them. (Without it everything else still works.)
@@ -74,10 +74,11 @@ sudo install -d /media/minij; sudo rm -rf /media/minij/from-here-*      # (what 
 [ "$IMAGE" = 1 ] || sudo udevadm control --reload
 
 # the LAN port: with a router it is an ordinary one; with a cable straight to another Mini-J the two give themselves addresses
-if [ "$IMAGE" = 0 ] && command -v nmcli >/dev/null && ! nmcli -t -f NAME connection show | grep -qx minij-lan; then
-  sudo nmcli connection add type ethernet con-name minij-lan ifname eth0 connection.autoconnect-priority 100 connection.autoconnect-retries 0 \
-    ipv4.method auto ipv4.link-local enabled ipv4.may-fail yes ipv4.dhcp-timeout infinity ipv6.method auto ipv6.may-fail yes >/dev/null || echo "     (the LAN port could not be set up for playing together)"
-fi
+LAN() { sudo nmcli "$@" connection add type ethernet con-name minij-lan ifname eth0 connection.autoconnect-priority 100 connection.autoconnect-retries 0 \
+    ipv4.method auto ipv4.link-local enabled ipv4.may-fail yes ipv4.dhcp-timeout infinity ipv6.method auto ipv6.may-fail yes; }
+F=/etc/NetworkManager/system-connections/minij-lan.nmconnection
+if [ "$IMAGE" = 1 ]; then LAN --offline > "$F"; chmod 600 "$F"
+elif command -v nmcli >/dev/null && ! nmcli -t -f NAME connection show | grep -qx minij-lan; then LAN >/dev/null || echo "     (the LAN port could not be set up for playing together)"; fi
 
 echo "3/4  The wire to the control board (header pins 8 and 10)"
 CFG=/boot/firmware/config.txt; CMD=/boot/firmware/cmdline.txt

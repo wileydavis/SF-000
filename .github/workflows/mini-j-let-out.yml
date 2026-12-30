@@ -36,7 +36,7 @@ jobs:
           xz -dc "$F" > base.img; rm "$F"
       - name: The image
         run: |
-          sudo box/pi/make-image.sh base.img MiniJ_Pi MiniJ_card.img; rm base.img; sudo chown "$USER" MiniJ_card.img
+          sudo box/pi/make-image.sh base.img MiniJ_Pi MiniJ_card.img; rm base.img; sudo chown "$(id -u):$(id -g)" MiniJ_card.img
           xz -T0 -6 MiniJ_card.img; ls -l MiniJ_card.img.xz
       - uses: actions/upload-artifact@v4
         with: { name: MiniJ_card, path: MiniJ_card.img.xz, compression-level: 0, retention-days: 30 }
